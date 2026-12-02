@@ -1,0 +1,308 @@
+"""Form definitions. The browser draws every document form and the Settings tab from this.
+Default texts are neutral samples: edit them in the forms or replace them in this file."""
+
+CODES = ["PROP", "CLSHT", "SHTLST", "PRPT", "INV", "RLS", "LSA", "AUD"]
+LABELS = {"PROP": "Proposal", "CLSHT": "Call sheet", "SHTLST": "Shotlist", "PRPT": "Report",
+          "INV": "Invoice", "RLS": "Release", "LSA": "Agreement", "AUD": "Audio"}
+PREFIX = {"PROP": "PROP", "CLSHT": "CS", "SHTLST": "SL", "PRPT": "RPT", "INV": "INV", "RLS": "REL", "LSA": "AGR", "AUD": "AUD"}
+DEFAULT_NUMBERING = {c: {"pattern": PREFIX[c] + "-{YYYY}-{NNNN}", "next": 1} for c in CODES}
+
+SAFE_FONTS = ["Arial", "Arial Black", "Trebuchet MS", "Verdana", "Tahoma", "Georgia", "Times New Roman", "Impact", "Courier New"]
+CURRENCIES = ["EUR", "USD", "GBP", "CHF", "CAD", "AUD", "JPY", "SEK", "NOK", "DKK", "PLN", "CZK", "HUF", "BRL", "MXN", "INR", "CNY", "ZAR", "AED"]
+
+
+def T(k, label, t="text", **kw):
+    d = {"k": k, "label": label, "t": t}
+    d.update(kw)
+    return d
+
+
+def L4(pt, fr, en, es):
+    return {"pt": pt, "fr": fr, "en": en, "es": es}
+
+
+def HEAD(k, title, hint="", toggle=None, plain=False, label_only=False, off=False):
+    return {"k": k, "t": "head", "title": title, "hint": hint, "toggle": toggle, "plain": plain, "label_only": label_only, "off": off}
+
+
+PROJECT = [T("project", "Start from a saved document (optional, fills client and project info)", "source"),
+           T("project_title", "Project title"), T("project_ref", "Project reference")]
+CLIENT = [T("client", "Client", "client"), T("client_tax", "Tax or register number"), T("client_address", "Client address")]
+LANGS = ["en", "fr", "pt", "es"]
+
+def NOTES(k):
+    return T(k, "Notes in this section (each prints in italic in a coloured box)", "repeat", add="Add a note to this section", numbered="Note", items_def=[], fields=[
+        T("text", "Note text", "area", rows=3)])
+
+
+PROP = [
+    HEAD("h_basics", "Client and basics", "Who the proposal is for, language and currency.", plain=True),
+    T("project", "Start from a saved document (optional, fills client and project info)", "source"),
+    *CLIENT,
+    T("project_title", "Project title (saved with the proposal)"),
+    T("lang", "Language of this document", "select", opts=LANGS, val="en"),
+    T("currency", "Currency", "currency", val="EUR"),
+    T("date", "Date", "date"),
+    T("place", "Place"),
+    HEAD("h_open", "Opening paragraph", "Short intro under the title. Not numbered.", plain=True),
+    T("intro", "Introduction", "area", rows=4, key="lang", defs=L4(
+        "Na sequência dos nossos contactos sobre a produção de conteúdos visuais para {client}, apresentamos a seguinte proposta. Os valores e as condições abaixo podem ser ajustados às vossas necessidades.",
+        "Suite à nos échanges concernant la production de contenus visuels pour {client}, nous vous présentons la proposition suivante. Les montants et les conditions ci-dessous peuvent être adaptés à vos besoins.",
+        "Following our conversations about visual content production for {client}, we are pleased to present the proposal below. The amounts and conditions can be adapted to your needs.",
+        "Tras nuestras conversaciones sobre la producción de contenidos visuales para {client}, presentamos la siguiente propuesta. Los importes y las condiciones pueden adaptarse a sus necesidades.")),
+
+    HEAD("h_proj", "The project", "What the project is: context, goal, scope. Written text, bullets allowed.", toggle="show_proj"),
+    T("proj_title", "Heading", key="lang", defs=L4("O Projeto", "Le projet", "The project", "El proyecto")),
+    T("proj_text", "Text (a line starting with '- ' becomes a bullet, **bold** works)", "area", rows=6, ph="Describe the project: context, goal and scope."),
+    NOTES("notes_proj"),
+
+    HEAD("h_deliv", "Deliverables", "A simple table of what is delivered, without prices. Pick items from the price list or type them.", toggle="show_deliv"),
+    T("deliv_title", "Heading", key="lang", defs=L4("Entregáveis", "Livrables", "Deliverables", "Entregables")),
+    T("deliv_text", "Text under the heading", "area", rows=2, key="lang", defs=L4(
+        "Os conteúdos incluídos nesta proposta:", "Les contenus inclus dans cette proposition :", "The content included in this proposal:", "Los contenidos incluidos en esta propuesta:")),
+    T("picker_d", "Add a deliverable from the price list (no prices are copied)", "picker", target="deliv", noprice=True),
+    T("deliv", "Deliverables table", "table", plpick=True, cols=[T("name", "Deliverable"), T("detail", "Detail"), T("qty", "Quantity")], rows_def=[{"name": "", "detail": "", "qty": ""}]),
+    NOTES("notes_deliv"),
+
+    HEAD("h_s1", "Pricing", "The price of each service. Choose below to show every line price with a total, or only one general total.", toggle="show_s1"),
+    T("s1_title", "Heading", key="lang", defs=L4("Preços", "Tarification", "Pricing", "Precios")),
+    T("s1_text", "Text under the heading", "area", rows=2, key="lang", defs=L4(
+        "Os valores abaixo não incluem IVA.", "Les montants ci-dessous s'entendent hors TVA.", "The amounts below exclude VAT.", "Los importes siguientes no incluyen IVA.")),
+    T("price_mode", "How to show the prices", "select", opts=["Pack: one general total", "Itemized: price per line and a total"], val="Pack: one general total"),
+    T("picker1", "Add to the pricing table from the price list", "picker", target="pack"),
+    T("pack", "Pricing table", "table", plpick=True, linesum=True, cols=[T("name", "Service"), T("detail", "Detail"), T("qty", "Qty"), T("price", "Unit price"), T("line", "Line total", ro=True)], rows_def=[{"name": "", "detail": "", "qty": "1", "price": "", "line": ""}]),
+    T("total", "General total (empty = sum of the line totals)", "num"),
+    HEAD("h_s2", "Commitment discounts (inside Pricing)", "Optional discount tiers by contract length. Any percent from 5 to 100.", toggle="show_s2", label_only=True, off=True),
+    T("s2_title", "Heading", key="lang", defs=L4("Descontos por compromisso", "Remises selon l'engagement", "Commitment discounts", "Descuentos por compromiso")),
+    T("discounts", "Commitment table", "table", cols=[T("label", "Label"), T("pct", "Discount %")], rows_def=[{"label": "", "pct": ""}]),
+    HEAD("h_s3", "Extra services (inside Pricing)", "Optional prices for anything outside the offer.", toggle="show_s3", label_only=True, off=True),
+    T("s3_title", "Heading", key="lang", defs=L4("Serviços adicionais", "Services additionnels", "Additional services", "Servicios adicionales")),
+    T("picker2", "Add to the extras table from the price list", "picker", target="extras"),
+    T("extras", "Extras table", "table", plpick=True, cols=[T("name", "Service"), T("detail", "Detail"), T("price", "Unit price"), T("unit", "Unit")], rows_def=[{"name": "", "detail": "", "price": "", "unit": ""}]),
+    NOTES("notes_price"),
+
+    HEAD("h_s4", "Terms and conditions", "Deposit, payment timing and what counts as extra. Short, not a contract.", toggle="show_terms"),
+    T("terms_title", "Heading", key="lang", defs=L4("Termos e condições", "Termes et conditions", "Terms and conditions", "Términos y condiciones")),
+    T("terms_text", "Conditions (one per line, start each with '- ')", "area", rows=6, key="lang", defs=L4(
+        "- Reserva: um sinal pago na confirmação reserva a data.\n- Restante valor: pago antes da entrega dos ficheiros finais.\n- Serviços adicionais: tudo o que estiver fora desta proposta é orçamentado e faturado à parte, com a vossa aprovação prévia.",
+        "- Réservation : un acompte versé à la confirmation bloque la date.\n- Solde : payé avant la livraison des fichiers finaux.\n- Services additionnels : tout ce qui sort de cette proposition est chiffré et facturé séparément, avec votre accord préalable.",
+        "- Booking: a deposit paid on confirmation reserves the date.\n- Balance: paid before the final files are delivered.\n- Extra services: anything outside this proposal is quoted and billed separately, with your approval first.",
+        "- Reserva: un anticipo pagado al confirmar reserva la fecha.\n- Resto: se paga antes de la entrega de los archivos finales.\n- Servicios adicionales: todo lo que quede fuera de esta propuesta se presupuesta y se factura aparte, con su aprobación previa.")),
+    NOTES("notes_terms"),
+
+    HEAD("h_add", "Additional notes", "Optional section for anything else. Off by default: tick Include to use it.", toggle="show_add", off=True),
+    T("add_title", "Heading", key="lang", defs=L4("Notas adicionais", "Notes complémentaires", "Additional notes", "Notas adicionales")),
+    T("add_text", "Text (bullets with '- ' allowed)", "area", rows=5, ph="Anything else the client should know."),
+    NOTES("notes_add"),
+
+    HEAD("h_sign", "Acceptance and signature", "Closing text and the boxes where the client signs to accept. Your side comes from the signature block in the settings.", toggle="show_sign"),
+    T("sign_title", "Heading", key="lang", defs=L4("Aceitação", "Acceptation", "Acceptance", "Aceptación")),
+    T("sign_text", "Text before the signature boxes", "area", rows=2, key="lang", defs=L4(
+        "Se aceitar esta proposta, assine abaixo e devolva-nos uma cópia.", "Si vous acceptez cette proposition, veuillez signer ci-dessous et nous en retourner une copie.",
+        "If you accept this proposal, please sign below and return a copy to us.", "Si acepta esta propuesta, firme abajo y devuélvanos una copia.")),
+    T("closing", "Closing note (also printed with your signature block if this section is off)", "area", rows=3, key="lang", defs=L4(
+        "Esta proposta serve como base e pode ser adaptada.", "Cette proposition sert de base et peut être adaptée.", "This proposal is a starting point and can be adapted.", "Esta propuesta sirve como base y puede adaptarse.")),
+    T("signer_name", "Client signer name (optional)"), T("signer_role", "Client signer role (optional)"),
+]
+
+CLSHT = [
+    HEAD("h_a", "Production", "Who and what this call sheet is for.", plain=True),
+    *PROJECT, T("client", "Client"),
+    T("lang", "Language of this document", "select", opts=LANGS, val="en"),
+    T("variant", "Which file to make", "select", opts=["Full call sheet", "Without the media backup page", "Media backup page only", "Both files"], val="Full call sheet"),
+    HEAD("h_days", "Shoot days", "One block per shoot day. Each prints as its own page.", plain=True),
+    T("days", "Shoot days", "repeat", add="Add a day", numbered="Day", fields=[
+        T("day_label", "Day label (e.g. DAY 1 OF 2)"), T("date_text", "Date (as printed)"),
+        T("general_call", "General call"), T("shoot_call", "Shoot call"), T("wrap", "Est. wrap"),
+        T("location", "Set location", "area", rows=2), T("onsite_contact", "On-site contact", "area", rows=2),
+        T("hospital", "Nearest hospital", "area", rows=2),
+        T("maps_dest", "Directions: destination address for Google Maps (empty = the set location)"),
+        T("maps_origin", "Directions: starting point (empty = each person starts from where they are)"),
+        T("maps_on", "Print a Google Maps link and QR code with public transport directions", "check", val=True),
+        T("crew", "Crew", "table", cols=[T("role", "Role"), T("name", "Name"), T("contact", "Contact"), T("call", "Call"), T("kit", "Kit")]),
+        T("schedule", "Shooting schedule", "table", cols=[T("tin", "In"), T("tout", "Out"), T("event", "Event / scene"), T("place", "Location / room"), T("coverage", "Coverage"), T("notes", "Notes")]),
+        T("deliverables", "Deliverables this day", "area", rows=3),
+        T("dept_notes", "Special instructions by department", "table", cols=[T("dept", "Department"), T("notes", "Notes")], rows_def=[
+            {"dept": "Accreditation", "notes": ""}, {"dept": "Security", "notes": ""},
+            {"dept": "Releases", "notes": "Carry printed release forms. Get a signed release from every person filmed, before or right after filming."},
+            {"dept": "Backup", "notes": "Ingest and back up all files right after wrap."}]),
+        T("general_notes", "General notes (yellow box)", "area", rows=3),
+    ]),
+    HEAD("h_backup", "Media backup page", "Last page of the call sheet: folder structure, backup steps, card rules, delivery tracker. Untick to leave it out.", toggle="include_backup", label_only=True),
+    T("tree", "Folder structure (build it with the dropdowns)", "tree"),
+    T("backup_steps", "Post-shoot backup workflow, follow in order every day", "table", cols=[T("step", "Step"), T("action", "Action"), T("detail", "Detail")], rows_def=[
+        {"step": "01", "action": "Immediate card backup", "detail": "Before leaving the venue, copy every card to the RAW folder of the day on the laptop. Do not reformat any card yet."},
+        {"step": "02", "action": "Verify count and integrity", "detail": "Compare file count on card and folder. Open 3 to 5 random files. If one fails, stop and troubleshoot."},
+        {"step": "03", "action": "Second copy", "detail": "Copy the whole RAW folder to an external drive and verify. Two copies now exist."},
+        {"step": "04", "action": "Same-day selects", "detail": "Pull the best images, quick grade, export and send the link to the client contact."},
+        {"step": "05", "action": "File naming", "detail": "Use one naming pattern for every file and add a version number on each revision: v1, v2, FINAL."},
+        {"step": "06", "action": "End of day check", "detail": "Both copies confirmed, selects delivered, cards untouched until then. Log it in the tracker."}]),
+    T("card_rules", "Card and storage management", "table", cols=[T("rule", "Rule"), T("video", "Video"), T("photo", "Photo")], rows_def=[
+        {"rule": "Card format", "video": "Never reformat until both backups are confirmed", "photo": "Never reformat until both backups are confirmed"},
+        {"rule": "Shooting format", "video": "Highest quality available. Bring at least 2 cards.", "photo": "RAW only. Bring at least 2 cards."}]),
+    T("tracker", "Delivery tracker", "table", cols=[T("what", "Deliverable"), T("due", "Due"), T("to", "Sent to"), T("method", "Method"), T("ok", "Confirmed")], rows_def=[
+        {"what": "Same-day selects", "due": "", "to": "", "method": "", "ok": ""},
+        {"what": "Final photos", "due": "", "to": "", "method": "", "ok": ""},
+        {"what": "Final videos", "due": "", "to": "", "method": "", "ok": ""}]),
+    T("reminders", "Critical reminders (yellow box)", "area", rows=4, val="- Never reformat a card before two separate backups are confirmed.\n- Same-day selects go out before leaving the venue.\n- If a card fails or files are corrupted, stop, do not overwrite, call the director."),
+]
+
+SHTLST = [
+    *PROJECT[:1],
+    T("lang", "Language of this document", "select", opts=LANGS, val="en"),
+    T("production_title", "Production title"), T("sheet_no", "Sheet #"), T("director", "Director"), T("date", "Date", "date"),
+    T("locations", "Locations"), T("scenes", "Scenes #"),
+    T("rows", "Shots", "table", cols=[
+        T("scene", "Scene"), T("shot", "Shot"), T("take", "Take"),
+        T("stype", "Shot type", opts=["-", "Establishing", "Master", "Two-shot", "Over-the-shoulder", "POV", "Insert", "Cutaway", "Reaction", "Detail", "B-roll", "Interview", "Pick-up", "Aerial / drone", "Tracking", "Time-lapse", "Slow motion", "Transition"]),
+        T("size", "Shot size", opts=["Medium CloseUp", "CloseUp", "Medium", "Macro", "Long Shot", "Dutch", "Wide"]),
+        T("move", "Movement", opts=["Stationary", "Dolly", "Steadycam", "Handheld"]),
+        T("location", "Location"), T("intext", "INT/EXT", opts=["INT", "EXT"]), T("notes", "Notes"),
+        T("duration", "Duration"), T("sound", "Sound", opts=["YES", "NO"])],
+        rows_def=[{"stype": "-", "size": "Medium", "move": "Handheld", "intext": "INT", "sound": "NO"}] * 5),
+    T("blank_rows", "Extra blank rows with dropdowns for filling in Word", "num", val=5),
+]
+
+PRPT = [
+    *PROJECT, T("client", "Client"),
+    T("lang", "Language of this document", "select", opts=LANGS, val="en"),
+    T("title", "Report title"), T("subtitle", "Event"), T("meta", "Date and venue line"),
+    T("date", "Report date", "date"),
+    T("to", "Submitted to"), T("cc", "CC"), T("from", "From (empty = signature block)"),
+    T("intro", "Introduction", "area", rows=4),
+    T("sections", "Sections (numbered automatically)", "repeat", add="Add a section", numbered="Section", fields=[
+        T("heading", "Section heading"),
+        T("body", "Section text (a line starting with '- ' becomes a bullet, **bold** works)", "area", rows=5),
+        T("table", "Table (optional, one row per line, cells separated by |, first line is the header)", "area", rows=3),
+        T("subs", "Add-ons inside this section", "repeat", add="Add to this section", numbered="Add-on",
+          add_menu=["Legal notice", "Urgent action", "Position statement", "Sub-section", "Note", "Other notice"], menu_key="kind", items_def=[], fields=[
+              T("kind", "Type", "select", opts=["Sub-section", "Legal notice", "Urgent action", "Position statement", "Note", "Other notice"]),
+              T("heading", "Heading (for Other notice, name it yourself)"),
+              T("body", "Text", "area", rows=4)])]),
+]
+
+RLS = [
+    *PROJECT[:1], T("client", "Client", "client"),
+    T("lang", "Language of this document", "select", opts=LANGS, val="en"),
+    T("event", "Event or project line"),
+    T("form_date", "Date", "date"),
+    T("text", "Release text ({company} and {client} are filled in)", "area", rows=10, val=(
+        "I, ____________________________________________________________, give {company} and {client} permission to record my image, my voice and my likeness in photographs, video and audio, without payment.\n"
+        "I understand that these recordings may be edited, copied, published and distributed, in any medium and in any country, for communication, press, social media, publications and online video, by {company}, {client} and their partners.\n"
+        "I do not need to approve the final version and I claim no fee or royalty for its use. This permission has no time limit.\n"
+        "By signing, I confirm that I have read and understood this release.")),
+    T("note", "Line under the box", val="This release is collected on behalf of {company}."),
+]
+
+
+def C(id, title, hint, text):
+    return {"id": id, "title": title, "hint": hint, "text": text}
+
+
+LSA_CLAUSES = [
+    C("scope", "Scope of services", "What you deliver. Sample text: have a lawyer review it before you rely on it.",
+      "{company} provides the photography and videography services for {project} on {service_dates}, as agreed with {client}. The deliverables are listed in the quotation or brief accepted by {client}. Work outside that list is quoted and approved in writing before it starts."),
+    C("sub", "Subcontractors", "Remove this clause if you work without a subcontracted photographer or crew.",
+      "{subcontractor} works on this project as a subcontractor of {company}. {company} stays responsible to {client} for the work and for everything delivered."),
+    C("fees", "Fees and payment", "Fee table and payment terms. Edit the days and percentages to match how you work.",
+      "The agreed fees are:\n{fee_table}\nInvoices are payable within 30 days of the invoice date. Late payments may be charged interest at the legal rate. {company} may pause delivery of outstanding files if an invoice is more than 15 days overdue."),
+    C("delivery", "Delivery and revisions", "Delivery date and how many revision rounds are included.",
+      "Final files are delivered electronically by the date agreed in writing. Each video includes two rounds of revisions. Extra rounds are billed separately. If {client} is late with feedback, the delivery date moves by the same number of days."),
+    C("ip", "Ownership and license", "Who owns the work and what the client may do with it.",
+      "{company} owns the copyright in the footage and photographs. When the total of {fee_total} is paid in full, {client} receives a license to use the final deliverables in its own communication, in any medium and in any country, without a time limit. The license does not allow resale of the material as a stock product."),
+    C("raw", "Raw files", "Remove if raw files are not part of the deal.",
+      "Raw files are not part of the delivery unless they are listed in the quotation. If they are included, they are delivered within 10 business days after full payment, under the license in clause {c:ip}."),
+    C("consent", "Consent and releases", "Who handles consent for people filmed or photographed.",
+      "{client} informs the people who will appear on camera before the shoot and helps collect their signed releases. {company} does not deliver or publish footage of a person who has not signed a release, unless {client} confirms in writing that the person's consent is covered by the event."),
+    C("credit", "Credit", "Remove if you do not require a credit.",
+      "{client} credits {company} as producer where the material is published, using the line: {credit_line}. Informal social media posts are exempt where a credit is not common practice."),
+    C("portfolio", "Portfolio", "Whether you may show the work.",
+      "{company} may show the final deliverables in its portfolio and on its website, unless {client} asks otherwise in writing before delivery."),
+    C("liability", "Liability", "Limits what each side can claim.",
+      "Neither party is liable for indirect or consequential losses. The liability of {company} under this agreement is limited to the fees paid under clause {c:fees}, except in cases of gross negligence or wilful misconduct."),
+    C("termination", "Cancellation", "What is owed if the client cancels.",
+      "If {client} cancels less than 48 hours before a shoot, 100% of that day's fee is due. If {client} cancels earlier, fees are due for the work already done and the costs already committed."),
+    C("confidential", "Confidentiality", "Keeps commercial terms private.",
+      "Both parties keep the terms of this agreement and any non-public information shared during the work confidential."),
+    C("law", "Governing law and disputes", "Which law applies and where disputes go. Replace with your own jurisdiction.",
+      "This agreement is governed by the law of the place of performance, {place}. The parties first try to settle any dispute by direct negotiation before taking legal action."),
+    C("entire", "Entire agreement", "This document replaces earlier talks.",
+      "This agreement ({ref}) is the entire agreement between the parties on its subject and replaces all earlier discussions and versions."),
+]
+CLAUSE_TITLES = {c["id"]: c["title"] for c in LSA_CLAUSES}
+
+
+def _by_lang(table):
+    out = []
+    for c in LSA_CLAUSES:
+        t = table.get(c["id"])
+        out.append({"id": c["id"], "title": t[0] if t else c["title"], "hint": c["hint"], "text": t[1] if t else c["text"]})
+    return out
+
+
+from clauses_i18n import FR as _FR, PT as _PT  # noqa: E402
+CL_FR, CL_PT = _by_lang(_FR), _by_lang(_PT)
+
+LSA = [
+    HEAD("h_a", "Parties and basics", "Who signs, what the job is, and the values the clauses use.", plain=True),
+    *PROJECT[:2], *CLIENT,
+    T("lang", "Language of this document", "select", opts=LANGS, val="en"),
+    T("subcontractor", "Subcontractor name (used in the Subcontractors clause, leave empty if none)"),
+    T("service_dates", "Service dates"),
+    T("place", "Place of signing and performance"),
+    T("date", "Agreement date", "date"),
+    T("version_note", "Version note (optional)"),
+    T("credit_line", "Credit line (empty = company name for the client)"),
+    HEAD("h_b", "Fee table", "Printed inside the Fees clause. The total feeds the other clauses.", plain=True),
+    T("currency", "Currency", "currency", val="EUR"),
+    T("vat_note", "Note after the total", val="(excl. VAT)"),
+    T("fees", "Fees", "table", cols=[T("item", "Item"), T("details", "Details"), T("amount", "Amount")], rows_def=[{"item": "", "details": "", "amount": ""}]),
+    HEAD("h_c", "Clauses", "Sample clauses. Keep, edit or remove any clause. Numbers and references like 'clause 4' update by themselves.", plain=True),
+    T("clauses", "Clauses", "repeat", add="Add a clause", numbered="Clause", items_def=LSA_CLAUSES, items_by={"en": LSA_CLAUSES, "fr": CL_FR, "pt": CL_PT, "es": LSA_CLAUSES}, key="lang", fields=[T("title", "Title"), T("text", "Text (**bold**, '- ' bullets, {company} {client} {fee_total} are filled in)", "area", rows=8)]),
+    HEAD("h_d", "Signatures", "Client signer. Your side comes from Settings.", plain=True),
+    T("signer_name", "Client signer name"), T("signer_role", "Client signer role"),
+]
+
+AUD = [
+    *PROJECT[:1],
+    T("lang", "Language of this document", "select", opts=LANGS, val="en"),
+    T("title", "Title", val="ANNOTATED SOUND DESIGN SCRIPT"), T("subtitle", "Subtitle", val="On-set audio reference for production sound"),
+    T("general", "General sound notes", "table", cols=[T("label", "Topic"), T("text", "Note")], rows_def=[
+        {"label": "Mic setup", "text": ""}, {"label": "Recorder", "text": ""}, {"label": "Wind protection", "text": ""},
+        {"label": "Room tone", "text": "Record at least 60 seconds of room tone at every location change before wrap."}]),
+    T("sequences", "Sequences", "repeat", add="Add a sequence", fields=[
+        T("num", "Sequence number"), T("slug", "Slug line (e.g. EXT / DAY - BOAT)"),
+        T("items", "Script lines and annotations", "table", cols=[
+            T("type", "Type", opts=["ACTION", "DIALOGUE", "SOUND NOTE", "ALERT", "ATMO", "ATTENTION", "PEAK"]),
+            T("who", "Character"), T("text", "Text")])]),
+]
+
+SCHEMAS = {"PROP": PROP, "CLSHT": CLSHT, "SHTLST": SHTLST, "PRPT": PRPT, "RLS": RLS, "LSA": LSA, "AUD": AUD}
+
+SETTINGS_FORM = [
+    HEAD("s_head", "Header and signature", "Printed on every document and invoice.", plain=True),
+    T("header_lines", "Header lines, address (one per line)", "area", rows=3),
+    T("header_red_lines", "Header lines in the accent colour (phone, website, one per line)", "area", rows=3),
+    T("sign_lines", "Signature block (first line prints bold)", "area", rows=5),
+    HEAD("s_brand", "Brand", "Choose the font for each role. Your own fonts (.ttf or .otf) go in the fonts folder, see Fonts below. Word uses the font installed on the computer that opens the file.", plain=True),
+    T("font_title", "Title font", "select", opts=SAFE_FONTS, val="Arial Black"),
+    T("font_sub", "Subtitle font", "select", opts=SAFE_FONTS, val="Trebuchet MS"),
+    T("font_body", "Body font", "select", opts=SAFE_FONTS, val="Arial"),
+    T("color_accent", "Accent colour (6 hex digits, no #)", val="C8102E"),
+    T("color_dark", "Dark colour for table bars", val="111111"),
+    T("color_price", "Price colour in proposals", val="2E9E5B"),
+    HEAD("s_lang", "Language", "Language of the screens. Each document also has its own language.", plain=True),
+    T("ui_lang", "Program language", "uilang"),
+    HEAD("s_inv", "Invoicing defaults", "Defaults for new invoices. Your company, tax number and bank accounts are in the Setup tab.", plain=True),
+    T("default_currency", "Default currency for clients outside Switzerland", "currency", val="EUR"),
+    T("ref_currency", "Currency of your original invoices (for the exchange rate)", "currency", val="EUR"),
+    T("invoice_lang", "Default invoice language", "select", opts=LANGS, val="en"),
+    T("payment_days", "Payment term in days", "num", val=30),
+    T("default_tax_note", "Tax note printed under the total (optional)", "area", rows=2),
+    T("payment_note", "Extra payment instructions (optional)", "area", rows=2),
+    HEAD("s_num", "Numbering and file names", "One pattern per document type. {YYYY} year, {YY} short year, {MM} month, {NNNN} counter (more N means more digits). The counter only grows.", plain=True),
+    T("numbering", "Document numbers", "table", cols=[T("doc", "Document", ro=True), T("pattern", "Number pattern"), T("next", "Next number")]),
+    T("file_pattern", "File name pattern ({number} {client} {project} {date})", val="{number}_{client}"),
+    HEAD("s_tiers", "Price list", "Names of the three price columns in your price list.", plain=True),
+    T("tier_1", "Price column 1", val="Low"), T("tier_2", "Price column 2", val="Standard"), T("tier_3", "Price column 3", val="High"),
+]

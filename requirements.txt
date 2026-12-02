@@ -1,0 +1,11 @@
+flask
+qrbill
+reportlab
+svglib
+pyinstaller
+pypdf
+certifi
+python-docx
+openpyxl
+truststore
+segno

@@ -1,0 +1,961 @@
+import base64
+import csv
+import io
+import json
+import os
+import re
+import shutil
+import socket
+import ssl
+import subprocess
+import sys
+import threading
+import time
+import unicodedata
+import urllib.error
+import urllib.request
+import uuid
+import webbrowser
+from datetime import date, datetime, timedelta
+from decimal import Decimal, InvalidOperation
+
+from flask import Flask, jsonify, render_template, request, send_from_directory
+
+if getattr(sys, "frozen", False):
+    RES_DIR = sys._MEIPASS
+    APP_DIR = os.environ.get("PS_HOME") or os.path.dirname(sys.executable)     # app.py sets PS_HOME (see home_dir there)
+    if sys.platform == "darwin" and not os.environ.get("PS_HOME"):      # inside a Mac .app the folder is read-only
+        APP_DIR = os.path.expanduser("~/Documents/ProductionStudio")
+    os.makedirs(APP_DIR, exist_ok=True)
+else:
+    APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
+
+VERSION = "1.1"
+os.environ["PS_RES"] = RES_DIR
+UPDATE_DIR = os.path.join(APP_DIR, "update")
+os.makedirs(UPDATE_DIR, exist_ok=True)
+sys.path.insert(0, RES_DIR)
+
+
+def load_updates():
+    """Files in the 'update' folder next to the program replace the built-in modules. No rebuild needed."""
+    import importlib.util
+    loaded = []
+    for name in ("clauses_i18n", "docs_schema", "pricelist", "invoice_pdf", "docs_build"):
+        f = os.path.join(UPDATE_DIR, name + ".py")
+        if not os.path.exists(f):
+            continue
+        try:
+            spec = importlib.util.spec_from_file_location(name, f)
+            mod = importlib.util.module_from_spec(spec)
+            sys.modules[name] = mod
+            spec.loader.exec_module(mod)
+            loaded.append(name)
+        except Exception as e:      # a broken update must never stop the program: fall back to the built-in file
+            sys.modules.pop(name, None)
+            print("update file ignored:", name, repr(e), flush=True)
+    return loaded
+
+
+UPDATES_LOADED = load_updates()
+import invoice_pdf  # noqa: E402
+import pricelist  # noqa: E402
+from docs_build import build_doc  # noqa: E402
+from docs_schema import CODES, DEFAULT_NUMBERING, LABELS, SCHEMAS, SETTINGS_FORM, CURRENCIES  # noqa: E402
+
+DATA = os.path.join(APP_DIR, "data")
+OUT = os.path.join(APP_DIR, "invoices_pdf")
+DOCS = os.path.join(APP_DIR, "documents")
+PRICE = os.path.join(APP_DIR, "pricelist")
+USER_LANGS = os.path.join(APP_DIR, "languages")
+USER_FONTS = os.path.join(APP_DIR, "fonts")
+BUNDLED_LANGS = os.path.join(RES_DIR, "languages")
+for _d in (DATA, OUT, DOCS, USER_LANGS, USER_FONTS):
+    os.makedirs(_d, exist_ok=True)
+
+
+def logo_path():
+    user = os.path.join(APP_DIR, "logo.png")
+    return user if os.path.exists(user) else os.path.join(RES_DIR, "static", "logo.png")
+
+
+app = Flask(__name__, template_folder=os.path.join(RES_DIR, "templates"), static_folder=os.path.join(RES_DIR, "static"))
+lock = threading.Lock()
+app.json.sort_keys = False
+if os.path.isdir(os.path.join(UPDATE_DIR, "templates")):
+    from jinja2 import ChoiceLoader, FileSystemLoader
+    app.jinja_loader = ChoiceLoader([FileSystemLoader(os.path.join(UPDATE_DIR, "templates")), app.jinja_loader])
+
+
+@app.route("/api/version")
+def version_api():
+    note = ""
+    try:
+        with open(os.path.join(UPDATE_DIR, "VERSION.txt"), encoding="utf-8") as f:
+            note = f.read().strip()
+    except OSError:
+        pass
+    return jsonify(version=VERSION, update=note, files=UPDATES_LOADED)
+
+LIST_KEYS = ["header_lines", "header_red_lines", "sign_lines"]
+DEFAULT_SETTINGS = {
+    "company_legal": "", "legal_address": "", "tax_id": "",
+    "header_lines": [], "header_red_lines": [], "sign_lines": [],
+    "font_title": "Arial Black", "font_sub": "Trebuchet MS", "font_body": "Arial",
+    "color_accent": "C8102E", "color_dark": "111111", "color_price": "2E9E5B",
+    "ui_lang": "en", "default_currency": "EUR", "ref_currency": "EUR", "invoice_lang": "en", "payment_days": 30,
+    "default_tax_note": "", "account_holder": "", "bank_name": "", "iban": "", "bic": "", "payment_note": "",
+    "setup_done": False, "issuer_region": "", "other_invoicing": True, "bills_swiss": False,
+    "vat_registered": False, "vat_rates": "",
+    "swiss_iban": "", "swiss_holder": "", "creditor_street": "", "creditor_house_num": "", "creditor_pcode": "", "creditor_city": "", "creditor_country": "CH",
+    "file_pattern": "{number}_{client}", "tier_1": "Low", "tier_2": "Standard", "tier_3": "High",
+}
+
+
+def path(name):
+    return os.path.join(DATA, name)
+
+
+def load(name, default):
+    try:
+        with open(path(name), encoding="utf-8") as f:
+            return json.load(f)
+    except (FileNotFoundError, json.JSONDecodeError):
+        return default
+
+
+def save(name, obj):
+    tmp = path(name) + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(obj, f, ensure_ascii=False, indent=2)
+    os.replace(tmp, path(name))
+
+
+def get_settings():
+    s = dict(DEFAULT_SETTINGS)
+    saved = load("settings.json", {})
+    s.update(saved)
+    num = json.loads(json.dumps(DEFAULT_NUMBERING))
+    for code, v in (saved.get("numbering") or {}).items():
+        if code in num:
+            num[code].update({k: v[k] for k in ("pattern", "next") if k in v})
+    s["numbering"] = num
+    return s
+
+
+def render_number(pattern, n, today=None):
+    d = today or date.today()
+
+    def pad(m):
+        return str(n).zfill(len(m.group(0)) - 2)
+    out = pattern.replace("{YYYY}", f"{d.year}").replace("{YY}", f"{d.year % 100:02d}").replace("{MM}", f"{d.month:02d}").replace("{DD}", f"{d.day:02d}")
+    return re.sub(r"\{N+\}", pad, out)
+
+
+def ref_for(code, s=None):
+    s = s or get_settings()
+    return render_number(s["numbering"][code]["pattern"], int(s["numbering"][code]["next"]))
+
+
+def counter_from(number, pattern):
+    """Read the counter back out of a number that follows the pattern, or None."""
+    rx = re.escape(pattern)
+    rx = re.sub(r"\\\{N+\\\}", r"(\\d+)", rx)
+    for t in ("YYYY", "YY", "MM", "DD"):
+        rx = rx.replace(r"\{%s\}" % t, r"\d+")
+    m = re.fullmatch(rx, number)
+    return int(m.group(1)) if m and m.groups() else None
+
+
+def bump(s, code, number):
+    n = counter_from(number, s["numbering"][code]["pattern"])
+    if n is not None and n >= int(s["numbering"][code]["next"]):
+        s["numbering"][code]["next"] = n + 1
+        save("settings.json", s)
+
+
+def file_name(s, number, d, ext):
+    vals = {"number": number, "client": d.get("client", ""), "project": d.get("project_title", ""), "date": d.get("date", "")}
+    name = s["file_pattern"] or "{number}"
+    for k, v in vals.items():
+        name = name.replace("{%s}" % k, str(v or ""))
+    base = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
+    return (re.sub(r"[^A-Za-z0-9._-]+", "_", base).strip("_") or "document") + ext
+
+
+# ---------- pages and settings ----------
+@app.route("/")
+def index():
+    try:
+        load_lists()          # makes pricelist/pricelist.xlsx on the first start
+    except Exception as e:
+        print("price list:", repr(e), flush=True)
+    return render_template("index.html")
+
+
+def setup_errors(s):
+    if not s["company_legal"].strip():
+        return "Enter your company or business name."
+    if s["issuer_region"] not in ("CH", "EU", "OTHER"):
+        return "Choose where you are registered."
+    if s["issuer_region"] == "CH" and not s["swiss_iban"].strip():
+        return "Enter your Swiss IBAN: the Swiss QR-bill needs it."
+    if s["issuer_region"] != "CH":
+        if s["bills_swiss"] and not s["swiss_iban"].strip():
+            return "You bill Swiss clients: enter your Swiss IBAN."
+        if not s["iban"].strip():
+            return "Enter the IBAN or account number that clients outside Switzerland should pay to."
+    if s["swiss_iban"].strip() and not (s["creditor_pcode"].strip() and s["creditor_city"].strip()):
+        return "The Swiss QR-bill needs the postcode and town of the account holder."
+    return ""
+
+
+def vat_rate_list(s):
+    out = []
+    for x in re.split(r"[;,\n]+", s.get("vat_rates", "")):
+        x = x.strip().replace("%", "").replace(",", ".")
+        try:
+            if x and float(x) >= 0:
+                out.append(x)
+        except ValueError:
+            pass
+    return out
+
+
+def invoice_mode(s, country):
+    """What kind of document the setup allows for a client in this country."""
+    swiss_client = (country or "").strip().upper() == "CH"
+    if s["issuer_region"] == "CH":
+        return {"kind": "invoice", "qr": True, "currency": "CHF", "original": "off", "vat_rates": vat_rate_list(s) if s["vat_registered"] else []}
+    notice = bool(s["other_invoicing"])
+    qr = swiss_client and bool(s["bills_swiss"]) and bool(s["swiss_iban"].strip())
+    cur = "CHF" if qr else ((s["ref_currency"] if notice else s["default_currency"]) or "EUR")
+    return {"kind": "notice" if notice else "invoice", "qr": qr, "currency": cur, "original": "required" if notice else "optional", "vat_rates": []}
+
+
+@app.route("/api/invoice-mode")
+def invoice_mode_api():
+    return jsonify(invoice_mode(get_settings(), request.args.get("country", "")))
+
+
+@app.route("/api/openurl", methods=["POST"])
+def openurl_api():
+    url = (request.get_json() or {}).get("url", "")
+    if not url.startswith("https://www.google.com/maps/"):
+        return jsonify(error="Only Google Maps links can be opened from here."), 400
+    webbrowser.open(url)
+    return jsonify(ok=True)
+
+
+@app.route("/api/settings", methods=["GET", "POST"])
+def settings_api():
+    with lock:
+        if request.method == "POST":
+            body = request.get_json()
+            s = get_settings()
+            for k, v in body.items():
+                if k == "numbering":
+                    for row in v:
+                        code = row.get("code")
+                        if code in s["numbering"]:
+                            try:
+                                s["numbering"][code] = {"pattern": row["pattern"].strip() or DEFAULT_NUMBERING[code]["pattern"], "next": max(1, int(row["next"]))}
+                            except (ValueError, KeyError):
+                                pass
+                elif k in LIST_KEYS:
+                    s[k] = [x.strip() for x in (v if isinstance(v, list) else str(v).split("\n")) if x.strip()]
+                elif k in DEFAULT_SETTINGS:
+                    s[k] = v
+            s["payment_days"] = int(float(s["payment_days"] or 30))
+            for k in ("setup_done", "other_invoicing", "bills_swiss", "vat_registered"):
+                s[k] = bool(s[k])
+            if body.get("setup_done"):
+                err = setup_errors(s)
+                if err:
+                    return jsonify(error=err), 400
+            save("settings.json", s)
+        s = get_settings()
+        out = dict(s)
+        for k in LIST_KEYS:
+            out[k] = "\n".join(s[k])
+        out["numbering"] = [{"code": c, "doc": LABELS[c], "pattern": s["numbering"][c]["pattern"], "next": s["numbering"][c]["next"],
+                             "preview": ref_for(c, s)} for c in CODES]
+        return jsonify(out)
+
+
+@app.route("/api/logo", methods=["POST"])
+def logo_api():
+    d = request.get_json() or {}
+    try:
+        raw = base64.b64decode(d["data"])
+    except Exception:
+        return jsonify(error="The image could not be read."), 400
+    if not raw.startswith(b"\x89PNG"):
+        return jsonify(error="Use a PNG image (a transparent background works best)."), 400
+    with open(os.path.join(APP_DIR, "logo.png"), "wb") as f:
+        f.write(raw)
+    return jsonify(ok=True)
+
+
+@app.route("/api/logo", methods=["DELETE"])
+def logo_delete():
+    p = os.path.join(APP_DIR, "logo.png")
+    if os.path.exists(p):
+        os.remove(p)
+    return jsonify(ok=True)
+
+
+@app.route("/logo.png")
+def logo_file():
+    p = logo_path()
+    return send_from_directory(os.path.dirname(p), os.path.basename(p))
+
+
+# ---------- languages ----------
+def lang_files():
+    found = {}
+    for folder in (BUNDLED_LANGS, USER_LANGS):
+        if os.path.isdir(folder):
+            for f in sorted(os.listdir(folder)):
+                if f.endswith(".json") and not f.startswith("_"):
+                    try:
+                        with open(os.path.join(folder, f), encoding="utf-8") as fh:
+                            found[f[:-5]] = json.load(fh)
+                    except (OSError, json.JSONDecodeError):
+                        pass
+    return found
+
+
+@app.route("/api/languages")
+def languages_api():
+    return jsonify([{"code": k, "name": v.get("name", k)} for k, v in lang_files().items()])
+
+
+@app.route("/api/language-template")
+def language_template():
+    return send_from_directory(BUNDLED_LANGS, "_template.json", as_attachment=True, download_name="language_template.json")
+
+
+@app.route("/api/language/<code>")
+def language_api(code):
+    return jsonify(lang_files().get(code, {"name": "English", "strings": {}}))
+
+
+# ---------- clients ----------
+@app.route("/api/clients", methods=["GET", "POST"])
+def clients_api():
+    with lock:
+        clients = load("clients.json", [])
+        if request.method == "POST":
+            c = request.get_json()
+            for k in ("name", "city", "country"):
+                if not str(c.get(k, "")).strip():
+                    return jsonify(error=f"Client field '{k}' is required."), 400
+            c["country"] = c["country"].strip().upper()
+            if c.get("id"):
+                clients = [c if x["id"] == c["id"] else x for x in clients]
+            else:
+                c["id"] = uuid.uuid4().hex[:10]
+                clients.append(c)
+            clients.sort(key=lambda x: x["name"].lower())
+            save("clients.json", clients)
+        return jsonify(clients)
+
+
+@app.route("/api/clients/<cid>", methods=["DELETE"])
+def client_delete(cid):
+    with lock:
+        save("clients.json", [c for c in load("clients.json", []) if c["id"] != cid])
+    return jsonify(ok=True)
+
+
+# ---------- exchange rate (European Central Bank) ----------
+def ssl_contexts():
+    ctxs = []
+    try:
+        import truststore
+        ctxs.append(truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT))
+    except Exception:
+        pass
+    try:
+        import certifi
+        ctxs.append(ssl.create_default_context(cafile=certifi.where()))
+    except Exception:
+        pass
+    ctxs.append(ssl.create_default_context())
+    return ctxs
+
+
+def ecb_per_eur(cur, wanted):
+    """Units of cur per 1 EUR on the last ECB publication day on or before wanted."""
+    if cur == "EUR":
+        return Decimal(1), wanted.isoformat()
+    start = (wanted - timedelta(days=10)).isoformat()
+    url = ("https://data-api.ecb.europa.eu/service/data/EXR/D." + cur + ".EUR.SP00.A"
+           f"?startPeriod={start}&endPeriod={wanted.isoformat()}&format=csvdata")
+    req = urllib.request.Request(url, headers={"User-Agent": "ProductionStudio/1.0"})
+    last = None
+    for ctx in ssl_contexts():
+        try:
+            with urllib.request.urlopen(req, timeout=12, context=ctx) as r:
+                text = r.read().decode("utf-8-sig")
+            break
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                raise ValueError(f"The ECB publishes no rate for {cur}.")
+            last = e
+        except (ssl.SSLError, urllib.error.URLError) as e:
+            last = e
+    else:
+        raise last
+    best = None
+    for row in csv.DictReader(io.StringIO(text)):
+        d, v = row.get("TIME_PERIOD"), row.get("OBS_VALUE")
+        if d and v and d <= wanted.isoformat() and (best is None or d > best[0]):
+            best = (d, v)
+    if not best:
+        raise ValueError(f"The ECB has no rate for {cur} around that date.")
+    return Decimal(best[1]), best[0]
+
+
+@app.route("/api/rate")
+def rate_api():
+    try:
+        wanted = date.fromisoformat(request.args["date"])
+        a, b = request.args["from"].upper(), request.args["to"].upper()
+        if a == b:
+            return jsonify(rate="1", rate_date=wanted.isoformat())
+        pa, da = ecb_per_eur(a, wanted)       # a per EUR
+        pb, db = ecb_per_eur(b, wanted)       # b per EUR
+        rate = (pb / pa).quantize(Decimal("0.000001"))
+        return jsonify(rate=str(rate), rate_date=min(da, db))
+    except Exception as e:
+        print("rate lookup failed:", repr(e), flush=True)
+        reason = getattr(e, "reason", e)
+        if isinstance(e, ValueError):
+            msg = str(e)
+        elif isinstance(reason, ssl.SSLError):
+            msg = "Could not make a secure connection to the ECB (a firewall or antivirus may be blocking it)."
+        elif isinstance(reason, (socket.gaierror, ConnectionError, TimeoutError)):
+            msg = "No internet connection."
+        else:
+            msg = "The ECB did not answer."
+        return jsonify(error=msg + " Type the rate in the box instead."), 502
+
+
+# ---------- read values from an original invoice PDF ----------
+AMOUNT = r"(\d{1,3}(?:[ .\u202f']\d{3})*[.,]\d{2}|\d+[.,]\d{2})"
+
+
+def to_amount(txt):
+    t = re.sub(r"[ \u202f']", "", txt)
+    if "," in t and "." in t:
+        t = t.replace(".", "").replace(",", ".") if t.rfind(",") > t.rfind(".") else t.replace(",", "")
+    else:
+        t = t.replace(",", ".")
+    return t
+
+
+def extract_invoice(text):
+    out = {}
+    m = re.search(r"(?:invoice|facture|fatura|factura|ft|fr|fs|rechnung)\s*(?:no\.?|n[.°ºo]*|nr\.?|#)?\s*[:\-]?\s*([A-Z]{0,5}\s?\d{1,6}\s?[/\-]\s?\d{1,8}|[A-Z]{1,5}[\- ]?\d{3,})", text, re.I)
+    if m:
+        out["number"] = re.sub(r"\s+", " ", m.group(1)).strip()
+    m = re.search(r"\b(\d{4}-\d{2}-\d{2})\b", text) or re.search(r"\b(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})\b", text)
+    if m:
+        out["date"] = m.group(1) if len(m.groups()) == 1 else f"{m.group(3)}-{int(m.group(2)):02d}-{int(m.group(1)):02d}"
+    cur = None
+    for code in ["EUR", "CHF", "USD", "GBP", "CAD", "AUD", "SEK", "NOK", "DKK", "PLN", "BRL", "JPY"]:
+        if re.search(r"\b%s\b" % code, text):
+            cur = code
+            break
+    if not cur:
+        cur = "EUR" if "€" in text else ("USD" if "$" in text else ("GBP" if "£" in text else None))
+    if cur:
+        out["currency"] = cur
+    totals = []
+    for line in text.splitlines():
+        if re.search(r"total|montant|amount due|a pagar|importe|gesamt|to pay", line, re.I) and not re.search(r"sub\s?total|total (sem|sans|excl|net)", line, re.I):
+            amts = re.findall(AMOUNT, line)
+            if amts:
+                totals.append(to_amount(amts[-1]))
+    if totals:
+        out["total"] = max(totals, key=lambda x: Decimal(x))
+    vat = []
+    for line in text.splitlines():
+        if re.search(r"\b(iva|vat|tva|mwst|tax|impuesto|imposto)\b", line, re.I):
+            p = re.search(r"(\d{1,2}(?:[.,]\d{1,2})?)\s?%", line)
+            a = re.findall(AMOUNT, line)
+            vat.append({"line": re.sub(r"\s+", " ", line).strip()[:90], "rate": p.group(1) if p else "", "amount": to_amount(a[-1]) if a else ""})
+    if vat:
+        out["tax"] = vat[:4]
+    return out
+
+
+@app.route("/api/extract-pdf", methods=["POST"])
+def extract_pdf_api():
+    try:
+        raw = base64.b64decode((request.get_json() or {})["data"])
+        from pypdf import PdfReader
+        r = PdfReader(io.BytesIO(raw))
+        if r.is_encrypted and not r.decrypt(""):
+            raise ValueError("The PDF is password protected.")
+        text = "\n".join((p.extract_text() or "") for p in r.pages[:3])
+    except ValueError as e:
+        return jsonify(error=str(e)), 400
+    except Exception as e:
+        return jsonify(error=f"The PDF could not be read ({e})."), 400
+    if len(text.strip()) < 20:
+        return jsonify(error="This PDF has no readable text (it may be a scan). Type the values by hand."), 400
+    return jsonify(found=extract_invoice(text))
+
+
+# ---------- invoices ----------
+def merge_pdfs(notice_path, original_bytes, out_path, title, author):
+    try:
+        from pypdf import PdfReader, PdfWriter
+        original = PdfReader(io.BytesIO(original_bytes))
+        if original.is_encrypted and not original.decrypt(""):
+            raise ValueError("The original PDF is password protected.")
+        writer = PdfWriter()
+        for page in PdfReader(notice_path).pages:
+            writer.add_page(page)
+        for page in original.pages:
+            writer.add_page(page)
+        writer.add_metadata({"/Title": title, "/Author": author})
+        with open(out_path, "wb") as f:
+            writer.write(f)
+    except ValueError:
+        raise
+    except Exception as e:
+        raise ValueError(f"The original PDF could not be added ({e}).")
+
+
+@app.route("/api/invoices")
+def invoices_api():
+    return jsonify(load("invoices.json", []))
+
+
+@app.route("/api/invoice", methods=["POST"])
+def invoice_create():
+    d = request.get_json()
+    with lock:
+        s = get_settings()
+        invoice_pdf.LOGO = logo_path()
+        apply_pdf_fonts(s)
+        try:
+            c = d.get("client") or {}
+            client = {k: str(c.get(k, "")).strip() for k in ("name", "uid", "vat", "street", "house_num", "pcode", "city", "country")}
+            for k, label in (("name", "company name"), ("city", "town"), ("country", "country code")):
+                if not client[k]:
+                    raise ValueError(f"Enter the client's {label}.")
+            client["country"] = client["country"].upper()
+            client["id"] = c.get("id") or ""
+            mode = invoice_mode(s, client["country"])
+            if mode["qr"] and not client["pcode"]:
+                raise ValueError("Enter the client's postcode: the Swiss QR-bill needs it.")
+            items = [i for i in d.get("items", []) if str(i.get("desc", "")).strip()]
+            if not items:
+                raise ValueError("Add at least one line.")
+            try:
+                [Decimal(str(i["amount"]).replace(",", ".")) for i in items]
+                [Decimal(str(t["amount"]).replace(",", ".")) for t in d.get("tax_lines", []) if str(t.get("label", "")).strip()]
+                if str(d.get("rate", "")).strip():
+                    if Decimal(str(d["rate"]).replace(",", ".")) <= 0:
+                        raise ValueError("The exchange rate must be above zero.")
+            except (InvalidOperation, KeyError):
+                raise ValueError("An amount or the exchange rate is not a valid number.")
+            if str(d.get("rate", "")).strip() and not str(d.get("ref_currency", "")).strip():
+                raise ValueError("Enter the currency of the original invoice.")
+            if mode["original"] == "required" and not d.get("original_pdf"):
+                raise ValueError("Attach the original invoice PDF: your setup says your invoices are issued in another program, so this document is a payment notice.")
+            if mode["original"] == "required" and not str(d.get("original_no", "")).strip():
+                raise ValueError("Enter the original invoice number.")
+            cur_in = (d.get("currency") or "").strip().upper()
+            if mode["original"] == "required" and cur_in and cur_in != (d.get("ref_currency") or "").strip().upper() and not str(d.get("rate", "")).strip():
+                raise ValueError("The notice is in a different currency from the original invoice. Get the ECB rate or type it.")
+            if s["issuer_region"] == "CH" and (d.get("currency") or "CHF").upper() != "CHF":
+                raise ValueError("Swiss invoices are in CHF.")
+            orig_bytes = None
+            if d.get("original_pdf"):
+                try:
+                    orig_bytes = base64.b64decode(d["original_pdf"])
+                except Exception:
+                    raise ValueError("The original PDF could not be read.")
+                if not orig_bytes.startswith(b"%PDF"):
+                    raise ValueError("The attached file is not a PDF.")
+                if len(orig_bytes) > 20 * 1024 * 1024:
+                    raise ValueError("The original PDF is larger than 20 MB.")
+            data = {k: v for k, v in d.items() if k != "original_pdf"}
+            data.update(items=items, client=client, rate=str(d.get("rate", "")).replace(",", "."), kind=mode["kind"], qr=mode["qr"])
+            if (d.get("currency") or "").strip().upper() == (d.get("ref_currency") or "").strip().upper():
+                data["rate"] = ""      # same currency: no conversion line
+            vr = str(d.get("vat_rate", "")).strip()
+            if vr and mode["vat_rates"]:
+                sub = sum(Decimal(str(i["amount"]).replace(",", ".")) for i in items)
+                vw = {"en": "VAT", "fr": "TVA", "pt": "IVA", "es": "IVA"}.get(d.get("lang"), "VAT")
+                amt = (sub * Decimal(vr) / Decimal(100)).quantize(Decimal("0.01"))
+                data["tax_lines"] = list(data.get("tax_lines") or []) + [{"label": f"{vw} {vr}%", "amount": str(amt)}]
+            for t in data.get("tax_lines", []):
+                t["amount"] = str(t["amount"]).replace(",", ".")
+            for i in data["items"]:
+                i["amount"] = str(i["amount"]).replace(",", ".")
+            fname = file_name(s, d["number"], {"client": client["name"], "date": d.get("date", "")}, ".pdf")
+            out_path = os.path.join(OUT, fname)
+            if orig_bytes:
+                tmp = out_path + ".notice.tmp"
+                try:
+                    res = invoice_pdf.build_invoice(data, s, tmp)
+                    merge_pdfs(tmp, orig_bytes, out_path, d["number"], s["company_legal"])
+                finally:
+                    if os.path.exists(tmp):
+                        os.remove(tmp)
+            else:
+                res = invoice_pdf.build_invoice(data, s, out_path)
+        except PermissionError:
+            return jsonify(error="That PDF is open in another program. Close it and generate again."), 400
+        except ValueError as e:
+            return jsonify(error=str(e)), 400
+        bump(s, "INV", d["number"])
+        history = [h for h in load("invoices.json", []) if h["number"] != d["number"]]
+        history.insert(0, {"number": d["number"], "date": d["date"], "client": client["name"], "currency": d.get("currency", ""),
+                           "total": res["total"], "eq": res["eq"], "kind": mode["kind"], "ref_currency": d.get("ref_currency", ""),
+                           "original_no": d.get("original_no", ""), "file": fname, "saved": datetime.now().isoformat(timespec="seconds"),
+                           "merged": bool(orig_bytes), "form": {k: v for k, v in d.items() if k != "original_pdf"}})
+        save("invoices.json", history)
+        clients = load("clients.json", [])
+        client_id = client["id"]
+        if d.get("save_client"):
+            match = (next((x for x in clients if x["id"] == client_id), None)
+                     or next((x for x in clients if x["name"].lower() == client["name"].lower()), None))
+            rec = dict(client, id=match["id"] if match else uuid.uuid4().hex[:10], lang=d.get("lang", ""))
+            clients = [rec if x["id"] == rec["id"] else x for x in clients] if match else clients + [rec]
+            clients.sort(key=lambda x: x["name"].lower())
+            save("clients.json", clients)
+            client_id = rec["id"]
+        return jsonify(file=fname, client_id=client_id, clients=clients, merged=bool(orig_bytes), counters=get_settings()["numbering"], **res)
+
+
+
+# ---------- fonts folder ----------
+def _font_names(path):
+    """Reads the font's own family and style from the file (TrueType or OpenType). Returns None if the file is not a font."""
+    import struct
+    try:
+        with open(path, "rb") as f:
+            head = f.read(12)
+            tag = head[:4]
+            if tag == b"ttcf":
+                f.seek(12); off = struct.unpack(">I", f.read(4))[0]; f.seek(off); head = f.read(12); tag = head[:4]
+            if tag not in (b"\x00\x01\x00\x00", b"OTTO", b"true"):
+                return None
+            n = struct.unpack(">H", head[4:6])[0]
+            table = None
+            for _ in range(n):
+                rec = f.read(16)
+                if rec[:4] == b"name":
+                    table = struct.unpack(">II", rec[8:16])
+            if not table:
+                return None
+            f.seek(table[0]); data = f.read(table[1])
+        cnt, soff = struct.unpack(">HH", data[2:6])
+        names = {}
+        for i in range(cnt):
+            pid, eid, lid, nid, ln, o = struct.unpack(">HHHHHH", data[6 + i * 12: 18 + i * 12])
+            raw = data[soff + o: soff + o + ln]
+            try:
+                txt = raw.decode("utf-16-be") if pid in (0, 3) else raw.decode("mac_roman")
+            except Exception:
+                continue
+            if txt and (nid not in names or pid == 3):
+                names[nid] = txt
+        return {"family": names.get(1, ""), "style": names.get(2, "Regular"), "ttf": tag != b"OTTO"}
+    except Exception:
+        return None
+
+
+def scan_fonts():
+    out = []
+    try:
+        files = sorted(os.listdir(USER_FONTS))
+    except OSError:
+        return out
+    for fn in files:
+        if not fn.lower().endswith((".ttf", ".otf")):
+            continue
+        info = _font_names(os.path.join(USER_FONTS, fn))
+        if info and info["family"]:
+            out.append({"file": fn, "family": info["family"], "style": info["style"], "ttf": info["ttf"]})
+    return out
+
+
+def apply_pdf_fonts(s):
+    """The invoice PDF uses the fonts from the fonts folder that are chosen in Settings. Otherwise it keeps the bundled Carlito."""
+    found = scan_fonts()
+
+    def pick(family, *styles):
+        for st in styles:
+            for x in found:
+                if x["family"] == family and x["ttf"] and x["style"].lower() == st:
+                    return os.path.join(USER_FONTS, x["file"])
+        return None
+    choice = {}
+    body = s.get("font_body")
+    reg = pick(body, "regular", "book", "roman", "normal")
+    if reg:
+        choice["Body"] = reg
+        choice["BodyB"] = pick(body, "bold") or reg
+        choice["BodyI"] = pick(body, "italic", "regular") or reg
+    t = s.get("font_title"); tf = pick(t, "bold", "regular", "book")
+    if tf:
+        choice["Title"] = tf
+    sb = s.get("font_sub"); sf = pick(sb, "bold", "regular", "book")
+    if sf:
+        choice["Sub"] = sf
+    invoice_pdf.set_fonts(choice)
+
+
+@app.route("/api/fonts")
+def fonts_api():
+    found = scan_fonts()
+    return jsonify(fonts=found, families=sorted({x["family"] for x in found}))
+
+# ---------- production documents ----------
+@app.route("/api/doctypes")
+def doctypes_api():
+    fams = sorted({x["family"] for x in scan_fonts()})
+    form = []
+    for f in SETTINGS_FORM:
+        if f.get("k") in ("font_title", "font_sub", "font_body"):
+            f = dict(f); f["opts"] = fams + [o for o in f["opts"] if o not in fams]
+        form.append(f)
+    return jsonify(schemas=SCHEMAS, labels=LABELS, codes=CODES, settings_form=form, currencies=CURRENCIES)
+
+
+@app.route("/api/next/<code>")
+def next_api(code):
+    if code not in DEFAULT_NUMBERING:
+        return jsonify(error="Unknown document type."), 404
+    return jsonify(number=ref_for(code))
+
+
+PL_FILE = os.path.join(PRICE, "pricelist.xlsx")
+
+
+def tiers_of(s):
+    return (s["tier_1"], s["tier_2"], s["tier_3"])
+
+
+def load_lists():
+    """Reads pricelist/pricelist.xlsx every time, so changes made in Excel show up at once."""
+    os.makedirs(PRICE, exist_ok=True)
+    s = get_settings()
+    if not os.path.exists(PL_FILE):
+        pricelist.export_xlsx(PL_FILE, pricelist.sample_lists(), tiers_of(s))
+    with open(PL_FILE, "rb") as f:
+        return pricelist.parse_file("pricelist.xlsx", f.read(), s["default_currency"] or "EUR")
+
+
+def save_lists(lists):
+    """Writes the lists back to the same Excel file, in the standard layout, after keeping a dated backup."""
+    s = get_settings()
+    if os.path.exists(PL_FILE):
+        bdir = os.path.join(DATA, "pricelist_backups")
+        os.makedirs(bdir, exist_ok=True)
+        shutil.copy(PL_FILE, os.path.join(bdir, "pricelist_" + datetime.now().strftime("%Y%m%d_%H%M%S") + ".xlsx"))
+        for old in sorted(os.listdir(bdir))[:-20]:
+            os.remove(os.path.join(bdir, old))
+    pricelist.export_xlsx(PL_FILE, lists, tiers_of(s))
+
+
+@app.route("/api/pricelist")
+def pricelist_api():
+    try:
+        lists = load_lists()
+    except Exception as e:
+        return jsonify(error=f"The price list could not be read ({e}). Close it in Excel and try again."), 400
+    s = get_settings()
+    return jsonify(rows=pricelist.flatten(lists), lists=lists, tiers=list(tiers_of(s)), currencies=list(lists), types=pricelist.TYPES, prefix=pricelist.PREFIX)
+
+
+@app.route("/api/pricelist/save", methods=["POST"])
+def pricelist_save():
+    lists = (request.get_json() or {}).get("lists")
+    if not isinstance(lists, dict):
+        return jsonify(error="Nothing to save."), 400
+    clean = {}
+    for cur, rows in lists.items():
+        cur = str(cur).strip().upper()
+        if not re.fullmatch(r"[A-Z]{3}", cur):
+            return jsonify(error=f"'{cur}' is not a currency code (three letters, for example EUR)."), 400
+        clean[cur] = [pricelist._clean(r) for r in rows if str(r.get("name", "")).strip()]
+    try:
+        with lock:
+            save_lists(clean)
+    except PermissionError:
+        return jsonify(error="The price list is open in Excel. Close it there, then save again."), 400
+    return jsonify(ok=True, currencies=list(clean))
+
+
+@app.route("/api/docs")
+def docs_history_api():
+    return jsonify(load("docs.json", []))
+
+
+@app.route("/api/doc/<code>", methods=["POST"])
+def doc_create(code):
+    if code not in SCHEMAS:
+        return jsonify(error="Unknown document type."), 404
+    d = request.get_json() or {}
+    with lock:
+        s = get_settings()
+        number = (d.get("number") or "").strip() or ref_for(code, s)
+        d["number"] = number
+        label = (d.get("client") or d.get("project_title") or d.get("production_title") or d.get("title") or "").strip()
+        fname = file_name(s, number, d, ".docx")
+        extra_files = []
+        try:
+            logo = logo_path() if os.path.exists(logo_path()) else None
+            if code == "CLSHT" and d.get("variant") == "Both files":
+                base_name, ext = os.path.splitext(fname)
+                fname = base_name + "_crew" + ext
+                media = base_name + "_media" + ext
+                build_doc(code, dict(d, variant="Without the media backup page"), s, logo, os.path.join(DOCS, fname))
+                build_doc(code, dict(d, variant="Media backup page only"), s, logo, os.path.join(DOCS, media))
+                extra_files = [media]
+            else:
+                build_doc(code, d, s, logo, os.path.join(DOCS, fname))
+        except PermissionError:
+            return jsonify(error="That file is open in Word. Close it and generate again."), 400
+        except ValueError as e:
+            return jsonify(error=str(e)), 400
+        except Exception as e:
+            return jsonify(error=f"The document could not be built: {e}"), 400
+        bump(s, code, number)
+        hist = [h for h in load("docs.json", []) if h["number"] != number]
+        hist.insert(0, {"number": number, "code": code, "label": label, "file": fname,
+                        "saved": datetime.now().isoformat(timespec="seconds"), "form": d})
+        save("docs.json", hist)
+        return jsonify(file=fname, files=[fname] + extra_files, number=number, counters=get_settings()["numbering"])
+
+
+@app.route("/api/open", methods=["POST"])
+def open_api():
+    body = request.get_json() or {}
+    name = body.get("file")
+    base = {"documents": DOCS, "pricelist": PRICE, "languages": USER_LANGS, "fonts": USER_FONTS}.get(body.get("dir"), OUT)
+    target = os.path.join(base, os.path.basename(name)) if name else base
+    if not os.path.exists(target):
+        return jsonify(error="File not found."), 404
+    try:
+        if os.name == "nt":
+            os.startfile(target)
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", target])
+        else:
+            subprocess.Popen(["xdg-open", target])
+    except Exception as e:
+        return jsonify(error=str(e)), 500
+    return jsonify(ok=True)
+
+
+@app.route("/manual")
+def manual():
+    return send_from_directory(os.path.join(RES_DIR, "static"), "manual.pdf")
+
+
+@app.route("/pdf/<path:name>")
+def pdf(name):
+    return send_from_directory(OUT, name)
+
+
+# ---------- window ----------
+def free_port():
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    port = sock.getsockname()[1]
+    sock.close()
+    return port
+
+
+def serve(port):
+    import logging
+    logging.getLogger("werkzeug").setLevel(logging.ERROR)
+    app.run(host="127.0.0.1", port=port, debug=False, use_reloader=False, threaded=True)
+
+
+def wait_ready(port, timeout=20):
+    end = time.time() + timeout
+    while time.time() < end:
+        try:
+            socket.create_connection(("127.0.0.1", port), timeout=0.5).close()
+            return True
+        except OSError:
+            time.sleep(0.2)
+    return False
+
+
+def message(text):
+    if os.name == "nt":
+        import ctypes
+        ctypes.windll.user32.MessageBoxW(0, text, "Production Studio", 0x10)
+    else:
+        print(text)
+
+
+def find_chrome():
+    if os.name == "nt":
+        for env in ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA"):
+            base = os.environ.get(env)
+            if base:
+                p = os.path.join(base, "Google", "Chrome", "Application", "chrome.exe")
+                if os.path.exists(p):
+                    return p
+        return None
+    mac = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+    if sys.platform == "darwin" and os.path.exists(mac):
+        return mac
+    return shutil.which("google-chrome") or shutil.which("chromium")
+
+
+def chrome_window(url):
+    chrome = find_chrome()
+    if not chrome:
+        return False
+    subprocess.Popen([chrome, f"--app={url}", f"--user-data-dir={os.path.join(DATA, 'window_profile')}",
+                      "--window-size=1400,900", "--no-first-run", "--no-default-browser-check"]).wait()
+    return True
+
+
+def main():
+    if getattr(sys, "frozen", False) or sys.stdout is None:
+        sys.stdout = sys.stderr = open(os.path.join(APP_DIR, "studio.log"), "a", encoding="utf-8", buffering=1)
+    port = free_port()
+    url = f"http://127.0.0.1:{port}"
+    threading.Thread(target=serve, args=(port,), daemon=True).start()
+    if not wait_ready(port):
+        message("The program could not start. Details are in studio.log next to the program.")
+        sys.exit(1)
+    shown = False
+    try:
+        import webview
+        webview.create_window("Production Studio", url, width=1400, height=900, min_size=(1100, 700), background_color="#000000")
+        webview.start(gui="edgechromium" if os.name == "nt" else None)
+        shown = True
+    except Exception as e:
+        print("Own window not available:", repr(e))
+    if not shown:
+        shown = chrome_window(url)
+    if not shown:
+        webbrowser.open(url)
+        print("The program is open in your browser. Close this window to quit.", flush=True)
+        try:
+            while True:
+                time.sleep(1)
+        except KeyboardInterrupt:
+            pass
+    os._exit(0)
+
+
+if __name__ == "__main__":
+    main()

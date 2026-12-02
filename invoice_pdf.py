@@ -1,0 +1,328 @@
+"""Invoice / payment notice PDF in any currency. Optional Swiss QR-bill. Fonts are bundled (Carlito, OFL)."""
+import io
+import os
+from datetime import date
+from decimal import Decimal, ROUND_HALF_UP
+
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.utils import simpleSplit
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.pdfgen import canvas
+
+BASE = os.environ.get("PS_RES") or os.path.dirname(os.path.abspath(__file__))
+FONTS = os.path.join(BASE, "static", "fonts")
+LOGO = os.path.join(BASE, "static", "logo.png")      # app.py points this at the user's logo
+
+_DEFAULT_FONTS = {"Body": "Carlito-Regular.ttf", "BodyB": "Carlito-Bold.ttf", "BodyI": "Carlito-Italic.ttf", "Title": "Carlito-Bold.ttf", "Sub": "Carlito-Bold.ttf"}
+
+
+F_TITLE, F_SUB = "BodyB", "BodyB"
+
+
+def set_fonts(choice=None):
+    """choice = {"Body": path, "BodyB": path, "BodyI": path, "Title": path, "Sub": path}. Anything missing or broken falls back to Carlito.
+    Roles that use the same file share one registered font, because the PDF cannot hold the same font twice."""
+    global F_TITLE, F_SUB
+    choice = choice or {}
+    done, alias = {}, {}
+    for name, file in _DEFAULT_FONTS.items():
+        path = choice.get(name) or os.path.join(FONTS, file)
+        try:
+            font = TTFont(name, path)
+        except Exception:
+            path = os.path.join(FONTS, file)
+            font = TTFont(name, path)
+        if path in done:
+            alias[name] = done[path]
+            continue
+        done[path] = name; alias[name] = name
+        pdfmetrics._fonts[name] = font          # registerFont keeps the first font of a name, so the entry is replaced directly
+    F_TITLE, F_SUB = alias["Title"], alias["Sub"]
+
+
+set_fonts()
+
+W, H = A4
+ML, MR = 54, W - 54
+GREY = (0.72, 0.72, 0.72)
+PAYMENT_TOP = 105 * 72 / 25.4
+
+MONTHS = {
+    "fr": ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"],
+    "en": ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
+    "pt": ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"],
+    "es": ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"],
+}
+LABELS = {
+    "en": dict(notice_title="PAYMENT NOTICE", notice_text="This is a payment notice, not an invoice. The original invoice is attached after this page.", vatword="VAT", title="INVOICE", ref="Reference", date="Date", due="Due date", provider="From", client="Bill to", uid="Reg. no.", vat="VAT no.", taxid="Tax ID",
+               detail="Details", desc="Description", amount="Amount", subtotal="Subtotal", total="TOTAL DUE", taxnote="Tax note",
+               original="Original invoice no.", rate="Exchange rate of", equiv="Equivalent of the total", pay="Payment details",
+               holder="Account holder", bank="Bank", iban="IBAN / account", bic="BIC / SWIFT", payref="Payment reference", src="Reference rate: European Central Bank"),
+    "fr": dict(notice_title="AVIS DE PAIEMENT", notice_text="Ceci est un avis de paiement, pas une facture. La facture d'origine suit cette page.", vatword="TVA", title="FACTURE", ref="Référence", date="Date", due="Échéance", provider="Prestataire", client="Client", uid="N° IDE", vat="N° TVA", taxid="N° fiscal",
+               detail="Détail", desc="Description", amount="Montant", subtotal="Sous-total", total="TOTAL À PAYER", taxnote="Mention fiscale",
+               original="Facture d'origine n°", rate="Taux du", equiv="Contre-valeur du total", pay="Coordonnées de paiement",
+               holder="Titulaire", bank="Banque", iban="IBAN / compte", bic="BIC / SWIFT", payref="Référence de paiement", src="Taux de référence : Banque centrale européenne"),
+    "pt": dict(notice_title="AVISO DE PAGAMENTO", notice_text="Este documento é um aviso de pagamento, não uma fatura. A fatura original segue em anexo após esta página.", vatword="IVA", title="FATURA", ref="Referência", date="Data", due="Vencimento", provider="Prestador", client="Cliente", uid="N.º registo", vat="N.º IVA", taxid="NIF",
+               detail="Detalhe", desc="Descrição", amount="Montante", subtotal="Subtotal", total="TOTAL A PAGAR", taxnote="Nota fiscal",
+               original="Fatura de origem n.º", rate="Taxa de", equiv="Contravalor do total", pay="Dados de pagamento",
+               holder="Titular", bank="Banco", iban="IBAN / conta", bic="BIC / SWIFT", payref="Referência de pagamento", src="Taxa de referência: Banco Central Europeu"),
+    "es": dict(notice_title="AVISO DE PAGO", notice_text="Este documento es un aviso de pago, no una factura. La factura original se adjunta tras esta página.", vatword="IVA", title="FACTURA", ref="Referencia", date="Fecha", due="Vencimiento", provider="Emisor", client="Cliente", uid="N.º registro", vat="N.º IVA", taxid="NIF",
+               detail="Detalle", desc="Descripción", amount="Importe", subtotal="Subtotal", total="TOTAL A PAGAR", taxnote="Nota fiscal",
+               original="Factura de origen n.º", rate="Tipo del", equiv="Contravalor del total", pay="Datos de pago",
+               holder="Titular", bank="Banco", iban="IBAN / cuenta", bic="BIC / SWIFT", payref="Referencia de pago", src="Tipo de referencia: Banco Central Europeo"),
+}
+COUNTRIES = {"CH": "Switzerland", "PT": "Portugal", "FR": "France", "DE": "Germany", "IT": "Italy", "ES": "Spain", "GB": "United Kingdom", "US": "United States",
+             "LI": "Liechtenstein", "BE": "Belgium", "NL": "Netherlands", "LU": "Luxembourg", "AT": "Austria"}
+
+
+def d2(x):
+    return Decimal(str(x).replace(",", ".")).quantize(Decimal("0.01"), ROUND_HALF_UP)
+
+
+def fm(x, lang):
+    s = f"{abs(x):,.2f}"
+    if lang in ("pt", "es"):
+        return s.replace(",", "X").replace(".", ",").replace("X", ".")
+    if lang == "fr":
+        return s.replace(",", " ").replace(".", ",")
+    return s
+
+
+def fdate(iso, lang):
+    d = date.fromisoformat(iso)
+    day = "1er" if (lang == "fr" and d.day == 1) else str(d.day)
+    return f"{day} {MONTHS[lang][d.month - 1]} {d.year}"
+
+
+def hexrgb(h, default):
+    h = (h or default).lstrip("#")
+    try:
+        return tuple(int(h[i:i + 2], 16) / 255 for i in (0, 2, 4))
+    except ValueError:
+        return hexrgb(default, default)
+
+
+def build_invoice(data, s, out_path):
+    lang = data["lang"] if data.get("lang") in LABELS else "en"
+    L = LABELS[lang]
+    cur = (data.get("currency") or "EUR").upper()
+    ACC, DARK = hexrgb(s.get("color_accent"), "C8102E"), hexrgb(s.get("color_dark"), "111111")
+    client = data["client"]
+    items = [(i["desc"], d2(i["amount"])) for i in data["items"]]
+    taxes = [(t["label"], d2(t["amount"])) for t in data.get("tax_lines", []) if str(t.get("label", "")).strip()]
+    sub = sum((a for _, a in items), Decimal("0"))
+    total = sub + sum((a for _, a in taxes), Decimal("0"))
+    if total <= 0:
+        raise ValueError("The total must be greater than zero.")
+    rate = Decimal(str(data["rate"])) if str(data.get("rate", "")).strip() else None
+    ref_cur = (data.get("ref_currency") or "").upper()
+    eq = (total * rate).quantize(Decimal("0.01"), ROUND_HALF_UP) if rate else None
+
+    c = canvas.Canvas(out_path, pagesize=A4)
+    c.setTitle(data["number"])
+    c.setAuthor(s.get("company_legal", ""))
+    top = lambda t: H - t
+
+    # header
+    if os.path.exists(LOGO):
+        c.drawImage(LOGO, ML, top(28 + 36), width=170, height=36, mask="auto", preserveAspectRatio=True, anchor="sw")
+    c.setFillColorRGB(0, 0, 0)
+    c.setFont("Body", 9.0)
+    y = 33
+    for line in [x for x in s.get("header_lines", []) if x.strip()]:
+        c.drawRightString(MR, top(y), line)
+        y += 11
+    c.setFillColorRGB(*ACC)
+    c.setFont("BodyB", 9.0)
+    for line in [x for x in s.get("header_red_lines", []) if x.strip()]:
+        c.drawRightString(MR, top(y), line)
+        y += 11
+    c.setStrokeColorRGB(*ACC)
+    c.setLineWidth(2)
+    c.line(ML, top(70), MR - 2, top(70))
+
+    # title and reference line
+    c.setFillColorRGB(0, 0, 0)
+    c.setFont(F_TITLE, 15)
+    c.drawString(ML, top(104), (data.get("doc_title") or (L["notice_title"] if data.get("kind") == "notice" else L["title"])).upper())
+    x = ML
+    for font, text in [("BodyB", L["ref"] + " : "), ("Body", data["number"] + "   |   "),
+                       ("BodyB", L["date"] + " : "), ("Body", fdate(data["date"], lang) + "   |   "),
+                       ("BodyB", L["due"] + " : "), ("Body", fdate(data["due"], lang))]:
+        c.setFont(font, 10)
+        c.drawString(x, top(124), text)
+        x += pdfmetrics.stringWidth(text, font, 10)
+
+    if data.get("kind") == "notice":
+        c.setFont("BodyI", 9)
+        c.setFillColorRGB(0.3, 0.3, 0.3)
+        c.drawString(ML, top(139), L["notice_text"])
+        c.setFillColorRGB(0, 0, 0)
+    # provider and client
+    ty = 158
+    c.setFont(F_SUB, 11)
+    c.drawString(ML, top(ty), L["provider"])
+    c.drawString(310, top(ty), L["client"])
+    left = [("BodyB", s.get("company_legal", ""))]
+    for ln in simpleSplit(s.get("legal_address", ""), "Body", 10, 230):
+        left.append(("Body", ln))
+    if s.get("tax_id"):
+        left.append(("Body", f"{L['taxid']} : {s['tax_id']}"))
+    right = [("BodyB", t) for t in simpleSplit(client["name"], "BodyB", 10, MR - 310)]
+    street = (client.get("street", "") + " " + client.get("house_num", "")).strip()
+    if street:
+        right.append(("Body", street))
+    right.append(("Body", f"{client['pcode']} {client['city']}, {COUNTRIES.get(client['country'], client['country'])}"))
+    if client.get("uid"):
+        right.append(("Body", f"{L['uid']} : {client['uid']}"))
+    if client.get("vat"):
+        right.append(("Body", f"{L['vat']} : {client['vat']}"))
+    for col_x, col in ((ML, left), (310, right)):
+        yy = ty + 17
+        for font, text in col:
+            c.setFont(font, 10)
+            c.drawString(col_x, top(yy), text)
+            yy += 13
+    y = ty + 17 + 13 * max(len(left), len(right)) + 18
+
+    # items
+    c.setFont(F_SUB, 11)
+    c.drawString(ML, top(y), L["detail"])
+    y += 9
+    c.setFillColorRGB(*DARK)
+    c.rect(ML, top(y + 23), MR - ML, 23, stroke=0, fill=1)
+    c.setFillColorRGB(1, 1, 1)
+    c.setFont("BodyB", 10)
+    c.drawString(ML + 6, top(y + 15.5), L["desc"])
+    c.drawRightString(MR - 6, top(y + 15.5), f"{L['amount']} ({cur})")
+    y += 23
+    c.setFillColorRGB(0, 0, 0)
+
+    def row(desc, amt, bold=False):
+        nonlocal y
+        lines = simpleSplit(desc, "BodyB" if bold else "Body", 10, 360)
+        h = max(24, len(lines) * 12 + 12)
+        c.setFont("BodyB" if bold else "Body", 10)
+        for i, ln in enumerate(lines):
+            c.drawString(ML + 6, top(y + 6 + 10 + i * 12) if h > 24 else top(y + h / 2 + 3.5), ln)
+        c.drawRightString(MR - 6, top(y + h / 2 + 3.5), ("– " if amt < 0 else "") + fm(amt, lang))
+        y += h
+        c.setStrokeColorRGB(*GREY)
+        c.setLineWidth(0.5)
+        c.line(ML, top(y), MR, top(y))
+
+    for desc, amt in items:
+        row(desc, amt)
+    if taxes:
+        row(L["subtotal"], sub, bold=True)
+        for label, amt in taxes:
+            row(label, amt)
+    c.setStrokeColorRGB(0, 0, 0)
+    c.setLineWidth(0.8)
+    c.line(ML, top(y + 2), MR, top(y + 2))
+    c.setFont("BodyB", 12)
+    c.drawString(ML + 6, top(y + 22), (data.get("total_label") or L["total"]))
+    c.drawRightString(MR - 6, top(y + 22), f"{cur} {fm(total, lang)}")
+    y += 30
+
+    for txt, font in ((data.get("note"), "BodyI"),):
+        if txt:
+            c.setFont(font, 10)
+            y += 12
+            for ln in simpleSplit(txt, font, 10, MR - ML):
+                c.drawString(ML, top(y), ln)
+                y += 12.5
+    if data.get("tax_note"):
+        y += 14
+        c.setFont("BodyB", 9)
+        c.drawString(ML, top(y), L["taxnote"])
+        c.setFont("Body", 9.5)
+        for ln in simpleSplit(data["tax_note"], "Body", 9.5, MR - 150):
+            c.drawString(150, top(y), ln)
+            y += 11.5
+    y += 16
+
+    # original invoice and rate
+    if data.get("original_no") or eq:
+        rows = []
+        if data.get("original_no"):
+            rows.append((L["original"], data["original_no"]))
+        if eq:
+            rows.append((f"{L['rate']} {fdate(data['rate_date'], lang)}", f"1 {cur} = {rate} {ref_cur}"))
+            rows.append((L["equiv"], f"{ref_cur} {fm(eq, lang)}"))
+        for label, value in rows:
+            c.setFillColorRGB(0, 0, 0)
+            c.setFont("BodyB", 9)
+            c.drawString(ML, top(y), label)
+            c.setFont("Body", 10)
+            c.drawString(256, top(y), value)
+            c.setStrokeColorRGB(0, 0, 0)
+            c.setLineWidth(0.5)
+            c.line(254, top(y + 5), MR, top(y + 5))
+            y += 20
+        if eq:
+            c.setFont("BodyI", 8)
+            c.setFillColorRGB(0.4, 0.4, 0.4)
+            c.drawString(256, top(y - 4), L["src"])
+            c.setFillColorRGB(0, 0, 0)
+            y += 10
+
+    qr = bool(data.get("qr"))
+    if qr and cur not in ("CHF", "EUR"):
+        raise ValueError("The Swiss QR-bill works only in CHF or EUR.")
+    if not qr:
+        pay = [(L["holder"], s.get("account_holder") or s.get("company_legal", "")), (L["bank"], s.get("bank_name", "")),
+               (L["iban"], s.get("iban", "")), (L["bic"], s.get("bic", "")), (L["payref"], data.get("payment_ref") or data["number"])]
+        pay = [(a, b) for a, b in pay if str(b).strip()]
+        if s.get("iban") or s.get("bank_name"):
+            y += 8
+            c.setFont(F_SUB, 11)
+            c.drawString(ML, top(y), L["pay"])
+            y += 8
+            c.setStrokeColorRGB(*ACC)
+            c.setLineWidth(1.2)
+            c.line(ML, top(y), MR, top(y))
+            y += 14
+            for a, b in pay:
+                c.setFont("BodyB", 9)
+                c.drawString(ML, top(y), a)
+                c.setFont("Body", 10)
+                c.drawString(150, top(y), str(b))
+                y += 14
+            for ln in simpleSplit(s.get("payment_note", ""), "BodyI", 9.5, MR - ML):
+                c.setFont("BodyI", 9.5)
+                c.drawString(ML, top(y), ln)
+                y += 12
+    limit = H - (PAYMENT_TOP if qr else 40) - 8
+    if y > limit:
+        raise ValueError("Too many lines for one page. Shorten the descriptions or the notes.")
+
+    if qr:
+        from qrbill import QRBill
+        from reportlab.graphics import renderPDF
+        from svglib.svglib import svg2rlg
+        debtor = {"name": client["name"], "street": client.get("street", ""), "house_num": client.get("house_num", ""),
+                  "pcode": client["pcode"], "city": client["city"], "country": client["country"]}
+        try:
+            bill = QRBill(
+                account=s["swiss_iban"].replace(" ", ""),
+                creditor={"name": s.get("swiss_holder") or s.get("company_legal", ""), "street": s.get("creditor_street", ""),
+                          "house_num": s.get("creditor_house_num", ""), "pcode": s.get("creditor_pcode", ""),
+                          "city": s.get("creditor_city", ""), "country": s.get("creditor_country", "CH")},
+                amount=f"{total:.2f}", currency=cur, debtor=debtor,
+                additional_information=(data.get("payment_ref") or data["number"])[:140],
+                language=lang if lang in ("en", "fr") else "en")
+            buf = io.StringIO()
+            bill.as_svg(buf)
+        except Exception as e:
+            raise ValueError(f"The QR-bill could not be made: {e}")
+        drawing = svg2rlg(io.BytesIO(buf.getvalue().encode("utf-8")))
+        sc = W / drawing.width
+        drawing.scale(sc, sc)
+        drawing.width *= sc
+        drawing.height *= sc
+        renderPDF.draw(drawing, c, 0, -1 * 72 / 25.4)
+    c.showPage()
+    c.save()
+    return {"total": str(total), "eq": str(eq) if eq else ""}

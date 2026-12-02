@@ -1,0 +1,12 @@
+data/
+documents/
+invoices_pdf/
+pricelist/
+fonts/
+update/
+dist/
+build/
+__pycache__/
+*.spec
+*.log
+Output/

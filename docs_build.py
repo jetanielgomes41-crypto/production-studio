@@ -1,0 +1,1204 @@
+"""Builds the production documents (.docx) with python-docx.
+Header and footer are real Word header/footer parts, never body text."""
+import io
+import re
+from datetime import date
+from decimal import Decimal, ROUND_HALF_UP
+
+from docx import Document
+from docx.enum.section import WD_ORIENT
+from docx.enum.table import WD_TABLE_ALIGNMENT, WD_CELL_VERTICAL_ALIGNMENT
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
+from docx.shared import Cm, Pt, RGBColor
+
+TITLE, SUB, BODY, MONO = "Arial Black", "Trebuchet MS", "Arial", "Courier New"
+RED, BLACK, GLACIER, WHITE, SHADOW = "C8102E", "000000", "B8B8B8", "FFFFFF", "4D4D4D"
+ACCENT, DARK, PRICE = "C8102E", "111111", "2E9E5B"   # reset from Settings for every document
+
+MONTHS = {
+    "pt": ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto",
+           "setembro", "outubro", "novembro", "dezembro"],
+    "fr": ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août",
+           "septembre", "octobre", "novembre", "décembre"],
+    "en": ["January", "February", "March", "April", "May", "June", "July", "August",
+           "September", "October", "November", "December"],
+    "es": ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
+           "septiembre", "octubre", "noviembre", "diciembre"],
+}
+
+
+def fdate(iso, lang="en"):
+    try:
+        d = date.fromisoformat(iso)
+    except Exception:
+        return iso or ""
+    if lang == "pt":
+        return f"{d.day} de {MONTHS['pt'][d.month - 1]} de {d.year}"
+    if lang == "fr":
+        return f"{'1er' if d.day == 1 else d.day} {MONTHS['fr'][d.month - 1]} {d.year}"
+    if lang == "es":
+        return f"{d.day} de {MONTHS['es'][d.month - 1]} de {d.year}"
+    return f"{d.day} {MONTHS['en'][d.month - 1]} {d.year}"
+
+
+def num(x, default=0):
+    try:
+        return Decimal(str(x).replace("'", "").replace(" ", "").replace(",", "."))
+    except Exception:
+        return Decimal(default)
+
+
+SYMBOLS = {"EUR": "€", "USD": "$", "GBP": "£"}
+
+
+def money(x, cur="EUR", lang="en"):
+    """1234.5 -> '€ 1.234,50' (pt, es), '€ 1 234,50' (fr), '€ 1,234.50' (en). Other currencies show their code."""
+    v = num(x).quantize(Decimal("0.01"), ROUND_HALF_UP)
+    s = f"{v:,.2f}"
+    if lang in ("pt", "es"):
+        s = s.replace(",", "X").replace(".", ",").replace("X", ".")
+    elif lang == "fr":
+        s = s.replace(",", "\u202f").replace(".", ",")
+    return f"{SYMBOLS.get(cur, cur)} {s}"
+
+
+# ---------- low level helpers ----------
+def setfont(run, name=None, size=None, bold=None, italic=None, color=None):
+    name = name or BODY
+    run.font.name = name
+    rpr = run._element.get_or_add_rPr()
+    rf = rpr.find(qn("w:rFonts"))
+    if rf is None:
+        rf = OxmlElement("w:rFonts")
+        rpr.insert(0, rf)
+    for a in ("w:ascii", "w:hAnsi", "w:cs", "w:eastAsia"):
+        rf.set(qn(a), name)
+    if size:
+        run.font.size = Pt(size)
+    if bold is not None:
+        run.font.bold = bold
+    if italic is not None:
+        run.font.italic = italic
+    if color:
+        run.font.color.rgb = RGBColor.from_string(color)
+
+
+def fmt(p, align=None, before=0, after=4, line=1.0, left=None, hanging=None, keep=False):
+    pf = p.paragraph_format
+    pf.space_before, pf.space_after, pf.line_spacing = Pt(before), Pt(after), line
+    if align == "c":
+        p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    elif align == "r":
+        p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    if left is not None:
+        pf.left_indent = Cm(left)
+    if hanging is not None:
+        pf.first_line_indent = Cm(-hanging)
+    if keep:
+        pf.keep_with_next = True
+    return p
+
+
+def rich(p, text, font=None, size=10.5, color=BLACK, bold=False, italic=False):
+    font = font or BODY
+    """Writes text into paragraph p. **x** makes bold, \\n makes a line break."""
+    lines = str(text or "").split("\n")
+    for li, line in enumerate(lines):
+        for i, part in enumerate(re.split(r"\*\*", line)):
+            if part == "":
+                continue
+            r = p.add_run(part)
+            setfont(r, font, size, bold or i % 2 == 1, italic, color)
+        if li < len(lines) - 1:
+            p.add_run().add_break()
+    return p
+
+
+def para(container, text="", font=None, size=10.5, color=BLACK, bold=False, italic=False, **kw):
+    p = container.add_paragraph()
+    rich(p, text, font, size, color, bold, italic)
+    return fmt(p, **kw)
+
+
+def cell_para(cell, text="", first=True, **kw):
+    """Write into a cell; first=True reuses the empty paragraph Word always keeps."""
+    style = {k: kw.pop(k) for k in ("align", "before", "after", "left", "hanging") if k in kw}
+    p = cell.paragraphs[0] if first else cell.add_paragraph()
+    rich(p, text, **kw)
+    style.setdefault("after", 0)
+    return fmt(p, **style)
+
+
+def spacer(container, pts=4):
+    p = container.add_paragraph()
+    pPr = p._p.get_or_add_pPr()
+    rPr = OxmlElement("w:rPr")
+    sz = OxmlElement("w:sz")
+    sz.set(qn("w:val"), "2")
+    rPr.append(sz)
+    pPr.append(rPr)
+    return fmt(p, before=0, after=pts)
+
+
+def shade(cell, hexcolor):
+    tcPr = cell._tc.get_or_add_tcPr()
+    for old in tcPr.findall(qn("w:shd")):
+        tcPr.remove(old)
+    shd = OxmlElement("w:shd")
+    shd.set(qn("w:val"), "clear")
+    shd.set(qn("w:color"), "auto")
+    shd.set(qn("w:fill"), hexcolor)
+    tcPr.append(shd)
+
+
+def cell_borders(cell, **edges):
+    """edges: top/left/bottom/right = (size_eighths, hex) or None for none."""
+    tcPr = cell._tc.get_or_add_tcPr()
+    b = tcPr.find(qn("w:tcBorders"))
+    if b is None:
+        b = OxmlElement("w:tcBorders")
+        tcPr.append(b)
+    for edge, v in edges.items():
+        e = OxmlElement(f"w:{edge}")
+        if v:
+            e.set(qn("w:val"), "single")
+            e.set(qn("w:sz"), str(v[0]))
+            e.set(qn("w:color"), v[1])
+        else:
+            e.set(qn("w:val"), "nil")
+        b.append(e)
+
+
+def table_grid(tbl, sz=4, color="BFBFBF", inside=True):
+    tblPr = tbl._tbl.tblPr
+    b = OxmlElement("w:tblBorders")
+    names = ["top", "left", "bottom", "right"] + (["insideH", "insideV"] if inside else [])
+    for n in names:
+        e = OxmlElement(f"w:{n}")
+        e.set(qn("w:val"), "single")
+        e.set(qn("w:sz"), str(sz))
+        e.set(qn("w:space"), "0")
+        e.set(qn("w:color"), color)
+        b.append(e)
+    tblPr.append(b)
+
+
+def table_pad(tbl, top=60, bottom=60, left=100, right=100):
+    tblPr = tbl._tbl.tblPr
+    m = OxmlElement("w:tblCellMar")
+    for n, v in (("top", top), ("left", left), ("bottom", bottom), ("right", right)):
+        e = OxmlElement(f"w:{n}")
+        e.set(qn("w:w"), str(v))
+        e.set(qn("w:type"), "dxa")
+        m.append(e)
+    tblPr.append(m)
+
+
+def widths(tbl, cms):
+    tbl.autofit = False
+    tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
+    tblPr = tbl._tbl.tblPr
+    lay = OxmlElement("w:tblLayout")
+    lay.set(qn("w:type"), "fixed")
+    tblPr.append(lay)
+    grid = tbl._tbl.tblGrid
+    for gc, w in zip(grid.findall(qn("w:gridCol")), cms):
+        gc.set(qn("w:w"), str(int(w * 567)))
+    for row in tbl.rows:
+        for c, w in zip(row.cells, cms):
+            c.width = Cm(w)
+
+
+def no_split(row):
+    trPr = row._tr.get_or_add_trPr()
+    e = OxmlElement("w:cantSplit")
+    trPr.append(e)
+
+
+def repeat_header(row):
+    trPr = row._tr.get_or_add_trPr()
+    e = OxmlElement("w:tblHeader")
+    trPr.append(e)
+
+
+def make_table(doc, rows, cols, cms):
+    t = doc.add_table(rows=rows, cols=cols)
+    widths(t, cms)
+    table_pad(t)
+    return t
+
+
+def dropdown(cell, options, value, size=9, bold=True, color=BLACK):
+    """Real Word dropdown (content control) so the shotlist keeps its choices."""
+    p = cell.paragraphs[0]
+    sdt = OxmlElement("w:sdt")
+    pr = OxmlElement("w:sdtPr")
+    dd = OxmlElement("w:dropDownList")
+    for o in options:
+        li = OxmlElement("w:listItem")
+        li.set(qn("w:displayText"), o)
+        li.set(qn("w:value"), o)
+        dd.append(li)
+    pr.append(dd)
+    sdt.append(pr)
+    content = OxmlElement("w:sdtContent")
+    r = p.add_run(value or options[0])
+    setfont(r, BODY, size, bold, None, color)
+    content.append(r._r)
+    sdt.append(content)
+    p._p.append(sdt)
+    fmt(p, after=0)
+
+
+def add_field(p, instr, size=8, color=SHADOW):
+    for kind, text in (("begin", None), (None, instr), ("end", None)):
+        r = p.add_run()
+        setfont(r, BODY, size, color=color)
+        if kind:
+            fc = OxmlElement("w:fldChar")
+            fc.set(qn("w:fldCharType"), kind)
+            r._r.append(fc)
+        else:
+            it = OxmlElement("w:instrText")
+            it.set(qn("xml:space"), "preserve")
+            it.text = text
+            r._r.append(it)
+
+
+# ---------- page, header, footer ----------
+def new_doc(s, ref, logo, landscape=False, top=3.4):
+    doc = Document()
+    st = doc.styles["Normal"]
+    st.font.name = BODY
+    st.font.size = Pt(10.5)
+    st.element.rPr.rFonts.set(qn("w:eastAsia"), BODY)
+    st.paragraph_format.space_after = Pt(4)
+    st.paragraph_format.line_spacing = 1.0
+    sec = doc.sections[0]
+    if landscape:
+        sec.orientation = WD_ORIENT.LANDSCAPE
+        sec.page_width, sec.page_height = Cm(29.7), Cm(21.0)
+    else:
+        sec.page_width, sec.page_height = Cm(21.0), Cm(29.7)
+    sec.left_margin = sec.right_margin = Cm(2.0)
+    sec.top_margin, sec.bottom_margin = Cm(top), Cm(2.0)
+    sec.header_distance, sec.footer_distance = Cm(0.9), Cm(0.8)
+    usable = (sec.page_width - sec.left_margin - sec.right_margin) / 360000
+
+    # header: logo left, address and contact right, red rule below
+    h = sec.header
+    hp = h.paragraphs[0]
+    t = h.add_table(1, 2, Cm(usable))
+    widths(t, [usable * 0.42, usable * 0.58])
+    hp._p.addprevious(t._tbl)
+    c0, c1 = t.rows[0].cells
+    c0.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
+    if logo:
+        c0.paragraphs[0].add_run().add_picture(logo, width=Cm(5.0))
+    fmt(c0.paragraphs[0], after=0)
+    first = True
+    for line in s.get("header_lines", []):
+        cell_para(c1, line, first=first, size=8.5, align="r")
+        first = False
+    for line in s.get("header_red_lines", []):
+        cell_para(c1, line, first=first, size=8.5, bold=True, color=RED, align="r")
+        first = False
+    pPr = hp._p.get_or_add_pPr()
+    bd = OxmlElement("w:pBdr")
+    bt = OxmlElement("w:bottom")
+    for k, v in (("val", "single"), ("sz", "12"), ("space", "1"), ("color", RED)):
+        bt.set(qn(f"w:{k}"), v)
+    bd.append(bt)
+    pPr.append(bd)
+    setfont(hp.add_run(""), BODY, 2)
+    fmt(hp, after=0)
+
+    # footer: company | phone | website | REF
+    fp = sec.footer.paragraphs[0]
+    phone = (s.get("header_red_lines") or [""])[0]
+    web = next((x for x in s.get("header_red_lines", []) if "www" in x or "http" in x), "")
+    rich(fp, (s.get("company_legal") or "").upper(), size=8, bold=True, color=BLACK)
+    rich(fp, "  |  " + "  |  ".join(x for x in (phone if phone != web else "", web, ref) if x) + "  |  ", size=8, color=SHADOW)
+    add_field(fp, "PAGE")
+    fmt(fp, align="c", after=0)
+    return doc, usable
+
+
+def signature(doc, s, extra=None, before=10):
+    lines = [x for x in s.get("sign_lines", []) if x.strip()]
+    p = doc.add_paragraph()
+    for i, line in enumerate(lines):
+        rich(p, line, size=10.5, bold=(i == 0))
+        if i < len(lines) - 1:
+            p.add_run().add_break()
+    if extra:
+        p.add_run().add_break()
+        rich(p, extra, size=10.5, color=SHADOW)
+    return fmt(p, before=before, after=0)
+
+
+def title_block(doc, text, sub=None):
+    para(doc, text, TITLE, 16, BLACK, before=0, after=4)
+    if sub:
+        para(doc, sub, BODY, 10.5, SHADOW, after=8)
+
+
+def heading(doc, text, before=10):
+    return para(doc, text, SUB, 12, BLACK, bold=True, before=before, after=4, keep=True)
+
+
+def box(doc, usable, title, text, fill="F2F2F2", accent=None, dark=False, size=10):
+    accent = accent or RED
+    t = make_table(doc, 1, 1, [usable])
+    c = t.rows[0].cells[0]
+    shade(c, BLACK if dark else fill)
+    cell_borders(c, left=(36, accent), top=None, bottom=None, right=None)
+    fg = WHITE if dark else BLACK
+    cell_para(c, title, font=SUB, size=11, bold=True, color=RED if dark else BLACK, after=3)
+    body(c, text, size=size, color=fg, first=False)
+    return t
+
+
+def body(container, text, size=10.5, color=BLACK, first=False):
+    """Plain text with blank-line paragraphs and '- ' bullets; works for docs and cells."""
+    chunks = [x for x in re.split(r"\n", str(text or "")) if x.strip() != ""]
+    for ch in chunks:
+        bullet = ch.lstrip().startswith("- ")
+        if hasattr(container, "paragraphs") and first and not container.paragraphs[0].runs:
+            p = container.paragraphs[0]
+            first = False
+        else:
+            p = container.add_paragraph()
+        if bullet:
+            rich(p, "•  " + ch.lstrip()[2:], size=size, color=color)
+            fmt(p, left=0.6, hanging=0.45, after=3)
+        else:
+            rich(p, ch, size=size, color=color)
+            fmt(p, after=4)
+
+
+# ---------- fixed texts in four languages (en, fr, pt, es) ----------
+LANG = "en"
+LI = {"en": 0, "fr": 1, "pt": 2, "es": 3}
+TX = {
+    "cs_title": ("CALL SHEET", "FEUILLE DE SERVICE", "FOLHA DE SERVIÇO", "HOJA DE CONVOCATORIA"),
+    "day_of": ("DAY {i} OF {n}", "JOUR {i} SUR {n}", "DIA {i} DE {n}", "DÍA {i} DE {n}"),
+    "general_call": ("General call", "Convocation générale", "Chamada geral", "Convocatoria general"),
+    "shoot_call": ("Shoot call", "Début du tournage", "Início da filmagem", "Inicio del rodaje"),
+    "wrap": ("Est. wrap", "Fin estimée", "Fim previsto", "Fin prevista"),
+    "loc_emerg": ("Location and emergency", "Lieu et urgences", "Local e emergência", "Lugar y emergencias"),
+    "set_location": ("SET LOCATION", "LIEU DE TOURNAGE", "LOCAL DE FILMAGEM", "LUGAR DE RODAJE"),
+    "onsite": ("ON-SITE CONTACT", "CONTACT SUR PLACE", "CONTACTO NO LOCAL", "CONTACTO EN SITIO"),
+    "hospital": ("NEAREST HOSPITAL", "HÔPITAL LE PLUS PROCHE", "HOSPITAL MAIS PRÓXIMO", "HOSPITAL MÁS CERCANO"),
+    "crew": ("Crew", "Équipe", "Equipa", "Equipo"),
+    "h_role": ("ROLE", "RÔLE", "FUNÇÃO", "ROL"), "h_name": ("NAME", "NOM", "NOME", "NOMBRE"),
+    "h_contact": ("CONTACT", "CONTACT", "CONTACTO", "CONTACTO"), "h_call": ("CALL", "HEURE", "CHAMADA", "HORA"),
+    "h_kit": ("KIT", "MATÉRIEL", "EQUIPAMENTO", "EQUIPO"),
+    "schedule": ("Shooting schedule", "Plan de tournage", "Plano de filmagem", "Plan de rodaje"),
+    "h_in": ("IN", "DÉBUT", "INÍCIO", "INICIO"), "h_out": ("OUT", "FIN", "FIM", "FIN"),
+    "h_event": ("EVENT / SCENE", "ÉVÉNEMENT / SCÈNE", "EVENTO / CENA", "EVENTO / ESCENA"),
+    "h_place": ("LOCATION / ROOM", "LIEU / SALLE", "LOCAL / SALA", "LUGAR / SALA"),
+    "h_coverage": ("COVERAGE", "COUVERTURE", "COBERTURA", "COBERTURA"), "h_notes": ("NOTES", "NOTES", "NOTAS", "NOTAS"),
+    "deliv_day": ("Deliverables - this day", "Livrables du jour", "Entregáveis do dia", "Entregables del día"),
+    "special": ("Special instructions", "Instructions particulières", "Instruções especiais", "Instrucciones especiales"),
+    "dept": ("DEPARTMENT", "SERVICE", "DEPARTAMENTO", "DEPARTAMENTO"),
+    "gen_notes": ("GENERAL NOTES", "NOTES GÉNÉRALES", "NOTAS GERAIS", "NOTAS GENERALES"),
+    "directions": ("Directions by public transport", "Itinéraire en transports publics", "Como chegar de transportes públicos", "Cómo llegar en transporte público"),
+    "directions_hint": ("Scan the code for directions from where you are.", "Scannez le code pour obtenir l'itinéraire depuis votre position.",
+                        "Leia o código para ver o trajeto a partir de onde está.", "Escanee el código para ver el trayecto desde donde está."),
+    "backup_title": ("MEDIA BACKUP AND FILE MANAGEMENT WORKFLOW", "SAUVEGARDE DES MÉDIAS ET GESTION DES FICHIERS",
+                     "CÓPIA DE SEGURANÇA DOS MÉDIA E GESTÃO DE FICHEIROS", "COPIA DE SEGURIDAD DE MEDIOS Y GESTIÓN DE ARCHIVOS"),
+    "folder_structure": ("Folder structure", "Structure des dossiers", "Estrutura de pastas", "Estructura de carpetas"),
+    "backup_wf": ("Post-shoot backup workflow, follow in order every day", "Sauvegarde après tournage, à suivre dans l'ordre chaque jour",
+                  "Cópia após a filmagem, seguir por ordem todos os dias", "Copia tras el rodaje, seguir en orden cada día"),
+    "h_step": ("STEP", "ÉTAPE", "PASSO", "PASO"), "h_action": ("ACTION", "ACTION", "AÇÃO", "ACCIÓN"), "h_detail": ("DETAIL", "DÉTAIL", "DETALHE", "DETALLE"),
+    "card_mgmt": ("Card and storage management", "Gestion des cartes et du stockage", "Gestão de cartões e armazenamento", "Gestión de tarjetas y almacenamiento"),
+    "h_rule": ("RULE", "RÈGLE", "REGRA", "REGLA"), "h_video": ("VIDEO", "VIDÉO", "VÍDEO", "VÍDEO"), "h_photo": ("PHOTO", "PHOTO", "FOTO", "FOTO"),
+    "tracker": ("Delivery tracker", "Suivi des livraisons", "Controlo de entregas", "Seguimiento de entregas"),
+    "h_deliverable": ("DELIVERABLE", "LIVRABLE", "ENTREGÁVEL", "ENTREGABLE"), "h_due": ("DUE", "ÉCHÉANCE", "PRAZO", "FECHA LÍMITE"),
+    "h_sent": ("SENT TO", "ENVOYÉ À", "ENVIADO PARA", "ENVIADO A"), "h_method": ("METHOD", "MÉTHODE", "MÉTODO", "MÉTODO"),
+    "h_conf": ("CONFIRMED", "CONFIRMÉ", "CONFIRMADO", "CONFIRMADO"),
+    "reminders": ("CRITICAL REMINDERS", "RAPPELS CRITIQUES", "LEMBRETES CRÍTICOS", "RECORDATORIOS CRÍTICOS"),
+    # shotlist
+    "sl_title": ("Production Title:", "Titre de la production :", "Título da produção:", "Título de la producción:"),
+    "sl_sheet": ("Sheet #", "Feuille n°", "Folha n.º", "Hoja n.º"), "sl_director": ("Director:", "Réalisateur :", "Realizador:", "Director:"),
+    "sl_date": ("Date:", "Date :", "Data:", "Fecha:"), "sl_locations": ("Locations:", "Lieux :", "Locais:", "Localizaciones:"),
+    "sl_scenes": ("Scenes #", "Scènes n°", "Cenas n.º", "Escenas n.º"),
+    "sl_cols": (["Scene #", "Shot #", "Take #", "Shot Type", "Shot Size", "Movement", "Location", "INT EXT", "Notes", "Duration", "Sound"],
+                ["Scène n°", "Plan n°", "Prise n°", "Type de plan", "Taille de plan", "Mouvement", "Lieu", "INT EXT", "Notes", "Durée", "Son"],
+                ["Cena n.º", "Plano n.º", "Take n.º", "Tipo de plano", "Tamanho do plano", "Movimento", "Local", "INT EXT", "Notas", "Duração", "Som"],
+                ["Escena n.º", "Plano n.º", "Toma n.º", "Tipo de plano", "Tamaño de plano", "Movimiento", "Lugar", "INT EXT", "Notas", "Duración", "Sonido"]),
+    # report
+    "r_to": ("Submitted to:", "Destinataire :", "Enviado a:", "Enviado a:"), "r_cc": ("CC:", "CC :", "CC:", "CC:"), "r_from": ("From:", "De :", "De:", "De:"),
+    # release
+    "rel_title": ("VIDEO / AUDIO / PHOTO RELEASE FORM", "AUTORISATION D'ENREGISTREMENT VIDÉO / AUDIO / PHOTO",
+                  "AUTORIZAÇÃO DE VÍDEO / ÁUDIO / FOTOGRAFIA", "AUTORIZACIÓN DE VÍDEO / AUDIO / FOTO"),
+    "rel_date": ("Date:", "Date :", "Data:", "Fecha:"),
+    "rel_fields": (["Full Name", "Title / Role", "Organisation", "Country", "Email Address", "Signature"],
+                   ["Nom complet", "Titre / Fonction", "Organisation", "Pays", "Adresse e-mail", "Signature"],
+                   ["Nome completo", "Cargo / Função", "Organização", "País", "Endereço de e-mail", "Assinatura"],
+                   ["Nombre completo", "Cargo / Función", "Organización", "País", "Correo electrónico", "Firma"]),
+    # agreement
+    "ag_title": ("LICENSE AND SERVICE AGREEMENT", "CONTRAT DE LICENCE ET DE PRESTATIONS", "CONTRATO DE LICENÇA E PRESTAÇÃO DE SERVIÇOS", "CONTRATO DE LICENCIA Y PRESTACIÓN DE SERVICIOS"),
+    "ag_sub": ("Photography and videography services - {p}", "Prestations de photographie et de vidéo - {p}", "Serviços de fotografia e vídeo - {p}", "Servicios de fotografía y vídeo - {p}"),
+    "ag_intro": ("This agreement is entered into as of {d} by and between:", "Le présent contrat est conclu le {d} entre :",
+                 "O presente contrato é celebrado em {d} entre:", "El presente contrato se celebra el {d} entre:"),
+    "ag_provider": ("Provider", "Prestataire", "Prestador", "Prestador"), "ag_sub_label": ("Subcontractor", "Sous-traitant", "Subcontratado", "Subcontratista"),
+    "ag_client": ("Client", "Client", "Cliente", "Cliente"),
+    "ag_subline": ("{s}, operating under the liability coverage of {c} for the duration of this engagement.",
+                   "{s}, intervenant sous la couverture de responsabilité de {c} pendant la durée de cette mission.",
+                   "{s}, a trabalhar sob a cobertura de responsabilidade da {c} durante este trabalho.",
+                   "{s}, que trabaja bajo la cobertura de responsabilidad de {c} durante este encargo."),
+    "ag_consid": ("In consideration of the mutual covenants and promises set forth herein, the parties agree as follows:",
+                  "Au vu des engagements réciproques ci-après, les parties conviennent de ce qui suit :",
+                  "Em consideração dos compromissos recíprocos abaixo, as partes acordam o seguinte:",
+                  "En consideración de los compromisos recíprocos siguientes, las partes acuerdan lo siguiente:"),
+    "ag_fee_cols": (["ITEM", "DETAILS", "FEE"], ["ÉLÉMENT", "DÉTAIL", "HONORAIRES"], ["ITEM", "DETALHE", "HONORÁRIOS"], ["CONCEPTO", "DETALLE", "HONORARIOS"]),
+    "ag_total": ("TOTAL ENGAGEMENT FEE", "TOTAL DES HONORAIRES", "TOTAL DOS HONORÁRIOS", "TOTAL DE HONORARIOS"),
+    "ag_sign": ("The parties agree to the terms and conditions set out above, as shown by their signatures below.",
+                "Les parties acceptent les conditions ci-dessus, comme l'attestent leurs signatures ci-dessous.",
+                "As partes aceitam os termos acima, conforme as assinaturas abaixo.",
+                "Las partes aceptan los términos anteriores, como muestran sus firmas a continuación."),
+    "date_line": ("Date:", "Date :", "Data:", "Fecha:"),
+    # audio
+    "aud_legend": ("LEGEND", "LÉGENDE", "LEGENDA", "LEYENDA"),
+    "aud_leg": ({"SOUND NOTE": "Recording technique, mic placement, strategy", "ALERT": "Imminent risk, act before roll", "ATMO": "Ambient or room tone, capture separately",
+                 "ATTENTION": "Wind, noise, actor movement, stay vigilant", "PEAK": "Major sound challenge or competing sources"},
+                {"SOUND NOTE": "Technique d'enregistrement, placement des micros, stratégie", "ALERT": "Risque imminent, agir avant de tourner", "ATMO": "Ambiance ou silence de salle, à capter séparément",
+                 "ATTENTION": "Vent, bruit, déplacement des acteurs, rester vigilant", "PEAK": "Difficulté sonore majeure ou sources concurrentes"},
+                {"SOUND NOTE": "Técnica de gravação, posição dos microfones, estratégia", "ALERT": "Risco iminente, agir antes de gravar", "ATMO": "Som ambiente ou tom de sala, captar à parte",
+                 "ATTENTION": "Vento, ruído, movimento dos atores, manter atenção", "PEAK": "Grande desafio sonoro ou fontes concorrentes"},
+                {"SOUND NOTE": "Técnica de grabación, colocación de micrófonos, estrategia", "ALERT": "Riesgo inminente, actuar antes de grabar", "ATMO": "Sonido ambiente o tono de sala, captar aparte",
+                 "ATTENTION": "Viento, ruido, movimiento de actores, mantenerse atento", "PEAK": "Gran dificultad sonora o fuentes en competencia"}),
+    "aud_pre": ("PRE-PRODUCTION: GENERAL SOUND NOTES", "PRÉPRODUCTION : NOTES SONORES GÉNÉRALES", "PRÉ-PRODUÇÃO: NOTAS GERAIS DE SOM", "PREPRODUCCIÓN: NOTAS GENERALES DE SONIDO"),
+    "aud_end": ("End of script. Update annotations on set as conditions change. Flag ADR needs to the director at the end of each day.",
+                "Fin du script. Mettez à jour les annotations sur le plateau selon les conditions. Signalez les besoins de post-synchronisation au réalisateur en fin de journée.",
+                "Fim do guião. Atualize as anotações em set conforme as condições mudam. Indique ao realizador as necessidades de pós-sincronização no fim de cada dia.",
+                "Fin del guion. Actualice las anotaciones en el rodaje según cambien las condiciones. Comunique al director las necesidades de doblaje al final de cada día."),
+}
+
+
+def X(key, **kw):
+    v = TX[key][LI.get(LANG, 0)]
+    if kw and isinstance(v, str):
+        v = v.format(**kw)
+    return v
+
+
+def maps_url(dest, origin=""):
+    from urllib.parse import quote
+    u = "https://www.google.com/maps/dir/?api=1&destination=" + quote(dest) + "&travelmode=transit"
+    if origin:
+        u += "&origin=" + quote(origin)
+    return u
+
+
+def qr_png(text, scale=5):
+    import segno
+    buf = io.BytesIO()
+    segno.make(text, error="m").save(buf, kind="png", scale=scale, border=1)
+    buf.seek(0)
+    return buf
+
+
+# ---------- proposal ----------
+PROP_T = {
+    "pt": dict(title="PROPOSTA", ref="Réf.", cols1=("PRESTAÇÃO", "DETALHE", "VALOR"), cols2=("COMPROMISSO", "DESCONTO", "VALOR"),
+               cols3=("PRESTAÇÃO", "DETALHE", "VALOR UNITÁRIO"), cold=("ENTREGÁVEL", "DETALHE", "QTD."), total="TOTAL",
+               sign=dict(client="CLIENTE", provider="PRESTADOR", name="Nome", role="Cargo", date="Data")),
+    "fr": dict(title="PROPOSITION", ref="Réf.", cols1=("PRESTATION", "DÉTAIL", "MONTANT"), cols2=("ENGAGEMENT", "REMISE", "MONTANT"),
+               cols3=("PRESTATION", "DÉTAIL", "PRIX UNITAIRE"), cold=("LIVRABLE", "DÉTAIL", "QTÉ"), total="TOTAL",
+               sign=dict(client="CLIENT", provider="PRESTATAIRE", name="Nom", role="Fonction", date="Date")),
+    "en": dict(title="PROPOSAL", ref="Ref.", cols1=("SERVICE", "DETAILS", "AMOUNT"), cols2=("COMMITMENT", "DISCOUNT", "AMOUNT"),
+               cols3=("SERVICE", "DETAILS", "UNIT PRICE"), cold=("DELIVERABLE", "DETAILS", "QTY"), total="TOTAL",
+               sign=dict(client="CLIENT", provider="PROVIDER", name="Name", role="Role", date="Date")),
+    "es": dict(title="PROPUESTA", ref="Ref.", cols1=("SERVICIO", "DETALLE", "IMPORTE"), cols2=("COMPROMISO", "DESCUENTO", "IMPORTE"),
+               cols3=("SERVICIO", "DETALLE", "PRECIO UNITARIO"), cold=("ENTREGABLE", "DETALLE", "CANT."), total="TOTAL",
+               sign=dict(client="CLIENTE", provider="PRESTADOR", name="Nombre", role="Cargo", date="Fecha")),
+}
+
+
+def note_box(doc, usable, text):
+    """A note inside a section: italic text in a coloured box."""
+    lines = [x for x in str(text or "").split("\n") if x.strip()]
+    if not lines:
+        return
+    spacer(doc, 3)
+    t = make_table(doc, 1, 1, [usable])
+    c = t.rows[0].cells[0]
+    shade(c, "FDECEA")
+    cell_borders(c, left=(36, ACCENT), top=None, bottom=None, right=None)
+    for i, ln in enumerate(lines):
+        cell_para(c, ln, first=(i == 0), size=10, italic=True, after=2)
+    spacer(doc, 3)
+
+
+def build_prop(doc, usable, d, s):
+    lang = d.get("lang", "en")
+    T = PROP_T.get(lang, PROP_T["en"])
+    cur = (d.get("currency") or "EUR").strip().upper()
+    place = (d.get("place") or "").strip()
+    client = (d.get("client") or "").strip()
+
+    def notes(key):
+        for nt in d.get(key) or []:
+            note_box(doc, usable, nt.get("text", ""))
+
+    para(doc, "", after=0)
+    para(doc, f"{T['title']} - {client.upper()}", TITLE, 16, BLACK, after=4)
+    para(doc, f"**{T['ref']} {d['number']}**\n{place + ', ' if place else ''}{fdate(d.get('date'), lang)}", size=10.5, after=8)
+    body(doc, d.get("intro", ""))
+
+    n = 0
+    packs = [r for r in d.get("pack", []) if (r.get("name") or "").strip()]
+    def qty_of(r):
+        q = num(r.get("qty")) if str(r.get("qty", "")).strip() else Decimal(1)
+        return q if q > 0 else Decimal(1)
+
+    def line_of(r):
+        return qty_of(r) * num(r.get("price"))
+
+    total = num(d.get("total")) if str(d.get("total", "")).strip() else sum((line_of(r) for r in packs), Decimal(0))
+
+    if d.get("show_proj", True) and ((d.get("proj_text") or "").strip() or d.get("notes_proj")):
+        n += 1
+        heading(doc, f"{n}. {d.get('proj_title', '')}")
+        body(doc, d.get("proj_text", ""))
+        notes("notes_proj")
+
+    if d.get("show_deliv", True):
+        n += 1
+        heading(doc, f"{n}. {d.get('deliv_title', '')}")
+        body(doc, d.get("deliv_text", ""))
+        dl = [r for r in d.get("deliv", []) if (r.get("name") or "").strip()]
+        if dl:
+            qty = any(str(r.get("qty", "")).strip() for r in dl)
+            cols = 3 if qty else 2
+            cms = [usable * 0.32, usable * 0.56, usable * 0.12] if qty else [usable * 0.34, usable * 0.66]
+            t = make_table(doc, 1 + len(dl), cols, cms)
+            table_grid(t, 4, "BFBFBF")
+            for i, label in enumerate(T["cold"][:cols]):
+                c = t.rows[0].cells[i]
+                shade(c, BLACK)
+                cell_para(c, label, font=SUB, size=10, bold=True, color=WHITE, align="c" if i == 2 else None)
+            for i, r in enumerate(dl, start=1):
+                cs = t.rows[i].cells
+                cell_para(cs[0], r["name"], size=10, bold=True)
+                cell_para(cs[1], r.get("detail", ""), size=10)
+                if qty:
+                    cell_para(cs[2], r.get("qty", ""), size=10, align="c")
+                no_split(t.rows[i])
+        notes("notes_deliv")
+
+    if d.get("show_s1", True):
+        n += 1
+        heading(doc, f"{n}. {d.get('s1_title', '')}")
+        body(doc, d.get("s1_text", ""))
+        itemized = str(d.get("price_mode", "")).startswith("Itemized")
+        rows = packs or [{"name": "", "detail": "", "price": ""}]
+        showq = any(str(r.get("qty", "")).strip() for r in rows)
+        if itemized and showq:
+            ncol, cms = 5, [usable * 0.22, usable * 0.30, usable * 0.08, usable * 0.20, usable * 0.20]
+            heads = [T["cols1"][0], T["cols1"][1], T["cold"][2], T["cols3"][2] + f" ({cur})", T["cols1"][2] + f" ({cur})"]
+        elif showq:
+            ncol, cms = 4, [usable * 0.24, usable * 0.34, usable * 0.08, usable * 0.34]
+            heads = [T["cols1"][0], T["cols1"][1], T["cold"][2], T["cols1"][2] + f" ({cur})"]
+        else:
+            ncol, cms = 3, [usable * 0.27, usable * 0.41, usable * 0.32]
+            heads = [T["cols1"][0], T["cols1"][1], T["cols1"][2] + f" ({cur})"]
+        last_i = ncol - 1
+        t = make_table(doc, 1 + len(rows) + (1 if itemized else 0), ncol, cms)
+        for i, label in enumerate(heads):
+            c = t.rows[0].cells[i]
+            shade(c, ACCENT)
+            cell_para(c, label, font=SUB, size=10, bold=True, color=WHITE, align="c" if i >= 2 else None)
+        for i, r in enumerate(rows, start=1):
+            cs = t.rows[i].cells
+            for c in cs:
+                shade(c, DARK)
+                c.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
+            cell_para(cs[0], r.get("name", ""), size=10, bold=True, color=WHITE)
+            cell_para(cs[1], r.get("detail", ""), size=10, color=WHITE)
+            if showq:
+                q = qty_of(r)
+                cell_para(cs[2], f"{q.normalize():f}", size=10, color=WHITE, align="c")
+            if itemized:
+                has = str(r.get("price", "")).strip() != ""
+                if showq:
+                    cell_para(cs[3], money(r["price"], cur, lang) if has else "", size=10, color=WHITE, align="c")
+                cell_para(cs[last_i], money(line_of(r), cur, lang) if has else "", size=11, bold=True, color=PRICE, align="c")
+            no_split(t.rows[i])
+        if itemized:
+            last = t.rows[len(rows) + 1].cells
+            for c in last:
+                shade(c, ACCENT)
+            cell_para(last[0], T["total"], font=SUB, size=11, bold=True, color=WHITE)
+            cell_para(last[last_i], money(total, cur, lang), size=13, bold=True, color=WHITE, align="c")
+        else:
+            top = t.rows[1].cells[last_i]
+            if len(rows) > 1:
+                top = top.merge(t.rows[len(rows)].cells[last_i])
+            shade(top, DARK)
+            top.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
+            cell_para(top, money(total, cur, lang), size=28, bold=True, color=PRICE, align="c")
+
+        disc = [r for r in d.get("discounts", []) if (r.get("label") or "").strip()]
+        if d.get("show_s2", False) and disc:
+            para(doc, d.get("s2_title", ""), SUB, 11, BLACK, bold=True, before=10, after=3, keep=True)
+            t = make_table(doc, 1 + len(disc), 3, [usable * 0.50, usable * 0.20, usable * 0.30])
+            for i, label in enumerate(T["cols2"]):
+                c = t.rows[0].cells[i]
+                shade(c, ACCENT)
+                cell_para(c, label + (f" ({cur})" if i == 2 else ""), font=SUB, size=10, bold=True, color=WHITE, align="c" if i else None)
+            for i, r in enumerate(disc, start=1):
+                pct = num(r.get("pct"))
+                val = (total * (Decimal(100) - pct) / Decimal(100))
+                cs = t.rows[i].cells
+                for c in cs:
+                    shade(c, DARK)
+                cell_para(cs[0], r["label"], size=10, bold=True, color=WHITE)
+                cell_para(cs[1], f"-{pct.normalize():f}%", size=11, bold=True, color=RED, align="c")
+                cell_para(cs[2], money(val, cur, lang), size=11, bold=True, color=PRICE, align="c")
+        ex = [r for r in d.get("extras", []) if (r.get("name") or "").strip()]
+        if d.get("show_s3", False) and ex:
+            para(doc, d.get("s3_title", ""), SUB, 11, BLACK, bold=True, before=10, after=3, keep=True)
+            t = make_table(doc, 1 + len(ex), 3, [usable * 0.32, usable * 0.42, usable * 0.26])
+            table_grid(t, 4, "BFBFBF")
+            for i, label in enumerate(T["cols3"]):
+                c = t.rows[0].cells[i]
+                shade(c, BLACK)
+                cell_para(c, label, font=SUB, size=10, bold=True, color=WHITE, align="c" if i == 2 else None)
+            for i, r in enumerate(ex, start=1):
+                cs = t.rows[i].cells
+                price = money(r["price"], cur, lang) if str(r.get("price", "")).strip() else ""
+                if price and (r.get("unit") or "").strip():
+                    price += f" / {r['unit'].strip()}"
+                cell_para(cs[0], r["name"], size=10, bold=True)
+                cell_para(cs[1], r.get("detail", ""), size=10)
+                cell_para(cs[2], price, size=10, bold=True, align="c")
+                no_split(t.rows[i])
+        notes("notes_price")
+
+    if d.get("show_terms", True) and (d.get("terms_text") or "").strip():
+        n += 1
+        heading(doc, f"{n}. {d.get('terms_title', '')}")
+        body(doc, d["terms_text"])
+        notes("notes_terms")
+
+    if d.get("show_add", False) and ((d.get("add_text") or "").strip() or d.get("notes_add")):
+        n += 1
+        heading(doc, f"{n}. {d.get('add_title', '')}")
+        body(doc, d.get("add_text", ""))
+        notes("notes_add")
+
+    closing = (d.get("closing") or "").strip()
+    sl = [x for x in s.get("sign_lines", []) if x.strip()]
+    if d.get("show_sign", True):
+        n += 1
+        heading(doc, f"{n}. {d.get('sign_title', '')}")
+        body(doc, d.get("sign_text", ""))
+        if closing:
+            body(doc, closing)
+        spacer(doc, 6)
+        L = T["sign"]
+        t = make_table(doc, 1, 2, [usable / 2, usable / 2])
+        for ci, (who, name, role) in enumerate((
+                (L["provider"], sl[0] if sl else "", sl[1] if len(sl) > 1 else ""),
+                (L["client"], d.get("signer_name", ""), d.get("signer_role", "")))):
+            c = t.rows[0].cells[ci]
+            cell_para(c, f"**{who}**", size=10.5, after=4)
+            cell_para(c, (client if ci else s.get("company_legal", "")), first=False, size=10, color=SHADOW, after=26)
+            cell_para(c, "_" * 38, first=False, size=10.5, color=SHADOW, after=2)
+            cell_para(c, f"{L['name']}: {name}\n{L['role']}: {role}\n{L['date']}: ____________________", first=False, size=10)
+        no_split(t.rows[0])
+    else:
+        para(doc, "", after=0)
+        p = doc.add_paragraph()
+        if closing:
+            rich(p, closing)
+            p.add_run().add_break()
+            p.add_run().add_break()
+        for i, line in enumerate(sl):
+            rich(p, line, bold=(i == 0))
+            if i < len(sl) - 1:
+                p.add_run().add_break()
+        fmt(p, after=0)
+
+
+# ---------- call sheet ----------
+GREEN, DARK_BAND, DARKER = "39FF14", "1A1A1A", "000000"
+
+
+def band(doc, usable, left, right, fill=DARKER):
+    t = make_table(doc, 1, 2, [usable * 0.42, usable * 0.58])
+    for c in t.rows[0].cells:
+        shade(c, fill)
+    cell_para(t.rows[0].cells[0], left, font=MONO, size=11, bold=True, color=GREEN)
+    cell_para(t.rows[0].cells[1], right, font=MONO, size=9, color=GREEN, align="r")
+    return t
+
+
+def mono_table(doc, usable, header, rows, rel):
+    t = make_table(doc, 1 + len(rows), len(header), [usable * r for r in rel])
+    table_grid(t, 4, "808080")
+    for i, h in enumerate(header):
+        c = t.rows[0].cells[i]
+        shade(c, DARK_BAND)
+        cell_para(c, h, font=MONO, size=8.5, bold=True, color=GREEN)
+    repeat_header(t.rows[0])
+    for ri, r in enumerate(rows, start=1):
+        for ci in range(len(header)):
+            c = t.rows[ri].cells[ci]
+            cell_para(c, (r + [""] * len(header))[ci], font=MONO, size=8.5, bold=(ci == 0))
+        no_split(t.rows[ri])
+    return t
+
+
+def section_label(doc, usable, text):
+    t = make_table(doc, 1, 1, [usable])
+    c = t.rows[0].cells[0]
+    shade(c, DARK_BAND)
+    cell_borders(c, left=(36, ACCENT), top=None, bottom=None, right=None)
+    cell_para(c, text.upper(), font=MONO, size=9.5, bold=True, color=GREEN)
+    return t
+
+
+def tree_lines(rows):
+    """Folder rows [{uid,parent,name}] -> indented text lines, children under their parent."""
+    rows = [r for r in (rows or []) if (r.get("name") or "").strip()]
+    kids = {}
+    for r in rows:
+        kids.setdefault(str(r.get("parent") or ""), []).append(r)
+    out = []
+
+    def walk(parent, depth, seen):
+        for r in kids.get(parent, []):
+            if r["uid"] in seen:
+                continue
+            out.append("    " * depth + r["name"].strip() + "/")
+            walk(str(r["uid"]), depth + 1, seen | {r["uid"]})
+    walk("", 0, set())
+    return out
+
+
+def build_clsht(doc, usable, d, s):
+    variant = d.get("variant") or "Full call sheet"
+    from_rows = lambda tbl, keys: [[str(r.get(k, "")) for k in keys] for r in (tbl or [])
+                                    if any(str(r.get(k, "")).strip() for k in keys)]
+    days = d.get("days") or [{}]
+    total = len(days)
+    show_days = not variant.startswith("Media backup page only")
+    show_backup = d.get("include_backup", True) and not variant.startswith("Without")
+    printed = False
+    if show_days:
+        for i, day in enumerate(days, start=1):
+            if i > 1:
+                doc.add_page_break()
+            spacer(doc, 0)
+            label = day.get("day_label") or X("day_of", i=i, n=total)
+            band(doc, usable, f"{d.get('client', '')} - {d.get('project_title', '')}".strip(" -"),
+                 f"{X('cs_title')} - {label}  |  {day.get('date_text', '')}\n"
+                 f"{X('general_call')} {day.get('general_call', '')}  |  {X('shoot_call')} {day.get('shoot_call', '')}  |  "
+                 f"{X('wrap')} {day.get('wrap', '')}")
+            spacer(doc, 6)
+            section_label(doc, usable, X("loc_emerg"))
+            mono_table(doc, usable, [X("set_location"), X("onsite"), X("hospital")],
+                       [[day.get("location", ""), day.get("onsite_contact", ""), day.get("hospital", "")]], [0.36, 0.30, 0.34])
+            if day.get("maps_on", True):
+                dest = (day.get("maps_dest") or "").strip() or ", ".join(x.strip() for x in str(day.get("location", "")).splitlines() if x.strip())
+                if dest:
+                    url = maps_url(dest, (day.get("maps_origin") or "").strip())
+                    spacer(doc, 6)
+                    section_label(doc, usable, X("directions"))
+                    t = make_table(doc, 1, 2, [usable * 0.78, usable * 0.22])
+                    table_grid(t, 4, "808080")
+                    cell_para(t.rows[0].cells[0], X("directions_hint"), size=9, after=3)
+                    cell_para(t.rows[0].cells[0], url, first=False, font=MONO, size=7, color=SHADOW)
+                    t.rows[0].cells[1].paragraphs[0].add_run().add_picture(qr_png(url), width=Cm(2.7))
+                    t.rows[0].cells[1].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
+                    no_split(t.rows[0])
+            spacer(doc, 6)
+            section_label(doc, usable, X("crew"))
+            mono_table(doc, usable, [X("h_role"), X("h_name"), X("h_contact"), X("h_call"), X("h_kit")],
+                       from_rows(day.get("crew"), ["role", "name", "contact", "call", "kit"]), [0.18, 0.20, 0.18, 0.09, 0.35])
+            spacer(doc, 6)
+            section_label(doc, usable, X("schedule"))
+            mono_table(doc, usable, [X("h_in"), X("h_out"), X("h_event"), X("h_place"), X("h_coverage"), X("h_notes")],
+                       from_rows(day.get("schedule"), ["tin", "tout", "event", "place", "coverage", "notes"]), [0.09, 0.09, 0.22, 0.17, 0.23, 0.20])
+            if (day.get("deliverables") or "").strip():
+                spacer(doc, 6)
+                section_label(doc, usable, X("deliv_day"))
+                t = make_table(doc, 1, 1, [usable])
+                table_grid(t, 4, "808080")
+                body(t.rows[0].cells[0], day["deliverables"], size=9, first=True)
+            dn = from_rows(day.get("dept_notes"), ["dept", "notes"])
+            if dn:
+                spacer(doc, 6)
+                section_label(doc, usable, X("special"))
+                mono_table(doc, usable, [X("dept"), X("h_notes")], dn, [0.22, 0.78])
+            if (day.get("general_notes") or "").strip():
+                spacer(doc, 6)
+                t = make_table(doc, 1, 1, [usable])
+                c = t.rows[0].cells[0]
+                shade(c, "FFF2CC")
+                cell_borders(c, left=(36, "BF8F00"), top=None, bottom=None, right=None)
+                cell_para(c, X("gen_notes"), font=MONO, size=9, bold=True, color="7F6000", after=2)
+                body(c, day["general_notes"], size=9)
+        printed = True
+
+    if show_backup:
+        if printed:
+            doc.add_page_break()
+        band(doc, usable, X("backup_title"), d.get("project_title", ""))
+        tree = tree_lines(d.get("tree"))
+        if tree:
+            spacer(doc, 6)
+            section_label(doc, usable, X("folder_structure"))
+            t = make_table(doc, 1, 1, [usable])
+            table_grid(t, 4, "808080")
+            shade(t.rows[0].cells[0], "F2F2F2")
+            for k, line in enumerate(tree):
+                cell_para(t.rows[0].cells[0], line, first=(k == 0), font=MONO, size=8.5, after=0)
+        steps = from_rows(d.get("backup_steps"), ["step", "action", "detail"])
+        if steps:
+            spacer(doc, 6)
+            section_label(doc, usable, X("backup_wf"))
+            mono_table(doc, usable, [X("h_step"), X("h_action"), X("h_detail")], steps, [0.08, 0.24, 0.68])
+        rules = from_rows(d.get("card_rules"), ["rule", "video", "photo"])
+        if rules:
+            spacer(doc, 6)
+            section_label(doc, usable, X("card_mgmt"))
+            mono_table(doc, usable, [X("h_rule"), X("h_video"), X("h_photo")], rules, [0.22, 0.39, 0.39])
+        trk = from_rows(d.get("tracker"), ["what", "due", "to", "method", "ok"])
+        if trk:
+            spacer(doc, 6)
+            section_label(doc, usable, X("tracker"))
+            mono_table(doc, usable, [X("h_deliverable"), X("h_due"), X("h_sent"), X("h_method"), X("h_conf")], trk, [0.34, 0.14, 0.22, 0.18, 0.12])
+        if (d.get("reminders") or "").strip():
+            spacer(doc, 6)
+            t = make_table(doc, 1, 1, [usable])
+            c = t.rows[0].cells[0]
+            shade(c, "FFF2CC")
+            cell_borders(c, left=(36, "BF8F00"), top=None, bottom=None, right=None)
+            cell_para(c, X("reminders"), font=MONO, size=9, bold=True, color="7F6000", after=2)
+            body(c, d["reminders"], size=9)
+
+
+# ---------- shotlist ----------
+SIZES = ["Medium CloseUp", "CloseUp", "Medium", "Macro", "Long Shot", "Dutch", "Wide"]
+MOVES = ["Stationary", "Dolly", "Steadycam", "Handheld"]
+STYPES = ["-", "Establishing", "Master", "Two-shot", "Over-the-shoulder", "POV", "Insert", "Cutaway", "Reaction", "Detail",
+          "B-roll", "Interview", "Pick-up", "Aerial / drone", "Tracking", "Time-lapse", "Slow motion", "Transition"]
+
+
+def build_shtlst(doc, usable, d, s):
+    t = make_table(doc, 3, 4, [usable * x for x in (0.17, 0.43, 0.17, 0.23)])
+    table_grid(t, 4, "808080")
+    cells = [(X("sl_title"), d.get("production_title", ""), X("sl_sheet"), d.get("sheet_no", "")),
+             (X("sl_director"), d.get("director", ""), X("sl_date"), fdate(d.get("date", ""), LANG)),
+             (X("sl_locations"), d.get("locations", ""), X("sl_scenes"), d.get("scenes", ""))]
+    for ri, row in enumerate(cells):
+        for ci, v in enumerate(row):
+            c = t.rows[ri].cells[ci]
+            if ci in (0, 2):
+                shade(c, "F2F2F2")
+                cell_para(c, v, size=9.5, bold=True, italic=True)
+            else:
+                cell_para(c, v, size=9.5)
+    spacer(doc, 8)
+    cols = X("sl_cols")
+    rel = [0.05, 0.05, 0.05, 0.11, 0.10, 0.09, 0.13, 0.06, 0.21, 0.08, 0.07]
+    rows = list(d.get("rows", []))
+    rows += [{"stype": "-", "size": "Medium", "move": "Handheld", "intext": "INT", "sound": "NO"}] * int(num(d.get("blank_rows", 0)))
+    t = make_table(doc, 1 + len(rows), len(cols), [usable * x for x in rel])
+    table_grid(t, 4, "808080")
+    for i, h in enumerate(cols):
+        c = t.rows[0].cells[i]
+        shade(c, BLACK)
+        cell_para(c, h, size=9, bold=True, italic=True, color=WHITE, align="c")
+    repeat_header(t.rows[0])
+    for ri, r in enumerate(rows, start=1):
+        cs = t.rows[ri].cells
+        for ci, k in enumerate(["scene", "shot", "take"]):
+            cell_para(cs[ci], r.get(k, ""), size=9, align="c")
+        dropdown(cs[3], STYPES, r.get("stype") or "-")
+        dropdown(cs[4], SIZES, r.get("size") or "Medium")
+        dropdown(cs[5], MOVES, r.get("move") or "Handheld")
+        cell_para(cs[6], r.get("location", ""), size=9)
+        dropdown(cs[7], ["INT", "EXT"], r.get("intext") or "INT")
+        cell_para(cs[8], r.get("notes", ""), size=9)
+        cell_para(cs[9], r.get("duration", ""), size=9, align="c")
+        dropdown(cs[10], ["YES", "NO"], r.get("sound") or "NO")
+        no_split(t.rows[ri])
+
+
+# ---------- production report ----------
+def build_prpt(doc, usable, d, s):
+    title_block(doc, d.get("title", ""))
+    if d.get("subtitle"):
+        para(doc, d["subtitle"], BODY, 11, BLACK, bold=True, after=2)
+    if d.get("meta"):
+        para(doc, d["meta"], BODY, 10, SHADOW, after=8)
+    t = make_table(doc, 1, 1, [usable])
+    c = t.rows[0].cells[0]
+    shade(c, "F2F2F2")
+    cell_borders(c, left=(36, ACCENT), top=None, bottom=None, right=None)
+    cell_para(c, f"**{X('r_to')}** {d.get('to', '')}", size=10, after=2)
+    if d.get("cc"):
+        cell_para(c, f"**{X('r_cc')}** {d['cc']}", first=False, size=10, after=2)
+    cell_para(c, f"**{X('r_from')}** {d.get('from', '') or ' '.join(x for x in s.get('sign_lines', [])[:2])}", first=False, size=10, after=0)
+    spacer(doc, 6)
+    if (d.get("intro") or "").strip():
+        para(doc, d["intro"], BODY, 10.5, BLACK, italic=True, after=6)
+    KINDS = {"Legal notice": ("FDECEA", ACCENT, False), "Urgent action": (BLACK, ACCENT, True),
+             "Position statement": ("F2F2F2", ACCENT, False), "Note": ("FFF2CC", "BF8F00", False),
+             "Other notice": ("E7E6E6", SHADOW, False)}
+    secs = [x for x in d.get("sections", []) if (x.get("heading") or x.get("body") or "").strip()]
+    for si, sec in enumerate(secs, start=1):
+        if (sec.get("heading") or "").strip():
+            heading(doc, f"{si}. {sec['heading']}")
+        body(doc, sec.get("body", ""))
+        lines = [ln for ln in (sec.get("table") or "").split("\n") if ln.strip()]
+        if lines:
+            grid = [[x.strip() for x in ln.split("|")] for ln in lines]
+            nc = max(len(r) for r in grid)
+            t = make_table(doc, len(grid), nc, [usable / nc] * nc)
+            table_grid(t, 4, "BFBFBF")
+            for ri, r in enumerate(grid):
+                for ci in range(nc):
+                    c = t.rows[ri].cells[ci]
+                    v = (r + [""] * nc)[ci]
+                    if ri == 0:
+                        shade(c, BLACK)
+                        cell_para(c, v, font=SUB, size=9.5, bold=True, color=WHITE)
+                    else:
+                        cell_para(c, v, size=9.5, bold=(ci == 0))
+                no_split(t.rows[ri])
+            repeat_header(t.rows[0])
+            spacer(doc, 4)
+        sj = 0
+        for sub in sec.get("subs", []):
+            kind = sub.get("kind") or "Sub-section"
+            head, txt = (sub.get("heading") or "").strip(), sub.get("body", "")
+            if not (head or txt.strip()):
+                continue
+            if kind == "Sub-section":
+                sj += 1
+                para(doc, f"{si}.{sj} {head}".strip(), SUB, 11, BLACK, bold=True, before=6, after=3, keep=True)
+                body(doc, txt)
+            else:
+                fill, accent, dark = KINDS.get(kind, KINDS["Other notice"])
+                spacer(doc, 4)
+                box(doc, usable, head or kind, txt, fill=fill, accent=accent, dark=dark)
+                spacer(doc, 4)
+    signature(doc, s, extra=fdate(d.get("date", ""), LANG), before=14)
+
+
+# ---------- release form ----------
+def build_rls(doc, usable, d, s):
+    para(doc, X("rel_title"), TITLE, 16, BLACK, after=4)
+    para(doc, d.get("event", ""), BODY, 11, SHADOW, after=2)
+    para(doc, f"{X('rel_date')} {fdate(d.get('form_date', ''), LANG)}", BODY, 10.5, BLACK, bold=True, align="r", after=8)
+    txt = (d.get("text") or "").replace("{company}", s.get("company_legal", "")).replace("{client}", d.get("client", ""))
+    t = make_table(doc, 1, 1, [usable])
+    table_grid(t, 6, BLACK, inside=False)
+    c = t.rows[0].cells[0]
+    table_pad(t, 200, 200, 220, 220)
+    body(c, txt, size=10.5, first=True)
+    line = "_" * 62
+    for i, lab in enumerate(X("rel_fields")):
+        p = c.add_paragraph()
+        rich(p, f"**{lab}:** ", size=10.5)
+        rich(p, line[:max(10, 70 - len(lab))], size=10.5, color=SHADOW)
+        fmt(p, before=10 if i else 14, after=0)
+    spacer(doc, 6)
+    note = (d.get("note") or "").replace("{company}", s.get("company_legal", ""))
+    para(doc, note, BODY, 9, SHADOW, italic=True, after=0)
+
+
+# ---------- license and service agreement ----------
+FIELD_NAMES = {"company": "Company name (Setup)", "client": "Client", "project": "Project title",
+               "service_dates": "Service dates", "subcontractor": "Subcontractor name", "fee_total": "the Fee table (total is 0)",
+               "ref": "Reference number", "place": "Place", "credit_line": "Credit line"}
+
+
+def build_lsa(doc, usable, d, s):
+    from docs_schema import CLAUSE_TITLES
+    cur = (d.get("currency") or "EUR").strip().upper()
+    clauses = [c for c in d.get("clauses", []) if (c.get("title") or "").strip()]
+    nums = {c["id"]: i for i, c in enumerate(clauses, start=1) if c.get("id")}
+    fees = [r for r in d.get("fees", []) if (r.get("item") or "").strip()]
+    tot = sum((num(r.get("amount")) for r in fees), Decimal(0))
+    sub = (d.get("subcontractor") or "").strip()
+    client = (d.get("client") or "").strip()
+    company = s.get("company_legal", "")
+    ctx = {"company": company, "client": client, "project": (d.get("project_title") or "").strip(),
+           "service_dates": (d.get("service_dates") or "").strip(), "subcontractor": sub,
+           "fee_total": money(tot, cur, LANG) if tot > 0 else "", "ref": d["number"],
+           "place": (d.get("place") or "").strip(),
+           "credit_line": (d.get("credit_line") or "").strip() or f"{sub + ' / ' if sub else ''}{company} / {client}"}
+    problems = []
+
+    def fill(text, title):
+        def one(m):
+            key = m.group(1)
+            if key.startswith("c:"):
+                cid = key[2:]
+                if cid in nums:
+                    return str(nums[cid])
+                problems.append(f"The clause '{title}' mentions the clause '{CLAUSE_TITLES.get(cid, cid)}', which is not in the list. "
+                                f"Edit that sentence or add the clause back.")
+                return "?"
+            if key == "fee_table":
+                return m.group(0)
+            if key not in ctx:
+                problems.append(f"The clause '{title}' has an unknown field {{{key}}}.")
+                return ""
+            if not str(ctx[key]).strip():
+                problems.append(f"Fill in {FIELD_NAMES.get(key, key)}: the clause '{title}' uses it.")
+                return ""
+            return str(ctx[key])
+        return re.sub(r"\{([a-z_:]+)\}", one, text or "")
+
+    title_block(doc, X("ag_title"), X("ag_sub", p=ctx["project"]))
+    para(doc, f"Ref. {d['number']}   |   {fdate(d.get('date', ''), LANG)}", BODY, 10.5, BLACK, bold=True, after=2)
+    if (d.get("version_note") or "").strip():
+        para(doc, d["version_note"], BODY, 9.5, SHADOW, italic=True, after=6)
+    para(doc, X("ag_intro", d=fdate(d.get("date", ""), LANG)), BODY, 10.5, BLACK, before=6, after=4)
+    t = make_table(doc, 1, 1, [usable])
+    c = t.rows[0].cells[0]
+    shade(c, "F2F2F2")
+    cell_borders(c, left=(36, ACCENT), top=None, bottom=None, right=None)
+    legal_addr = s.get("legal_address") or ""
+    cell_para(c, f"**{X('ag_provider')}:** {company}, {legal_addr}.", size=10, after=4)
+    if sub:
+        cell_para(c, f"**{X('ag_sub_label')}:** {X('ag_subline', s=sub, c=company)}", first=False, size=10, after=4)
+    cell_para(c, f"**{X('ag_client')}:** {client}, {d.get('client_address', '')}. {d.get('client_tax', '')}".strip(), first=False, size=10, after=0)
+    para(doc, X("ag_consid"), BODY, 10.5, BLACK, before=8, after=2)
+
+    for i, cl in enumerate(clauses, start=1):
+        heading(doc, f"{i}. {cl['title'].upper()}")
+        txt = fill(cl.get("text", ""), cl["title"])
+        parts = txt.split("{fee_table}")
+        body(doc, parts[0])
+        if len(parts) > 1:
+            if fees:
+                fc = X("ag_fee_cols")
+                t = make_table(doc, 2 + len(fees), 3, [usable * 0.30, usable * 0.45, usable * 0.25])
+                table_grid(t, 4, "BFBFBF")
+                for k, h in enumerate((fc[0], fc[1], f"{fc[2]} ({cur})")):
+                    cc = t.rows[0].cells[k]
+                    shade(cc, BLACK)
+                    cell_para(cc, h, font=SUB, size=10, bold=True, color=WHITE, align="r" if k == 2 else None)
+                for k, r in enumerate(fees, start=1):
+                    cell_para(t.rows[k].cells[0], r["item"], size=10, bold=True)
+                    cell_para(t.rows[k].cells[1], r.get("details", ""), size=10)
+                    cell_para(t.rows[k].cells[2], money(r.get("amount"), cur, LANG) if str(r.get("amount", "")).strip() else "", size=10, align="r")
+                last = t.rows[-1].cells
+                for cc in last:
+                    shade(cc, "F2F2F2")
+                cell_para(last[0], X("ag_total") + " " + (d.get("vat_note") or ""), size=10, bold=True)
+                cell_para(last[2], money(tot, cur, LANG), size=11, bold=True, align="r")
+                spacer(doc, 4)
+            else:
+                problems.append("Fill in the Fee table: the Fees clause prints it.")
+            body(doc, parts[1])
+    if problems:
+        raise ValueError("\n".join(dict.fromkeys(problems)))
+
+    para(doc, X("ag_sign"), BODY, 10.5, BLACK, italic=True, before=10, after=8)
+    sl = s.get("sign_lines") or ["", ""]
+    t = make_table(doc, 1, 2, [usable / 2, usable / 2])
+    for ci, (who, name, role) in enumerate((
+            (company, sl[0], sl[1] if len(sl) > 1 else ""),
+            (client, d.get("signer_name", ""), d.get("signer_role", "")))):
+        cc = t.rows[0].cells[ci]
+        cell_para(cc, f"**{who}**", size=10.5, after=26)
+        cell_para(cc, "_" * 38, first=False, size=10.5, color=SHADOW, after=2)
+        cell_para(cc, f"{name}\n{role}\n{X('date_line')} ____________________", first=False, size=10)
+    no_split(t.rows[0])
+
+
+# ---------- audio annotations ----------
+CALL = {  # label fill, text fill, label colour
+    "SOUND NOTE": ("1F4E79", "DEEAF6", WHITE), "ALERT": ("C00000", "FBE4E4", WHITE),
+    "ATMO": ("375623", "E2EFDA", WHITE), "ATTENTION": ("BF8F00", "FFF2CC", WHITE),
+    "PEAK": (BLACK, "E7E6E6", RED),
+}
+LEGEND_KEYS = ["SOUND NOTE", "ALERT", "ATMO", "ATTENTION", "PEAK"]
+
+
+def callout(doc, usable, kind, text):
+    lf, bf, lc = CALL[kind]
+    t = make_table(doc, 1, 2, [usable * 0.16, usable * 0.84])
+    shade(t.rows[0].cells[0], lf)
+    shade(t.rows[0].cells[1], bf)
+    cell_para(t.rows[0].cells[0], kind, font=SUB, size=8.5, bold=True, color=lc)
+    cell_para(t.rows[0].cells[1], text, size=9.5)
+    no_split(t.rows[0])
+    spacer(doc, 3)
+
+
+def build_aud(doc, usable, d, s):
+    title_block(doc, d.get("title", ""), d.get("subtitle", ""))
+    leg = X("aud_leg")
+    t = make_table(doc, len(LEGEND_KEYS) + 1, 2, [usable * 0.22, usable * 0.78])
+    table_grid(t, 4, "BFBFBF")
+    shade(t.rows[0].cells[0], BLACK)
+    shade(t.rows[0].cells[1], BLACK)
+    cell_para(t.rows[0].cells[0], X("aud_legend"), font=SUB, size=9.5, bold=True, color=WHITE)
+    for i, k in enumerate(LEGEND_KEYS, start=1):
+        lf, bf, lc = CALL[k]
+        shade(t.rows[i].cells[0], lf)
+        cell_para(t.rows[i].cells[0], k, font=SUB, size=8.5, bold=True, color=lc)
+        cell_para(t.rows[i].cells[1], leg[k], size=9)
+    notes = [r for r in d.get("general", []) if (r.get("label") or "").strip()]
+    if notes:
+        heading(doc, X("aud_pre"))
+        t = make_table(doc, len(notes), 2, [usable * 0.22, usable * 0.78])
+        table_grid(t, 4, "BFBFBF")
+        for i, r in enumerate(notes):
+            shade(t.rows[i].cells[0], "F2F2F2")
+            cell_para(t.rows[i].cells[0], r["label"].upper(), font=SUB, size=8.5, bold=True)
+            cell_para(t.rows[i].cells[1], r.get("text", ""), size=9.5)
+    for seq in d.get("sequences", []):
+        spacer(doc, 6)
+        t = make_table(doc, 1, 2, [usable * 0.16, usable * 0.84])
+        shade(t.rows[0].cells[0], ACCENT)
+        shade(t.rows[0].cells[1], BLACK)
+        cell_para(t.rows[0].cells[0], seq.get("num", ""), font=SUB, size=10, bold=True, color=WHITE)
+        cell_para(t.rows[0].cells[1], seq.get("slug", ""), font=SUB, size=10, bold=True, color=WHITE)
+        spacer(doc, 3)
+        for it in seq.get("items", []):
+            kind, who, text = (it.get("type") or "").upper(), it.get("who", ""), it.get("text", "")
+            if not (text or who).strip():
+                continue
+            if kind in CALL:
+                callout(doc, usable, kind, text)
+            elif kind == "DIALOGUE":
+                para(doc, who.upper(), SUB, 10, BLACK, bold=True, before=4, after=0, left=3.0, keep=True)
+                para(doc, text, BODY, 10.5, BLACK, italic=True, after=4, left=3.0)
+            else:
+                para(doc, text, BODY, 10.5, BLACK, after=4)
+    para(doc, X("aud_end"), BODY, 9, SHADOW, italic=True, before=10)
+
+
+BUILDERS = {"PROP": build_prop, "CLSHT": build_clsht, "SHTLST": build_shtlst, "PRPT": build_prpt,
+            "RLS": build_rls, "LSA": build_lsa, "AUD": build_aud}
+
+
+def build_doc(code, d, s, logo, out_path):
+    global LANG
+    LANG = d.get("lang") if d.get("lang") in LI else (s.get("ui_lang") if s.get("ui_lang") in LI else "en")
+    landscape = code == "SHTLST"
+    global TITLE, SUB, BODY, RED, ACCENT, DARK, PRICE
+    TITLE, SUB, BODY = s.get("font_title") or "Arial Black", s.get("font_sub") or "Trebuchet MS", s.get("font_body") or "Arial"
+    ACCENT = RED = (s.get("color_accent") or "C8102E").lstrip("#")
+    DARK, PRICE = (s.get("color_dark") or "111111").lstrip("#"), (s.get("color_price") or "2E9E5B").lstrip("#")
+    doc, usable = new_doc(s, d["number"], logo, landscape=landscape, top=3.2 if landscape else 3.4)
+    BUILDERS[code](doc, usable, d, s)
+    doc.core_properties.title = d["number"]
+    doc.core_properties.author = s.get("company_legal", "")
+    doc.save(out_path)

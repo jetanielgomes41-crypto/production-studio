@@ -1,0 +1,995 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Production Studio</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+
+:root{--red:#C8102E;--black:#000000;--white:#FFFFFF;--glacier:#B8B8B8;--shadow:#4D4D4D;--panel:#0d0d0d}
+*{box-sizing:border-box}
+body{margin:0;background:var(--black);color:var(--white);font:15px/1.4 Arial,sans-serif}
+header{display:flex;align-items:center;gap:18px;padding:14px 28px;border-bottom:2px solid var(--red)}
+.mark{width:36px;height:36px;flex:none}
+h1{font:20px "Arial Black",Arial,sans-serif;margin:0;letter-spacing:.5px}
+.tag{color:var(--glacier);font-size:13px}
+nav{margin-left:auto;display:flex;gap:6px}
+nav button{background:none;border:0;color:var(--glacier);font:700 13px "Trebuchet MS",Arial,sans-serif;padding:8px 9px;cursor:pointer;border-bottom:2px solid transparent}
+nav button.on{color:var(--white);border-bottom-color:var(--red)}
+main{padding:22px 28px;max-width:1500px;margin:auto}
+.tab{display:none}.tab.on{display:block}
+.grid{display:grid;grid-template-columns:minmax(520px,640px) 1fr;gap:24px;align-items:start}
+.card{background:var(--panel);border:1px solid var(--shadow);padding:16px 18px;margin-bottom:16px}
+h2{font:700 15px "Trebuchet MS",Arial,sans-serif;margin:0 0 12px;color:var(--white);display:flex;align-items:center;gap:8px}
+h2:before{content:"";width:8px;height:8px;background:var(--red);border-radius:50%}
+label{display:block;color:var(--glacier);font-size:12.5px;margin:0 0 3px}
+input,select,textarea{width:100%;background:var(--black);color:var(--white);border:1px solid var(--shadow);padding:8px 9px;font:inherit;border-radius:0}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--red)}
+input[readonly]{color:var(--glacier);border-style:dashed}
+textarea{resize:vertical;min-height:64px}
+.row{display:grid;gap:12px;margin-bottom:12px}
+.c2{grid-template-columns:1fr 1fr}.c3{grid-template-columns:1fr 1fr 1fr}.c4{grid-template-columns:2fr 1fr 1fr 1fr}
+.c21{grid-template-columns:2fr 1fr}
+button.btn{background:var(--red);color:var(--white);border:1px solid var(--red);font:700 14px "Trebuchet MS",Arial,sans-serif;padding:9px 16px;cursor:pointer}
+button.btn:hover{background:#cc0000}
+button.ghost{background:none;color:var(--white);border:1px solid var(--shadow);font:700 13px "Trebuchet MS",Arial,sans-serif;padding:7px 12px;cursor:pointer}
+button.ghost:hover{border-color:var(--red)}
+.items .it{display:grid;grid-template-columns:1fr 130px 34px;gap:8px;margin-bottom:8px}
+.items button{padding:0}
+.total{display:flex;justify-content:space-between;border-top:1px solid var(--white);padding-top:10px;margin-top:6px;font:700 17px "Trebuchet MS",Arial,sans-serif}
+.msg{font-size:13px;color:var(--glacier);margin-top:6px;min-height:18px}
+.msg.err{color:var(--red)}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;font:700 13px "Trebuchet MS",Arial,sans-serif;color:var(--glacier);border-bottom:1px solid var(--shadow);padding:8px 6px}
+td{padding:8px 6px;border-bottom:1px solid #1c1c1c}
+td.r,th.r{text-align:right}
+iframe{width:100%;height:88vh;border:1px solid var(--shadow);background:#222}
+.hint{color:var(--glacier);font-size:13px}
+.unit{display:flex;align-items:center;gap:6px}.unit span{color:var(--glacier);white-space:nowrap}.unit input{flex:1;min-width:0}
+a{color:var(--white)}
+.actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.tbl{width:100%;border-collapse:collapse;margin-bottom:6px}.tbl td{padding:3px;border:0}.tbl th{padding:4px 3px;font-size:12px}
+.rep{border:1px solid var(--shadow);padding:12px;margin-bottom:10px;background:#080808}
+.rep .hd{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;color:var(--glacier);font:700 13px "Trebuchet MS",Arial,sans-serif}
+.fld{margin-bottom:12px}.chk{display:flex;gap:8px;align-items:center;color:var(--white);font-size:14px}.chk input{width:auto}
+.pick{display:grid;grid-template-columns:1fr 130px auto;gap:8px;align-items:end}
+.head{background:#1a0000;border:1px solid var(--red);border-left:5px solid var(--red);padding:10px 14px;margin:18px 0 12px}
+.head .ht{display:flex;align-items:center;gap:12px}.head .ht b{font:700 15px "Trebuchet MS",Arial,sans-serif;flex:1}.head .hr{display:flex;align-items:center;gap:10px}
+.badge{background:var(--red);color:#fff;font:700 12px "Trebuchet MS",Arial,sans-serif;padding:3px 9px;min-width:20px}.badge:empty{display:none}.badge.off{background:var(--shadow)}
+.hint2{color:var(--glacier);font-size:12.5px;margin:6px 0 4px}
+.trow{display:grid;grid-template-columns:120px minmax(120px,1fr) 150px 1.2fr auto auto;gap:6px;margin-bottom:6px}
+.treepre{background:#000;border:1px solid var(--shadow);color:#39ff14;font:13px 'Courier New',monospace;padding:10px;margin:0 0 8px;white-space:pre}
+button:disabled{opacity:.35;cursor:default}
+
+.mono{font-family:"Courier New",monospace}
+.langrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.prev td{font-size:13px}
+button:disabled{opacity:.35;cursor:default}
+nav button:disabled{opacity:.3}
+</style>
+</head>
+<body>
+<header>
+  <svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><rect x="15" y="9" width="32" height="46" rx="2.5" fill="#FFFFFF"/><path d="M15 11.5a2.5 2.5 0 0 1 2.5-2.5h27a2.5 2.5 0 0 1 2.5 2.5V18H15z" fill="#4D4D4D"/><g fill="#000000"><rect x="18" y="11.3" width="2.4" height="4"/><rect x="23" y="11.3" width="2.4" height="4"/><rect x="28" y="11.3" width="2.4" height="4"/><rect x="33" y="11.3" width="2.4" height="4"/><rect x="38" y="11.3" width="2.4" height="4"/><rect x="43" y="11.3" width="2.4" height="4"/></g><g fill="#B8B8B8"><rect x="20" y="24" width="22" height="3" rx="1.5"/><rect x="20" y="30" width="15" height="3" rx="1.5"/><rect x="20" y="36" width="22" height="3" rx="1.5"/><rect x="20" y="42" width="15" height="3" rx="1.5"/></g><circle class="dot" cx="46" cy="47" r="7.5" fill="#FF0000" stroke="#000000" stroke-width="2.5"/></svg><h1>PRODUCTION STUDIO</h1><span class="tag" data-t>Documents and invoices</span>
+  <nav>
+    <button data-tab="setup" data-t>Setup</button>
+    <button class="on" data-tab="new" data-t>Invoice</button>
+    <button data-tab="doc" data-type="PROP" data-t>Proposal</button>
+    <button data-tab="doc" data-type="CLSHT" data-t>Call sheet</button>
+    <button data-tab="doc" data-type="SHTLST" data-t>Shotlist</button>
+    <button data-tab="doc" data-type="PRPT" data-t>Report</button>
+    <button data-tab="doc" data-type="RLS" data-t>Release</button>
+    <button data-tab="doc" data-type="LSA" data-t>Agreement</button>
+    <button data-tab="doc" data-type="AUD" data-t>Audio</button>
+    <button data-tab="clients" data-t>Clients</button>
+    <button data-tab="price" data-t>Price list</button>
+    <button data-tab="history" data-t>History</button>
+    <button data-tab="settings" data-t>Settings</button>
+    <button data-tab="help" data-t>Help</button>
+  </nav>
+</header>
+<main>
+<datalist id="cur_list"></datalist><datalist id="client_names"></datalist>
+
+<section id="tab-setup" class="tab">
+ <div style="max-width:880px">
+  <div class="card"><h2 data-t>Setup</h2>
+   <p class="hint" data-t>Answer these questions first. They decide how invoicing works. You can change them later in this tab.</p>
+   <div class="row c21"><div><label data-t>Program language</label><select id="su_ui_lang"></select></div><div></div></div>
+   <div class="row"><div><label data-t>Where is your company or business registered?</label>
+    <select id="su_issuer_region"><option value="" data-t>Choose...</option><option value="CH" data-t>Switzerland</option><option value="EU" data-t>European Union</option><option value="OTHER" data-t>Another country</option></select></div></div>
+   <div class="row c21"><div><label data-t>Company or business name</label><input id="su_company_legal"></div><div><label data-t>Tax or VAT number</label><input id="su_tax_id"></div></div>
+   <div class="row"><div><label data-t>Registered address</label><input id="su_legal_address"></div></div>
+  </div>
+  <div class="card" id="su_ch" style="display:none"><h2 data-t>Swiss VAT</h2>
+   <label style="display:flex;gap:8px;align-items:center;color:var(--white)"><input type="checkbox" id="su_vat_registered" style="width:auto"><span data-t>I am registered for Swiss VAT</span></label>
+   <div class="row"><div><label data-t>VAT rates you use, separated by commas (for example 8.1, 2.6). Check the current rates yourself.</label><input id="su_vat_rates"></div></div>
+   <p class="hint" data-t>As a Swiss company, every invoice is a Swiss invoice in CHF with the Swiss QR-bill.</p>
+  </div>
+  <div class="card" id="su_nonch" style="display:none"><h2 data-t>How you invoice</h2>
+   <label style="display:flex;gap:8px;align-items:flex-start;color:var(--white)"><input type="checkbox" id="su_other_invoicing" style="width:auto;margin-top:3px"><span data-t>My invoices are issued in another program, or my country requires certified invoicing software. This program makes a payment notice and attaches the original invoice.</span></label>
+   <label style="display:flex;gap:8px;align-items:flex-start;color:var(--white)"><input type="checkbox" id="su_bills_swiss" style="width:auto;margin-top:3px"><span data-t>I bill clients in Switzerland and I have a Swiss bank account</span></label>
+  </div>
+  <div class="card" id="su_swiss" style="display:none"><h2 data-t>Swiss account (for the Swiss QR-bill)</h2>
+   <div class="row c21"><div><label data-t>Account holder</label><input id="su_swiss_holder"></div><div><label data-t>Swiss IBAN</label><input id="su_swiss_iban"></div></div>
+   <div class="row c21"><div><label data-t>Street</label><input id="su_creditor_street"></div><div><label data-t>Number</label><input id="su_creditor_house_num"></div></div>
+   <div class="row c2"><div><label data-t>Postcode</label><input id="su_creditor_pcode"></div><div><label data-t>Town</label><input id="su_creditor_city"></div></div>
+  </div>
+  <div class="card" id="su_bank" style="display:none"><h2 data-t>Bank details for clients outside Switzerland</h2>
+   <p class="hint" data-t>Printed as text on the payment notice, so clients can type them into their banking app.</p>
+   <div class="row c21"><div><label data-t>Account holder</label><input id="su_account_holder"></div><div><label data-t>Bank</label><input id="su_bank_name"></div></div>
+   <div class="row c21"><div><label data-t>IBAN or account number</label><input id="su_iban"></div><div><label data-t>BIC / SWIFT</label><input id="su_bic"></div></div>
+  </div>
+  <div class="actions"><button class="btn" id="su_save" data-t>Save setup</button><span class="msg" id="su_msg"></span></div>
+ </div>
+</section>
+
+<section id="tab-new" class="tab on">
+ <div class="grid">
+  <div>
+   <div class="card" style="padding:12px 18px"><b id="mode_banner"></b></div>
+   <div class="card"><h2 data-t>Client</h2>
+    <div class="row c21">
+      <div><label data-t>Saved clients (pick one to fill in the fields, or choose New client)</label><select id="client_id"></select></div>
+      <div><label data-t>Invoice language</label><select id="lang"><option value="en">English</option><option value="fr">Français</option><option value="pt">Português</option><option value="es">Español</option></select></div>
+    </div>
+    <div class="row c21">
+      <div><label data-t>Company name (type to find a saved client)</label><input id="n_name" list="client_names" autocomplete="off"></div>
+      <div><label data-t>Registration number</label><input id="n_uid"></div>
+    </div>
+    <div class="row c3">
+      <div><label data-t>VAT number (optional)</label><input id="n_vat"></div>
+      <div><label data-t>Street</label><input id="n_street"></div>
+      <div><label data-t>Number</label><input id="n_house"></div>
+    </div>
+    <div class="row c3">
+      <div><label data-t>Postcode</label><input id="n_pcode"></div>
+      <div><label data-t>Town</label><input id="n_city"></div>
+      <div><label data-t>Country code</label><input id="n_country" maxlength="2"></div>
+    </div>
+    <label style="display:flex;gap:8px;align-items:center;color:var(--white);margin:0"><input type="checkbox" id="n_save" checked style="width:auto"><span id="n_save_txt"></span></label>
+   </div>
+
+   <div class="card"><h2 data-t>Invoice</h2>
+    <div class="row c3">
+      <div><label data-t>Invoice number</label><input id="number"></div>
+      <div><label data-t>Date</label><input id="date" type="date"></div>
+      <div><label data-t>Due date</label><input id="due" type="date"></div>
+    </div>
+    <div class="row c21">
+      <div><label data-t>Document title (empty = Invoice)</label><input id="doc_title"></div>
+      <div><label data-t>Currency of this invoice</label><input id="currency" list="cur_list" maxlength="3" style="text-transform:uppercase"></div>
+    </div>
+   </div>
+
+   <div class="card"><h2 data-t>Lines</h2>
+    <div class="items" id="items"></div>
+    <button class="ghost" id="addline" data-t>Add line</button>
+    <span class="hint" data-t>A deduction (advance already paid) is a negative amount, for example -500</span>
+    <h2 style="margin-top:18px" data-t>Tax lines (optional)</h2>
+    <div class="items" id="taxes"></div>
+    <button class="ghost" id="addtax" data-t>Add tax line</button>
+    <span class="hint" data-t>For example VAT 20% and its amount. Added to the total.</span>
+    <div class="row" id="vat_row" style="display:none;margin-top:14px"><div><label data-t>VAT rate on the lines (added to the total)</label><select id="vat_rate"></select></div></div>
+    <div class="row c21" style="margin-top:14px">
+      <div><label data-t>Total line label (empty = default)</label><input id="total_label"></div>
+      <div class="total" style="border:0;margin:0;padding:18px 0 0;justify-content:flex-end;gap:12px"><span id="total_txt"></span></div>
+    </div>
+    <div class="row"><div><label data-t>Note under the total (optional)</label><input id="note"></div></div>
+    <div class="row"><div><label data-t>Tax note (optional, for example an exemption mention)</label><textarea id="tax_note"></textarea></div></div>
+    <div class="row"><div><label data-t>Payment reference (empty = invoice number)</label><input id="payment_ref" maxlength="140"></div></div>
+   </div>
+
+   <div class="card" id="orig_card"><h2><span data-t>Original invoice and exchange rate</span> <span id="orig_req" class="hint"></span></h2>
+    <div class="row c2">
+      <div><label data-t>Original invoice number</label><input id="original_no"></div>
+      <div><label data-t>Original invoice PDF (added after the first page)</label><input id="orig_pdf" type="file" accept="application/pdf"></div>
+    </div>
+    <div class="actions" style="margin-bottom:12px"><button class="ghost" id="extract" data-t>Read values from the PDF</button><span class="msg" id="extract_msg"></span></div>
+    <div class="row c3">
+      <div><label data-t>Currency of the original</label><input id="ref_currency" list="cur_list" maxlength="3" style="text-transform:uppercase"></div>
+      <div><label data-t>Rate date</label><input id="rate_date" type="date"></div>
+      <div><label data-t>Rate: 1 invoice currency =</label><div class="unit"><input id="rate" inputmode="decimal"><span id="rate_cur"></span></div></div>
+    </div>
+    <div class="row c2">
+      <div><label data-t>Total in the original currency</label><div class="unit"><input id="eq" readonly></div></div>
+      <div><label>&nbsp;</label><div class="actions"><button class="ghost" id="getrate" data-t>Get ECB rate</button><button class="ghost" id="fromorig" data-t>Use the original total as the line</button></div></div>
+    </div>
+    <div class="msg" id="rate_msg"></div>
+   </div>
+
+   <div class="actions"><button class="btn" id="generate" data-t>Generate PDF</button><button class="ghost" id="newinv" data-t>Reset all fields</button><span class="msg" id="gen_msg"></span></div>
+  </div>
+  <div>
+   <div class="actions" style="margin-bottom:10px"><span class="hint" id="pdf_name" data-t>The PDF appears here after you generate it.</span><button class="ghost" id="pdf_open" style="display:none" data-t>Open in PDF reader</button><button class="ghost" id="pdf_folder" data-t>Show PDF folder</button></div>
+   <iframe id="preview" title="Preview"></iframe>
+  </div>
+ </div>
+</section>
+
+<section id="tab-doc" class="tab">
+ <div style="max-width:980px">
+  <div class="card"><h2 id="doc_title_h">Document</h2>
+   <div class="row c21"><div><label data-t>Reference number (used only when the document is generated)</label><input id="doc_number"></div>
+   <div><label>&nbsp;</label><div class="actions"><button class="btn" id="doc_gen" data-t>Generate Word file</button></div></div></div>
+   <div class="actions"><button class="ghost" id="doc_undo" disabled data-t>Undo</button><button class="ghost" id="doc_redo" disabled data-t>Redo</button><button class="ghost" id="doc_reset" data-t>Reset all fields</button></div>
+   <div class="msg" id="doc_msg"></div>
+  </div>
+  <div id="doc_form"></div>
+  <div class="card"><div class="actions"><button class="btn" id="doc_gen2" data-t>Generate Word file</button><button class="ghost" id="doc_open" style="display:none" data-t>Open in Word</button><button class="ghost" id="doc_folder" data-t>Show documents folder</button><button class="ghost" id="doc_price" data-t>Edit the price list</button><span class="msg" id="doc_msg2"></span></div></div>
+ </div>
+</section>
+
+<section id="tab-clients" class="tab">
+ <div class="grid" style="grid-template-columns:minmax(420px,520px) 1fr">
+  <div class="card"><h2 id="cl_title" data-t>New client</h2>
+    <input type="hidden" id="c_id">
+    <div class="row"><div><label data-t>Company name</label><input id="c_name"></div></div>
+    <div class="row c2"><div><label data-t>Registration number</label><input id="c_uid"></div><div><label data-t>VAT number (optional)</label><input id="c_vat"></div></div>
+    <div class="row c21"><div><label data-t>Street</label><input id="c_street"></div><div><label data-t>Number</label><input id="c_house"></div></div>
+    <div class="row c3"><div><label data-t>Postcode</label><input id="c_pcode"></div><div><label data-t>Town</label><input id="c_city"></div><div><label data-t>Country code</label><input id="c_country" maxlength="2"></div></div>
+    <div class="row"><div><label data-t>Language</label><select id="c_lang"><option value="en">English</option><option value="fr">Français</option><option value="pt">Português</option><option value="es">Español</option></select></div></div>
+    <div class="actions"><button class="btn" id="c_save" data-t>Save client</button><button class="ghost" id="c_clear" data-t>Clear</button><span class="msg" id="c_msg"></span></div>
+  </div>
+  <div class="card"><h2 data-t>Saved clients</h2><table><thead><tr><th data-t>Name</th><th data-t>Registration number</th><th data-t>Town</th><th></th></tr></thead><tbody id="c_list"></tbody></table></div>
+ </div>
+</section>
+
+<section id="tab-price" class="tab">
+ <div style="max-width:1400px">
+  <div class="card"><h2 data-t>Your price list</h2>
+   <p class="hint" data-t>The price list is the Excel file pricelist.xlsx in the pricelist folder, one sheet per currency. The program reads it every time and saves your edits back to it, so the program and Excel are always the same list.</p>
+   <div class="actions" id="pl_tabs"></div>
+   <div class="actions" style="margin-top:10px"><input id="pl_newcur" maxlength="3" placeholder="USD" style="width:90px;text-transform:uppercase"><button class="ghost" id="pl_addcur" data-t>+ Add currency</button><span class="hint" data-t>The new list can start as a copy of the current one.</span></div>
+  </div>
+  <div class="card">
+   <div class="actions" style="margin-bottom:10px"><select id="pl_type" style="width:auto"></select><button class="ghost" id="pl_addrow" data-t>+ Add row</button><button class="btn" id="pl_save" data-t>Save price list</button>
+    <button class="ghost" id="pl_reload" data-t>Reload from Excel</button><button class="ghost" id="pl_open" data-t>Open in Excel</button><button class="ghost" id="pl_folder" data-t>Show price list folder</button>
+    <button class="ghost" id="pl_delcur" data-t>Delete this currency list</button><span class="msg" id="pl_msg"></span></div>
+   <div style="overflow-x:auto"><table class="prev" id="pl_table"><thead id="pl_head"></thead><tbody id="pl_body"></tbody></table></div>
+   <datalist id="pl_units"><option value="day"><option value="half day"><option value="hour"><option value="reel"><option value="video"><option value="session"><option value="photo"><option value="pack"><option value="month"><option value="quarter"><option value="project"><option value="job"></datalist>
+  </div>
+ </div>
+</section>
+
+<section id="tab-history" class="tab">
+ <div class="card"><h2 data-t>Generated documents</h2>
+  <table><thead><tr><th data-t>Number</th><th data-t>Type</th><th data-t>For</th><th></th></tr></thead><tbody id="dh_list"></tbody></table>
+ </div>
+ <div class="card"><h2 data-t>Issued invoices</h2>
+  <table><thead><tr><th data-t>Number</th><th data-t>Date</th><th data-t>Client</th><th class="r" data-t>Total</th><th data-t>Original</th><th></th></tr></thead><tbody id="h_list"></tbody></table>
+ </div>
+</section>
+
+<section id="tab-settings" class="tab">
+ <div style="max-width:900px">
+  <div class="card"><div class="actions"><button class="btn" id="s_save" data-t>Save settings</button><span class="msg" id="s_msg"></span></div></div>
+  <div id="s_form"></div>
+  <div class="card"><h2 data-t>Logo</h2>
+   <p class="hint" data-t>A PNG image. A transparent background works best. It prints in the header of every document and invoice.</p>
+   <div class="actions"><img id="logo_img" src="/logo.png" alt="" style="height:44px;background:#fff;padding:4px" onerror="this.style.display='none'" onload="this.style.display=''"><input type="file" id="logo_file" accept="image/png" style="width:auto"><button class="ghost" id="logo_save" data-t>Use this logo</button><button class="ghost" id="logo_clear" data-t>Remove my logo</button><span class="msg" id="logo_msg"></span></div>
+  </div>
+  <div class="card"><h2 data-t>Fonts</h2>
+   <p class="hint" data-t>Drop your font files (.ttf or .otf) in the fonts folder, then press Refresh fonts. They appear in the Title, Subtitle and Body lists in Brand above. The invoice PDF embeds them. Word files only store the font name, so the font must be installed on the computer that opens the file.</p>
+   <div class="actions"><button class="ghost" id="fonts_folder" data-t>Show fonts folder</button><button class="ghost" id="fonts_refresh" data-t>Refresh fonts</button></div>
+   <div class="hint" id="fonts_list" style="margin-top:10px"></div>
+  </div>
+  <div class="card"><h2 data-t>Language packs</h2>
+   <p class="hint" data-t>A language pack is a small .json file. Copy the template, translate the right-hand side of each line, save it as fr2.json (any name), and put it in the languages folder. Restart the program and the language appears in the list above.</p>
+   <div class="actions"><a class="ghost" style="text-decoration:none;padding:7px 12px" href="/api/language-template" download="language_template.json" data-t>Download the template</a><button class="ghost" id="lang_folder" data-t>Show languages folder</button></div>
+  </div>
+ </div>
+</section>
+
+<section id="tab-help" class="tab">
+ <div class="card" style="max-width:760px"><h2 data-t>Help</h2>
+  <p class="hint" data-t>The user manual is coming in the next version. Until then, every section bar and field label says what it is for.</p>
+  <p class="hint" id="ver_line"></p>
+  <p class="hint" data-t>Text codes that work in text boxes: a line starting with a dash and a space is a bullet, **text** is bold, Enter starts a new paragraph.</p>
+ </div>
+</section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let clients = [], settings = {}, DT = null, LANGPACK = {}, dirty = {};
+window.LANGLIST = [];
+const J = (url, body, method) => fetch(url, body ? {method: method || "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)} : {method: method || "GET"}).then(r => r.json());
+const iso = d => d.toISOString().slice(0, 10);
+const num = v => parseFloat(String(v).replace(/[\s']/g, "").replace(",", ".")) || 0;
+const fmt = n => n.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const tr = s => LANGPACK[s] || s;
+const LNAME = {en: "English", fr: "Français", pt: "Português", es: "Español"};
+const optLabel = x => LNAME[x] || tr(x);
+function applyI18n() {
+  document.querySelectorAll("[data-t]").forEach(e => { if (!e._k) e._k = e.textContent.trim(); e.textContent = tr(e._k); });
+}
+async function loadLang(code) {
+  LANGPACK = code && code !== "en" ? ((await J("/api/language/" + code)).strings || {}) : {};
+  applyI18n(); updateSaveText();
+}
+
+document.querySelectorAll("nav button").forEach(b => b.onclick = async () => {
+  if (typeof PLD !== "undefined" && PLD.dirty && b.dataset.tab !== "price") await savePrice();
+  document.querySelectorAll("nav button, .tab").forEach(e => e.classList.remove("on"));
+  b.classList.add("on"); $("tab-" + b.dataset.tab).classList.add("on");
+  if (b.dataset.tab === "history") loadHistory();
+  if (b.dataset.tab === "doc") openDoc(b.dataset.type);
+  if (b.dataset.tab === "price") loadPrice();
+});
+
+// ---------- invoice ----------
+const today = () => iso(new Date());
+function addDays(d, n) { const x = new Date(d + "T12:00:00"); x.setDate(x.getDate() + n); return iso(x); }
+function nextNumber() { return J("/api/next/INV").then(r => r.number); }
+function addLine(desc, amount) {
+  const d = document.createElement("div"); d.className = "it";
+  d.innerHTML = '<input class="desc"><input class="amt" inputmode="decimal" placeholder="0.00"><button class="ghost">×</button>';
+  d.querySelector(".desc").placeholder = tr("Description");
+  d.querySelector(".desc").value = desc || ""; d.querySelector(".amt").value = amount == null ? "" : amount;
+  d.querySelector("button").onclick = () => { d.remove(); recalc(); };
+  d.querySelector(".amt").oninput = recalc; $("items").appendChild(d);
+}
+function addTax(label, amount) {
+  const d = document.createElement("div"); d.className = "it";
+  d.innerHTML = '<input class="desc"><input class="amt" inputmode="decimal" placeholder="0.00"><button class="ghost">×</button>';
+  d.querySelector(".desc").placeholder = tr("Label, for example VAT 20%");
+  d.querySelector(".desc").value = label || ""; d.querySelector(".amt").value = amount == null ? "" : amount;
+  d.querySelector("button").onclick = () => { d.remove(); recalc(); };
+  d.querySelector(".amt").oninput = recalc; $("taxes").appendChild(d);
+}
+const sumOf = sel => [...document.querySelectorAll(sel + " .amt")].reduce((s, i) => s + num(i.value), 0);
+const total = () => sumOf("#items") * (1 + (parseFloat($("vat_rate").value) || 0) / 100) + sumOf("#taxes");
+function recalc() {
+  const t = total(), cur = $("currency").value.toUpperCase(), rc = $("ref_currency").value.toUpperCase(), r = num($("rate").value);
+  $("total_txt").textContent = cur + " " + fmt(t); $("rate_cur").textContent = rc;
+  $("eq").value = (r > 0 && t > 0) ? rc + " " + fmt(Math.round(t * r * 100) / 100) : "";
+}
+["currency", "ref_currency", "rate"].forEach(k => $(k).addEventListener("input", recalc));
+
+function renderClients() {
+  const cur = $("client_id").value;
+  $("client_id").innerHTML = `<option value="">${esc(tr("+ New client"))}</option>` + clients.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join("");
+  $("client_id").value = cur;
+  $("client_names").innerHTML = clients.map(c => `<option value="${esc(c.name)}">`).join("");
+  $("c_list").innerHTML = clients.map(c => `<tr><td>${esc(c.name)}</td><td>${esc(c.uid)}</td><td>${esc(c.city)}</td><td class="r"><button class="ghost" onclick="editClient('${c.id}')">${esc(tr("Edit"))}</button> <button class="ghost" onclick="delClient('${c.id}')">${esc(tr("Delete"))}</button></td></tr>`).join("") || `<tr><td colspan="4" class="hint">${esc(tr("No clients yet."))}</td></tr>`;
+}
+function editClient(id) {
+  const c = clients.find(x => x.id === id);
+  $("cl_title").textContent = tr("Edit client"); $("c_id").value = c.id;
+  $("c_name").value = c.name; $("c_uid").value = c.uid || ""; $("c_vat").value = c.vat || "";
+  $("c_street").value = c.street || ""; $("c_house").value = c.house_num || ""; $("c_pcode").value = c.pcode || "";
+  $("c_city").value = c.city; $("c_country").value = c.country; $("c_lang").value = c.lang || "en"; window.scrollTo(0, 0);
+}
+function clearClient() {
+  $("cl_title").textContent = tr("New client");
+  ["c_id", "c_name", "c_uid", "c_vat", "c_street", "c_house", "c_pcode", "c_city", "c_country"].forEach(k => $(k).value = ""); $("c_lang").value = settings.invoice_lang || "en";
+}
+async function delClient(id) { if (!confirm(tr("Delete this client? Past invoices are not affected."))) return; await J("/api/clients/" + id, null, "DELETE"); clients = await J("/api/clients"); renderClients(); }
+$("c_clear").onclick = clearClient;
+$("c_save").onclick = async () => {
+  const r = await J("/api/clients", {id: $("c_id").value || undefined, name: $("c_name").value.trim(), uid: $("c_uid").value.trim(), vat: $("c_vat").value.trim(), street: $("c_street").value.trim(), house_num: $("c_house").value.trim(), pcode: $("c_pcode").value.trim(), city: $("c_city").value.trim(), country: $("c_country").value.trim(), lang: $("c_lang").value});
+  if (r.error) { $("c_msg").className = "msg err"; $("c_msg").textContent = r.error; return; }
+  clients = r; renderClients(); clearClient(); $("c_msg").className = "msg"; $("c_msg").textContent = tr("Saved.");
+};
+const NF = {name: "n_name", uid: "n_uid", vat: "n_vat", street: "n_street", house_num: "n_house", pcode: "n_pcode", city: "n_city", country: "n_country"};
+function updateSaveText() { $("n_save_txt").textContent = $("client_id").value ? tr("Update the saved details of this client") : tr("Save as a new client for next time"); }
+function fillClient(c) { Object.keys(NF).forEach(k => $(NF[k]).value = (c && c[k]) || ""); if (c && c.lang) $("lang").value = c.lang; updateSaveText(); }
+function readClient() { const c = {id: $("client_id").value || undefined}; Object.keys(NF).forEach(k => c[k] = $(NF[k]).value.trim()); return c; }
+$("client_id").onchange = () => { fillClient(clients.find(x => x.id === $("client_id").value)); applyMode(); };
+$("n_name").oninput = () => { const v = $("n_name").value.trim().toLowerCase(), m = clients.find(x => x.name.toLowerCase() === v);
+  if (m && m.id !== $("client_id").value) { $("client_id").value = m.id; fillClient(m); } else if (!m && $("client_id").value) { $("client_id").value = ""; updateSaveText(); } };
+$("date").onchange = () => { $("due").value = addDays($("date").value, settings.payment_days || 30); if (!dirty.rate_date) $("rate_date").value = $("date").value; };
+$("rate_date").onchange = () => { dirty.rate_date = true; getRate(); };
+$("addline").onclick = () => addLine(); $("addtax").onclick = () => addTax();
+
+async function resetForm() {
+  dirty = {}; $("client_id").value = ""; fillClient(null); $("n_country").value = "";
+  $("number").value = await nextNumber(); $("date").value = today(); $("due").value = addDays(today(), settings.payment_days || 30);
+  $("lang").value = settings.invoice_lang || "en"; $("currency").value = settings.default_currency || "EUR"; $("ref_currency").value = settings.ref_currency || "EUR";
+  $("rate_date").value = today(); $("orig_pdf").value = ""; $("doc_title").value = ""; $("total_label").value = "";
+  ["note", "payment_ref", "original_no", "rate", "eq", "extract_msg", "rate_msg", "gen_msg"].forEach(k => { $(k).value = ""; if ($(k).textContent) $(k).textContent = ""; });
+  $("tax_note").value = settings.default_tax_note || ""; $("items").innerHTML = ""; $("taxes").innerHTML = ""; addLine(); recalc();
+  await applyMode(true);
+}
+let MODE = null;
+async function applyMode(force) {
+  if (!settings.setup_done) { $("mode_banner").textContent = tr("Complete the Setup tab first."); return; }
+  MODE = await J("/api/invoice-mode?country=" + encodeURIComponent($("n_country").value.trim()));
+  const parts = [MODE.kind === "notice" ? tr("Payment notice with the original invoice attached") : tr("Invoice")];
+  if (MODE.qr) parts.push(tr("Swiss QR-bill in CHF")); else if (settings.issuer_region !== "CH") parts.push(tr("Bank details printed as text"));
+  $("mode_banner").textContent = parts.join("  ·  ");
+  $("orig_card").style.display = MODE.original === "off" ? "none" : "";
+  $("orig_req").textContent = MODE.original === "required" ? "(" + tr("required") + ")" : (MODE.original === "optional" ? "(" + tr("optional") + ")" : "");
+  if (force || !dirty.currency) $("currency").value = MODE.currency;
+  $("currency").readOnly = settings.issuer_region === "CH";
+  const rates = MODE.vat_rates || [];
+  $("vat_row").style.display = rates.length ? "" : "none";
+  $("vat_rate").innerHTML = `<option value="">${esc(tr("No VAT"))}</option>` + rates.map(r => `<option value="${r}">${r}%</option>`).join("");
+  recalc();
+}
+$("n_country").addEventListener("input", () => applyMode());
+$("currency").addEventListener("input", () => { dirty.currency = true; });
+$("vat_rate").addEventListener("change", () => recalc());
+function readB64(file) { return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1]); r.onerror = () => rej(new Error("Could not read the file")); r.readAsDataURL(file); }); }
+
+let origTotal = null;
+$("extract").onclick = async () => {
+  const f = $("orig_pdf").files[0]; const m = $("extract_msg"); m.className = "msg";
+  if (!f) { m.className = "msg err"; m.textContent = tr("Choose the original PDF first."); return; }
+  m.textContent = tr("Reading...");
+  const r = await J("/api/extract-pdf", {data: await readB64(f)});
+  if (r.error) { m.className = "msg err"; m.textContent = r.error; return; }
+  const x = r.found, bits = [];
+  if (x.number) { $("original_no").value = x.number; bits.push(tr("number") + " " + x.number); }
+  if (x.currency) { $("ref_currency").value = x.currency; bits.push(x.currency); }
+  if (x.date) { $("rate_date").value = x.date; dirty.rate_date = true; bits.push(x.date); }
+  if (x.total) { origTotal = parseFloat(x.total); bits.push(tr("total") + " " + x.total); }
+  (x.tax || []).forEach(t => bits.push(t.rate ? tr("tax") + " " + t.rate + "%" + (t.amount ? " = " + t.amount : "") : t.line));
+  recalc(); m.textContent = bits.length ? tr("Found: ") + bits.join("  |  ") + "  " + tr("Check every value against the PDF.") : tr("Nothing readable was found. Type the values by hand.");
+};
+$("fromorig").onclick = () => {
+  const r = num($("rate").value);
+  if (!(origTotal > 0) || !(r > 0)) { $("rate_msg").className = "msg err"; $("rate_msg").textContent = tr("Read the original PDF and get the rate first."); return; }
+  $("items").innerHTML = ""; addLine((tr("Services, invoice") + " " + $("original_no").value).trim(), (Math.round(origTotal / r * 100) / 100).toFixed(2)); recalc();
+};
+async function getRate() {
+  $("rate_msg").className = "msg"; $("rate_msg").textContent = tr("Asking the ECB...");
+  const a = $("currency").value.toUpperCase(), b = $("ref_currency").value.toUpperCase();
+  if (!a || !b) { $("rate_msg").className = "msg err"; $("rate_msg").textContent = tr("Enter both currencies first."); return; }
+  const r = await J(`/api/rate?date=${$("rate_date").value}&from=${a}&to=${b}`);
+  if (r.error) { $("rate_msg").className = "msg err"; $("rate_msg").textContent = r.error; $("rate").focus(); return; }
+  $("rate").value = r.rate; recalc();
+  $("rate_msg").textContent = (r.rate_date === $("rate_date").value ? tr("ECB reference rate of ") : tr("No rate on that day. Last ECB rate, from ")) + r.rate_date + ". " + tr("The ECB publishes about 30 currencies. For others, type the rate.");
+}
+$("getrate").onclick = getRate;
+$("newinv").onclick = () => resetForm();
+$("generate").onclick = async () => {
+  const items = [...document.querySelectorAll("#items .it")].map(r => ({desc: r.querySelector(".desc").value.trim(), amount: num(r.querySelector(".amt").value)}));
+  const tax_lines = [...document.querySelectorAll("#taxes .it")].map(r => ({label: r.querySelector(".desc").value.trim(), amount: num(r.querySelector(".amt").value)}));
+  $("gen_msg").className = "msg"; $("gen_msg").textContent = tr("Generating...");
+  let b64 = ""; const pf = $("orig_pdf").files[0];
+  if (pf) { try { b64 = await readB64(pf); } catch (e) { $("gen_msg").className = "msg err"; $("gen_msg").textContent = e.message; return; } }
+  const r = await J("/api/invoice", {original_pdf: b64, client: readClient(), save_client: $("n_save").checked, lang: $("lang").value, number: $("number").value.trim(), date: $("date").value, due: $("due").value,
+    currency: $("currency").value.trim().toUpperCase(), doc_title: $("doc_title").value.trim(), items, tax_lines, total_label: $("total_label").value.trim(), note: $("note").value.trim(), tax_note: $("tax_note").value.trim(),
+    payment_ref: $("payment_ref").value.trim(), vat_rate: $("vat_rate").value, original_no: $("original_no").value.trim(), ref_currency: $("ref_currency").value.trim().toUpperCase(), rate: String($("rate").value).replace(",", "."), rate_date: $("rate_date").value});
+  if (r.error) { $("gen_msg").className = "msg err"; $("gen_msg").textContent = r.error; return; }
+  clients = r.clients; renderClients(); $("client_id").value = r.client_id; updateSaveText();
+  $("number").value = await nextNumber();
+  $("gen_msg").textContent = tr("Saved in the invoices_pdf folder.");
+  $("preview").src = "/pdf/" + encodeURIComponent(r.file) + "?t=" + Date.now();
+  $("pdf_name").textContent = r.file; $("pdf_open").style.display = "inline-block"; $("pdf_open").onclick = () => openFile(r.file, "invoices");
+};
+$("pdf_folder").onclick = () => openFile(null, "invoices");
+
+// ---------- history, price list, settings ----------
+async function loadHistory() {
+  const dh = await J("/api/docs");
+  $("dh_list").innerHTML = dh.map(i => `<tr><td>${esc(i.number)}</td><td>${esc(tr((DT.labels || {})[i.code] || i.code))}</td><td>${esc(i.label)}</td><td class="r"><button class="ghost" onclick="openFile('${esc(i.file)}','documents')">${esc(tr("Open"))}</button></td></tr>`).join("") || `<tr><td colspan="4" class="hint">${esc(tr("No documents yet."))}</td></tr>`;
+  const h = await J("/api/invoices"); window._hist = h;
+  $("h_list").innerHTML = h.map((i, n) => `<tr><td>${esc(i.number)}</td><td>${esc(i.date)}</td><td>${esc(i.client)}</td><td class="r">${esc(i.currency)} ${fmt(parseFloat(i.total))}</td><td>${esc(i.original_no)}</td>
+    <td class="r"><button class="ghost" onclick="openFile('${esc(i.file)}','invoices')">${esc(tr("Open"))}</button> <button class="ghost" onclick="reuse(${n})">${esc(tr("Reuse"))}</button></td></tr>`).join("") || `<tr><td colspan="6" class="hint">${esc(tr("No invoices yet."))}</td></tr>`;
+}
+async function reuse(n) {
+  const f = window._hist[n].form; await resetForm();
+  const fc = f.client; $("client_id").value = (fc && fc.id && clients.some(x => x.id === fc.id)) ? fc.id : ""; fillClient(fc);
+  $("lang").value = f.lang; $("currency").value = f.currency || $("currency").value; $("note").value = f.note || ""; $("tax_note").value = f.tax_note || ""; $("total_label").value = f.total_label || "";
+  $("items").innerHTML = ""; (f.items || []).forEach(i => addLine(i.desc, i.amount)); $("taxes").innerHTML = ""; (f.tax_lines || []).forEach(t => addTax(t.label, t.amount)); recalc();
+  document.querySelector('nav button[data-tab="new"]').click();
+}
+async function openFile(file, dir) { const r = await J("/api/open", file ? {file, dir} : {dir}); if (r.error) alert(r.error); }
+
+let PLD = {lists: {}, cur: "", dirty: false, tiers: ["Low", "Standard", "High"], types: ["Service", "Monthly pack", "Quarterly pack", "Add-on", "Third party", "Other"], prefix: {}};
+const PLCOLS = ["id", "category", "name", "detail", "unit", "price_1", "price_2", "price_3"];
+const PLTR = ["name_fr", "detail_fr", "name_pt", "detail_pt", "name_es", "detail_es"];
+async function loadPrice() {
+  const r = await J("/api/pricelist");
+  if (r.error) { $("pl_msg").className = "msg err"; $("pl_msg").textContent = r.error; return; }
+  PLD.lists = r.lists; PLD.tiers = r.tiers; PLD.types = r.types; PLD.prefix = r.prefix; if (!PLD.lists[PLD.cur]) PLD.cur = Object.keys(PLD.lists)[0] || ""; PLD.dirty = false;
+  $("pl_type").innerHTML = PLD.types.map(t => `<option value="${esc(t)}">${esc(tr(t))}</option>`).join(""); drawPrice();
+}
+function nextCode(type) {
+  const pre = PLD.prefix[type] || "O"; let max = 0;
+  (PLD.lists[PLD.cur] || []).forEach(r => { const m = String(r.id || "").match(new RegExp("^" + pre + "-(\\d+)$")); if (m) max = Math.max(max, parseInt(m[1])); });
+  return pre + "-" + String(max + 1).padStart(3, "0");
+}
+function drawPrice() {
+  const curs = Object.keys(PLD.lists);
+  $("pl_tabs").innerHTML = curs.map(c => `<button class="${c === PLD.cur ? "btn" : "ghost"}" data-cur="${c}">${c} (${PLD.lists[c].length})</button>`).join("") || `<span class="hint">${esc(tr("No price list yet. Add a currency."))}</span>`;
+  $("pl_tabs").querySelectorAll("button").forEach(b => b.onclick = () => { PLD.cur = b.dataset.cur; drawPrice(); });
+  const cols = PLCOLS.concat(PLTR);
+  const labels = {id: tr("Code"), category: tr("Type"), name: tr("Name"), detail: tr("Detail"), unit: tr("Unit"), price_1: PLD.tiers[0], price_2: PLD.tiers[1], price_3: PLD.tiers[2]};
+  $("pl_head").innerHTML = "<tr>" + cols.map(c => `<th>${esc(labels[c] || (c.startsWith("name") ? tr("Name") : tr("Detail")) + " (" + c.slice(-2) + ")")}</th>`).join("") + `<th>${esc(tr("Internal"))}</th><th></th></tr>`;
+  const rows = PLD.lists[PLD.cur] || [];
+  const catOpts = [...new Set(PLD.types.concat(rows.map(r => r.category).filter(Boolean)))];
+  const cell = (r, i, c) => {
+    if (c === "category") return `<select data-i="${i}" data-k="category" style="width:130px">${catOpts.map(t => `<option value="${esc(t)}"${t === r.category ? " selected" : ""}>${esc(tr(t))}</option>`).join("")}</select>`;
+    const price = c.startsWith("price"), wide = c === "name" || c === "detail" || c.startsWith("name_") || c.startsWith("detail_");
+    return `<input data-i="${i}" data-k="${c}" value="${esc(r[c] == null ? "" : r[c])}"${price ? ' inputmode="decimal" style="width:84px;text-align:right"' : (c === "id" ? ' style="width:70px"' : (c === "unit" ? ' list="pl_units" style="width:90px"' : (wide ? ' style="min-width:170px"' : "")))}>`;
+  };
+  $("pl_body").innerHTML = rows.map((r, i) => "<tr>" + cols.map(c => `<td>${cell(r, i, c)}</td>`).join("") +
+    `<td><input type="checkbox" data-i="${i}" data-k="internal" style="width:auto"${r.internal ? " checked" : ""}></td><td><button class="ghost" data-del="${i}">×</button></td></tr>`).join("");
+  $("pl_body").querySelectorAll("input,select").forEach(inp => { const on = () => { const r = PLD.lists[PLD.cur][inp.dataset.i]; r[inp.dataset.k] = inp.type === "checkbox" ? (inp.checked ? "yes" : "") : inp.value; PLD.dirty = true; }; inp.oninput = on; inp.onchange = on; });
+  $("pl_body").querySelectorAll("button[data-del]").forEach(b => b.onclick = () => { PLD.lists[PLD.cur].splice(parseInt(b.dataset.del), 1); PLD.dirty = true; drawPrice(); });
+}
+async function savePrice() {
+  const r = await J("/api/pricelist/save", {lists: PLD.lists}); const m = $("pl_msg");
+  if (r.error) { m.className = "msg err"; m.textContent = r.error; return false; }
+  PLD.dirty = false; m.className = "msg"; m.textContent = tr("Saved in pricelist.xlsx."); return true;
+}
+$("pl_save").onclick = savePrice;
+$("pl_reload").onclick = async () => { await loadPrice(); $("pl_msg").className = "msg"; $("pl_msg").textContent = tr("Reloaded from the Excel file."); };
+$("pl_addrow").onclick = () => {
+  if (!PLD.cur) { $("pl_msg").className = "msg err"; $("pl_msg").textContent = tr("Add a currency first."); return; }
+  const type = $("pl_type").value;
+  PLD.lists[PLD.cur].push({id: nextCode(type), category: type, name: "", detail: "", unit: "", price_1: "", price_2: "", price_3: "", internal: type === "Third party" ? "yes" : ""}); PLD.dirty = true; drawPrice();
+  const last = $("pl_body").querySelector("tr:last-child input[data-k=name]"); if (last) last.focus();
+};
+$("pl_addcur").onclick = () => {
+  const code = $("pl_newcur").value.trim().toUpperCase(); const m = $("pl_msg");
+  if (!/^[A-Z]{3}$/.test(code)) { m.className = "msg err"; m.textContent = tr("Type a currency code of three letters, for example USD."); return; }
+  if (PLD.lists[code]) { PLD.cur = code; drawPrice(); return; }
+  const copy = PLD.cur && confirm(tr("Copy the prices of the current list as a starting point? You can then change them."));
+  PLD.lists[code] = copy ? JSON.parse(JSON.stringify(PLD.lists[PLD.cur])) : []; PLD.cur = code; PLD.dirty = true; $("pl_newcur").value = ""; drawPrice();
+};
+$("pl_delcur").onclick = async () => {
+  if (!PLD.cur || !confirm(tr("Delete the whole price list for this currency? The sheet is removed from the Excel file too."))) return;
+  delete PLD.lists[PLD.cur]; PLD.cur = Object.keys(PLD.lists)[0] || ""; PLD.dirty = true; drawPrice(); await savePrice();
+};
+$("pl_open").onclick = async () => { if (PLD.dirty) await savePrice(); openFile("pricelist.xlsx", "pricelist"); };
+$("pl_folder").onclick = () => openFile(null, "pricelist");
+$("lang_folder").onclick = () => openFile(null, "languages");
+$("fonts_folder").onclick = () => openFile(null, "fonts");
+async function showFonts() {
+  const r = await J("/api/fonts");
+  $("fonts_list").innerHTML = r.fonts.length ? r.fonts.map(x => esc(x.family) + " (" + esc(x.style) + ")" + (x.ttf ? "" : " " + esc(tr("OpenType CFF: Word only, not used in the PDF")))).join("<br>") : esc(tr("No fonts added yet."));
+}
+$("fonts_refresh").onclick = async () => { DT = await J("/api/doctypes"); await loadSettings(); await showFonts(); };
+
+const SU = ["ui_lang", "issuer_region", "company_legal", "tax_id", "legal_address", "vat_registered", "vat_rates", "other_invoicing", "bills_swiss", "swiss_holder", "swiss_iban", "creditor_street", "creditor_house_num", "creditor_pcode", "creditor_city", "account_holder", "bank_name", "iban", "bic"];
+function suShow() {
+  const r = $("su_issuer_region").value;
+  $("su_ch").style.display = r === "CH" ? "" : "none"; $("su_nonch").style.display = (r && r !== "CH") ? "" : "none";
+  $("su_swiss").style.display = (r === "CH" || (r && $("su_bills_swiss").checked)) ? "" : "none"; $("su_bank").style.display = (r && r !== "CH") ? "" : "none";
+}
+function suFill() {
+  $("su_ui_lang").innerHTML = (window.LANGLIST || []).map(l => `<option value="${l.code}">${esc(l.name)}</option>`).join("");
+  SU.forEach(k => { const e = $("su_" + k); if (e.type === "checkbox") e.checked = !!settings[k]; else e.value = settings[k] || ""; });
+  suShow();
+}
+$("su_issuer_region").onchange = suShow; $("su_bills_swiss").onchange = suShow;
+function gate() {
+  const locked = !settings.setup_done;
+  document.querySelectorAll("nav button").forEach(b => { b.disabled = locked && b.dataset.tab !== "setup" && b.dataset.tab !== "help"; });
+  if (locked) document.querySelector('nav button[data-tab="setup"]').click();
+}
+$("su_save").onclick = async () => {
+  const body = {setup_done: true};
+  SU.forEach(k => { const e = $("su_" + k); body[k] = e.type === "checkbox" ? e.checked : e.value.trim(); });
+  if (!settings.setup_done) body.invoice_lang = body.ui_lang;
+  if (body.issuer_region === "CH") { body.other_invoicing = false; body.bills_swiss = true; body.creditor_country = "CH"; }
+  const r = await J("/api/settings", body);
+  if (r.error) { $("su_msg").className = "msg err"; $("su_msg").textContent = r.error; return; }
+  const old = settings.ui_lang; settings = r;
+  if (r.ui_lang !== old) await loadLang(r.ui_lang);
+  $("su_msg").className = "msg"; $("su_msg").textContent = tr("Saved.");
+  await loadSettings(); gate(); await resetForm();
+  document.querySelector('nav button[data-tab="new"]').click();
+};
+
+let sform = null;
+async function loadSettings() {
+  settings = await J("/api/settings");
+  document.documentElement.style.setProperty("--red", "#" + String(settings.color_accent || "C8102E").replace("#", ""));
+  window.LANGLIST = await J("/api/languages");
+  $("s_form").innerHTML = ""; const card = document.createElement("div"); card.className = "card"; $("s_form").appendChild(card);
+  sform = renderForm(DT.settings_form); card.appendChild(sform.el);
+  const fill = {...settings}; delete fill.numbering; sform.set(fill); suFill();
+  sform.map.numbering.set(settings.numbering);
+  $("cur_list").innerHTML = DT.currencies.map(c => `<option value="${c}">`).join("");
+}
+$("s_save").onclick = async () => {
+  const body = sform.get(); const r = await J("/api/settings", body);
+  const old = settings.ui_lang; settings = r;
+  document.documentElement.style.setProperty("--red", "#" + String(settings.color_accent || "C8102E").replace("#", ""));
+  $("s_msg").className = "msg"; $("s_msg").textContent = tr("Saved.");
+  if (r.ui_lang !== old) await loadLang(r.ui_lang);
+  sform.map.numbering.set(r.numbering); resetForm();
+};
+$("logo_save").onclick = async () => {
+  const f = $("logo_file").files[0]; if (!f) { $("logo_msg").textContent = tr("Choose a PNG first."); return; }
+  const r = await J("/api/logo", {data: await readB64(f)}); $("logo_msg").className = r.error ? "msg err" : "msg"; $("logo_msg").textContent = r.error || tr("Saved.");
+  $("logo_img").src = "/logo.png?t=" + Date.now();
+};
+$("logo_clear").onclick = async () => { await J("/api/logo", null, "DELETE"); $("logo_img").src = "/logo.png?t=" + Date.now(); };
+
+// ---------- document forms ----------
+let PL = [], PLTIERS = [], DOCS = [], curType = null, form = null, docDirty = {};
+let undoStack = [], redoStack = [], lastState = "", restoring = false, trackTimer = null;
+const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+async function openFile(file, dir) { const r = await J("/api/open", file ? {file, dir} : {dir}); if (r.error) alert(r.error); }
+const FOLDER_NAMES = ["RAW", "RUSHES", "PICK-UPS", "DAY 1", "DAY 2", "DAY 3", "VIDEO", "PHOTO", "AUDIO", "MUSIC", "SFX", "FOLEY", "VOICEOVER", "ROOM TONE", "WILD TRACKS", "ADR", "B-ROLL", "A-ROLL", "INTERVIEWS", "DRONE", "TIMELAPSE", "STILLS", "GRAPHICS", "MOTION GRAPHICS", "LOGOS", "SUBTITLES", "TRANSCRIPTS", "LUTS", "PROJECT FILES", "PROXIES", "EXPORTS", "SELECTS", "PHOTO SELECTS", "HIGHRES", "LOWRES", "DELIVERY", "ARCHIVE", "DOCUMENTS", "CONTRACTS", "RELEASES", "CALL SHEETS", "SHOTLISTS", "SCRIPTS", "REFERENCES", "MUSIC LICENSES", "BACKUP", "EDIT"];
+function ensureNameList() { if (!$("folder_names")) { const d = el("datalist"); d.id = "folder_names"; d.innerHTML = FOLDER_NAMES.map(n => `<option value="${n}">`).join(""); document.body.appendChild(d); } }
+
+const PICKTIER = {};
+function plRowsNow(map) { const cur = map && map.currency ? map.currency.get() : ""; return PL.filter(r => (!r.currency || !cur || r.currency === cur)); }
+function plOptions(map) {
+  const g = {}; plRowsNow(map).forEach(r => { const k = r.internal ? "Third-party (internal cost)" : (r.category || "Other"); (g[k] = g[k] || []).push(r); });
+  const keys = Object.keys(g).sort((a, b) => (a.startsWith("Third") ? 1 : 0) - (b.startsWith("Third") ? 1 : 0));
+  return `<option value="">${esc(tr("Pick from the price list"))}</option>` + keys.map(k => `<optgroup label="${esc(tr(k))}">` + g[k].map(r => `<option value="${esc(r.id)}">${esc(plName(r, map))}</option>`).join("") + "</optgroup>").join("");
+}
+const plName = (r, map) => r["name_" + (map && map.lang ? map.lang.get() : "en")] || r.name;
+const plDetail = (r, map) => r["detail_" + (map && map.lang ? map.lang.get() : "en")] || r.detail || "";
+function renderTable(f, map) {
+  const wrap = el("div", "fld"), t = el("table", "tbl"), hd = el("tr"), rows = [];
+  f.cols.forEach(c => hd.appendChild(el("th", "", esc(tr(c.label))))); hd.appendChild(el("th", "")); t.appendChild(hd);
+  const add = v => {
+    const tr_ = el("tr"), cells = {}, rec = {tr: tr_, cells, extra: v || {}};
+    f.cols.forEach(c => {
+      const td = el("td"); let inp;
+      if (c.opts) inp = el("select", "", c.opts.map(o => `<option>${esc(o)}</option>`).join("")); else inp = el("input");
+      if (c.ro) inp.readOnly = true;
+      if (f.plpick && c.k === "name") {
+        const dlId = "pl_dl_" + f.k; inp.setAttribute("list", dlId); inp.setAttribute("autocomplete", "off"); inp.placeholder = tr("Pick from the price list or type");
+        inp.addEventListener("focus", () => {
+          let dl = $(dlId); if (!dl) { dl = el("datalist"); dl.id = dlId; document.body.appendChild(dl); }
+          dl.innerHTML = plRowsNow(map).map(r => `<option value="${esc(plName(r, map))}">${esc(r.category || "")}</option>`).join("");
+        });
+        inp.addEventListener("change", () => {
+          const r = plRowsNow(map).find(x => plName(x, map) === inp.value || x.name === inp.value); if (!r) return;
+          const tier = PICKTIER[f.k] ? PICKTIER[f.k].value : "price_2";
+          if (cells.detail) cells.detail.value = plDetail(r, map);
+          if (cells.price) cells.price.value = r[tier] || "";
+          if (cells.unit) cells.unit.value = r.unit || "";
+          if (cells.qty && f.k === "pack" && !cells.qty.value) cells.qty.value = "1";
+          sumUp();
+        });
+      }
+      if (v && v[c.k] != null && v[c.k] !== "") inp.value = v[c.k];
+      cells[c.k] = inp; td.appendChild(inp);
+      tr_.appendChild(td);
+    });
+    const x = el("button", "ghost", "×"); x.onclick = () => { tr_.remove(); const i = rows.indexOf(rec); if (i >= 0) rows.splice(i, 1); sumUp(); };
+    const td = el("td"); td.appendChild(x); tr_.appendChild(td);
+    rows.push(rec); t.appendChild(tr_); sumUp(); return rec;
+  };
+  const set = v => { rows.splice(0).forEach(r => r.tr.remove()); (v || []).forEach(add); sumUp(); };
+  const ab = el("button", "ghost", tr("Add row")); ab.onclick = () => add();
+  const sumBox = el("div", "total");
+  const sumUp = () => {
+    if (!f.linesum) return;
+    let sum = 0;
+    rows.forEach(r => { const c = r.cells, q = String(c.qty.value).trim() === "" ? 1 : num(c.qty.value), p = String(c.price.value).trim();
+      if (p === "") { c.line.value = ""; return; } const v = (q > 0 ? q : 1) * num(p); c.line.value = fmt(v); sum += v; });
+    const cur = map && map.currency ? map.currency.get() : "";
+    sumBox.innerHTML = `<span>${esc(tr("Grand total of the lines"))}</span><span>${esc(cur)} ${fmt(sum)}</span>`;
+  };
+  if (f.linesum) t.addEventListener("input", sumUp);
+  if (f.linesum) setTimeout(() => { sumUp(); if (map.currency) map.currency.input.addEventListener("input", sumUp); }, 0);
+  wrap.append(el("label", "", esc(tr(f.label))), t, ab);
+  if (f.linesum) wrap.appendChild(sumBox);
+  (f.rows_def || []).forEach(add);
+  return {el: wrap, add, set, get: () => rows.map(r => Object.assign({}, r.extra, Object.fromEntries(Object.entries(r.cells).map(([k, i]) => [k, i.value]))))};
+}
+
+function curLang() { return (typeof form !== "undefined" && form && form.map.lang) ? form.map.lang.get() : "en"; }
+function renderRepeat(f, map) {
+  const wrap = el("div", "fld"), list = el("div"), items = [];
+  const label = tr(f.numbered || (f.add || "Item").replace(/^Add (a |an )?/, "").replace(/^./, c => c.toUpperCase()));
+  const renum = () => items.forEach((it, i) => {
+    const m = it.sub.map, ttl = m.title ? m.title.get() : (m.heading ? m.heading.get() : ""), kind = m.kind ? m.kind.get() : "";
+    it.span.textContent = (kind || label) + " " + (i + 1) + (ttl ? "  ·  " + ttl : "");
+  });
+  const baseDef = () => (f.items_by ? (f.items_by[curLang()] || f.items_def) : f.items_def) || [];
+  const add = (v, pos) => {
+    const box = el("div", "rep"), hd = el("div", "hd"), span = el("span"), btns = el("span"), sub = renderForm(f.fields);
+    const it = {box, sub, span, id: (v && v.id) || "", hint: (v && v.hint) || ""};
+    const rs = el("button", "ghost", tr("Reset")), x = el("button", "ghost", tr("Remove"));
+    rs.onclick = () => { const def = baseDef().find(d => d.id && d.id === it.id); if (def) sub.set(def); else sub.reset(); renum(); };
+    x.onclick = () => { box.remove(); items.splice(items.indexOf(it), 1); renum(); };
+    const here = el("button", "ghost", tr("+ Add here")), up = el("button", "ghost", "↑"), dn = el("button", "ghost", "↓");
+    here.title = tr("Add a new one right after this"); up.title = tr("Move up"); dn.title = tr("Move down");
+    here.onclick = () => add(f.add_menu ? {[f.menu_key]: it.sub.map[f.menu_key] ? it.sub.map[f.menu_key].get() : undefined} : undefined, items.indexOf(it) + 1);
+    const move = d => { const i = items.indexOf(it), j = i + d; if (j < 0 || j >= items.length) return; items.splice(i, 1); items.splice(j, 0, it); list.insertBefore(box, d < 0 ? list.children[j] : list.children[j].nextSibling); renum(); };
+    up.onclick = () => move(-1); dn.onclick = () => move(1);
+    btns.append(here, document.createTextNode(" "), up, document.createTextNode(" "), dn, document.createTextNode(" "), rs, document.createTextNode(" "), x); hd.append(span, btns); box.appendChild(hd);
+    if (it.hint) box.appendChild(el("div", "hint2", esc(tr(it.hint))));
+    box.appendChild(sub.el);
+    if (pos == null || pos >= items.length) { items.push(it); list.appendChild(box); } else { items.splice(pos, 0, it); list.insertBefore(box, list.children[pos]); }
+    if (v) sub.set(v);
+    box.addEventListener("input", renum); renum(); return it;
+  };
+  const set = v => { items.splice(0); list.innerHTML = ""; (v || []).forEach(x => add(x)); };
+  const ab = el("button", "ghost", esc(tr(f.add || "Add"))), bar = el("div", "actions");
+  if (f.add_menu) {
+    const sel = el("select", "", f.add_menu.map(x => `<option value="${esc(x)}">${esc(tr(x))}</option>`).join(""));
+    ab.textContent = tr("Add"); ab.onclick = () => add({[f.menu_key]: sel.value}); bar.append(el("span", "hint", esc(tr(f.add || "Add")) + ":"), sel, ab);
+  } else { ab.onclick = () => add(); bar.appendChild(ab); }
+  wrap.append(el("label", "", esc(tr(f.label))), list, bar);
+  wrap.addEventListener("click", () => { if (typeof docDirty !== "undefined") docDirty[f.k] = true; });
+  wrap.addEventListener("input", () => { if (typeof docDirty !== "undefined") docDirty[f.k] = true; });
+  const init0 = f.items_by ? (f.items_by[map && map.lang ? map.lang.get() : "en"] || f.items_def) : f.items_def;
+  (init0 || [undefined]).forEach(x => add(x));
+  return {el: wrap, set, get: () => items.map(it => Object.assign(it.sub.get(), {id: it.id, hint: it.hint}))};
+}
+
+function renderTree(f) {
+  ensureNameList();
+  const wrap = el("div", "fld"), list = el("div"), bar = el("div", "actions"), pre = el("pre", "treepre");
+  let rows = [], uid = 1;
+  const byId = u => rows.find(r => r.uid === u);
+  const kids = p => rows.filter(r => (r.parent === "" ? "" : r.parent) === (p === "" ? "" : p));
+  const pathOf = r => { const out = []; let c = r, g = 0; while (c && g++ < 30) { out.unshift(c.name || "(unnamed)"); c = c.parent === "" ? null : byId(c.parent); } return out.join(" / "); };
+  const desc = u => { const s = new Set(); const w = x => kids(x).forEach(k => { s.add(k.uid); w(k.uid); }); w(u); return s; };
+  const prodName = () => {
+    const base = (form.map.project_title && form.map.project_title.get()) || (form.map.client && form.map.client.get()) || "PRODUCTION";
+    return base.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_|_$/g, "") + "_" + new Date().getFullYear();
+  };
+  function rowEl(r, depth) {
+    const d = el("div", "trow"); d.style.marginLeft = (depth * 22) + "px";
+    const ex = desc(r.uid), cands = rows.filter(x => x.uid !== r.uid && !ex.has(x.uid));
+    const type = el("select", "", `<option value='main'>${tr("Main folder")}</option><option value='sub'>${tr("Subfolder")}</option>`);
+    type.value = r.parent === "" ? "main" : "sub";
+    const par = el("select");
+    par.innerHTML = cands.map(x => `<option value="${x.uid}">inside: ${esc(pathOf(x))}</option>`).join("");
+    par.style.visibility = r.parent === "" ? "hidden" : "";
+    if (r.parent !== "") par.value = String(r.parent);
+    type.onchange = () => {
+      if (type.value === "main") r.parent = "";
+      else if (cands.length) r.parent = cands[0].uid;
+      else { alert("Create a main folder first, then a subfolder can go inside it."); type.value = "main"; return; }
+      draw();
+    };
+    par.onchange = () => { r.parent = parseInt(par.value); draw(); };
+    const pick = el("select", "", `<option value=''>${tr("Pick a name...")}</option><option value='__prod'>${tr("Production name (from this call sheet)")}</option>` + FOLDER_NAMES.map(n => `<option>${esc(n)}</option>`).join(""));
+    const inp = el("input"); inp.value = r.name; inp.placeholder = "or type your own name";
+    pick.onchange = () => { if (!pick.value) return; r.name = pick.value === "__prod" ? prodName() : pick.value; draw(); };
+    inp.oninput = () => { r.name = inp.value; preview(); }; inp.onchange = () => draw();
+    const sub = el("button", "ghost", "+ Sub"); sub.title = "Add a subfolder inside this folder"; sub.onclick = () => { rows.push({uid: uid++, parent: r.uid, name: ""}); draw(); };
+    const x = el("button", "ghost", "×"); x.title = "Remove this folder and everything inside it"; x.onclick = () => { const rm = desc(r.uid); rm.add(r.uid); rows = rows.filter(y => !rm.has(y.uid)); draw(); };
+    d.append(type, par, pick, inp, sub, x); return d;
+  }
+  function lines() { const out = []; const w = (p, depth) => kids(p).forEach(r => { out.push("    ".repeat(depth) + (r.name || "(unnamed)") + "/"); w(r.uid, depth + 1); }); w("", 0); return out; }
+  function preview() { pre.textContent = rows.length ? lines().join("\n") : "(empty)"; }
+  function draw() {
+    list.innerHTML = ""; const w = (p, depth) => kids(p).forEach(r => { list.appendChild(rowEl(r, depth)); w(r.uid, depth + 1); });
+    w("", 0); preview(); list.dispatchEvent(new Event("change", {bubbles: true}));
+  }
+  const addBtn = el("button", "ghost", tr("+ Add a folder")); addBtn.onclick = () => { rows.push({uid: uid++, parent: "", name: ""}); draw(); };
+  const dayBtn = el("button", "ghost", tr("Add a DAY folder for each shoot day, inside:")), daySel = el("select");
+  const fillDaySel = () => { daySel.innerHTML = '<option value="">(as main folders)</option>' + rows.map(x => `<option value="${x.uid}">${esc(pathOf(x))}</option>`).join(""); };
+  daySel.onfocus = fillDaySel; daySel.onmousedown = fillDaySel; fillDaySel();
+  dayBtn.onclick = () => {
+    const n = Math.max(1, form.map.days ? form.map.days.get().length : 1), p = daySel.value ? parseInt(daySel.value) : "";
+    for (let i = 1; i <= n; i++) rows.push({uid: uid++, parent: p, name: "DAY " + i}); draw();
+  };
+  const preBtn = el("button", "ghost", tr("Standard production structure"));
+  preBtn.onclick = () => {
+    if (rows.length && !confirm("Replace the folders below with the standard structure? Undo brings them back.")) return;
+    const days = Math.max(1, form.map.days ? form.map.days.get().length : 1);
+    rows = []; uid = 1;
+    const add = (p, n) => { rows.push({uid: uid, parent: p || "", name: n}); return uid++; };
+    const root = add("", prodName()), raw = add(root, "RAW");
+    for (let i = 1; i <= days; i++) { const d = add(raw, "DAY " + i); ["VIDEO", "PHOTO", "AUDIO"].forEach(n => add(d, n)); }
+    add(root, "RUSHES"); add(root, "PICK-UPS");
+    const au = add(root, "AUDIO"); ["MUSIC", "SFX", "FOLEY", "VOICEOVER", "ROOM TONE"].forEach(n => add(au, n));
+    const ed = add(root, "EDIT"); ["PROJECT FILES", "PROXIES", "EXPORTS"].forEach(n => add(ed, n));
+    const ph = add(root, "PHOTO SELECTS"); ["HIGHRES", "LOWRES"].forEach(n => add(ph, n));
+    add(root, "GRAPHICS"); add(root, "DOCUMENTS"); add(root, "DELIVERY"); draw();
+  };
+  const row2 = el("div", "actions"); row2.append(dayBtn, daySel);
+  bar.append(addBtn, preBtn);
+  wrap.append(el("label", "", esc(tr(f.label))), list, bar, row2, el("label", "", tr("Preview (this is what prints)")), pre);
+  const o = {el: wrap, get: () => rows.map(r => ({uid: r.uid, parent: r.parent, name: r.name})),
+    set: v => { rows = (v || []).map(r => ({uid: r.uid, parent: r.parent === "" || r.parent == null ? "" : parseInt(r.parent), name: r.name || ""})); uid = rows.reduce((m, r) => Math.max(m, r.uid), 0) + 1; draw(); }, draw};
+  o.set([{uid: 1, parent: "", name: ""}]);
+  return o;
+}
+
+function langDefault(f) {
+  const lang = form.map[f.key].get(), c = form.map.client ? form.map.client.get() : "";
+  return (f.defs[lang] || f.defs.en).replace(/\{client\}/g, c || "...");
+}
+function resetField(f, o) {
+  if (f.defs && form && form.map[f.key]) { docDirty[f.k] = false; o.set(langDefault(f)); return; }
+  if (f.t === "table") return o.set(f.rows_def || []);
+  if (f.t === "repeat") { if (f.items_by && form && form.map.lang) { docDirty[f.k] = false; return o.set(f.items_by[form.map.lang.get()] || f.items_def); } return o.set(f.items_def || [undefined]); }
+  if (f.t === "tree") return o.set([{uid: 1, parent: "", name: ""}]);
+  if (f.t === "check") return o.set(f.val !== undefined ? f.val : false);
+  if (f.t === "date") return o.set(iso(new Date()));
+  if (f.t === "source" || f.t === "picker") return;
+  if (o.set) o.set(f.val !== undefined ? f.val : "");
+}
+
+function renderForm(fields) {
+  const root = el("div"), map = {};
+  const refresh = () => {
+    const heads = []; let cur = null;
+    [...root.children].forEach(ch => { if (ch._head) { cur = {h: ch._head, items: []}; heads.push(cur); } else if (cur) cur.items.push(ch); });
+    let n = 0;
+    heads.forEach(({h, items}) => {
+      const on = !h.cb || h.cb.checked;
+      if (h.plain || h.labelOnly) h.badge.textContent = h.cb ? (on ? "Included" : "Removed") : "";
+      else if (on) { n++; h.badge.textContent = "Section " + n; } else h.badge.textContent = "Removed";
+      h.badge.className = "badge" + (on ? "" : " off");
+      items.forEach(x => x.style.display = on ? "" : "none");
+      h.rs.onclick = () => { if (h.cb) h.cb.checked = true; items.forEach(x => x._o && x._o.reset && x._o.reset()); refresh(); };
+    });
+  };
+  fields.forEach(f => {
+    let o;
+    if (f.t === "head") {
+      const e = el("div", "head"), badge = el("span", "badge"), top = el("div", "ht"), right = el("span", "hr"), rs = el("button", "ghost", tr("Reset section"));
+      let cb = null;
+      if (f.toggle) {
+        const lab = el("label", "chk"); cb = el("input"); cb.type = "checkbox"; cb.checked = true; lab.append(cb, el("span", "", tr("Include"))); right.appendChild(lab);
+        cb.onchange = refresh;
+        map[f.toggle] = {get: () => cb.checked, set: v => { cb.checked = !!v; refresh(); }, reset: () => { cb.checked = true; refresh(); }, input: cb};
+      }
+      right.appendChild(rs); top.append(badge, el("b", "", esc(tr(f.title))), right); e.appendChild(top);
+      if (f.hint) e.appendChild(el("div", "hint2", esc(tr(f.hint))));
+      e._head = {cb, badge, rs, plain: f.plain, labelOnly: f.label_only}; root.appendChild(e); return;
+    }
+    if (f.t === "table") o = renderTable(f, map);
+    else if (f.t === "repeat") o = renderRepeat(f, map);
+    else if (f.t === "tree") o = renderTree(f);
+    else if (f.t === "picker") o = renderPicker(f, map);
+    else if (f.t === "source") {
+      const wrap = el("div", "fld"), sel = el("select", "", `<option value="">${esc(tr('None, a brand new document'))}</option>` + DOCS.map((d, i) => `<option value="${i}">${esc(d.number)}  ·  ${esc(tr(DT.labels[d.code] || d.code))}  ·  ${esc(d.label)}</option>`).join(""));
+      sel.onchange = () => { if (sel.value !== "") { pullFrom(DOCS[parseInt(sel.value)]); } };
+      wrap.append(el("label", "", esc(tr(f.label))), sel); o = {el: wrap};
+    } else {
+      const wrap = el("div", "fld"); let inp;
+      if (f.t === "area") { inp = el("textarea"); inp.rows = f.rows || 4; }
+      else if (f.t === "select") inp = el("select", "", f.opts.map(x => `<option value="${esc(x)}">${esc(optLabel(x))}</option>`).join(""));
+      else if (f.t === "check") { inp = el("input"); inp.type = "checkbox"; }
+      else if (f.t === "date") { inp = el("input"); inp.type = "date"; }
+      else if (f.t === "currency") { inp = el("input"); inp.setAttribute("list", "cur_list"); inp.maxLength = 3; inp.style.textTransform = "uppercase"; }
+      else if (f.t === "uilang") { inp = el("select", "", (window.LANGLIST || []).map(l => `<option value="${l.code}">${esc(l.name)}</option>`).join("")); }
+      else if (f.t === "client") {
+        const sel = el("select", "", '<option value="">+ New client</option>' + clients.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join(""));
+        inp = el("input"); inp.setAttribute("list", "client_names"); inp.autocomplete = "off"; inp.style.marginTop = "6px";
+        wrap.append(el("label", "", esc(tr(f.label))), sel, inp);
+        const apply = c => { if (!c) return; inp.value = c.name;
+          if (map.client_tax) map.client_tax.set([c.uid, c.vat].filter(Boolean).join("  "));
+          if (map.client_address) map.client_address.set([[c.street, c.house_num].filter(Boolean).join(" "), [c.pcode, c.city].filter(Boolean).join(" "), c.country].filter(Boolean).join(", "));
+          if (map.lang && c.lang) { map.lang.set(c.lang); map.lang.input.dispatchEvent(new Event("change")); } };
+        sel.onchange = () => apply(clients.find(c => c.id === sel.value));
+        inp.addEventListener("input", () => { const c = clients.find(x => x.name.toLowerCase() === inp.value.trim().toLowerCase()); if (c) { sel.value = c.id; apply(c); } });
+        o = {el: wrap, get: () => inp.value.trim(), set: v => inp.value = v || "", input: inp};
+      }
+      if (!o) {
+        if (!inp) inp = el("input");
+        if (f.t === "num") inp.inputMode = "decimal";
+        if (f.t === "check") { wrap.className = "fld chk"; wrap.append(inp, el("span", "", esc(tr(f.label)))); } else wrap.append(el("label", "", esc(tr(f.label))), inp);
+        if (f.val !== undefined) { if (f.t === "check") inp.checked = !!f.val; else inp.value = f.val; }
+        inp.addEventListener("input", () => docDirty[f.k] = true);
+        o = {el: wrap, get: () => f.t === "check" ? inp.checked : (f.t === "area" ? inp.value : (f.t === "currency" ? inp.value.trim().toUpperCase() : inp.value.trim())),
+             set: v => { if (f.t === "check") inp.checked = !!v; else inp.value = v == null ? "" : v; }, input: inp};
+      }
+    }
+    if (f.t !== "picker") { o.reset = () => resetField(f, o); }
+    o.el._o = o; map[f.k] = o; root.appendChild(o.el);
+  });
+  refresh();
+  return {el: root, map, refresh,
+    get: () => Object.fromEntries(Object.entries(map).filter(([k, o]) => o.get).map(([k, o]) => [k, o.get()])),
+    set: v => { Object.entries(v || {}).forEach(([k, x]) => map[k] && map[k].set && map[k].set(x)); refresh(); },
+    reset: () => { Object.values(map).forEach(o => o.reset && o.reset()); refresh(); }};
+}
+
+function renderPicker(f, map) {
+  const wrap = el("div", "fld"), cat = el("select"), tier = el("select"), b = el("button", "ghost", tr("Add"));
+  tier.innerHTML = PLTIERS.map((n, i) => `<option value="price_${i + 1}"${i === 1 ? " selected" : ""}>${esc(n)}</option>`).join("");
+  PICKTIER[f.target] = tier;
+  wrap.append(el("label", "", esc(tr(f.label))));
+  const g = el("div", "pick"); if (f.noprice) { g.style.gridTemplateColumns = "1fr auto"; g.append(cat, b); } else g.append(cat, tier, b); wrap.appendChild(g);
+  const lang = () => (map.lang ? map.lang.get() : "en"), cur = () => (map.currency ? map.currency.get() : "");
+  const rowsNow = () => PL.filter(r => (!r.currency || !cur() || r.currency === cur()));
+  const pname = r => r["name_" + lang()] || r.name, pdet = r => r["detail_" + lang()] || r.detail || "";
+  const fill = () => {
+    const groups = {}; rowsNow().sort((a, b) => (a.internal ? 1 : 0) - (b.internal ? 1 : 0)).forEach(r => { const k = r.internal ? "Third-party (internal cost)" : (r.category || ""); (groups[k] = groups[k] || []).push(r); });
+    cat.innerHTML = Object.entries(groups).map(([c, rs]) => `<optgroup label="${esc(c || "-")}">` + rs.map(r => `<option value="${esc(r.id)}">${esc(pname(r))}</option>`).join("") + "</optgroup>").join("");
+    if (!cat.innerHTML) cat.innerHTML = `<option value="">${esc(tr("(no rows for this currency)"))}</option>`;
+  };
+  b.onclick = () => { const r = rowsNow().find(x => x.id === cat.value); if (!r) return;
+    map[f.target].add(f.noprice ? {name: pname(r), detail: pdet(r), qty: "1"} : Object.assign({name: pname(r), detail: pdet(r), price: r[tier.value], unit: r.unit || ""}, f.target === "pack" ? {qty: "1"} : {})); };
+  setTimeout(() => { fill(); if (map.lang) map.lang.input.addEventListener("change", fill); if (map.currency) map.currency.input.addEventListener("input", fill); }, 0);
+  return {el: wrap};
+}
+
+function pullFrom(src) {
+  const f = src.form || {}, days = f.days || [], m = form.map;
+  const first = (arr, fn) => { for (const x of arr) { const v = fn(x); if (v) return v; } return ""; };
+  const vals = {
+    client: f.client, client_tax: f.client_tax, client_address: f.client_address,
+    project_title: f.project_title || f.production_title || f.subtitle || "",
+    production_title: f.production_title || f.project_title || "",
+    project_ref: f.project_ref || (src.code === "PROP" ? src.number : ""),
+    lang: f.lang, currency: f.currency,
+    locations: f.locations || days.map(d => d.location).filter(Boolean).join("; "),
+    place: f.place, service_dates: f.service_dates || days.map(d => d.date_text).filter(Boolean).join(", "),
+    director: f.director || first(days, d => (d.crew || []).filter(r => /director/i.test(r.role)).map(r => r.name).find(Boolean)),
+    subtitle: f.subtitle, event: f.event || f.subtitle, subcontractor: f.subcontractor,
+  };
+  Object.entries(vals).forEach(([k, v]) => { if (v && m[k] && m[k].set) { m[k].set(v); docDirty[k] = true; } });
+  if (m.lang) { applyLangDefaults(); }
+  form.refresh(); track();
+}
+
+function applyLangDefaults() {
+  DT.schemas[curType].forEach(f => {
+    if (!form.map[f.k] || docDirty[f.k]) return;
+    if (f.defs) form.map[f.k].set(langDefault(f));
+    else if (f.items_by) form.map[f.k].set(f.items_by[form.map.lang.get()] || f.items_def);
+  });
+}
+
+function track() {
+  if (restoring || !form) return;
+  const cur = JSON.stringify(form.get());
+  if (cur === lastState) return;
+  undoStack.push(lastState); if (undoStack.length > 80) undoStack.shift();
+  redoStack = []; lastState = cur; updUndo();
+}
+function restore(s) { restoring = true; form.set(JSON.parse(s)); lastState = s; restoring = false; updUndo(); }
+function updUndo() { $("doc_undo").disabled = !undoStack.length; $("doc_redo").disabled = !redoStack.length; }
+$("doc_undo").onclick = () => { if (!undoStack.length) return; redoStack.push(lastState); restore(undoStack.pop()); };
+$("doc_redo").onclick = () => { if (!redoStack.length) return; undoStack.push(lastState); restore(redoStack.pop()); };
+$("doc_reset").onclick = () => {
+  if (!confirm("Reset every field of this document to its starting values? Undo brings it back.")) return;
+  docDirty = {}; form.reset(); applyLangDefaults(); setDates(); form.refresh(); track();
+};
+function setDates() { const today = iso(new Date()); ["date", "form_date"].forEach(k => form.map[k] && form.map[k].set(today)); }
+$("doc_form").addEventListener("click", () => setTimeout(track, 40));
+$("doc_form").addEventListener("change", () => setTimeout(track, 0));
+$("doc_form").addEventListener("input", () => { clearTimeout(trackTimer); trackTimer = setTimeout(track, 900); });
+
+async function openDoc(type) {
+  
+  const pl = await J("/api/pricelist"); PL = pl.rows || []; PLTIERS = pl.tiers || ["Low", "Standard", "High"];
+  DOCS = await J("/api/docs"); clients = await J("/api/clients"); renderClients();
+  curType = type; docDirty = {}; undoStack = []; redoStack = [];
+  $("doc_title_h").textContent = tr(DT.labels[type]);
+  $("doc_form").innerHTML = ""; const card = el("div", "card"); $("doc_form").appendChild(card);
+  form = renderForm(DT.schemas[type]); card.appendChild(form.el);
+  setDates();
+  if (form.map.lang) form.map.lang.set(settings.ui_lang || "en");
+  if (form.map.lang) { form.map.lang.input.addEventListener("change", applyLangDefaults); applyLangDefaults(); }
+  if (form.map.client && form.map.client.input) form.map.client.input.addEventListener("input", applyLangDefaults);
+  if (form.map.currency && form.map.pack) form.map.currency.input.addEventListener("change", () => {
+    const priced = [...form.map.pack.get(), ...(form.map.extras ? form.map.extras.get() : [])].some(r => String(r.price || "").trim());
+    if (priced && confirm(tr("The prices in the tables may be in another currency. Clear the services table, the extras table and the total? Undo brings them back."))) { form.map.pack.set([]); form.map.extras.set([]); form.map.total.set(""); } });
+  lastState = JSON.stringify(form.get()); updUndo();
+  $("doc_number").value = (await J("/api/next/" + type)).number;
+  $("doc_msg").textContent = $("doc_msg2").textContent = ""; $("doc_open").style.display = "none";
+}
+
+async function genDoc() {
+  const data = form.get(); data.number = $("doc_number").value.trim();
+  $("doc_msg").className = $("doc_msg2").className = "msg"; $("doc_msg").textContent = $("doc_msg2").textContent = tr("Generating...");
+  const r = await J("/api/doc/" + curType, data);
+  if (r.error) { $("doc_msg").className = $("doc_msg2").className = "msg err"; $("doc_msg").textContent = $("doc_msg2").textContent = r.error; alert(r.error); return; }
+  settings.counters = r.counters; DOCS = await J("/api/docs");
+  $("doc_number").value = (await J("/api/next/" + curType)).number;
+  $("doc_msg").textContent = $("doc_msg2").textContent = tr("Saved in the documents folder: ") + (r.files || [r.file]).join("  |  ");
+  $("doc_open").style.display = "inline-block"; $("doc_open").onclick = () => openFile(r.file, "documents");
+}
+$("doc_gen").onclick = genDoc; $("doc_gen2").onclick = genDoc;
+$("doc_folder").onclick = () => openFile(null, "documents");
+$("doc_price").onclick = () => document.querySelector('nav button[data-tab="price"]').click();
+
+
+
+(async () => {
+  DT = await J("/api/doctypes"); settings = await J("/api/settings");
+  window.LANGLIST = await J("/api/languages");
+  clients = await J("/api/clients"); renderClients();
+  $("cur_list").innerHTML = DT.currencies.map(c => `<option value="${c}">`).join("");
+  document.documentElement.style.setProperty("--red", "#" + String(settings.color_accent || "C8102E").replace("#", ""));
+  const ver = await J("/api/version"); $("ver_line").textContent = "Version " + ver.version + (ver.update ? "  |  " + ver.update : "") + (ver.files.length ? "  |  " + ver.files.join(", ") : "");
+  await loadLang(settings.ui_lang); await loadSettings(); showFonts(); await resetForm(); gate();
+})();
+</script>
+</body>
+</html>
