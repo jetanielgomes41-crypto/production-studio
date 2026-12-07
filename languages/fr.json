@@ -477,6 +477,20 @@
   "Show fonts folder": "Afficher le dossier des polices",
   "Refresh fonts": "Actualiser les polices",
   "No fonts added yet.": "Aucune police ajoutée.",
-  "OpenType CFF: Word only, not used in the PDF": "OpenType CFF : Word uniquement, non utilisée dans le PDF"
+  "OpenType CFF: Word only, not used in the PDF": "OpenType CFF : Word uniquement, non utilisée dans le PDF",
+  "Program updates": "Mises à jour du programme",
+  "Drop an UPDATE zip on this window, or pick it here. It replaces the program files without downloading the whole program again.": "Déposez un zip de MISE À JOUR sur cette fenêtre, ou choisissez-le ici. Il remplace les fichiers du programme sans retélécharger tout le programme.",
+  "Install an update": "Installer une mise à jour",
+  "Installing the update...": "Installation de la mise à jour...",
+  "Update installed ({v}). Restart the program to use it.": "Mise à jour installée ({v}). Redémarrez le programme pour l'utiliser.",
+  "Restart now": "Redémarrer maintenant",
+  "Later": "Plus tard",
+  "Close": "Fermer",
+  "The program is restarting...": "Le programme redémarre...",
+  "Restart the program yourself to use the update.": "Redémarrez le programme vous-même pour utiliser la mise à jour.",
+  "This is not a Production Studio update file.": "Ce n'est pas un fichier de mise à jour de Production Studio.",
+  "This update ({v}) is older than the program you have. Nothing was changed.": "Cette mise à jour ({v}) est plus ancienne que votre programme. Rien n'a été modifié.",
+  "This update ({v}) is already installed.": "Cette mise à jour ({v}) est déjà installée.",
+  "The update could not be installed.": "La mise à jour n'a pas pu être installée."
  }
 }

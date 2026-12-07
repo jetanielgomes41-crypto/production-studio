@@ -31,8 +31,10 @@ jobs:
         run: echo "VER=$(grep -E '^VERSION = ' studio.py | sed -E 's/VERSION = "(.*)"/\1/')" >> "$GITHUB_ENV"
       - name: Install
         run: python -m pip install --upgrade pip && python -m pip install --only-binary lxml -r requirements.txt pywebview
+      - name: Stamp the build
+        run: python tools/stamp.py
       - name: Build
-        run: python -m PyInstaller --noconfirm --onefile --noconsole --name ProductionStudio --icon icon.ico --add-data "templates;templates" --add-data "static;static" --add-data "languages;languages" --collect-all qrbill --collect-all segno --collect-all svglib --collect-all reportlab --collect-all certifi --collect-all docx --collect-all openpyxl --collect-all webview --hidden-import truststore --hidden-import studio app.py
+        run: python -m PyInstaller --noconfirm --onefile --noconsole --name ProductionStudio --icon icon.ico --add-data "templates;templates" --add-data "static;static" --add-data "languages;languages" --collect-all qrbill --collect-all segno --collect-all svglib --collect-all reportlab --collect-all certifi --collect-all docx --collect-all openpyxl --collect-all webview --hidden-import truststore --hidden-import studio --hidden-import build_info app.py
       - name: Build the installer
         continue-on-error: true
         run: |
@@ -65,8 +67,10 @@ jobs:
         run: echo "VER=$(grep -E '^VERSION = ' studio.py | sed -E 's/VERSION = "(.*)"/\1/')" >> "$GITHUB_ENV"
       - name: Install
         run: python -m pip install --upgrade pip && python -m pip install --only-binary lxml -r requirements.txt pywebview
+      - name: Stamp the build
+        run: python tools/stamp.py
       - name: Build
-        run: python -m PyInstaller --noconfirm --onedir --windowed --name ProductionStudio --add-data "templates:templates" --add-data "static:static" --add-data "languages:languages" --collect-all qrbill --collect-all segno --collect-all svglib --collect-all reportlab --collect-all certifi --collect-all docx --collect-all openpyxl --collect-all webview --hidden-import truststore --hidden-import studio app.py
+        run: python -m PyInstaller --noconfirm --onedir --windowed --name ProductionStudio --add-data "templates:templates" --add-data "static:static" --add-data "languages:languages" --collect-all qrbill --collect-all segno --collect-all svglib --collect-all reportlab --collect-all certifi --collect-all docx --collect-all openpyxl --collect-all webview --hidden-import truststore --hidden-import studio --hidden-import build_info app.py
       - name: Zip one folder with the app inside
         run: |
           mkdir "ProductionStudio-V${VER}-Mac"
@@ -82,6 +86,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Make the update package (files for Help > Install an update)
+        run: |
+          python3 tools/stamp.py
+          mkdir -p pkg
+          cp studio.py clauses_i18n.py docs_schema.py pricelist.py invoice_pdf.py docs_build.py BUILD.txt pkg/
+          cp -r templates pkg/
+          VER=$(grep -E '^VERSION = ' studio.py | sed -E 's/VERSION = "(.*)"/\1/')
+          echo "V${VER}" > pkg/VERSION.txt
+          (cd pkg && zip -qr "../ProductionStudio-V${VER}-UPDATE.zip" .)
       - uses: actions/download-artifact@v4
         with:
           path: out
@@ -94,13 +107,15 @@ jobs:
           TAG="v${VER}"
           W="ProductionStudio-V${VER}-Windows.zip"
           M="ProductionStudio-V${VER}-Mac.zip"
+          U="ProductionStudio-V${VER}-UPDATE.zip"
           mv out/windows/$W "$W"
           mv out/mac/$M "$M"
-          for f in "$W" "$M"; do
+          for f in "$W" "$M" "$U"; do
             if [ ! -s "$f" ]; then echo "Missing or empty: $f"; exit 1; fi
           done
           unzip -l "$W" | grep -q "ProductionStudio.exe" || { echo "Windows zip has no ProductionStudio.exe"; exit 1; }
           unzip -l "$M" | grep -q "ProductionStudio-V${VER}-Mac/ProductionStudio.app/" || { echo "Mac zip has no app folder"; exit 1; }
+          unzip -l "$U" | grep -q "BUILD.txt" || { echo "Update zip has no BUILD.txt"; exit 1; }
           SECTION=$(awk -v v="## V${VER}" '$0==v{f=1;next} /^## /{f=0} f' CHANGELOG.md)
           if [ -z "$SECTION" ]; then echo "CHANGELOG.md has no section '## V${VER}'. Add it (with a 'Main:' line) and push again."; exit 1; fi
           MAIN=$(printf '%s\n' "$SECTION" | grep -m1 '^Main:' | sed 's/^Main: *//')
@@ -114,10 +129,11 @@ jobs:
             echo "### Downloads"
             echo "- **${W}**: Windows. Right-click > Extract All: you get one folder named with the version, with ProductionStudio-Setup.exe (installer) and ProductionStudio.exe (plain program) inside."
             echo "- **${M}**: Mac (Apple chip). Double-click to unzip: you get one folder named with the version, with ProductionStudio.app inside. First start: right-click the app > Open."
+            echo "- **${U}**: only the changed files, for a computer that already has V1.6.0 or newer (Windows and Mac). Drag the zip onto the program window, or Help > Install an update, then Restart now."
             echo
             echo "### What changed"
             printf '%s\n' "$SECTION" | grep -v '^Main:'
           } > notes.md
           cat notes.md
           gh release delete "$TAG" --yes --cleanup-tag || true
-          gh release create "$TAG" "$W" "$M" --title "$TITLE" --target "${{ github.sha }}" --latest --notes-file notes.md
+          gh release create "$TAG" "$W" "$M" "$U" --title "$TITLE" --target "${{ github.sha }}" --latest --notes-file notes.md

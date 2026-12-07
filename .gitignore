@@ -10,3 +10,5 @@ __pycache__/
 *.spec
 *.log
 /Output/
+build_info.py
+BUILD.txt

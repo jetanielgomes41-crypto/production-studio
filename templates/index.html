@@ -285,10 +285,15 @@ nav button:disabled{opacity:.3}
  <div class="card" style="max-width:760px"><h2 data-t>Help</h2>
   <p class="hint" data-t>The user manual is coming in the next version. Until then, every section bar and field label says what it is for.</p>
   <p class="hint" id="ver_line"></p>
+  <h3 data-t>Program updates</h3>
+  <p class="hint" data-t>Drop an UPDATE zip on this window, or pick it here. It replaces the program files without downloading the whole program again.</p>
+  <div class="actions"><button class="ghost" id="upd_btn" data-t>Install an update</button><span class="msg" id="upd_msg"></span></div>
+  <input type="file" id="upd_pick" accept=".zip,application/zip,application/x-zip-compressed" style="display:none">
   <p class="hint" data-t>Text codes that work in text boxes: a line starting with a dash and a space is a bullet, **text** is bold, Enter starts a new paragraph.</p>
  </div>
 </section>
 </main>
+<div id="upd_modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:99;align-items:center;justify-content:center"><div class="card" style="max-width:480px;margin:0"><p id="upd_text" style="margin:0 0 14px"></p><div class="actions" id="upd_actions"></div></div></div>
 <script>
 const $ = id => document.getElementById(id);
 let clients = [], settings = {}, DT = null, LANGPACK = {}, dirty = {};
@@ -980,6 +985,36 @@ $("doc_folder").onclick = () => openFile(null, "documents");
 $("doc_price").onclick = () => document.querySelector('nav button[data-tab="price"]').click();
 
 
+
+
+// ---- program updates: an UPDATE zip is picked here or dropped anywhere on the window
+function updShow(text, buttons) {
+  $("upd_text").textContent = text; $("upd_actions").innerHTML = "";
+  (buttons || []).forEach(b => { const e = document.createElement("button"); e.className = b.cls; e.textContent = tr(b.label); e.onclick = b.fn; $("upd_actions").appendChild(e); });
+  $("upd_modal").style.display = "flex";
+}
+function updHide() { $("upd_modal").style.display = "none"; }
+async function installUpdate(file) {
+  updShow(tr("Installing the update..."), []);
+  const fd = new FormData(); fd.append("file", file);
+  let j;
+  try { j = await (await fetch("/api/update/install", {method: "POST", body: fd})).json(); } catch (e) { j = {ok: false, message: "The update could not be installed."}; }
+  if (!j.ok) { updShow(tr(j.message || "The update could not be installed.").replace("{v}", j.version || "") + (j.detail ? " " + j.detail : ""), [{cls: "ghost", label: "Close", fn: updHide}]); return; }
+  const done = tr("Update installed ({v}). Restart the program to use it.").replace("{v}", j.version || "");
+  updShow(done, (j.can_restart ? [{cls: "btn", label: "Restart now", fn: async () => {
+      updShow(tr("The program is restarting..."), []);
+      let r; try { r = await J("/api/restart", {}); } catch (e) { r = {ok: true}; }       // the program may close before it answers
+      if (r && r.ok === false) updShow(tr(r.message), [{cls: "ghost", label: "Close", fn: updHide}]);
+    }}] : []).concat([{cls: "ghost", label: "Later", fn: updHide}]));
+}
+$("upd_btn").onclick = () => $("upd_pick").click();
+$("upd_pick").onchange = e => { if (e.target.files[0]) installUpdate(e.target.files[0]); e.target.value = ""; };
+const dragZip = e => e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files");
+window.addEventListener("dragover", e => { if (dragZip(e)) e.preventDefault(); });
+window.addEventListener("drop", e => {
+  const z = Array.from(e.dataTransfer ? e.dataTransfer.files : []).filter(f => /\.zip$/i.test(f.name));
+  if (z.length) { e.preventDefault(); installUpdate(z[0]); }
+});
 
 (async () => {
   DT = await J("/api/doctypes"); settings = await J("/api/settings");

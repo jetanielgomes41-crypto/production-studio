@@ -39,15 +39,57 @@ def migrate_old_data(old, new):
         print("data copy skipped:", repr(e), flush=True)
 
 
+try:
+    from build_info import BUILD
+except ImportError:
+    BUILD = "0"
+
 APP_DIR = home_dir()
+UPDATE_DIR = os.path.join(APP_DIR, "update")
+
+
+def flatten_update():
+    """Windows 'Extract All' puts the files in a folder named after the zip. Move them up to where they belong."""
+    import shutil
+    try:
+        if os.path.exists(os.path.join(UPDATE_DIR, "BUILD.txt")):
+            return
+        inner = [d for d in os.listdir(UPDATE_DIR) if os.path.exists(os.path.join(UPDATE_DIR, d, "BUILD.txt"))]
+        if len(inner) != 1:
+            return
+        src = os.path.join(UPDATE_DIR, inner[0])
+        for name in os.listdir(src):
+            b = os.path.join(UPDATE_DIR, name)
+            if os.path.isdir(b):
+                shutil.rmtree(b, ignore_errors=True)
+            elif os.path.exists(b):
+                os.remove(b)
+            shutil.move(os.path.join(src, name), b)
+        shutil.rmtree(src, ignore_errors=True)
+    except OSError:
+        pass
+
+
+def update_ok():
+    """The update folder is used only when its BUILD.txt is newer than this program, so a forgotten old update
+    can never replace newer code."""
+    try:
+        os.makedirs(UPDATE_DIR, exist_ok=True)
+        flatten_update()
+        with open(os.path.join(UPDATE_DIR, "BUILD.txt"), encoding="utf-8") as f:
+            return f.read().strip() > BUILD
+    except OSError:
+        return False
 if getattr(sys, "frozen", False) and os.name == "nt":
     migrate_old_data(os.path.dirname(sys.executable), APP_DIR)
 os.environ["PS_HOME"] = APP_DIR
 
 
 def start():
-    f = os.path.join(APP_DIR, "update", "studio.py")
-    if os.path.exists(f):
+    ok = update_ok()
+    os.environ["PS_UPDATE_OK"] = "1" if ok else "0"
+    f = os.path.join(UPDATE_DIR, "studio.py")
+    if ok and os.path.exists(f):
         try:
             spec = importlib.util.spec_from_file_location("studio", f)
             mod = importlib.util.module_from_spec(spec)

@@ -113,10 +113,7 @@ EN = dict(
         ("p", "Copy your font files into the <b>fonts</b> folder (<b>Show fonts folder</b> opens it), then press <b>Refresh fonts</b>. The fonts appear in the font choices, where you assign them as title, subtitle and body. PDF files can embed TrueType fonts (.ttf). Word files store only the font name, so the computer that opens the Word file must have the font installed too."),
 
         ("h", "Updates without a new install"),
-        ("n", ["Open the <b>update</b> folder inside your data folder.",
-               "Unzip the update file you received so its files land inside that folder. Replace files if asked.",
-               "Close and reopen the program. The Help tab shows which update files are active.",
-               "To remove an update, delete its files from the update folder. A damaged update file is ignored."]),
+        ("n", ["Download the file <b>ProductionStudio-V…-UPDATE.zip</b> from the new release. Do not unzip it.","Open the program, go to <b>Help</b> and press <b>Install an update</b>, or drag the zip onto the program window.","When it says the update is installed, press <b>Restart now</b>. The program closes and opens again with the update.","The Help tab shows the version and the update files in use. An update older than your program is refused and nothing is changed. To go back to the built-in program, delete the files in the <b>update</b> folder."]),
 
         ("h", "Backup and moving to a new computer"),
         ("p", "Close the program and copy the whole data folder (section 4) to an external drive or cloud storage. On a new computer, install the program, close it, and paste the folder back in the same place. Your clients, settings, price list and number counters come with it."),
@@ -245,10 +242,7 @@ FR = dict(
         ("p", "Copiez vos fichiers de polices dans le dossier <b>fonts</b> (<b>Afficher le dossier des polices</b> l'ouvre), puis appuyez sur <b>Actualiser les polices</b>. Les polices apparaissent dans les choix de polices, où vous les attribuez aux titres, sous-titres et au texte. Les PDF peuvent intégrer des polices TrueType (.ttf). Les fichiers Word ne mémorisent que le nom de la police : l'ordinateur qui ouvre le fichier Word doit donc aussi avoir la police installée."),
 
         ("h", "Mises à jour sans réinstallation"),
-        ("n", ["Ouvrez le dossier <b>update</b> dans votre dossier de données.",
-               "Décompressez le fichier de mise à jour reçu pour que ses fichiers arrivent dans ce dossier. Remplacez les fichiers si on vous le demande.",
-               "Fermez et rouvrez le programme. L'onglet Aide indique quels fichiers de mise à jour sont actifs.",
-               "Pour retirer une mise à jour, supprimez ses fichiers du dossier update. Un fichier de mise à jour endommagé est ignoré."]),
+        ("n", ["Téléchargez le fichier <b>ProductionStudio-V…-UPDATE.zip</b> de la nouvelle version. Ne le décompressez pas.","Ouvrez le programme, allez dans <b>Aide</b> et appuyez sur <b>Installer une mise à jour</b>, ou glissez le zip sur la fenêtre du programme.","Quand le message indique que la mise à jour est installée, appuyez sur <b>Redémarrer maintenant</b>. Le programme se ferme et se rouvre avec la mise à jour.","L'onglet Aide indique la version et les fichiers de mise à jour utilisés. Une mise à jour plus ancienne que votre programme est refusée et rien n'est modifié. Pour revenir au programme d'origine, supprimez les fichiers du dossier <b>update</b>."]),
 
         ("h", "Sauvegarde et changement d'ordinateur"),
         ("p", "Fermez le programme et copiez tout le dossier de données (section 4) sur un disque externe ou un stockage en ligne. Sur un nouvel ordinateur, installez le programme, fermez-le, puis recollez le dossier au même endroit. Vos clients, réglages, liste de prix et compteurs de numéros reviennent avec."),
@@ -377,10 +371,7 @@ PT = dict(
         ("p", "Copie os seus ficheiros de tipos de letra para a pasta <b>fonts</b> (<b>Mostrar a pasta dos tipos de letra</b> abre-a) e prima <b>Atualizar tipos de letra</b>. Os tipos de letra aparecem nas escolhas, onde os atribui a títulos, subtítulos e texto. Os PDF podem incluir tipos de letra TrueType (.ttf). Os ficheiros Word guardam apenas o nome do tipo de letra, por isso o computador que abre o ficheiro Word também precisa de o ter instalado."),
 
         ("h", "Atualizações sem nova instalação"),
-        ("n", ["Abra a pasta <b>update</b> dentro da sua pasta de dados.",
-               "Descompacte o ficheiro de atualização recebido para que os seus ficheiros fiquem dentro dessa pasta. Substitua os ficheiros se lhe for pedido.",
-               "Feche e volte a abrir o programa. O separador Ajuda mostra que ficheiros de atualização estão ativos.",
-               "Para remover uma atualização, apague os seus ficheiros da pasta update. Um ficheiro de atualização danificado é ignorado."]),
+        ("n", ["Descarregue o ficheiro <b>ProductionStudio-V…-UPDATE.zip</b> da nova versão. Não o descompacte.","Abra o programa, vá a <b>Ajuda</b> e prima <b>Instalar uma atualização</b>, ou arraste o zip para a janela do programa.","Quando disser que a atualização está instalada, prima <b>Reiniciar agora</b>. O programa fecha e volta a abrir com a atualização.","O separador Ajuda mostra a versão e os ficheiros de atualização em uso. Uma atualização mais antiga do que o seu programa é recusada e nada é alterado. Para voltar ao programa de origem, apague os ficheiros da pasta <b>update</b>."]),
 
         ("h", "Cópia de segurança e mudança de computador"),
         ("p", "Feche o programa e copie toda a pasta de dados (secção 4) para um disco externo ou armazenamento na nuvem. Num computador novo, instale o programa, feche-o e cole a pasta no mesmo sítio. Os seus clientes, definições, tabela de preços e contadores de números voltam com ela."),
@@ -509,10 +500,7 @@ ES = dict(
         ("p", "Copie sus archivos de fuentes en la carpeta <b>fonts</b> (<b>Mostrar la carpeta de fuentes</b> la abre) y pulse <b>Actualizar fuentes</b>. Las fuentes aparecen en las opciones, donde las asigna a títulos, subtítulos y texto. Los PDF pueden incluir fuentes TrueType (.ttf). Los archivos de Word guardan solo el nombre de la fuente, así que el ordenador que abra el archivo de Word también debe tenerla instalada."),
 
         ("h", "Actualizaciones sin reinstalar"),
-        ("n", ["Abra la carpeta <b>update</b> dentro de su carpeta de datos.",
-               "Descomprima el archivo de actualización recibido para que sus archivos queden dentro de esa carpeta. Reemplace los archivos si se le pide.",
-               "Cierre y vuelva a abrir el programa. La pestaña Ayuda muestra qué archivos de actualización están activos.",
-               "Para quitar una actualización, borre sus archivos de la carpeta update. Un archivo de actualización dañado se ignora."]),
+        ("n", ["Descargue el archivo <b>ProductionStudio-V…-UPDATE.zip</b> de la nueva versión. No lo descomprima.","Abra el programa, vaya a <b>Ayuda</b> y pulse <b>Instalar una actualización</b>, o arrastre el zip a la ventana del programa.","Cuando diga que la actualización está instalada, pulse <b>Reiniciar ahora</b>. El programa se cierra y se abre de nuevo con la actualización.","La pestaña Ayuda muestra la versión y los archivos de actualización en uso. Una actualización más antigua que su programa se rechaza y no se cambia nada. Para volver al programa original, borre los archivos de la carpeta <b>update</b>."]),
 
         ("h", "Copia de seguridad y cambio de ordenador"),
         ("p", "Cierre el programa y copie toda la carpeta de datos (sección 4) a un disco externo o a almacenamiento en la nube. En un ordenador nuevo, instale el programa, ciérrelo y pegue la carpeta en el mismo sitio. Sus clientes, ajustes, lista de precios y contadores de números vuelven con ella."),

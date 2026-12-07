@@ -11,5 +11,8 @@ Desktop program for Eiger Visuals: proposals, call sheets, shotlists, reports, r
 - tools/: manual generator
 - CHANGELOG.md: what changed in each version
 
+## Updates
+Each release has an UPDATE zip. In the program: Help > Install an update (or drop the zip on the window), then Restart now. Needs V1.6.0 or newer installed.
+
 ## Build
 Actions > Build Production Studio > Run workflow. Download ProductionStudio-Windows (exe and installer) and ProductionStudio-Mac from the run page.

@@ -30,17 +30,28 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "1.5.0"
+VERSION = "1.6.0"
+try:
+    from build_info import BUILD
+except ImportError:
+    BUILD = "0"
 os.environ["PS_RES"] = RES_DIR
 UPDATE_DIR = os.path.join(APP_DIR, "update")
 os.makedirs(UPDATE_DIR, exist_ok=True)
 sys.path.insert(0, RES_DIR)
 
 
+def update_allowed():
+    """app.py decides whether the update folder may be used (its BUILD.txt must be newer than this program)."""
+    return os.environ.get("PS_UPDATE_OK") != "0"
+
+
 def load_updates():
     """Files in the 'update' folder next to the program replace the built-in modules. No rebuild needed."""
     import importlib.util
     loaded = []
+    if not update_allowed():
+        return loaded
     for name in ("clauses_i18n", "docs_schema", "pricelist", "invoice_pdf", "docs_build"):
         f = os.path.join(UPDATE_DIR, name + ".py")
         if not os.path.exists(f):
@@ -82,9 +93,17 @@ def logo_path():
 app = Flask(__name__, template_folder=os.path.join(RES_DIR, "templates"), static_folder=os.path.join(RES_DIR, "static"))
 lock = threading.Lock()
 app.json.sort_keys = False
-if os.path.isdir(os.path.join(UPDATE_DIR, "templates")):
+if update_allowed() and os.path.isdir(os.path.join(UPDATE_DIR, "templates")):
     from jinja2 import ChoiceLoader, FileSystemLoader
     app.jinja_loader = ChoiceLoader([FileSystemLoader(os.path.join(UPDATE_DIR, "templates")), app.jinja_loader])
+
+
+def read_update_build():
+    try:
+        with open(os.path.join(UPDATE_DIR, "BUILD.txt"), encoding="utf-8") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
 
 
 @app.route("/api/version")
@@ -95,7 +114,151 @@ def version_api():
             note = f.read().strip()
     except OSError:
         pass
-    return jsonify(version=VERSION, update=note, files=UPDATES_LOADED)
+    active = update_allowed() and bool(read_update_build())
+    return jsonify(version=VERSION, update=note if active else "", files=UPDATES_LOADED, can_restart=bool(getattr(sys, "frozen", False)))
+
+
+# ---------------------------------------------------------------- installing an update zip from inside the program
+
+WINDOW = {"w": None}
+UPDATE_FILES = ("studio.py", "clauses_i18n.py", "docs_schema.py", "pricelist.py", "invoice_pdf.py", "docs_build.py", "BUILD.txt", "VERSION.txt")
+
+
+def _update_members(files):
+    """files: {path inside the zip: bytes}. Returns {path in the update folder: bytes}, or None when this is not a
+    Production Studio update. A single top folder around everything is accepted."""
+    data = {n.replace("\\", "/").lstrip("/"): b for n, b in files.items()}
+    builds = [n for n in data if (n == "BUILD.txt" or n.endswith("/BUILD.txt")) and (n[:-len("BUILD.txt")] + "studio.py") in data]
+    if not builds:
+        return None
+    root = min(builds, key=len)[:-len("BUILD.txt")]
+    keep = {}
+    for n, b in data.items():
+        if not n.startswith(root):
+            continue
+        rel = n[len(root):]
+        if not rel or ".." in rel.split("/") or ":" in rel:
+            continue
+        if rel in UPDATE_FILES or rel.startswith(("templates/", "static/")):
+            keep[rel] = b
+    return keep if "BUILD.txt" in keep and "studio.py" in keep else None
+
+
+def _upd_err(msg, code=400, **kw):
+    return jsonify(ok=False, message=msg, **kw), code
+
+
+@app.route("/api/update/install", methods=["POST"])
+def update_install():
+    """Installs an UPDATE zip. It is checked first; nothing is changed when anything is wrong."""
+    import zipfile
+    files = {}
+    for f in request.files.getlist("file"):
+        raw = f.read()
+        try:
+            zf = zipfile.ZipFile(io.BytesIO(raw))
+            for n in zf.namelist():
+                if not n.endswith("/"):
+                    files[n] = zf.read(n)
+        except zipfile.BadZipFile:
+            return _upd_err("This is not a Production Studio update file.")
+    keep = _update_members(files) if files else None
+    if not keep:
+        return _upd_err("This is not a Production Studio update file.")
+    build = keep["BUILD.txt"].decode("utf-8", "replace").strip()
+    m = re.search(r'^VERSION = "([^"]+)"', keep["studio.py"].decode("utf-8", "replace"), re.M)
+    version = "V" + m.group(1) if m else ""
+    if not re.fullmatch(r"\d{8}-\d{6}", build):
+        return _upd_err("This is not a Production Studio update file.")
+    if build <= BUILD:
+        return _upd_err("This update ({v}) is older than the program you have. Nothing was changed.", version=version)
+    if build == read_update_build():
+        return _upd_err("This update ({v}) is already installed.", version=version)
+    try:
+        os.makedirs(UPDATE_DIR, exist_ok=True)
+        for name in os.listdir(UPDATE_DIR):          # clear what an earlier update left, keep only what is new
+            pth = os.path.join(UPDATE_DIR, name)
+            for i in range(5):
+                try:
+                    shutil.rmtree(pth) if os.path.isdir(pth) else os.remove(pth)
+                    break
+                except FileNotFoundError:
+                    break
+                except OSError:
+                    time.sleep(0.3)
+        for rel in sorted(keep, key=lambda r: r == "BUILD.txt"):      # BUILD.txt last: a half-copied update is never used
+            out = os.path.join(UPDATE_DIR, *rel.split("/"))
+            os.makedirs(os.path.dirname(out), exist_ok=True)
+            for i in range(5):
+                try:
+                    with open(out, "wb") as o:
+                        o.write(keep[rel])
+                    break
+                except OSError:
+                    if i == 4:
+                        raise
+                    time.sleep(0.3)
+    except OSError as e:
+        print("update install failed:", repr(e), flush=True)
+        return _upd_err("The update could not be installed.", 500, detail=str(e))
+    print("update installed:", version, build, flush=True)
+    return jsonify(ok=True, version=version, can_restart=bool(getattr(sys, "frozen", False)))
+
+
+@app.route("/api/restart", methods=["POST"])
+def restart():
+    """Opens the program again a moment after this copy has closed, so the new update is used."""
+    if not getattr(sys, "frozen", False):
+        return _upd_err("Restart the program yourself to use the update.")
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("_PYI_", "_MEIPASS", "PS_UPDATE_OK")) and k != "PYINSTALLER_RESET_ENVIRONMENT"}
+    env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"           # the new copy is a fresh program, not a child of this one
+    exe = sys.executable
+    try:
+        if os.name == "nt":
+            subprocess.Popen([exe, "--after", str(os.getpid())], cwd=os.path.dirname(exe), env=env,
+                             creationflags=0x00000008 | 0x00000200, close_fds=True)
+        else:
+            app_path = exe.split(".app/")[0] + ".app" if ".app/" in exe else exe
+            subprocess.Popen(["/bin/sh", "-c", f'sleep 2; open -n "{app_path}"'], env=env, start_new_session=True)
+    except OSError as e:
+        print("restart failed:", repr(e), flush=True)
+        return _upd_err("Restart the program yourself to use the update.")
+    print("restarting", flush=True)
+
+    def bye():
+        try:
+            if WINDOW.get("w"):
+                WINDOW["w"].destroy()
+        except Exception:
+            pass
+        os._exit(0)
+    threading.Timer(0.6, bye).start()
+    return jsonify(ok=True)
+
+
+def wait_for_previous():
+    """Started by Restart now: wait (at most 20 s) until the copy that started us has closed."""
+    if "--after" not in sys.argv:
+        return
+    try:
+        pid = int(sys.argv[sys.argv.index("--after") + 1])
+    except (ValueError, IndexError):
+        return
+    if os.name == "nt":
+        import ctypes
+        h = ctypes.windll.kernel32.OpenProcess(0x00100000, False, pid)        # SYNCHRONIZE
+        if h:
+            ctypes.windll.kernel32.WaitForSingleObject(h, 20000)
+            ctypes.windll.kernel32.CloseHandle(h)
+    else:
+        for _ in range(100):
+            try:
+                os.kill(pid, 0)
+            except OSError:
+                break
+            time.sleep(0.2)
+    time.sleep(0.5)
+
 
 LIST_KEYS = ["header_lines", "header_red_lines", "sign_lines"]
 DEFAULT_SETTINGS = {
@@ -928,6 +1091,7 @@ def chrome_window(url):
 
 
 def main():
+    wait_for_previous()
     if getattr(sys, "frozen", False) or sys.stdout is None:
         sys.stdout = sys.stderr = open(os.path.join(APP_DIR, "studio.log"), "a", encoding="utf-8", buffering=1)
     port = free_port()
@@ -939,7 +1103,7 @@ def main():
     shown = False
     try:
         import webview
-        webview.create_window("Production Studio", url, width=1400, height=900, min_size=(1100, 700), background_color="#000000")
+        WINDOW["w"] = webview.create_window("Production Studio", url, width=1400, height=900, min_size=(1100, 700), background_color="#000000")
         webview.start(gui="edgechromium" if os.name == "nt" else None)
         shown = True
     except Exception as e:
