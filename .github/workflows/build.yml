@@ -1,4 +1,8 @@
 name: Build Production Studio
+# Runs by itself every time program files change, and can also be started by hand (Actions > Build Production Studio > Run workflow).
+# Every version is published on the Releases page with ONE Windows zip and ONE Mac zip. A version is published only when both builds worked.
+# Windows zip: Extract All gives one folder named with the version, with the program and the installer straight inside.
+# Mac zip: unzipping gives one folder named with the version, with ProductionStudio.app inside.
 on:
   workflow_dispatch:
   push:
@@ -6,6 +10,12 @@ on:
     paths-ignore:
       - 'docs/**'
       - 'CHANGELOG.md'
+      - 'README.md'
+permissions:
+  contents: write
+concurrency:
+  group: build
+  cancel-in-progress: false
 jobs:
   windows:
     runs-on: windows-latest
@@ -17,6 +27,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Version
+        run: echo "VER=$(grep -E '^VERSION = ' studio.py | sed -E 's/VERSION = "(.*)"/\1/')" >> "$GITHUB_ENV"
       - name: Install
         run: python -m pip install --upgrade pip && python -m pip install --only-binary lxml -r requirements.txt pywebview
       - name: Build
@@ -26,12 +38,19 @@ jobs:
         run: |
           choco install innosetup -y --no-progress
           "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" ProductionStudio.iss
+      - name: Put the files in one folder and zip its contents
+        run: |
+          mkdir stage
+          cp dist/ProductionStudio.exe stage/
+          if [ -f dist/ProductionStudio-Setup.exe ]; then cp dist/ProductionStudio-Setup.exe stage/; else echo "Installer was not built"; fi
+          ls -la stage
+      - name: Zip the folder contents
+        shell: pwsh
+        run: Compress-Archive -Path stage/* -DestinationPath "ProductionStudio-V$env:VER-Windows.zip"
       - uses: actions/upload-artifact@v4
         with:
-          name: ProductionStudio-Windows
-          path: |
-            dist/ProductionStudio.exe
-            dist/ProductionStudio-Setup.exe
+          name: windows
+          path: ProductionStudio-V*-Windows.zip
   mac:
     runs-on: macos-latest
     defaults:
@@ -42,13 +61,59 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Version
+        run: echo "VER=$(grep -E '^VERSION = ' studio.py | sed -E 's/VERSION = "(.*)"/\1/')" >> "$GITHUB_ENV"
       - name: Install
         run: python -m pip install --upgrade pip && python -m pip install --only-binary lxml -r requirements.txt pywebview
       - name: Build
         run: python -m PyInstaller --noconfirm --onedir --windowed --name ProductionStudio --add-data "templates:templates" --add-data "static:static" --add-data "languages:languages" --collect-all qrbill --collect-all segno --collect-all svglib --collect-all reportlab --collect-all certifi --collect-all docx --collect-all openpyxl --collect-all webview --hidden-import truststore --hidden-import studio app.py
-      - name: Zip the app
-        run: ditto -c -k --keepParent dist/ProductionStudio.app ProductionStudio-Mac.zip
+      - name: Zip one folder with the app inside
+        run: |
+          mkdir "ProductionStudio-V${VER}-Mac"
+          cp -R dist/ProductionStudio.app "ProductionStudio-V${VER}-Mac/"
+          ditto -c -k --keepParent "ProductionStudio-V${VER}-Mac" "ProductionStudio-V${VER}-Mac.zip"
       - uses: actions/upload-artifact@v4
         with:
-          name: ProductionStudio-Mac
-          path: ProductionStudio-Mac.zip
+          name: mac
+          path: ProductionStudio-V*-Mac.zip
+  publish:
+    needs: [windows, mac]
+    if: ${{ always() && needs.windows.result == 'success' && needs.mac.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+      - name: Publish on the Releases page
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          VER=$(grep -E '^VERSION = ' studio.py | sed -E 's/VERSION = "(.*)"/\1/')
+          TAG="v${VER}"
+          W="ProductionStudio-V${VER}-Windows.zip"
+          M="ProductionStudio-V${VER}-Mac.zip"
+          mv out/windows/$W "$W"
+          mv out/mac/$M "$M"
+          for f in "$W" "$M"; do
+            if [ ! -s "$f" ]; then echo "Missing or empty: $f"; exit 1; fi
+          done
+          unzip -l "$W" | grep -q "ProductionStudio.exe" || { echo "Windows zip has no ProductionStudio.exe"; exit 1; }
+          unzip -l "$M" | grep -q "ProductionStudio-V${VER}-Mac/ProductionStudio.app/" || { echo "Mac zip has no app folder"; exit 1; }
+          SECTION=$(awk -v v="## V${VER}" '$0==v{f=1;next} /^## /{f=0} f' CHANGELOG.md)
+          {
+            echo "## Production Studio V${VER}"
+            echo
+            echo "Built $(date -u '+%Y-%m-%d %H:%M') UTC."
+            echo
+            echo "### Downloads"
+            echo "- **${W}**: Windows. Right-click > Extract All: you get one folder named with the version, with ProductionStudio-Setup.exe (installer) and ProductionStudio.exe (plain program) inside."
+            echo "- **${M}**: Mac (Apple chip). Double-click to unzip: you get one folder named with the version, with ProductionStudio.app inside. First start: right-click the app > Open."
+            echo
+            echo "### What changed"
+            printf '%s\n' "$SECTION"
+          } > notes.md
+          cat notes.md
+          gh release delete "$TAG" --yes --cleanup-tag || true
+          gh release create "$TAG" "$W" "$M" --title "Production Studio V${VER}" --target "${{ github.sha }}" --latest --notes-file notes.md

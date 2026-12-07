@@ -30,7 +30,7 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "1.1"
+VERSION = "1.5"
 os.environ["PS_RES"] = RES_DIR
 UPDATE_DIR = os.path.join(APP_DIR, "update")
 os.makedirs(UPDATE_DIR, exist_ok=True)
