@@ -102,8 +102,12 @@ jobs:
           unzip -l "$W" | grep -q "ProductionStudio.exe" || { echo "Windows zip has no ProductionStudio.exe"; exit 1; }
           unzip -l "$M" | grep -q "ProductionStudio-V${VER}-Mac/ProductionStudio.app/" || { echo "Mac zip has no app folder"; exit 1; }
           SECTION=$(awk -v v="## V${VER}" '$0==v{f=1;next} /^## /{f=0} f' CHANGELOG.md)
+          if [ -z "$SECTION" ]; then echo "CHANGELOG.md has no section '## V${VER}'. Add it (with a 'Main:' line) and push again."; exit 1; fi
+          MAIN=$(printf '%s\n' "$SECTION" | grep -m1 '^Main:' | sed 's/^Main: *//')
+          if [ -z "$MAIN" ]; then echo "The '## V${VER}' section in CHANGELOG.md needs a line starting with 'Main:' (the main change, used in the release title)."; exit 1; fi
+          echo "TITLE=Production Studio V${VER} - ${MAIN}" >> "$GITHUB_ENV"
           {
-            echo "## Production Studio V${VER}"
+            echo "## Production Studio V${VER} - ${MAIN}"
             echo
             echo "Built $(date -u '+%Y-%m-%d %H:%M') UTC."
             echo
@@ -112,8 +116,8 @@ jobs:
             echo "- **${M}**: Mac (Apple chip). Double-click to unzip: you get one folder named with the version, with ProductionStudio.app inside. First start: right-click the app > Open."
             echo
             echo "### What changed"
-            printf '%s\n' "$SECTION"
+            printf '%s\n' "$SECTION" | grep -v '^Main:'
           } > notes.md
           cat notes.md
           gh release delete "$TAG" --yes --cleanup-tag || true
-          gh release create "$TAG" "$W" "$M" --title "Production Studio V${VER}" --target "${{ github.sha }}" --latest --notes-file notes.md
+          gh release create "$TAG" "$W" "$M" --title "$TITLE" --target "${{ github.sha }}" --latest --notes-file notes.md
