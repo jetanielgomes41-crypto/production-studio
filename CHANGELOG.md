@@ -1,6 +1,19 @@
 # Production Studio versions
 
-Install: V1.6.0 needs the full download (the starter changed). From V1.6.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
+Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
+
+## V2.0.0
+Main: Projects home screen and an invoice archive built in
+- The program now opens on Projects. One line per project with budget, income, expenses and margin, per currency. A proposal creates its project by itself, and you can add one by hand.
+- Project page: edit the project, see money by category, see every document, invoice and expense that belongs to it, and upload files such as a signed contract. Remove from project only removes the label.
+- New Archive tab: file invoices and expenses with the PDF or a photo. One file per invoice, stored once in Clients/name/year or Suppliers/name/year. A project is a label, so moving an invoice into or out of a project never copies or moves the file. A running cost can be flagged Everyday. Expenses have categories and their own currency.
+- Invoices made in the Invoice tab are filed as income automatically and can be tied to a project. Documents can be tied to a project from every document tab.
+- Search across invoices, generated documents and uploaded files: text, type, client or supplier, project, category, currency, dates, Everyday only, No receipt.
+- Export for the accounting firm: invoices only, income and expenses in folders by month, with an Excel list and a Check sheet for missing or changed files.
+- Export per project: Internal (costs and margin) or External (no expenses, no margin) as a zip with an Excel list.
+- Rename or merge a client or supplier: files move to one folder. Removed invoices and files go to a _Removed folder, never deleted outright. A file that is already filed is refused unless you confirm.
+- Manuals in EN, FR, PT and ES have a new Projects and archive section. All new screens are translated.
+- Install this version from the full Windows or Mac download (the update installer inside V1.6.0 does not know the new records.py file). Your data folder is kept. After this install, the UPDATE zip works for later versions.
 
 ## V1.6.0
 Main: Install updates from a zip inside the program

@@ -30,7 +30,7 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "1.6.0"
+VERSION = "2.0.0"
 try:
     from build_info import BUILD
 except ImportError:
@@ -52,7 +52,7 @@ def load_updates():
     loaded = []
     if not update_allowed():
         return loaded
-    for name in ("clauses_i18n", "docs_schema", "pricelist", "invoice_pdf", "docs_build"):
+    for name in ("clauses_i18n", "docs_schema", "pricelist", "invoice_pdf", "docs_build", "records"):
         f = os.path.join(UPDATE_DIR, name + ".py")
         if not os.path.exists(f):
             continue
@@ -71,6 +71,7 @@ def load_updates():
 UPDATES_LOADED = load_updates()
 import invoice_pdf  # noqa: E402
 import pricelist  # noqa: E402
+import records  # noqa: E402
 from docs_build import build_doc  # noqa: E402
 from docs_schema import CODES, DEFAULT_NUMBERING, LABELS, SCHEMAS, SETTINGS_FORM, CURRENCIES  # noqa: E402
 
@@ -78,6 +79,8 @@ DATA = os.path.join(APP_DIR, "data")
 OUT = os.path.join(APP_DIR, "invoices_pdf")
 DOCS = os.path.join(APP_DIR, "documents")
 PRICE = os.path.join(APP_DIR, "pricelist")
+ARCHIVE = os.path.join(APP_DIR, "archive")
+EXPORTS = os.path.join(APP_DIR, "exports")
 USER_LANGS = os.path.join(APP_DIR, "languages")
 USER_FONTS = os.path.join(APP_DIR, "fonts")
 BUNDLED_LANGS = os.path.join(RES_DIR, "languages")
@@ -121,7 +124,7 @@ def version_api():
 # ---------------------------------------------------------------- installing an update zip from inside the program
 
 WINDOW = {"w": None}
-UPDATE_FILES = ("studio.py", "clauses_i18n.py", "docs_schema.py", "pricelist.py", "invoice_pdf.py", "docs_build.py", "BUILD.txt", "VERSION.txt")
+UPDATE_FILES = ("studio.py", "clauses_i18n.py", "docs_schema.py", "pricelist.py", "invoice_pdf.py", "docs_build.py", "records.py", "BUILD.txt", "VERSION.txt")
 
 
 def _update_members(files):
@@ -292,6 +295,9 @@ def save(name, obj):
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(obj, f, ensure_ascii=False, indent=2)
     os.replace(tmp, path(name))
+
+
+records.configure(load, save, ARCHIVE, DOCS, OUT, EXPORTS, LABELS)
 
 
 def get_settings():
@@ -784,8 +790,9 @@ def invoice_create():
         history.insert(0, {"number": d["number"], "date": d["date"], "client": client["name"], "currency": d.get("currency", ""),
                            "total": res["total"], "eq": res["eq"], "kind": mode["kind"], "ref_currency": d.get("ref_currency", ""),
                            "original_no": d.get("original_no", ""), "file": fname, "saved": datetime.now().isoformat(timespec="seconds"),
-                           "merged": bool(orig_bytes), "form": {k: v for k, v in d.items() if k != "original_pdf"}})
+                           "merged": bool(orig_bytes), "project_id": str(d.get("project_id") or ""), "form": {k: v for k, v in d.items() if k != "original_pdf"}})
         save("invoices.json", history)
+        records.register_generated(history[0], out_path)
         clients = load("clients.json", [])
         client_id = client["id"]
         if d.get("save_client"):
@@ -995,18 +1002,28 @@ def doc_create(code):
         except Exception as e:
             return jsonify(error=f"The document could not be built: {e}"), 400
         bump(s, code, number)
+        project_id = str(d.get("project_id") or "")
+        if project_id and not records.get_project(project_id):
+            project_id = ""
+        if code == "PROP" and not project_id:       # a proposal starts a project
+            pr = records.ensure_project(d.get("project_title") or label, d.get("client") or "")
+            project_id = pr["id"] if pr else ""
+        old = next((h for h in load("docs.json", []) if h["number"] == number), None)
+        if old and not project_id:
+            project_id = old.get("project_id", "")
         hist = [h for h in load("docs.json", []) if h["number"] != number]
-        hist.insert(0, {"number": number, "code": code, "label": label, "file": fname,
+        hist.insert(0, {"number": number, "code": code, "label": label, "file": fname, "project_id": project_id,
                         "saved": datetime.now().isoformat(timespec="seconds"), "form": d})
         save("docs.json", hist)
-        return jsonify(file=fname, files=[fname] + extra_files, number=number, counters=get_settings()["numbering"])
+        return jsonify(file=fname, files=[fname] + extra_files, number=number, project_id=project_id,
+                       counters=get_settings()["numbering"])
 
 
 @app.route("/api/open", methods=["POST"])
 def open_api():
     body = request.get_json() or {}
     name = body.get("file")
-    base = {"documents": DOCS, "pricelist": PRICE, "languages": USER_LANGS, "fonts": USER_FONTS}.get(body.get("dir"), OUT)
+    base = {"documents": DOCS, "pricelist": PRICE, "languages": USER_LANGS, "fonts": USER_FONTS, "archive": ARCHIVE, "exports": EXPORTS}.get(body.get("dir"), OUT)
     target = os.path.join(base, os.path.basename(name)) if name else base
     if not os.path.exists(target):
         return jsonify(error="File not found."), 404
@@ -1020,6 +1037,211 @@ def open_api():
     except Exception as e:
         return jsonify(error=str(e)), 500
     return jsonify(ok=True)
+
+
+# ---------------------------------------------------------------- projects, invoice records, search, exports
+
+def _fail(e):
+    out = {"error": str(e)}
+    if getattr(e, "duplicate", None):
+        out["duplicate"] = e.duplicate
+    return jsonify(out), 400
+
+
+def _b64(d, key="file_b64"):
+    if not d.get(key):
+        return None
+    try:
+        return base64.b64decode(d[key])
+    except Exception:
+        raise records.RecordError("The file could not be read.")
+
+
+def _open_path(target):
+    try:
+        if os.name == "nt":
+            os.startfile(target)
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", target])
+        else:
+            subprocess.Popen(["xdg-open", target])
+    except Exception as e:
+        return jsonify(error=str(e)), 500
+    return jsonify(ok=True)
+
+
+@app.route("/api/meta")
+def meta_api():
+    clients = [c["name"] for c in load("clients.json", [])]
+    return jsonify(categories=records.CATEGORIES, statuses=records.STATUSES, clients=records.parties("client", clients),
+                   suppliers=records.parties("supplier"), labels=LABELS)
+
+
+@app.route("/api/projects")
+def projects_api():
+    out = []
+    for p in records.list_projects():
+        sm = records.project_summary(p["id"])
+        out.append(dict(sm["project"], income=sm["income"], expenses=sm["expenses"], margin=sm["margin"], invoices=sm["invoices"],
+                        documents=sm["documents"], missing_receipts=sm["missing_receipts"]))
+    return jsonify(out)
+
+
+@app.route("/api/project", methods=["POST"])
+def project_save_api():
+    with lock:
+        try:
+            return jsonify(records.save_project(request.get_json() or {}))
+        except records.RecordError as e:
+            return _fail(e)
+
+
+@app.route("/api/project/<pid>")
+def project_get_api(pid):
+    try:
+        sm = records.project_summary(pid)
+    except records.RecordError as e:
+        return _fail(e)
+    return jsonify(dict(sm, items=records.search(project=pid)))
+
+
+@app.route("/api/project/<pid>", methods=["DELETE"])
+def project_delete_api(pid):
+    with lock:
+        records.delete_project(pid)
+    return jsonify(ok=True)
+
+
+@app.route("/api/project/<pid>/file", methods=["POST"])
+def project_file_api(pid):
+    d = request.get_json() or {}
+    with lock:
+        try:
+            return jsonify(records.add_project_file(pid, _b64(d), d.get("filename", ""), d.get("note", "")))
+        except records.RecordError as e:
+            return _fail(e)
+
+
+@app.route("/api/project/<pid>/export", methods=["POST"])
+def project_export_api(pid):
+    d = request.get_json() or {}
+    with lock:
+        try:
+            return jsonify(records.project_export(pid, d.get("mode", "internal"), documents=d.get("documents", True),
+                                                  income=d.get("income", True), expenses=d.get("expenses", True)))
+        except records.RecordError as e:
+            return _fail(e)
+
+
+@app.route("/api/projectfile/<fid>", methods=["DELETE"])
+def project_file_delete_api(fid):
+    with lock:
+        try:
+            records.delete_project_file(fid)
+        except records.RecordError as e:
+            return _fail(e)
+    return jsonify(ok=True)
+
+
+@app.route("/api/doclink", methods=["POST"])
+def doc_link_api():
+    d = request.get_json() or {}
+    with lock:
+        try:
+            records.link_document(d.get("number", ""), d.get("project_id", ""))
+        except records.RecordError as e:
+            return _fail(e)
+    return jsonify(ok=True)
+
+
+@app.route("/api/records", methods=["POST"])
+def record_add_api():
+    d = request.get_json() or {}
+    with lock:
+        try:
+            return jsonify(records.add_record(d, _b64(d), d.get("filename", ""), force=bool(d.get("force"))))
+        except records.RecordError as e:
+            return _fail(e)
+
+
+@app.route("/api/record/<rid>")
+def record_get_api(rid):
+    r = records.get_record(rid)
+    return jsonify(r) if r else (jsonify(error="Invoice not found."), 404)
+
+
+@app.route("/api/record/<rid>", methods=["POST"])
+def record_update_api(rid):
+    d = request.get_json() or {}
+    with lock:
+        try:
+            return jsonify(records.update_record(rid, d, _b64(d), d.get("filename", "")))
+        except records.RecordError as e:
+            return _fail(e)
+
+
+@app.route("/api/record/<rid>", methods=["DELETE"])
+def record_delete_api(rid):
+    with lock:
+        try:
+            records.delete_record(rid)
+        except records.RecordError as e:
+            return _fail(e)
+    return jsonify(ok=True)
+
+
+@app.route("/api/archive/open", methods=["POST"])
+def archive_open_api():
+    d = request.get_json() or {}
+    rel = ""
+    if d.get("kind") == "document":
+        h = next((x for x in load("docs.json", []) if x["number"] == d.get("id")), None)
+        target = os.path.join(DOCS, os.path.basename(h["file"])) if h and h.get("file") else ""
+    else:
+        if d.get("kind") == "file":
+            f = next((x for x in records.list_files() if x["id"] == d.get("id")), None)
+        else:
+            f = records.get_record(d.get("id", ""))
+        rel = f["file"] if f else ""
+        target = records.archive_path(rel) if rel else ""
+        if target and not os.path.abspath(target).startswith(os.path.abspath(ARCHIVE)):
+            target = ""
+    if d.get("folder") and target:
+        target = os.path.dirname(target)
+    if not target or not os.path.exists(target):
+        return jsonify(error="File not found."), 404
+    return _open_path(target)
+
+
+@app.route("/api/search")
+def search_api():
+    a = request.args
+    return jsonify(records.search(q=a.get("q", ""), typ=a.get("type", ""), party=a.get("party", ""), project=a.get("project", ""),
+                                  category=a.get("category", ""), date_from=a.get("from", ""), date_to=a.get("to", ""),
+                                  everyday=a.get("everyday") == "1", no_receipt=a.get("no_receipt") == "1",
+                                  currency=a.get("currency", "")))
+
+
+@app.route("/api/party/rename", methods=["POST"])
+def party_rename_api():
+    d = request.get_json() or {}
+    with lock:
+        try:
+            n = records.rename_party(d.get("kind", "client"), d.get("old", ""), d.get("new", ""))
+        except records.RecordError as e:
+            return _fail(e)
+    return jsonify(changed=n)
+
+
+@app.route("/api/export/accounting", methods=["POST"])
+def export_accounting_api():
+    d = request.get_json() or {}
+    with lock:
+        try:
+            return jsonify(records.accounting_export(d.get("from", ""), d.get("to", ""), d.get("direction", "both")))
+        except records.RecordError as e:
+            return _fail(e)
+
 
 
 @app.route("/manual")

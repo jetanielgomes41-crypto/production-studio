@@ -12,3 +12,5 @@ __pycache__/
 /Output/
 build_info.py
 BUILD.txt
+/archive/
+/exports/

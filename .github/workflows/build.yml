@@ -90,7 +90,7 @@ jobs:
         run: |
           python3 tools/stamp.py
           mkdir -p pkg
-          cp studio.py clauses_i18n.py docs_schema.py pricelist.py invoice_pdf.py docs_build.py BUILD.txt pkg/
+          cp studio.py clauses_i18n.py docs_schema.py pricelist.py invoice_pdf.py docs_build.py records.py BUILD.txt pkg/
           cp -r templates pkg/
           VER=$(grep -E '^VERSION = ' studio.py | sed -E 's/VERSION = "(.*)"/\1/')
           echo "V${VER}" > pkg/VERSION.txt

@@ -13,7 +13,7 @@ header{display:flex;align-items:center;gap:18px;padding:14px 28px;border-bottom:
 .mark{width:36px;height:36px;flex:none}
 h1{font:20px "Arial Black",Arial,sans-serif;margin:0;letter-spacing:.5px}
 .tag{color:var(--glacier);font-size:13px}
-nav{margin-left:auto;display:flex;gap:6px}
+nav{margin-left:auto;display:flex;gap:2px 6px;flex-wrap:wrap;justify-content:flex-end}
 nav button{background:none;border:0;color:var(--glacier);font:700 13px "Trebuchet MS",Arial,sans-serif;padding:8px 9px;cursor:pointer;border-bottom:2px solid transparent}
 nav button.on{color:var(--white);border-bottom-color:var(--red)}
 main{padding:22px 28px;max-width:1500px;margin:auto}
@@ -72,8 +72,10 @@ nav button:disabled{opacity:.3}
 <header>
   <svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><rect x="14.38" y="10.62" width="35.25" height="42.75" rx="2.25" fill="#FFFFFF"/><rect x="14.38" y="10.62" width="11.88" height="42.75" rx="2.25" fill="#1A1A1A"/><rect x="20.62" y="10.62" width="5.62" height="42.75" fill="#1A1A1A"/><g fill="#FFFFFF"><rect x="18.12" y="13.19" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="18.06" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="22.94" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="27.81" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="32.69" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="37.56" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="42.44" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="47.31" width="4.38" height="3.5" rx="0.6"/></g><g fill="#B8B8B8"><rect x="30" y="18.75" width="16.5" height="2.5" rx="1.25"/><rect x="30" y="25" width="11.5" height="2.5" rx="1.25"/><rect x="30" y="31.25" width="16.5" height="2.5" rx="1.25"/><rect x="30" y="37.5" width="11.5" height="2.5" rx="1.25"/><rect x="30" y="43.75" width="16.5" height="2.5" rx="1.25"/></g><circle class="dot" cx="45.62" cy="13.75" r="5.62" fill="#FF0000" stroke="#000000" stroke-width="1.62"/></svg><h1>PRODUCTION STUDIO</h1><span class="tag" data-t>Documents and invoices</span>
   <nav>
+    <button class="on" data-tab="projects" data-t>Projects</button>
+    <button data-tab="archive" data-t>Archive</button>
     <button data-tab="setup" data-t>Setup</button>
-    <button class="on" data-tab="new" data-t>Invoice</button>
+    <button data-tab="new" data-t>Invoice</button>
     <button data-tab="doc" data-type="PROP" data-t>Proposal</button>
     <button data-tab="doc" data-type="CLSHT" data-t>Call sheet</button>
     <button data-tab="doc" data-type="SHTLST" data-t>Shotlist</button>
@@ -90,6 +92,85 @@ nav button:disabled{opacity:.3}
 </header>
 <main>
 <datalist id="cur_list"></datalist><datalist id="client_names"></datalist>
+
+<section id="tab-projects" class="tab on">
+ <div id="pj_list_view">
+  <div class="card"><h2 data-t>Projects</h2>
+   <div class="actions"><button class="btn" id="pj_new" data-t>New project</button>
+    <select id="pj_filter" style="width:auto"><option value="" data-t>All projects</option><option value="Open" data-t>Ongoing</option><option value="Done" data-t>Done</option><option value="Archived" data-t>Archived</option></select>
+    <input id="pj_q" data-ph="Search projects" style="width:240px"><span class="msg" id="pj_msg"></span></div>
+   <p class="hint" data-t>A proposal creates its project by itself. Amounts are shown per currency and are never added across currencies.</p>
+   <div style="overflow-x:auto"><table><thead><tr><th data-t>Project</th><th data-t>Client</th><th data-t>Status</th><th class="r" data-t>Budget</th><th class="r" data-t>Income</th><th class="r" data-t>Expenses</th><th class="r" data-t>Margin</th><th></th></tr></thead><tbody id="pj_rows"></tbody></table></div>
+  </div>
+ </div>
+ <div id="pj_page" style="display:none">
+  <div class="card"><div class="actions" style="margin-bottom:10px"><button class="ghost" id="pjp_back" data-t>Back to projects</button></div>
+   <h2 id="pjp_h" data-t>New project</h2>
+   <input type="hidden" id="pjp_id">
+   <div class="row c21"><div><label data-t>Project title</label><input id="pjp_title"></div><div><label data-t>Status</label><select id="pjp_status"><option value="Open" data-t>Ongoing</option><option value="Done" data-t>Done</option><option value="Archived" data-t>Archived</option></select></div></div>
+   <div class="row c3"><div><label data-t>Client</label><input id="pjp_client" list="dl_clients"></div><div><label data-t>Budget (optional)</label><input id="pjp_budget"></div><div><label data-t>Currency</label><input id="pjp_cur" list="cur_list" maxlength="3" style="text-transform:uppercase"></div></div>
+   <div class="row"><div><label data-t>Notes</label><textarea id="pjp_notes"></textarea></div></div>
+   <div class="actions"><button class="btn" id="pjp_save" data-t>Save project</button><button class="ghost" id="pjp_del" data-t>Delete project</button><span class="msg" id="pjp_msg"></span></div>
+  </div>
+  <div id="pjp_more">
+   <div class="card"><h2 data-t>Money</h2><div id="pjp_sum"></div><div class="msg" id="pjp_warn"></div></div>
+   <div class="card"><h2 data-t>Documents and invoices</h2>
+    <div class="actions" style="margin-bottom:10px"><button class="ghost" id="pjp_inv" data-t>Add an invoice or expense</button><button class="ghost" id="pjp_up" data-t>Upload a file</button><input type="file" id="pjp_pick" style="display:none"><span class="msg" id="pjp_upmsg"></span></div>
+    <div style="overflow-x:auto"><table><thead><tr><th data-t>Date</th><th data-t>Type</th><th data-t>Name</th><th data-t>Number</th><th class="r" data-t>Amount</th><th></th></tr></thead><tbody id="pjp_items"></tbody></table></div>
+   </div>
+   <div class="card"><h2 data-t>Export this project</h2>
+    <div class="row c2"><div><label data-t>For</label><select id="pjx_mode"><option value="internal" data-t>Internal (with costs and margin)</option><option value="external" data-t>External (no costs, no margin)</option></select></div><div></div></div>
+    <div class="actions"><label class="chk"><input type="checkbox" id="pjx_docs" checked><span data-t>Documents and uploaded files</span></label><label class="chk"><input type="checkbox" id="pjx_inc" checked><span data-t>Invoices issued</span></label><label class="chk" id="pjx_exp_l"><input type="checkbox" id="pjx_exp" checked><span data-t>Expenses</span></label></div>
+    <div class="actions" style="margin-top:10px"><button class="btn" id="pjx_go" data-t>Create export zip</button><button class="ghost" id="pjx_open" style="display:none" data-t>Show exports folder</button><span class="msg" id="pjx_msg"></span></div>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section id="tab-archive" class="tab">
+ <div class="grid" style="grid-template-columns:minmax(380px,440px) 1fr">
+  <div>
+   <div class="card"><h2 id="ar_h" data-t>Add an invoice or expense</h2>
+    <input type="hidden" id="ar_id">
+    <div class="row c2"><div><label data-t>Type</label><select id="ar_dir"><option value="expense" data-t>Expense</option><option value="income" data-t>Income</option></select></div><div><label data-t>Date</label><input type="date" id="ar_date"></div></div>
+    <div class="row"><div><label id="ar_party_l" data-t>Supplier</label><input id="ar_party" list="dl_suppliers"></div></div>
+    <div class="row c3"><div><label data-t>Invoice number</label><input id="ar_number"></div><div><label data-t>Amount</label><input id="ar_amount" inputmode="decimal"></div><div><label data-t>Currency</label><input id="ar_cur" list="cur_list" maxlength="3" style="text-transform:uppercase"></div></div>
+    <div class="row" id="ar_cat_row"><div><label data-t>Category</label><select id="ar_cat"></select></div></div>
+    <div class="row"><div><label data-t>Project (optional)</label><select id="ar_project"></select></div></div>
+    <div class="row"><label class="chk"><input type="checkbox" id="ar_every"><span data-t>Everyday cost (not part of a production)</span></label></div>
+    <div class="row"><div><label data-t>Note</label><input id="ar_desc"></div></div>
+    <div class="row"><div><label data-t>File (PDF or photo of the invoice or receipt)</label><input type="file" id="ar_file" accept=".pdf,.jpg,.jpeg,.png,.heic,.webp"></div></div>
+    <div class="actions"><button class="btn" id="ar_save" data-t>Save</button><button class="ghost" id="ar_clear" data-t>Clear</button><span class="msg" id="ar_msg"></span></div>
+   </div>
+   <div class="card"><h2 data-t>Export for the accounting firm</h2>
+    <p class="hint" data-t>Only invoices: income and expenses, in folders by month, with an Excel list.</p>
+    <div class="row" style="grid-template-columns:1fr 1fr 1fr"><div><label data-t>From</label><input type="date" id="ax_from"></div><div><label data-t>To</label><input type="date" id="ax_to"></div><div><label data-t>Include</label><select id="ax_dir"><option value="both" data-t>Both</option><option value="income" data-t>Income</option><option value="expense" data-t>Expenses</option></select></div></div>
+    <div class="actions"><button class="btn" id="ax_go" data-t>Create accountant zip</button><button class="ghost" id="ax_open" style="display:none" data-t>Show exports folder</button></div>
+    <div class="msg" id="ax_msg"></div>
+   </div>
+   <div class="card"><h2 data-t>Rename or merge a client or supplier</h2>
+    <p class="hint" data-t>If the new name already exists, the two become one and the files move to its folder.</p>
+    <div class="row c2"><div><label data-t>Kind</label><select id="rn_kind"><option value="client" data-t>Client</option><option value="supplier" data-t>Supplier</option></select></div><div></div></div>
+    <div class="row c2"><div><label data-t>Current name</label><input id="rn_old" list="dl_rn"></div><div><label data-t>New name</label><input id="rn_new"></div></div>
+    <div class="actions"><button class="ghost" id="rn_go" data-t>Rename</button><span class="msg" id="rn_msg"></span></div>
+   </div>
+  </div>
+  <div>
+   <div class="card"><h2 data-t>Search</h2>
+    <div class="row c3"><div><label data-t>Text</label><input id="sr_q" data-ph="client, number, amount, project"></div>
+     <div><label data-t>Type</label><select id="sr_type"></select></div>
+     <div><label data-t>Client or supplier</label><input id="sr_party"></div></div>
+    <div class="row c3"><div><label data-t>Project</label><select id="sr_project"></select></div><div><label data-t>Category</label><select id="sr_cat"></select></div>
+     <div><label data-t>Currency</label><input id="sr_cur" list="cur_list" maxlength="3" style="text-transform:uppercase"></div></div>
+    <div class="row c3"><div><label data-t>From</label><input type="date" id="sr_from"></div><div><label data-t>To</label><input type="date" id="sr_to"></div>
+     <div><label>&nbsp;</label><div class="actions"><label class="chk"><input type="checkbox" id="sr_every"><span data-t>Everyday only</span></label><label class="chk"><input type="checkbox" id="sr_norec"><span data-t>No receipt</span></label></div></div></div>
+    <div class="actions"><button class="ghost" id="sr_reset" data-t>Clear filters</button><button class="ghost" id="ar_folder" data-t>Show archive folder</button><span class="msg" id="sr_count"></span></div>
+   </div>
+   <div class="card" style="overflow-x:auto"><table><thead><tr><th data-t>Date</th><th data-t>Type</th><th data-t>Name</th><th data-t>Number</th><th class="r" data-t>Amount</th><th data-t>Project</th><th></th></tr></thead><tbody id="sr_rows"></tbody></table></div>
+  </div>
+ </div>
+ <datalist id="dl_clients"></datalist><datalist id="dl_suppliers"></datalist><datalist id="dl_rn"></datalist>
+</section>
 
 <section id="tab-setup" class="tab">
  <div style="max-width:880px">
@@ -124,7 +205,7 @@ nav button:disabled{opacity:.3}
  </div>
 </section>
 
-<section id="tab-new" class="tab on">
+<section id="tab-new" class="tab">
  <div class="grid">
   <div>
    <div class="card" style="padding:12px 18px"><b id="mode_banner"></b></div>
@@ -151,6 +232,7 @@ nav button:disabled{opacity:.3}
    </div>
 
    <div class="card"><h2 data-t>Invoice</h2>
+    <div class="row c21"><div><label data-t>Project (optional)</label><select id="inv_project"></select></div><div></div></div>
     <div class="row c3">
       <div><label data-t>Invoice number</label><input id="number"></div>
       <div><label data-t>Date</label><input id="date" type="date"></div>
@@ -210,6 +292,7 @@ nav button:disabled{opacity:.3}
 <section id="tab-doc" class="tab">
  <div style="max-width:980px">
   <div class="card"><h2 id="doc_title_h">Document</h2>
+   <div class="row c21"><div><label data-t>Project (a proposal creates one if you leave this empty)</label><select id="doc_project"></select></div><div></div></div>
    <div class="row c21"><div><label data-t>Reference number (used only when the document is generated)</label><input id="doc_number"></div>
    <div><label>&nbsp;</label><div class="actions"><button class="btn" id="doc_gen" data-t>Generate Word file</button></div></div></div>
    <div class="actions"><button class="ghost" id="doc_undo" disabled data-t>Undo</button><button class="ghost" id="doc_redo" disabled data-t>Redo</button><button class="ghost" id="doc_reset" data-t>Reset all fields</button></div>
@@ -308,6 +391,7 @@ const LNAME = {en: "English", fr: "Français", pt: "Português", es: "Español"}
 const optLabel = x => LNAME[x] || tr(x);
 function applyI18n() {
   document.querySelectorAll("[data-t]").forEach(e => { if (!e._k) e._k = e.textContent.trim(); e.textContent = tr(e._k); });
+  document.querySelectorAll("[data-ph]").forEach(e => { e.placeholder = tr(e.dataset.ph); });
 }
 async function loadLang(code) {
   LANGPACK = code && code !== "en" ? ((await J("/api/language/" + code)).strings || {}) : {};
@@ -319,6 +403,9 @@ document.querySelectorAll("nav button").forEach(b => b.onclick = async () => {
   document.querySelectorAll("nav button, .tab").forEach(e => e.classList.remove("on"));
   b.classList.add("on"); $("tab-" + b.dataset.tab).classList.add("on");
   if (b.dataset.tab === "history") loadHistory();
+  if (b.dataset.tab === "projects") { showProjectList(); }
+  if (b.dataset.tab === "archive") { await loadMeta(); if (!$("ar_cur").value) $("ar_cur").value = settings.default_currency || "EUR"; arDir(); runSearch(); }
+  if (b.dataset.tab === "new") { await loadProjects(); }
   if (b.dataset.tab === "doc") openDoc(b.dataset.type);
   if (b.dataset.tab === "price") loadPrice();
 });
@@ -457,7 +544,7 @@ $("generate").onclick = async () => {
   if (pf) { try { b64 = await readB64(pf); } catch (e) { $("gen_msg").className = "msg err"; $("gen_msg").textContent = e.message; return; } }
   const r = await J("/api/invoice", {original_pdf: b64, client: readClient(), save_client: $("n_save").checked, lang: $("lang").value, number: $("number").value.trim(), date: $("date").value, due: $("due").value,
     currency: $("currency").value.trim().toUpperCase(), doc_title: $("doc_title").value.trim(), items, tax_lines, total_label: $("total_label").value.trim(), note: $("note").value.trim(), tax_note: $("tax_note").value.trim(),
-    payment_ref: $("payment_ref").value.trim(), vat_rate: $("vat_rate").value, original_no: $("original_no").value.trim(), ref_currency: $("ref_currency").value.trim().toUpperCase(), rate: String($("rate").value).replace(",", "."), rate_date: $("rate_date").value});
+    payment_ref: $("payment_ref").value.trim(), vat_rate: $("vat_rate").value, original_no: $("original_no").value.trim(), ref_currency: $("ref_currency").value.trim().toUpperCase(), rate: String($("rate").value).replace(",", "."), rate_date: $("rate_date").value, project_id: $("inv_project").value});
   if (r.error) { $("gen_msg").className = "msg err"; $("gen_msg").textContent = r.error; return; }
   clients = r.clients; renderClients(); $("client_id").value = r.client_id; updateSaveText();
   $("number").value = await nextNumber();
@@ -579,7 +666,7 @@ $("su_save").onclick = async () => {
   if (r.ui_lang !== old) await loadLang(r.ui_lang);
   $("su_msg").className = "msg"; $("su_msg").textContent = tr("Saved.");
   await loadSettings(); gate(); await resetForm();
-  document.querySelector('nav button[data-tab="new"]').click();
+  document.querySelector('nav button[data-tab="projects"]').click();
 };
 
 let sform = null;
@@ -953,7 +1040,7 @@ $("doc_form").addEventListener("input", () => { clearTimeout(trackTimer); trackT
 async function openDoc(type) {
   
   const pl = await J("/api/pricelist"); PL = pl.rows || []; PLTIERS = pl.tiers || ["Low", "Standard", "High"];
-  DOCS = await J("/api/docs"); clients = await J("/api/clients"); renderClients();
+  DOCS = await J("/api/docs"); clients = await J("/api/clients"); renderClients(); await loadProjects();
   curType = type; docDirty = {}; undoStack = []; redoStack = [];
   $("doc_title_h").textContent = tr(DT.labels[type]);
   $("doc_form").innerHTML = ""; const card = el("div", "card"); $("doc_form").appendChild(card);
@@ -971,11 +1058,11 @@ async function openDoc(type) {
 }
 
 async function genDoc() {
-  const data = form.get(); data.number = $("doc_number").value.trim();
+  const data = form.get(); data.number = $("doc_number").value.trim(); data.project_id = $("doc_project").value;
   $("doc_msg").className = $("doc_msg2").className = "msg"; $("doc_msg").textContent = $("doc_msg2").textContent = tr("Generating...");
   const r = await J("/api/doc/" + curType, data);
   if (r.error) { $("doc_msg").className = $("doc_msg2").className = "msg err"; $("doc_msg").textContent = $("doc_msg2").textContent = r.error; alert(r.error); return; }
-  settings.counters = r.counters; DOCS = await J("/api/docs");
+  settings.counters = r.counters; DOCS = await J("/api/docs"); await loadProjects(); $("doc_project").value = r.project_id || "";
   $("doc_number").value = (await J("/api/next/" + curType)).number;
   $("doc_msg").textContent = $("doc_msg2").textContent = tr("Saved in the documents folder: ") + (r.files || [r.file]).join("  |  ");
   $("doc_open").style.display = "inline-block"; $("doc_open").onclick = () => openFile(r.file, "documents");
@@ -986,6 +1073,193 @@ $("doc_price").onclick = () => document.querySelector('nav button[data-tab="pric
 
 
 
+
+
+// ---------- projects, archive and search (V2.0.0) ----------
+let PROJECTS = [], META = {categories: [], clients: [], suppliers: [], labels: {}};
+const money = m => { const k = Object.keys(m || {}); return k.length ? k.map(c => c + " " + Number(m[c]).toLocaleString("en-GB", {minimumFractionDigits: 2, maximumFractionDigits: 2})).join("<br>") : "–"; };
+const amt = (a, c) => a ? c + " " + Number(a).toLocaleString("en-GB", {minimumFractionDigits: 2, maximumFractionDigits: 2}) : "";
+const projOptions = (first, none) => '<option value="">' + esc(first) + '</option>' + (none ? '<option value="none">' + esc(none) + '</option>' : "") + PROJECTS.map(p => '<option value="' + p.id + '">' + esc(p.title) + (p.client ? " (" + esc(p.client) + ")" : "") + '</option>').join("");
+function fillProjectSelects() {
+  const keep = id => $(id) ? $(id).value : "";
+  [["ar_project", tr("No project")], ["inv_project", tr("No project")], ["doc_project", tr("No project")]].forEach(([id, t]) => { const v = keep(id); $(id).innerHTML = projOptions(t); $(id).value = v; });
+  const v = keep("sr_project"); $("sr_project").innerHTML = projOptions(tr("Any project"), tr("Without a project")); $("sr_project").value = v;
+}
+async function loadProjects() { PROJECTS = await J("/api/projects"); fillProjectSelects(); drawProjects(); }
+async function loadMeta() {
+  META = await J("/api/meta");
+  $("dl_clients").innerHTML = META.clients.map(n => '<option value="' + esc(n) + '">').join("");
+  $("dl_suppliers").innerHTML = META.suppliers.map(n => '<option value="' + esc(n) + '">').join("");
+  const v = $("ar_cat").value; $("ar_cat").innerHTML = META.categories.map(c => '<option value="' + esc(c) + '">' + esc(tr(c)) + '</option>').join(""); if (v) $("ar_cat").value = v;
+  const v2 = $("sr_cat").value; $("sr_cat").innerHTML = '<option value="">' + esc(tr("Any category")) + '</option>' + META.categories.map(c => '<option value="' + esc(c) + '">' + esc(tr(c)) + '</option>').join(""); $("sr_cat").value = v2;
+  const v3 = $("sr_type").value;
+  $("sr_type").innerHTML = [["", "Everything"], ["income", "Income invoices"], ["expense", "Expenses"], ["invoices", "All invoices"], ["documents", "All documents"], ["files", "Uploaded files"]].map(([k, t]) => '<option value="' + k + '">' + esc(tr(t)) + '</option>').join("")
+    + Object.keys(META.labels).map(k => '<option value="' + k + '">' + esc(tr(META.labels[k])) + '</option>').join(""); $("sr_type").value = v3;
+  fillProjectSelects(); fillRenameList();
+}
+function fillRenameList() { const l = $("rn_kind").value === "client" ? META.clients : META.suppliers; $("dl_rn").innerHTML = l.map(n => '<option value="' + esc(n) + '">').join(""); }
+$("rn_kind").onchange = fillRenameList;
+
+// --- project list
+function drawProjects() {
+  const f = $("pj_filter").value, q = $("pj_q").value.trim().toLowerCase();
+  const rows = PROJECTS.filter(p => (!f || p.status === f) && (!q || (p.title + " " + p.client).toLowerCase().includes(q)));
+  $("pj_rows").innerHTML = rows.length ? "" : '<tr><td colspan="8" class="hint">' + esc(tr("No projects yet. Create one, or generate a proposal.")) + '</td></tr>';
+  rows.forEach(p => {
+    const tr_ = el("tr"); tr_.style.cursor = "pointer";
+    tr_.innerHTML = '<td><b>' + esc(p.title) + '</b>' + (p.missing_receipts ? ' <span class="badge off">' + p.missing_receipts + ' ' + esc(tr("no receipt")) + '</span>' : "") + '</td><td>' + esc(p.client) + '</td><td>' + esc(tr(p.status === "Open" ? "Ongoing" : p.status)) + '</td><td class="r">' + (p.budget ? esc(amt(p.budget, p.currency)) : "–") + '</td><td class="r">' + money(p.income) + '</td><td class="r">' + money(p.expenses) + '</td><td class="r">' + money(p.margin) + '</td><td></td>';
+    tr_.onclick = () => openProject(p.id); $("pj_rows").appendChild(tr_);
+  });
+}
+$("pj_filter").onchange = drawProjects; $("pj_q").oninput = drawProjects;
+function showProjectList() { $("pj_page").style.display = "none"; $("pj_list_view").style.display = "block"; loadProjects(); }
+$("pjp_back").onclick = showProjectList;
+$("pj_new").onclick = () => { fillProjectPage(null); };
+
+// --- project page
+let CURPJ = null;
+function fillProjectPage(p) {
+  $("pj_list_view").style.display = "none"; $("pj_page").style.display = "block";
+  $("pjp_id").value = p ? p.id : ""; $("pjp_h").textContent = p ? p.title : tr("New project");
+  $("pjp_title").value = p ? p.title : ""; $("pjp_status").value = p ? p.status : "Open"; $("pjp_client").value = p ? p.client : "";
+  $("pjp_budget").value = p ? p.budget : ""; $("pjp_cur").value = p ? p.currency : (settings.default_currency || "EUR"); $("pjp_notes").value = p ? p.notes : "";
+  $("pjp_more").style.display = p ? "block" : "none"; $("pjp_del").style.display = p ? "inline-block" : "none"; $("pjp_msg").textContent = "";
+  $("pjx_msg").textContent = ""; $("pjx_open").style.display = "none";
+}
+async function openProject(id) {
+  const d = await J("/api/project/" + id); if (d.error) { alert(d.error); return; }
+  CURPJ = d; fillProjectPage(d.project);
+  const cats = d.by_category.map(c => esc(tr(c.category)) + ": " + esc(amt(c.amount, c.currency))).join("  |  ");
+  $("pjp_sum").innerHTML = '<div class="row c3"><div><label>' + esc(tr("Income")) + '</label><b>' + money(d.income) + '</b></div><div><label>' + esc(tr("Expenses")) + '</label><b>' + money(d.expenses) + '</b></div><div><label>' + esc(tr("Margin")) + '</label><b>' + money(d.margin) + '</b></div></div>'
+    + (d.project.budget ? '<p class="hint">' + esc(tr("Budget")) + ": " + esc(amt(d.project.budget, d.project.currency)) + '</p>' : "") + (cats ? '<p class="hint">' + cats + '</p>' : "");
+  $("pjp_warn").className = d.missing_receipts ? "msg err" : "msg"; $("pjp_warn").textContent = d.missing_receipts ? d.missing_receipts + " " + tr("expense(s) have no receipt file.") : "";
+  drawItems($("pjp_items"), d.items, {inProject: true});
+  $("pjx_exp_l").style.display = $("pjx_mode").value === "external" ? "none" : "flex";
+}
+$("pjx_mode").onchange = () => { $("pjx_exp_l").style.display = $("pjx_mode").value === "external" ? "none" : "flex"; };
+$("pjp_save").onclick = async () => {
+  const body = {id: $("pjp_id").value || undefined, title: $("pjp_title").value, status: $("pjp_status").value, client: $("pjp_client").value, budget: $("pjp_budget").value, currency: $("pjp_cur").value, notes: $("pjp_notes").value};
+  const r = await J("/api/project", body);
+  if (r.error) { $("pjp_msg").className = "msg err"; $("pjp_msg").textContent = r.error; return; }
+  await loadProjects(); await loadMeta(); await openProject(r.id); $("pjp_msg").className = "msg"; $("pjp_msg").textContent = tr("Saved.");
+};
+$("pjp_del").onclick = async () => {
+  if (!confirm(tr("Delete this project? Its invoices, documents and files stay where they are, only the project label is removed."))) return;
+  await J("/api/project/" + $("pjp_id").value, null, "DELETE"); showProjectList();
+};
+$("pjp_inv").onclick = () => { document.querySelector('nav button[data-tab="archive"]').click(); setTimeout(() => { clearArchiveForm(); $("ar_project").value = $("pjp_id").value; $("ar_party").focus(); }, 50); };
+$("pjp_up").onclick = () => $("pjp_pick").click();
+$("pjp_pick").onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+  $("pjp_upmsg").className = "msg"; $("pjp_upmsg").textContent = tr("Uploading...");
+  const r = await J("/api/project/" + $("pjp_id").value + "/file", {file_b64: await readB64(f), filename: f.name});
+  if (r.error) { $("pjp_upmsg").className = "msg err"; $("pjp_upmsg").textContent = r.error; return; }
+  $("pjp_upmsg").textContent = tr("File added."); openProject($("pjp_id").value);
+};
+$("pjx_go").onclick = async () => {
+  $("pjx_msg").className = "msg"; $("pjx_msg").textContent = tr("Creating...");
+  const r = await J("/api/project/" + $("pjp_id").value + "/export", {mode: $("pjx_mode").value, documents: $("pjx_docs").checked, income: $("pjx_inc").checked, expenses: $("pjx_exp").checked});
+  if (r.error) { $("pjx_msg").className = "msg err"; $("pjx_msg").textContent = r.error; return; }
+  $("pjx_msg").textContent = tr("Created: ") + r.file + (r.problems.length ? "  |  " + r.problems.length + " " + tr("item(s) could not be included. See the Check sheet in the Excel list.") : "");
+  $("pjx_open").style.display = "inline-block"; $("pjx_open").onclick = () => openFile(null, "exports");
+};
+
+// --- result rows (project page and search)
+async function openItem(it, folder) { const r = await J("/api/archive/open", {kind: it.kind, id: it.id, folder: !!folder}); if (r.error) alert(r.error); }
+async function setProject(it, pid) {
+  if (it.kind === "document") { const r = await J("/api/doclink", {number: it.id, project_id: pid}); if (r.error) alert(r.error); }
+  else if (it.kind === "invoice") { const rec = await J("/api/record/" + it.id); rec.project_id = pid; const r = await J("/api/record/" + it.id, rec); if (r.error) alert(r.error); }
+  await loadProjects();
+}
+function drawItems(tbody, items, o) {
+  o = o || {}; tbody.innerHTML = items.length ? "" : '<tr><td colspan="7" class="hint">' + esc(tr("Nothing found.")) + '</td></tr>';
+  items.forEach(it => {
+    const tr_ = el("tr"), exp = it.kind === "invoice" && it.direction === "expense";
+    const type = it.kind === "invoice" ? tr(it.type) : (it.kind === "file" ? tr("Uploaded file") : tr(it.type));
+    const badges = (it.everyday ? ' <span class="badge off">' + esc(tr("everyday")) + '</span>' : "") + (exp && !it.has_file ? ' <span class="badge">' + esc(tr("no receipt")) + '</span>' : "");
+    tr_.innerHTML = '<td>' + esc(it.date) + '</td><td>' + esc(type) + badges + '</td><td>' + esc(it.party) + '</td><td>' + esc(it.number) + '</td><td class="r">' + esc(amt(it.amount, it.currency)) + '</td>' + (o.inProject ? "" : "<td></td>") + '<td></td>';
+    const cells = tr_.children, last = cells[cells.length - 1], act = el("div", "actions");
+    const btn = (t, fn) => { const b = el("button", "ghost"); b.textContent = tr(t); b.style.padding = "4px 8px"; b.onclick = fn; act.appendChild(b); return b; };
+    if (it.has_file) { btn("Open", () => openItem(it)); btn("Folder", () => openItem(it, true)); }
+    if (it.kind === "invoice") btn("Edit", () => editRecord(it.id));
+    if (it.kind === "invoice") btn("Delete", async () => { if (!confirm(tr("Delete this invoice from the list? The file is kept in the _Removed folder."))) return; await J("/api/record/" + it.id, null, "DELETE"); o.inProject ? openProject(CURPJ.project.id) : runSearch(); loadProjects(); });
+    if (it.kind === "file") btn("Delete", async () => { if (!confirm(tr("Delete this file from the list? The file is kept in the _Removed folder."))) return; await J("/api/projectfile/" + it.id, null, "DELETE"); o.inProject ? openProject(CURPJ.project.id) : runSearch(); loadProjects(); });
+    if (o.inProject && it.kind !== "file") btn("Remove from project", async () => { await setProject(it, ""); openProject(CURPJ.project.id); });
+    last.appendChild(act);
+    if (!o.inProject) {
+      const pc = cells[5];
+      if (it.kind === "file") pc.textContent = it.project;
+      else { const sel = el("select"); sel.innerHTML = projOptions(tr("No project")); sel.value = it.project_id; sel.style.width = "150px"; sel.onchange = async () => { await setProject(it, sel.value); }; pc.appendChild(sel); }
+    }
+    tbody.appendChild(tr_);
+  });
+}
+
+// --- archive form
+function clearArchiveForm() {
+  $("ar_id").value = ""; $("ar_h").textContent = tr("Add an invoice or expense"); $("ar_party").value = ""; $("ar_number").value = ""; $("ar_amount").value = "";
+  $("ar_desc").value = ""; $("ar_file").value = ""; $("ar_every").checked = false; $("ar_project").value = ""; $("ar_msg").textContent = "";
+  if (!$("ar_date").value) $("ar_date").value = today(); if (!$("ar_cur").value) $("ar_cur").value = settings.default_currency || "EUR";
+  arDir();
+}
+function arDir() {
+  const inc = $("ar_dir").value === "income";
+  $("ar_party_l").textContent = tr(inc ? "Client" : "Supplier"); $("ar_party").setAttribute("list", inc ? "dl_clients" : "dl_suppliers");
+  $("ar_cat_row").style.display = inc ? "none" : "grid";
+}
+$("ar_dir").onchange = arDir; $("ar_clear").onclick = () => { $("ar_date").value = today(); clearArchiveForm(); };
+$("ar_project").onchange = () => { if ($("ar_project").value) $("ar_every").checked = false; };
+$("ar_every").onchange = () => { if ($("ar_every").checked) $("ar_project").value = ""; };
+async function editRecord(id) {
+  document.querySelector('nav button[data-tab="archive"]').click(); await loadMeta();
+  const r = await J("/api/record/" + id); if (r.error) { alert(r.error); return; }
+  $("ar_id").value = r.id; $("ar_h").textContent = tr("Edit invoice or expense"); $("ar_dir").value = r.direction; arDir();
+  $("ar_date").value = r.date; $("ar_party").value = r.party; $("ar_number").value = r.number; $("ar_amount").value = r.amount; $("ar_cur").value = r.currency;
+  if (r.category) $("ar_cat").value = r.category; $("ar_project").value = r.project_id || ""; $("ar_every").checked = !!r.everyday; $("ar_desc").value = r.description || "";
+  $("ar_file").value = ""; $("ar_msg").className = "msg"; $("ar_msg").textContent = tr("Leave the file empty to keep the current one."); window.scrollTo(0, 0);
+}
+$("ar_save").onclick = async () => {
+  const f = $("ar_file").files[0], id = $("ar_id").value;
+  const body = {direction: $("ar_dir").value, date: $("ar_date").value, party: $("ar_party").value, number: $("ar_number").value, amount: $("ar_amount").value, currency: $("ar_cur").value,
+    category: $("ar_cat").value, project_id: $("ar_project").value, everyday: $("ar_every").checked, description: $("ar_desc").value};
+  if (f) { body.file_b64 = await readB64(f); body.filename = f.name; }
+  let r = await J(id ? "/api/record/" + id : "/api/records", body);
+  if (r.error && r.duplicate && !id && confirm(tr("This file is already filed. Save it again anyway?"))) { body.force = true; r = await J("/api/records", body); }
+  if (r.error) { $("ar_msg").className = "msg err"; $("ar_msg").textContent = r.error; return; }
+  const keepDate = $("ar_date").value, keepCur = $("ar_cur").value, keepProj = $("ar_project").value;
+  clearArchiveForm(); $("ar_date").value = keepDate; $("ar_cur").value = keepCur; $("ar_project").value = keepProj;
+  $("ar_msg").className = "msg"; $("ar_msg").textContent = tr("Saved.") + (r.file ? "" : " " + tr("No file attached yet."));
+  await loadMeta(); await loadProjects(); runSearch();
+};
+
+// --- search
+let srTimer = null;
+function runSearch() {
+  const p = new URLSearchParams({q: $("sr_q").value, type: $("sr_type").value, party: $("sr_party").value, project: $("sr_project").value, category: $("sr_cat").value,
+    currency: $("sr_cur").value, from: $("sr_from").value, to: $("sr_to").value, everyday: $("sr_every").checked ? "1" : "", no_receipt: $("sr_norec").checked ? "1" : ""});
+  J("/api/search?" + p.toString()).then(items => { $("sr_count").textContent = items.length + " " + tr("found"); drawItems($("sr_rows"), items, {}); });
+}
+["sr_q", "sr_party", "sr_cur"].forEach(k => $(k).oninput = () => { clearTimeout(srTimer); srTimer = setTimeout(runSearch, 250); });
+["sr_type", "sr_project", "sr_cat", "sr_from", "sr_to", "sr_every", "sr_norec"].forEach(k => $(k).onchange = runSearch);
+$("sr_reset").onclick = () => { ["sr_q", "sr_type", "sr_party", "sr_project", "sr_cat", "sr_cur", "sr_from", "sr_to"].forEach(k => $(k).value = ""); $("sr_every").checked = $("sr_norec").checked = false; runSearch(); };
+$("ar_folder").onclick = () => openFile(null, "archive");
+$("ar_date").value = iso(new Date());
+
+// --- exports and rename
+$("ax_from").value = iso(new Date()).slice(0, 4) + "-01-01"; $("ax_to").value = iso(new Date());
+$("ax_go").onclick = async () => {
+  $("ax_msg").className = "msg"; $("ax_msg").textContent = tr("Creating...");
+  const r = await J("/api/export/accounting", {from: $("ax_from").value, to: $("ax_to").value, direction: $("ax_dir").value});
+  if (r.error) { $("ax_msg").className = "msg err"; $("ax_msg").textContent = r.error; return; }
+  $("ax_msg").textContent = tr("Created: ") + r.file + "  |  " + r.count + " " + tr("invoices") + (r.problems.length ? "  |  " + r.problems.length + " " + tr("invoice(s) have no file or the file changed. See the Check sheet in the Excel list.") : "");
+  $("ax_open").style.display = "inline-block"; $("ax_open").onclick = () => openFile(null, "exports");
+};
+$("rn_go").onclick = async () => {
+  if (!$("rn_old").value.trim() || !$("rn_new").value.trim()) { $("rn_msg").className = "msg err"; $("rn_msg").textContent = tr("Enter both names."); return; }
+  const r = await J("/api/party/rename", {kind: $("rn_kind").value, old: $("rn_old").value.trim(), new: $("rn_new").value.trim()});
+  if (r.error) { $("rn_msg").className = "msg err"; $("rn_msg").textContent = r.error; return; }
+  $("rn_msg").className = "msg"; $("rn_msg").textContent = r.changed + " " + tr("invoice(s) updated."); $("rn_old").value = $("rn_new").value = ""; await loadMeta(); runSearch();
+};
 
 // ---- program updates: an UPDATE zip is picked here or dropped anywhere on the window
 function updShow(text, buttons) {
@@ -1023,7 +1297,8 @@ window.addEventListener("drop", e => {
   $("cur_list").innerHTML = DT.currencies.map(c => `<option value="${c}">`).join("");
   document.documentElement.style.setProperty("--red", "#" + String(settings.color_accent || "C8102E").replace("#", ""));
   const ver = await J("/api/version"); $("ver_line").textContent = "Version " + ver.version + (ver.update ? "  |  " + ver.update : "") + (ver.files.length ? "  |  " + ver.files.join(", ") : "");
-  await loadLang(settings.ui_lang); await loadSettings(); showFonts(); await resetForm(); gate();
+  await loadLang(settings.ui_lang); await loadSettings(); showFonts(); await resetForm(); await loadProjects(); await loadMeta(); gate();
+  if (settings.setup_done) showProjectList();
 })();
 </script>
 </body>
