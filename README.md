@@ -1,10 +1,10 @@
 # Production Studio
 
-Desktop program for Eiger Visuals: projects, proposals, call sheets, shotlists, reports, releases, agreements, audio scripts, Swiss QR-bill invoices, and an invoice and expense archive with search and exports. Python, Flask and pywebview, built for Windows and Mac by GitHub Actions.
+Desktop program for Eiger Visuals: projects, proposals, call sheets, shotlists, reports, releases, agreements, audio scripts, Swiss QR-bill invoices, an invoice and expense archive with search and exports, and a tax deadlines tracker with VAT suggestions. Python, Flask and pywebview, built for Windows and Mac by GitHub Actions.
 
 ## Layout
 - app.py, studio.py: launcher and program
-- records.py: projects, invoice and expense records, filing, search, exports
+- records.py: projects, invoice and expense records, filing, search, exports, tax deadlines, VAT suggestion
 - docs_build.py, docs_schema.py, clauses_i18n.py, invoice_pdf.py, pricelist.py: document engine
 - templates/, static/, languages/: interface and language packs
 - ProductionStudio.iss: Windows installer script

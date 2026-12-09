@@ -2,6 +2,18 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V2.1.0
+Main: Country and VAT setup, tax deadlines tracker, suggested VAT treatment
+- Setup now asks for the country where you are registered and whether you are an independent or a company. The program derives the region (European Union, European Economic Area, Switzerland, International) and shows the matching options. Existing Swiss setups keep working.
+- VAT profile: registered for VAT or not, the rates you use, a Use this rate button with the standard rate of your country from a built-in table (dated January 2026), and an optional refresh from the EU database (TEDB). If the refresh fails, the table stays in use.
+- Invoice tab: type the client country and a box suggests the VAT treatment (same country, EU business client with reverse charge, outside the EU, private client). Nothing is applied by itself. One click copies the wording, in the invoice language, into the tax note. For a Portuguese issuer and a business client outside the EU, the code M40 is shown. VIES check of an EU VAT number, stored with the date of the check.
+- New Taxes tab: yearly list of deadlines with status (To do, Filed, Paid), amount, editable due date and proof of filing. Portugal: IVA return (quarterly or monthly), Segurança Social quarterly declaration for independents, optional monthly reminder for invoices communicated to the AT. Your own recurring obligations can be added for any country. Next deadlines show on the Projects screen.
+- VAT worksheet: Excel file with sales, purchases and a summary for a period, from the optional VAT field now on the Archive form.
+- The program only tracks deadlines. Returns are still filed on the government websites with your own login.
+- Not verified in this version: the EU rate refresh and the VIES check were written against the documented services but not tested live. Standard dates are nominal: the portals move dates that fall on weekends and holidays, so confirm them. Rules for a company manager (Unipessoal) and Azores and Madeira rates are not built in.
+- Translations in FR, PT and ES, and a Taxes and VAT section in the four manuals.
+- Install: the UPDATE zip works from V2.0.0 (Help > Install an update). No full download is needed.
+
 ## V2.0.0
 Main: Projects home screen and an invoice archive built in
 - The program now opens on Projects. One line per project with budget, income, expenses and margin, per currency. A proposal creates its project by itself, and you can add one by hand.

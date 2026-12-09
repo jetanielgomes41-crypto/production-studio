@@ -30,7 +30,7 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "2.0.0"
+VERSION = "2.1.0"
 try:
     from build_info import BUILD
 except ImportError:
@@ -273,6 +273,7 @@ DEFAULT_SETTINGS = {
     "default_tax_note": "", "account_holder": "", "bank_name": "", "iban": "", "bic": "", "payment_note": "",
     "setup_done": False, "issuer_region": "", "other_invoicing": True, "bills_swiss": False,
     "vat_registered": False, "vat_rates": "",
+    "reg_country": "", "entity_type": "", "vat_period": "quarterly", "tax_track_saft": True, "tax_start": "",
     "swiss_iban": "", "swiss_holder": "", "creditor_street": "", "creditor_house_num": "", "creditor_pcode": "", "creditor_city": "", "creditor_country": "CH",
     "file_pattern": "{number}_{client}", "tier_1": "Low", "tier_2": "Standard", "tier_3": "High",
 }
@@ -367,6 +368,8 @@ def setup_errors(s):
         return "Enter your company or business name."
     if s["issuer_region"] not in ("CH", "EU", "OTHER"):
         return "Choose where you are registered."
+    if s.get("reg_country") and s["reg_country"] != "XX" and not re.fullmatch(r"[A-Z]{2}", s["reg_country"]):
+        return "Choose the country where you are registered."
     if s["issuer_region"] == "CH" and not s["swiss_iban"].strip():
         return "Enter your Swiss IBAN: the Swiss QR-bill needs it."
     if s["issuer_region"] != "CH":
@@ -399,7 +402,7 @@ def invoice_mode(s, country):
     notice = bool(s["other_invoicing"])
     qr = swiss_client and bool(s["bills_swiss"]) and bool(s["swiss_iban"].strip())
     cur = "CHF" if qr else ((s["ref_currency"] if notice else s["default_currency"]) or "EUR")
-    return {"kind": "notice" if notice else "invoice", "qr": qr, "currency": cur, "original": "required" if notice else "optional", "vat_rates": []}
+    return {"kind": "notice" if notice else "invoice", "qr": qr, "currency": cur, "original": "required" if notice else "optional", "vat_rates": vat_rate_list(s) if (s["vat_registered"] and not notice) else []}
 
 
 @app.route("/api/invoice-mode")
@@ -436,8 +439,15 @@ def settings_api():
                 elif k in DEFAULT_SETTINGS:
                     s[k] = v
             s["payment_days"] = int(float(s["payment_days"] or 30))
-            for k in ("setup_done", "other_invoicing", "bills_swiss", "vat_registered"):
+            for k in ("setup_done", "other_invoicing", "bills_swiss", "vat_registered", "tax_track_saft"):
                 s[k] = bool(s[k])
+            s["reg_country"] = str(s.get("reg_country", "") or "").strip().upper()
+            if s["reg_country"]:        # the region follows the country
+                s["issuer_region"] = {"CH": "CH", "EU": "EU", "EEA": "EU", "INTL": "OTHER"}.get(records.region_of(s["reg_country"]), s["issuer_region"])
+            if s.get("entity_type") not in ("", "independent", "company"):
+                s["entity_type"] = ""
+            if s.get("vat_period") not in ("monthly", "quarterly"):
+                s["vat_period"] = "quarterly"
             if body.get("setup_done"):
                 err = setup_errors(s)
                 if err:
@@ -1198,7 +1208,9 @@ def archive_open_api():
         h = next((x for x in load("docs.json", []) if x["number"] == d.get("id")), None)
         target = os.path.join(DOCS, os.path.basename(h["file"])) if h and h.get("file") else ""
     else:
-        if d.get("kind") == "file":
+        if d.get("kind") == "tax":
+            f = {"file": (load("taxes.json", {}).get(d.get("id", ""), {}) or {}).get("receipt", "")}
+        elif d.get("kind") == "file":
             f = next((x for x in records.list_files() if x["id"] == d.get("id")), None)
         else:
             f = records.get_record(d.get("id", ""))
@@ -1242,6 +1254,107 @@ def export_accounting_api():
         except records.RecordError as e:
             return _fail(e)
 
+
+
+# ---------------------------------------------------------------- taxes: regions, VAT rates, obligations (V2.1.0)
+
+@app.route("/api/regions")
+def regions_api():
+    return jsonify(records.country_list())
+
+
+@app.route("/api/rates/refresh", methods=["POST"])
+def rates_refresh_api():
+    r = records.refresh_rates()
+    return (jsonify(r), 200) if r.get("ok") else (jsonify(r), 502)
+
+
+@app.route("/api/vat-suggest")
+def vat_suggest_api():
+    return jsonify(records.vat_suggest(get_settings(), request.args.get("country", ""), request.args.get("business", "1") != "0"))
+
+
+@app.route("/api/vies", methods=["POST"])
+def vies_api():
+    d = request.get_json() or {}
+    r = records.vies_check(d.get("country", ""), d.get("number", ""))
+    return (jsonify(r), 200) if r.get("ok") else (jsonify(r), 502)
+
+
+@app.route("/api/taxes")
+def taxes_api():
+    s = get_settings()
+    year = int(request.args.get("year") or date.today().year)
+    with lock:
+        if not s.get("tax_start"):
+            s["tax_start"] = date.today().replace(day=1).isoformat()
+            save("settings.json", s)
+    return jsonify(configured=records.tax_profile_ok(s), country=s.get("reg_country", ""), year=year, tax_start=s["tax_start"],
+                   items=records.tax_list(s, year), custom=load("tax_custom.json", []), entity=s.get("entity_type", ""),
+                   vat_registered=s.get("vat_registered", False))
+
+
+@app.route("/api/taxes/upcoming")
+def taxes_upcoming_api():
+    s = get_settings()
+    if not records.tax_profile_ok(s):
+        return jsonify([])
+    if not s.get("tax_start"):
+        s["tax_start"] = date.today().replace(day=1).isoformat()
+    return jsonify(records.tax_upcoming(s))
+
+
+@app.route("/api/taxes/item", methods=["POST"])
+def taxes_item_api():
+    d = request.get_json() or {}
+    with lock:
+        try:
+            return jsonify(records.tax_update(d.get("key", ""), d))
+        except records.RecordError as e:
+            return _fail(e)
+
+
+@app.route("/api/taxes/receipt", methods=["POST"])
+def taxes_receipt_api():
+    d = request.get_json() or {}
+    with lock:
+        try:
+            return jsonify(records.tax_receipt(d.get("key", ""), _b64(d), d.get("filename", "")))
+        except records.RecordError as e:
+            return _fail(e)
+
+
+@app.route("/api/taxes/receipt/remove", methods=["POST"])
+def taxes_receipt_remove_api():
+    with lock:
+        records.tax_receipt_remove((request.get_json() or {}).get("key", ""))
+    return jsonify(ok=True)
+
+
+@app.route("/api/taxes/custom", methods=["POST"])
+def taxes_custom_api():
+    with lock:
+        try:
+            return jsonify(records.tax_custom_save(request.get_json() or {}))
+        except records.RecordError as e:
+            return _fail(e)
+
+
+@app.route("/api/taxes/custom/<cid>", methods=["DELETE"])
+def taxes_custom_delete_api(cid):
+    with lock:
+        records.tax_custom_delete(cid)
+    return jsonify(ok=True)
+
+
+@app.route("/api/taxes/workpaper", methods=["POST"])
+def taxes_workpaper_api():
+    d = request.get_json() or {}
+    with lock:
+        try:
+            return jsonify(records.vat_workpaper(d.get("from", ""), d.get("to", "")))
+        except records.RecordError as e:
+            return _fail(e)
 
 
 @app.route("/manual")

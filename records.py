@@ -206,6 +206,16 @@ def _unique(folder, name, own=""):
     return cand
 
 
+def _vat(value, total):
+    """The VAT included in the total (optional), or an empty string."""
+    if value is None or not str(value).strip():
+        return ""
+    v = parse_amount(value)
+    if v > total:
+        raise RecordError("The VAT is larger than the total.")
+    return str(v)
+
+
 def _clean(d, existing=None):
     direction = d.get("direction")
     if direction not in ("income", "expense"):
@@ -223,7 +233,7 @@ def _clean(d, existing=None):
     return {"direction": direction, "date": parse_date(d.get("date")), "party": party,
             "number": str(d.get("number", "")).strip(), "amount": str(parse_amount(d.get("amount"))), "currency": cur,
             "category": cat, "project_id": pid, "everyday": bool(d.get("everyday")) and not pid,
-            "description": str(d.get("description", "")).strip()}
+            "description": str(d.get("description", "")).strip(), "vat": _vat(d.get("vat"), parse_amount(d.get("amount")))}
 
 
 def add_record(d, file_bytes=None, filename="", force=False, source="upload", ref=""):
@@ -650,3 +660,352 @@ def project_export(pid, mode="internal", documents=True, income=True, expenses=T
         z.writestr("Index.xlsx", _wb_bytes(wb))
     return {"path": path, "file": os.path.basename(path), "mode": mode, "problems": problems,
             "documents": (len(docs) + len(list_files(pid))) if documents else 0, "invoices": len(inv_rows)}
+
+
+# ================================================================ taxes: regions, VAT rates, obligations (V2.1.0)
+# Kept in this file on purpose: the update installer of V2.0.0 only accepts the files it already knows.
+import calendar
+import json as _json
+import urllib.request as _urlreq
+
+EU27 = {"AT": ("Austria", 20), "BE": ("Belgium", 21), "BG": ("Bulgaria", 20), "HR": ("Croatia", 25), "CY": ("Cyprus", 19),
+        "CZ": ("Czechia", 21), "DK": ("Denmark", 25), "EE": ("Estonia", 24), "FI": ("Finland", 25.5), "FR": ("France", 20),
+        "DE": ("Germany", 19), "GR": ("Greece", 24), "HU": ("Hungary", 27), "IE": ("Ireland", 23), "IT": ("Italy", 22),
+        "LV": ("Latvia", 21), "LT": ("Lithuania", 21), "LU": ("Luxembourg", 17), "MT": ("Malta", 18), "NL": ("Netherlands", 21),
+        "PL": ("Poland", 23), "PT": ("Portugal", 23), "RO": ("Romania", 21), "SK": ("Slovakia", 23), "SI": ("Slovenia", 22),
+        "ES": ("Spain", 21), "SE": ("Sweden", 25)}
+OTHER_KNOWN = {"NO": ("Norway", 25), "IS": ("Iceland", 24), "LI": ("Liechtenstein", 8.1), "CH": ("Switzerland", 8.1), "GB": ("United Kingdom", 20)}
+EEA_EXTRA = {"NO", "IS", "LI"}
+RATES_TABLE_DATE = "January 2026"
+
+
+def region_of(code):
+    c = str(code or "").strip().upper()
+    if c in EU27:
+        return "EU"
+    if c in EEA_EXTRA:
+        return "EEA"
+    if c == "CH":
+        return "CH"
+    return "INTL" if c else ""
+
+
+def country_list():
+    live = _load("rates.json", {})
+    out = []
+    for code, (name, rate) in sorted({**EU27, **OTHER_KNOWN}.items(), key=lambda kv: kv[1][0]):
+        lv = (live.get("rates") or {}).get(code)
+        out.append({"code": code, "name": name, "region": region_of(code), "standard": lv if lv is not None else rate,
+                    "live": lv is not None})
+    out.append({"code": "XX", "name": "Another country", "region": "INTL", "standard": None, "live": False})
+    return {"countries": out, "table_date": RATES_TABLE_DATE, "fetched": live.get("fetched", "")}
+
+
+def refresh_rates(timeout=8):
+    """Reads the standard VAT rates from the European Commission database (TEDB). Never raises: on any problem the
+    shipped table stays in use. Not yet verified against the live service in V2.1.0."""
+    import re as _re
+    wsdl = "https://ec.europa.eu/taxation_customs/tedb/ws/VatRetrievalService.wsdl"
+    try:
+        w = _urlreq.urlopen(wsdl, timeout=timeout).read().decode("utf-8", "replace")
+        m = _re.search(r'location="(https?://[^"]+)"', w)
+        endpoint = m.group(1) if m else "https://ec.europa.eu/taxation_customs/tedb/ws/VatRetrievalService"
+        isos = "".join("<urn1:isoCode>%s</urn1:isoCode>" % c for c in EU27)
+        env = ('<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" '
+               'xmlns:urn="urn:ec.europa.eu:taxud:tedb:services:v1:IVatRetrievalService" '
+               'xmlns:urn1="urn:ec.europa.eu:taxud:tedb:services:v1:IVatRetrievalService:types"><soapenv:Header/><soapenv:Body>'
+               '<urn:retrieveVatRatesReqMsg><urn1:memberStates>%s</urn1:memberStates><urn1:situationOn>%s</urn1:situationOn>'
+               '</urn:retrieveVatRatesReqMsg></soapenv:Body></soapenv:Envelope>') % (isos, date.today().isoformat())
+        req = _urlreq.Request(endpoint, data=env.encode("utf-8"), headers={"Content-Type": "text/xml; charset=utf-8", "SOAPAction": ""})
+        xml = _urlreq.urlopen(req, timeout=timeout).read().decode("utf-8", "replace")
+    except Exception as e:
+        return {"ok": False, "error": "Could not reach the EU database: %s" % str(e)[:120]}
+    rates = parse_rates(xml)
+    if len(rates) < 20:
+        return {"ok": False, "error": "The EU database answered, but the rates could not be read."}
+    _save("rates.json", {"rates": rates, "fetched": date.today().isoformat()})
+    return {"ok": True, "count": len(rates)}
+
+
+def parse_rates(xml):
+    """Standard rates out of a TEDB answer: {ISO code: percent}."""
+    import re as _re
+    out = {}
+    for block in _re.findall(r"<(?:\w+:)?vatRateResults>(.*?)</(?:\w+:)?vatRateResults>", xml, _re.S):
+        ms = _re.search(r"<(?:\w+:)?memberState>\s*([A-Z]{2})\s*<", block)
+        tp = _re.search(r"<(?:\w+:)?type>\s*STANDARD\s*<", block)
+        val = _re.search(r"<(?:\w+:)?value>\s*([0-9]+(?:\.[0-9]+)?)\s*<", block)
+        if ms and tp and val:
+            out[ms.group(1)] = float(val.group(1))
+    return out
+
+
+TREATMENT_TEXT = {
+    "reverse_charge": {"en": "Reverse charge: VAT to be accounted for by the customer.",
+                       "fr": "Autoliquidation : la TVA est due par le preneur.",
+                       "pt": "Autoliquidação do IVA: imposto devido pelo adquirente.",
+                       "es": "Inversión del sujeto pasivo: el IVA debe ser declarado por el destinatario."},
+    "outside_scope": {"en": "Not subject to VAT in %(country)s: service to a business customer established outside the EU.",
+                      "fr": "Non soumis à la TVA en %(country)s : prestation à un client professionnel établi hors de l'UE.",
+                      "pt": "Não sujeito a IVA em %(country)s: prestação de serviços a cliente empresarial estabelecido fora da UE.",
+                      "es": "No sujeto a IVA en %(country)s: prestación de servicios a un cliente empresarial establecido fuera de la UE."},
+    "not_registered": {"en": "VAT not charged: the issuer is not registered for VAT.",
+                       "fr": "TVA non facturée : l'émetteur n'est pas assujetti à la TVA.",
+                       "pt": "IVA não liquidado: o emitente não está registado para efeitos de IVA.",
+                       "es": "IVA no repercutido: el emisor no está registrado a efectos de IVA."},
+}
+
+
+def vat_suggest(profile, client_country, business):
+    """A suggestion, never a decision. profile: reg_country, vat_registered, vat_rates (text). Returns a dict with
+    treatment, a short explanation key, optional rate, optional wording per language and an optional code."""
+    ic = str(profile.get("reg_country", "")).upper()
+    cc = str(client_country or "").upper()
+    ir, cr = region_of(ic), region_of(cc)
+    name = ({**EU27, **OTHER_KNOWN}.get(ic) or ("your country",))[0]
+    cl = country_list()["countries"]
+    std = next((c["standard"] for c in cl if c["code"] == ic), None)
+    if not ic:
+        return {"treatment": "unknown", "why": "Choose your country in Setup first."}
+    if not profile.get("vat_registered"):
+        return {"treatment": "not_registered", "why": "You are not registered for VAT.", "wording": TREATMENT_TEXT["not_registered"]}
+    if cc == ic:
+        return {"treatment": "domestic", "why": "Same country as you: your domestic VAT applies.", "rate": ("%g" % std) if std is not None else ""}
+    if ir != "EU":
+        return {"treatment": "confirm", "why": "Foreign client. The rule depends on your country and the service. Confirm with your accountant."}
+    if cr == "EU" and business:
+        return {"treatment": "eu_b2b", "why": "Business client in another EU country with a valid VAT number: the customer accounts for the VAT.",
+                "wording": TREATMENT_TEXT["reverse_charge"]}
+    if cr == "EU":
+        return {"treatment": "eu_b2c", "why": "Private client in the EU. Your domestic VAT normally applies, with special rules for some services. Confirm with your accountant.",
+                "rate": ("%g" % std) if std is not None else ""}
+    if business:
+        w = {k: v % {"country": name} for k, v in TREATMENT_TEXT["outside_scope"].items()}
+        return {"treatment": "non_eu_b2b", "why": "Business client outside the EU: the service is normally taxed where the client is.", "wording": w,
+                "code": "M40" if ic == "PT" else ""}
+    return {"treatment": "non_eu_b2c", "why": "Private client outside the EU. The rule depends on the service. Confirm with your accountant."}
+
+
+def vies_check(country, number, timeout=8):
+    """Asks the EU VAT number service (VIES). Never raises. The answer is stored with its date as proof of the check."""
+    import re as _re
+    cc = str(country or "").upper()
+    cc = "EL" if cc == "GR" else cc
+    num = _re.sub(r"[^0-9A-Za-z]", "", str(number or ""))
+    if num.upper().startswith(cc):
+        num = num[len(cc):]
+    if cc not in {("EL" if k == "GR" else k) for k in EU27} or not num:
+        return {"ok": False, "error": "Enter an EU country and a VAT number."}
+    url = "https://ec.europa.eu/taxation_customs/vies/rest-api/ms/%s/vat/%s" % (cc, num)
+    try:
+        d = _json.loads(_urlreq.urlopen(_urlreq.Request(url, headers={"Accept": "application/json"}), timeout=timeout).read().decode("utf-8"))
+    except Exception as e:
+        return {"ok": False, "error": "The VAT number service could not be reached (%s). Try again later." % str(e)[:80]}
+    valid = d.get("isValid", d.get("valid"))
+    if valid is None:
+        return {"ok": False, "error": "The VAT number service gave an answer that could not be read."}
+    rec = {"country": cc, "number": num, "valid": bool(valid), "name": str(d.get("name", "") or ""), "date": date.today().isoformat()}
+    log = _load("vies.json", [])
+    log.insert(0, rec)
+    _save("vies.json", log[:500])
+    return dict(rec, ok=True)
+
+
+# ---------------------------------------------------------------- obligations calendar
+def _add_months(y, m, n):
+    t = (y * 12 + (m - 1)) + n
+    return t // 12, t % 12 + 1
+
+
+def _due(y, m, day):
+    last = calendar.monthrange(y, m)[1]
+    return date(y, m, last if not day or day > last else day)
+
+
+def tax_profile_ok(s):
+    return bool(str(s.get("reg_country", "")).strip())
+
+
+def tax_items(s, year):
+    """Every obligation for the periods of this year: built-in rules for Portugal plus the user's own lines."""
+    out = []
+    cc = str(s.get("reg_country", "")).upper()
+    if cc == "PT" and s.get("vat_registered"):
+        if s.get("vat_period") == "monthly":
+            for m in range(1, 13):
+                y2, m2 = _add_months(year, m, 2)
+                out.append(("iva", "IVA periodic return (Portal das Finanças)", "%d-%02d" % (year, m), _due(y2, m2, 20), True))
+        else:
+            for q in range(1, 5):
+                y2, m2 = _add_months(year, q * 3, 2)
+                out.append(("iva", "IVA periodic return (Portal das Finanças)", "%d-Q%d" % (year, q), _due(y2, m2, 20), True))
+    if cc == "PT" and s.get("entity_type") == "independent":
+        for q in range(1, 5):
+            y2, m2 = _add_months(year, q * 3, 1)
+            out.append(("ss", "Segurança Social quarterly declaration (Segurança Social Direta)", "%d-Q%d" % (year, q), _due(y2, m2, 0), False))
+    if cc == "PT" and s.get("tax_track_saft"):
+        for m in range(1, 13):
+            y2, m2 = _add_months(year, m, 1)
+            out.append(("saft", "Invoices communicated to the AT (certified program)", "%d-%02d" % (year, m), _due(y2, m2, 5), True))
+    for c in _load("tax_custom.json", []):
+        freq = c.get("freq")
+        off = int(c.get("offset", 1))
+        day = int(c.get("day", 0))
+        if freq == "monthly":
+            for m in range(1, 13):
+                y2, m2 = _add_months(year, m, off)
+                out.append(("c" + c["id"], c["title"], "%d-%02d" % (year, m), _due(y2, m2, day), False))
+        elif freq == "quarterly":
+            for q in range(1, 5):
+                y2, m2 = _add_months(year, q * 3, off)
+                out.append(("c" + c["id"], c["title"], "%d-Q%d" % (year, q), _due(y2, m2, day), False))
+        else:
+            mm = min(12, max(1, int(c.get("month", 12))))
+            y2, m2 = _add_months(year, mm, off)
+            out.append(("c" + c["id"], c["title"], "%d" % year, _due(y2, m2, day), False))
+    return out
+
+
+def tax_list(s, year, today=None):
+    today = today or date.today()
+    state = _load("taxes.json", {})
+    start = str(s.get("tax_start", "") or "")
+    rows = []
+    for tmpl, title, period, due, nominal in tax_items(s, year):
+        key = "%s:%s" % (tmpl, period)
+        st = state.get(key, {})
+        d = st.get("due") or due.isoformat()
+        if start and d < start and not st:
+            continue
+        status = st.get("status", "todo")
+        left = (date.fromisoformat(d) - today).days
+        rows.append({"key": key, "tmpl": tmpl, "title": title, "period": period, "due": d, "nominal": nominal and not st.get("due"),
+                     "status": status, "filed_on": st.get("filed_on", ""), "amount": st.get("amount", ""), "note": st.get("note", ""),
+                     "receipt": st.get("receipt", ""), "days": left, "overdue": status == "todo" and left < 0})
+    rows.sort(key=lambda r: (r["due"], r["title"]))
+    return rows
+
+
+def tax_update(key, d):
+    state = _load("taxes.json", {})
+    st = state.get(key, {})
+    if "status" in d:
+        if d["status"] not in ("todo", "filed", "paid"):
+            raise RecordError("Choose to do, filed or paid.")
+        st["status"] = d["status"]
+        if d["status"] != "todo" and not st.get("filed_on"):
+            st["filed_on"] = date.today().isoformat()
+    if "filed_on" in d:
+        st["filed_on"] = parse_date(d["filed_on"]) if str(d["filed_on"]).strip() else ""
+    if "due" in d and str(d["due"]).strip():
+        st["due"] = parse_date(d["due"])
+    if "amount" in d:
+        st["amount"] = str(parse_amount(d["amount"])) if str(d["amount"]).strip() else ""
+    if "note" in d:
+        st["note"] = str(d["note"] or "").strip()
+    st.setdefault("status", "todo")
+    state[key] = st
+    _save("taxes.json", state)
+    return st
+
+
+def tax_receipt(key, file_bytes, filename):
+    if not file_bytes:
+        raise RecordError("Choose a file.")
+    if len(file_bytes) > MAX_FILE:
+        raise RecordError("That file is larger than 40 MB.")
+    state = _load("taxes.json", {})
+    st = state.get(key, {"status": "todo"})
+    year = key.split(":")[1][:4]
+    if st.get("receipt"):
+        _remove_file(st["receipt"])
+    ext = os.path.splitext(filename or "")[1].lower()[:8]
+    folder = "Taxes/" + year
+    name = _unique(folder, clean_name(key.replace(":", "_"), 60) + ext)
+    os.makedirs(archive_path(folder), exist_ok=True)
+    with open(archive_path(folder + "/" + name), "wb") as f:
+        f.write(file_bytes)
+    st["receipt"] = folder + "/" + name
+    state[key] = st
+    _save("taxes.json", state)
+    return st
+
+
+def tax_receipt_remove(key):
+    state = _load("taxes.json", {})
+    st = state.get(key)
+    if st and st.get("receipt"):
+        _remove_file(st["receipt"])
+        st["receipt"] = ""
+        _save("taxes.json", state)
+
+
+def tax_custom_save(c):
+    title = str(c.get("title", "")).strip()
+    if not title:
+        raise RecordError("Enter a name for the obligation.")
+    if c.get("freq") not in ("monthly", "quarterly", "yearly"):
+        raise RecordError("Choose monthly, quarterly or yearly.")
+    try:
+        rec = {"title": title, "freq": c["freq"], "day": max(0, min(31, int(c.get("day", 0) or 0))),
+               "offset": max(0, min(12, int(c.get("offset", 1) or 0))), "month": max(1, min(12, int(c.get("month", 12) or 12)))}
+    except ValueError:
+        raise RecordError("Day and months must be numbers.")
+    lst = _load("tax_custom.json", [])
+    old = next((x for x in lst if x["id"] == c.get("id")), None)
+    if old:
+        old.update(rec)
+        rec = old
+    else:
+        rec["id"] = uuid.uuid4().hex[:8]
+        lst.append(rec)
+    _save("tax_custom.json", lst)
+    return rec
+
+
+def tax_custom_delete(cid):
+    _save("tax_custom.json", [x for x in _load("tax_custom.json", []) if x["id"] != cid])
+
+
+def tax_upcoming(s, days=14, today=None):
+    today = today or date.today()
+    rows = []
+    for y in (today.year - 1, today.year, today.year + 1):
+        rows += tax_list(s, y, today)
+    return [r for r in rows if r["status"] == "todo" and r["days"] <= days][:8]
+
+
+def vat_workpaper(date_from, date_to):
+    """Invoices and expenses of a period with their VAT, as an Excel file. A help for the person filing the return."""
+    from openpyxl import Workbook
+    d1, d2 = parse_date(date_from), parse_date(date_to)
+    if d2 < d1:
+        raise RecordError("The end date is before the start date.")
+    recs = sorted([r for r in list_records() if d1 <= r["date"] <= d2], key=lambda r: (r["direction"], r["date"]))
+    if not recs:
+        raise RecordError("There are no invoices in that period.")
+    wb = Workbook()
+    tot = {}
+    for direction, title, who in (("income", "Sales", "Client"), ("expense", "Purchases", "Supplier")):
+        rows = []
+        for r in (x for x in recs if x["direction"] == direction):
+            amt = Decimal(r["amount"])
+            vat = Decimal(r["vat"]) if r.get("vat") else None
+            rows.append([r["date"], r["party"], r["number"], r["currency"], float(amt), float(vat) if vat is not None else "",
+                         float(amt - vat) if vat is not None else "", "(no VAT entered)" if vat is None else ""])
+            if vat is not None:
+                k = (direction, r["currency"])
+                tot[k] = tot.get(k, Decimal("0")) + vat
+        _sheet(wb, title, ["Date", who, "Invoice number", "Currency", "Total", "VAT included", "Net", "Check"], rows)
+    summ = []
+    for cur in sorted({k[1] for k in tot}):
+        out_v, in_v = tot.get(("income", cur), Decimal("0")), tot.get(("expense", cur), Decimal("0"))
+        summ.append([cur, float(out_v), float(in_v), float(out_v - in_v)])
+    summ.append([])
+    summ.append(["This is a worksheet, not the return. Only invoices with a VAT amount are counted. Amounts in a currency other than EUR must be converted with the rate of the original invoice."])
+    _sheet(wb, "Summary", ["Currency", "VAT on sales", "VAT on purchases", "Difference"], summ)
+    if "Sheet" in wb.sheetnames:
+        wb.remove(wb["Sheet"])
+    path = _export_name("VAT_worksheet_%s_to_%s" % (d1, d2)).replace(".zip", ".xlsx")
+    wb.save(path)
+    return {"path": path, "file": os.path.basename(path), "count": len(recs)}

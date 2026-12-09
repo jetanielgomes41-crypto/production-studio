@@ -74,6 +74,7 @@ nav button:disabled{opacity:.3}
   <nav>
     <button class="on" data-tab="projects" data-t>Projects</button>
     <button data-tab="archive" data-t>Archive</button>
+    <button data-tab="taxes" data-t>Taxes</button>
     <button data-tab="setup" data-t>Setup</button>
     <button data-tab="new" data-t>Invoice</button>
     <button data-tab="doc" data-type="PROP" data-t>Proposal</button>
@@ -95,6 +96,7 @@ nav button:disabled{opacity:.3}
 
 <section id="tab-projects" class="tab on">
  <div id="pj_list_view">
+  <div class="card" id="pj_due" style="display:none;border-color:var(--red)"><h2 data-t>Tax deadlines</h2><div id="pj_due_rows"></div></div>
   <div class="card"><h2 data-t>Projects</h2>
    <div class="actions"><button class="btn" id="pj_new" data-t>New project</button>
     <select id="pj_filter" style="width:auto"><option value="" data-t>All projects</option><option value="Open" data-t>Ongoing</option><option value="Done" data-t>Done</option><option value="Archived" data-t>Archived</option></select>
@@ -135,6 +137,7 @@ nav button:disabled{opacity:.3}
     <div class="row c2"><div><label data-t>Type</label><select id="ar_dir"><option value="expense" data-t>Expense</option><option value="income" data-t>Income</option></select></div><div><label data-t>Date</label><input type="date" id="ar_date"></div></div>
     <div class="row"><div><label id="ar_party_l" data-t>Supplier</label><input id="ar_party" list="dl_suppliers"></div></div>
     <div class="row c3"><div><label data-t>Invoice number</label><input id="ar_number"></div><div><label data-t>Amount</label><input id="ar_amount" inputmode="decimal"></div><div><label data-t>Currency</label><input id="ar_cur" list="cur_list" maxlength="3" style="text-transform:uppercase"></div></div>
+    <div class="row c2"><div><label data-t>VAT included in the amount (optional)</label><input id="ar_vat" inputmode="decimal"></div><div></div></div>
     <div class="row" id="ar_cat_row"><div><label data-t>Category</label><select id="ar_cat"></select></div></div>
     <div class="row"><div><label data-t>Project (optional)</label><select id="ar_project"></select></div></div>
     <div class="row"><label class="chk"><input type="checkbox" id="ar_every"><span data-t>Everyday cost (not part of a production)</span></label></div>
@@ -172,19 +175,55 @@ nav button:disabled{opacity:.3}
  <datalist id="dl_clients"></datalist><datalist id="dl_suppliers"></datalist><datalist id="dl_rn"></datalist>
 </section>
 
+<section id="tab-taxes" class="tab">
+ <div style="max-width:1100px">
+  <div class="card" id="tx_setup" style="display:none"><h2 data-t>Taxes</h2><p class="hint" data-t>Choose the country where you are registered in Setup. The calendar of tax deadlines is built from it.</p><button class="btn" id="tx_to_setup" data-t>Open Setup</button></div>
+  <div id="tx_main">
+   <div class="card"><h2 data-t>Tax deadlines</h2>
+    <p class="hint" data-t>This list is a reminder and a record. The returns are filed on the government websites with your own login, this program cannot file them. Dates marked with a star are standard dates: check them in the calendar of the tax authority.</p>
+    <div class="row c3"><div><label data-t>Year</label><select id="tx_year"></select></div><div><label data-t>Show deadlines from</label><input type="date" id="tx_start"></div><div></div></div>
+    <div style="overflow-x:auto"><table><thead><tr><th data-t>Due</th><th data-t>Obligation</th><th data-t>Period</th><th data-t>Status</th><th class="r" data-t>Amount</th><th data-t>Proof of filing</th></tr></thead><tbody id="tx_rows"></tbody></table></div>
+    <div class="msg" id="tx_msg"></div>
+   </div>
+   <div class="card"><h2 data-t>Your own obligations</h2>
+    <p class="hint" data-t>Add any other recurring deadline: a monthly declaration, a yearly return, a payment.</p>
+    <div id="tx_custom"></div>
+    <div class="row" style="grid-template-columns:2fr 1fr 1fr 1fr"><div><label data-t>Name</label><input id="tc_title"></div><div><label data-t>How often</label><select id="tc_freq"><option value="monthly" data-t>Monthly</option><option value="quarterly" data-t>Quarterly</option><option value="yearly" data-t>Yearly</option></select></div><div><label data-t>Day of the month (0 = last day)</label><input id="tc_day" inputmode="numeric" value="0"></div><div><label data-t>Months after the period ends</label><input id="tc_off" inputmode="numeric" value="1"></div></div>
+    <div class="actions"><button class="ghost" id="tc_add" data-t>Add obligation</button><span class="msg" id="tc_msg"></span></div>
+   </div>
+   <div class="card"><h2 data-t>VAT worksheet</h2>
+    <p class="hint" data-t>Sales and purchases of a period with the VAT you entered on each invoice, as an Excel file. It helps whoever fills in the return. It is not the return.</p>
+    <div class="row c3"><div><label data-t>From</label><input type="date" id="vw_from"></div><div><label data-t>To</label><input type="date" id="vw_to"></div><div><label>&nbsp;</label><button class="btn" id="vw_go" data-t>Create worksheet</button></div></div>
+    <div class="actions"><button class="ghost" id="vw_open" style="display:none" data-t>Show exports folder</button><span class="msg" id="vw_msg"></span></div>
+   </div>
+   <div class="card"><h2 data-t>Check a client's EU VAT number</h2>
+    <p class="hint" data-t>Asks the EU VAT number service (VIES). Keep the result: it is your proof that you checked.</p>
+    <div class="row c3"><div><label data-t>Country</label><select id="vi_country"></select></div><div><label data-t>VAT number</label><input id="vi_number"></div><div><label>&nbsp;</label><button class="btn" id="vi_go" data-t>Check</button></div></div>
+    <div class="msg" id="vi_msg"></div>
+   </div>
+  </div>
+ </div>
+</section>
+
 <section id="tab-setup" class="tab">
  <div style="max-width:880px">
   <div class="card"><h2 data-t>Setup</h2>
    <p class="hint" data-t>Answer these questions first. They decide how invoicing works. You can change them later in this tab.</p>
    <div class="row c21"><div><label data-t>Program language</label><select id="su_ui_lang"></select></div><div></div></div>
-   <div class="row"><div><label data-t>Where is your company or business registered?</label>
-    <select id="su_issuer_region"><option value="" data-t>Choose...</option><option value="CH" data-t>Switzerland</option><option value="EU" data-t>European Union</option><option value="OTHER" data-t>Another country</option></select></div></div>
+   <div class="row c21"><div><label data-t>Country where you are registered</label><select id="su_reg_country"></select></div><div><label data-t>Region</label><input id="su_region_txt" readonly></div></div>
+   <div class="row c2"><div><label data-t>You are registered as</label><select id="su_entity_type"><option value="" data-t>Choose...</option><option value="independent" data-t>Independent (sole trader, freelancer)</option><option value="company" data-t>Company</option></select></div><div></div></div>
+   <input type="hidden" id="su_issuer_region">
    <div class="row c21"><div><label data-t>Company or business name</label><input id="su_company_legal"></div><div><label data-t>Tax or VAT number</label><input id="su_tax_id"></div></div>
    <div class="row"><div><label data-t>Registered address</label><input id="su_legal_address"></div></div>
   </div>
-  <div class="card" id="su_ch" style="display:none"><h2 data-t>Swiss VAT</h2>
-   <label style="display:flex;gap:8px;align-items:center;color:var(--white)"><input type="checkbox" id="su_vat_registered" style="width:auto"><span data-t>I am registered for Swiss VAT</span></label>
-   <div class="row"><div><label data-t>VAT rates you use, separated by commas (for example 8.1, 2.6). Check the current rates yourself.</label><input id="su_vat_rates"></div></div>
+  <div class="card" id="su_vat" style="display:none"><h2 data-t>VAT and taxes</h2>
+   <label style="display:flex;gap:8px;align-items:center;color:var(--white)"><input type="checkbox" id="su_vat_registered" style="width:auto"><span data-t>I am registered for VAT</span></label>
+   <div class="row" style="margin-top:10px"><div><label data-t>VAT rates you use, separated by commas (for example 23, 13, 6). Check the current rates yourself.</label><input id="su_vat_rates"></div></div>
+   <div class="actions" style="margin-bottom:10px"><span class="hint" id="su_rate_hint"></span><button class="ghost" id="su_rate_use" data-t>Use this rate</button><button class="ghost" id="su_rate_refresh" data-t>Refresh rates from the EU database</button><span class="msg" id="su_rate_msg"></span></div>
+   <div class="row c2" id="su_period_row"><div><label data-t>VAT return period</label><select id="su_vat_period"><option value="quarterly" data-t>Quarterly</option><option value="monthly" data-t>Monthly</option></select></div><div></div></div>
+   <label id="su_saft_row" style="display:none;gap:8px;align-items:flex-start;color:var(--white)"><input type="checkbox" id="su_tax_track_saft" style="width:auto;margin-top:3px"><span data-t>Remind me each month that my invoices must be communicated to the tax authority (my certified program does it, I only want the reminder).</span></label>
+  </div>
+  <div class="card" id="su_ch" style="display:none"><h2 data-t>Swiss company</h2>
    <p class="hint" data-t>As a Swiss company, every invoice is a Swiss invoice in CHF with the Swiss QR-bill.</p>
   </div>
   <div class="card" id="su_nonch" style="display:none"><h2 data-t>How you invoice</h2>
@@ -258,6 +297,9 @@ nav button:disabled{opacity:.3}
       <div class="total" style="border:0;margin:0;padding:18px 0 0;justify-content:flex-end;gap:12px"><span id="total_txt"></span></div>
     </div>
     <div class="row"><div><label data-t>Note under the total (optional)</label><input id="note"></div></div>
+    <div class="rep" id="vs_box" style="display:none"><div class="hd"><span data-t>Suggested VAT treatment</span><label class="chk"><input type="checkbox" id="vs_biz" checked><span data-t>Business client with a VAT number</span></label></div>
+     <div id="vs_text"></div><div class="actions" style="margin-top:8px"><button class="ghost" id="vs_use" style="display:none" data-t>Use this wording in the tax note</button><button class="ghost" id="vs_vies" style="display:none" data-t>Check the VAT number (VIES)</button><span class="msg" id="vs_msg"></span></div>
+     <p class="hint2" data-t>A suggestion, not advice. You decide, and your accountant confirms.</p></div>
     <div class="row"><div><label data-t>Tax note (optional, for example an exemption mention)</label><textarea id="tax_note"></textarea></div></div>
     <div class="row"><div><label data-t>Payment reference (empty = invoice number)</label><input id="payment_ref" maxlength="140"></div></div>
    </div>
@@ -403,7 +445,8 @@ document.querySelectorAll("nav button").forEach(b => b.onclick = async () => {
   document.querySelectorAll("nav button, .tab").forEach(e => e.classList.remove("on"));
   b.classList.add("on"); $("tab-" + b.dataset.tab).classList.add("on");
   if (b.dataset.tab === "history") loadHistory();
-  if (b.dataset.tab === "projects") { showProjectList(); }
+  if (b.dataset.tab === "projects") { showProjectList(); loadDue(); }
+  if (b.dataset.tab === "taxes") { await fillViesCountries(); loadTaxes(); }
   if (b.dataset.tab === "archive") { await loadMeta(); if (!$("ar_cur").value) $("ar_cur").value = settings.default_currency || "EUR"; arDir(); runSearch(); }
   if (b.dataset.tab === "new") { await loadProjects(); }
   if (b.dataset.tab === "doc") openDoc(b.dataset.type);
@@ -638,18 +681,44 @@ async function showFonts() {
 }
 $("fonts_refresh").onclick = async () => { DT = await J("/api/doctypes"); await loadSettings(); await showFonts(); };
 
-const SU = ["ui_lang", "issuer_region", "company_legal", "tax_id", "legal_address", "vat_registered", "vat_rates", "other_invoicing", "bills_swiss", "swiss_holder", "swiss_iban", "creditor_street", "creditor_house_num", "creditor_pcode", "creditor_city", "account_holder", "bank_name", "iban", "bic"];
+const SU = ["ui_lang", "issuer_region", "reg_country", "entity_type", "vat_period", "tax_track_saft", "company_legal", "tax_id", "legal_address", "vat_registered", "vat_rates", "other_invoicing", "bills_swiss", "swiss_holder", "swiss_iban", "creditor_street", "creditor_house_num", "creditor_pcode", "creditor_city", "account_holder", "bank_name", "iban", "bic"];
+const REGION_TXT = {EU: "European Union member", EEA: "European Economic Area (not EU)", CH: "Switzerland", INTL: "International (outside the EU and EEA)"};
+let REGIONS = {countries: [], table_date: "", fetched: ""};
+function suCountry() { return REGIONS.countries.find(c => c.code === $("su_reg_country").value); }
+function suRegionSync() {
+  const c = suCountry();
+  $("su_issuer_region").value = !c ? $("su_issuer_region").value : ({EU: "EU", EEA: "EU", CH: "CH", INTL: "OTHER"})[c.region];
+  $("su_region_txt").value = c ? tr(REGION_TXT[c.region]) : "";
+  if (c && c.region === "CH") { $("su_vat_rates").placeholder = "8.1, 2.6"; } else { $("su_vat_rates").placeholder = ""; }
+  const rate = c && c.standard != null ? c.standard : null;
+  $("su_rate_hint").textContent = rate != null ? tr("Standard rate in") + " " + tr(c.name) + ": " + rate + "%  (" + (c.live ? tr("EU database, fetched") + " " + REGIONS.fetched : tr("table of") + " " + REGIONS.table_date) + ")" : "";
+  $("su_rate_use").style.display = rate != null ? "" : "none";
+}
 function suShow() {
-  const r = $("su_issuer_region").value;
+  const r = $("su_issuer_region").value, c = suCountry(), reg = $("su_vat_registered").checked;
   $("su_ch").style.display = r === "CH" ? "" : "none"; $("su_nonch").style.display = (r && r !== "CH") ? "" : "none";
   $("su_swiss").style.display = (r === "CH" || (r && $("su_bills_swiss").checked)) ? "" : "none"; $("su_bank").style.display = (r && r !== "CH") ? "" : "none";
+  $("su_vat").style.display = r ? "" : "none"; $("su_period_row").style.display = (reg && r !== "CH") ? "" : "none";
+  $("su_saft_row").style.display = (c && c.code === "PT") ? "flex" : "none";
+  $("su_rate_refresh").style.display = (c && (c.region === "EU")) ? "" : "none";
 }
-function suFill() {
+async function suFill() {
   $("su_ui_lang").innerHTML = (window.LANGLIST || []).map(l => `<option value="${l.code}">${esc(l.name)}</option>`).join("");
+  REGIONS = await J("/api/regions");
+  $("su_reg_country").innerHTML = '<option value="">' + esc(tr("Choose...")) + '</option>' + REGIONS.countries.map(c => `<option value="${c.code}">${esc(tr(c.name))}</option>`).join("");
   SU.forEach(k => { const e = $("su_" + k); if (e.type === "checkbox") e.checked = !!settings[k]; else e.value = settings[k] || ""; });
-  suShow();
+  if (!$("su_reg_country").value && settings.issuer_region === "CH") $("su_reg_country").value = "CH";
+  suRegionSync(); suShow();
 }
-$("su_issuer_region").onchange = suShow; $("su_bills_swiss").onchange = suShow;
+$("su_reg_country").onchange = () => { suRegionSync(); suShow(); };
+$("su_vat_registered").onchange = suShow;
+$("su_rate_use").onclick = e => { e.preventDefault(); const c = suCountry(); if (c && c.standard != null) { const cur = $("su_vat_rates").value.split(/[;,]+/).map(x => x.trim()).filter(Boolean); if (!cur.includes(String(c.standard))) cur.unshift(String(c.standard)); $("su_vat_rates").value = cur.join(", "); } };
+$("su_rate_refresh").onclick = async e => {
+  e.preventDefault(); $("su_rate_msg").className = "msg"; $("su_rate_msg").textContent = tr("Contacting the EU database...");
+  const r = await fetch("/api/rates/refresh", {method: "POST"}).then(x => x.json());
+  if (!r.ok) { $("su_rate_msg").className = "msg err"; $("su_rate_msg").textContent = tr("Could not reach the EU database. The built-in table stays in use."); return; }
+  REGIONS = await J("/api/regions"); suRegionSync(); $("su_rate_msg").textContent = tr("Rates updated.");
+};
 function gate() {
   const locked = !settings.setup_done;
   document.querySelectorAll("nav button").forEach(b => { b.disabled = locked && b.dataset.tab !== "setup" && b.dataset.tab !== "help"; });
@@ -1197,7 +1266,7 @@ function drawItems(tbody, items, o) {
 
 // --- archive form
 function clearArchiveForm() {
-  $("ar_id").value = ""; $("ar_h").textContent = tr("Add an invoice or expense"); $("ar_party").value = ""; $("ar_number").value = ""; $("ar_amount").value = "";
+  $("ar_id").value = ""; $("ar_h").textContent = tr("Add an invoice or expense"); $("ar_party").value = ""; $("ar_number").value = ""; $("ar_amount").value = ""; $("ar_vat").value = "";
   $("ar_desc").value = ""; $("ar_file").value = ""; $("ar_every").checked = false; $("ar_project").value = ""; $("ar_msg").textContent = "";
   if (!$("ar_date").value) $("ar_date").value = today(); if (!$("ar_cur").value) $("ar_cur").value = settings.default_currency || "EUR";
   arDir();
@@ -1214,13 +1283,13 @@ async function editRecord(id) {
   document.querySelector('nav button[data-tab="archive"]').click(); await loadMeta();
   const r = await J("/api/record/" + id); if (r.error) { alert(r.error); return; }
   $("ar_id").value = r.id; $("ar_h").textContent = tr("Edit invoice or expense"); $("ar_dir").value = r.direction; arDir();
-  $("ar_date").value = r.date; $("ar_party").value = r.party; $("ar_number").value = r.number; $("ar_amount").value = r.amount; $("ar_cur").value = r.currency;
+  $("ar_date").value = r.date; $("ar_party").value = r.party; $("ar_number").value = r.number; $("ar_amount").value = r.amount; $("ar_vat").value = r.vat || ""; $("ar_cur").value = r.currency;
   if (r.category) $("ar_cat").value = r.category; $("ar_project").value = r.project_id || ""; $("ar_every").checked = !!r.everyday; $("ar_desc").value = r.description || "";
   $("ar_file").value = ""; $("ar_msg").className = "msg"; $("ar_msg").textContent = tr("Leave the file empty to keep the current one."); window.scrollTo(0, 0);
 }
 $("ar_save").onclick = async () => {
   const f = $("ar_file").files[0], id = $("ar_id").value;
-  const body = {direction: $("ar_dir").value, date: $("ar_date").value, party: $("ar_party").value, number: $("ar_number").value, amount: $("ar_amount").value, currency: $("ar_cur").value,
+  const body = {direction: $("ar_dir").value, date: $("ar_date").value, party: $("ar_party").value, number: $("ar_number").value, amount: $("ar_amount").value, vat: $("ar_vat").value, currency: $("ar_cur").value,
     category: $("ar_cat").value, project_id: $("ar_project").value, everyday: $("ar_every").checked, description: $("ar_desc").value};
   if (f) { body.file_b64 = await readB64(f); body.filename = f.name; }
   let r = await J(id ? "/api/record/" + id : "/api/records", body);
@@ -1261,6 +1330,87 @@ $("rn_go").onclick = async () => {
   $("rn_msg").className = "msg"; $("rn_msg").textContent = r.changed + " " + tr("invoice(s) updated."); $("rn_old").value = $("rn_new").value = ""; await loadMeta(); runSearch();
 };
 
+
+// ---------- taxes (V2.1.0) ----------
+let TXY = new Date().getFullYear(), VSUG = null;
+const TAX_NAMES = {"IVA periodic return (Portal das Finanças)": "IVA periodic return (Portal das Finanças)"};
+async function loadTaxes() {
+  const d = await J("/api/taxes?year=" + TXY);
+  $("tx_setup").style.display = d.configured ? "none" : ""; $("tx_main").style.display = d.configured ? "" : "none";
+  if (!d.configured) return;
+  const y = new Date().getFullYear();
+  $("tx_year").innerHTML = [y - 1, y, y + 1].map(v => '<option value="' + v + '">' + v + '</option>').join(""); $("tx_year").value = TXY;
+  $("tx_start").value = d.tax_start;
+  $("tx_rows").innerHTML = d.items.length ? "" : '<tr><td colspan="6" class="hint">' + esc(tr(d.country === "PT" ? "No deadlines from this date in this year." : "No built-in deadlines for your country yet. Add your own below.")) + '</td></tr>';
+  d.items.forEach(it => {
+    const row = el("tr"); if (it.overdue) row.style.color = "var(--red)";
+    row.innerHTML = '<td><input type="date" value="' + it.due + '" style="width:150px">' + (it.nominal ? ' <span title="' + esc(tr("Standard date: check it in the calendar of the tax authority.")) + '">*</span>' : "") + '</td><td>' + esc(tr(it.title)) + '</td><td>' + esc(it.period) + '</td><td></td><td class="r"></td><td></td>';
+    const c = row.children;
+    c[0].firstChild.onchange = async e => { await J("/api/taxes/item", {key: it.key, due: e.target.value}); loadTaxes(); };
+    const sel = el("select"); sel.style.width = "120px"; sel.innerHTML = [["todo", "To do"], ["filed", "Filed"], ["paid", "Paid"]].map(([k, t]) => '<option value="' + k + '">' + esc(tr(t)) + '</option>').join(""); sel.value = it.status;
+    sel.onchange = async () => { const r = await J("/api/taxes/item", {key: it.key, status: sel.value}); if (r.error) alert(r.error); loadTaxes(); loadDue(); }; c[3].appendChild(sel);
+    const am = el("input"); am.value = it.amount; am.style.width = "100px"; am.style.textAlign = "right"; am.setAttribute("inputmode", "decimal"); am.onchange = async () => { const r = await J("/api/taxes/item", {key: it.key, amount: am.value}); if (r.error) { alert(r.error); loadTaxes(); } }; c[4].appendChild(am);
+    const act = el("div", "actions"), btn = (t, fn) => { const b = el("button", "ghost"); b.textContent = tr(t); b.style.padding = "4px 8px"; b.onclick = fn; act.appendChild(b); };
+    if (it.receipt) { btn("Open", async () => { const r = await J("/api/archive/open", {kind: "tax", id: it.key}); if (r.error) alert(r.error); }); btn("Remove", async () => { await J("/api/taxes/receipt/remove", {key: it.key}); loadTaxes(); }); }
+    else btn("Attach", () => { const f = el("input"); f.type = "file"; f.onchange = async () => { if (!f.files[0]) return; const r = await J("/api/taxes/receipt", {key: it.key, file_b64: await readB64(f.files[0]), filename: f.files[0].name}); if (r.error) alert(r.error); loadTaxes(); }; f.click(); });
+    c[5].appendChild(act); $("tx_rows").appendChild(row);
+  });
+  $("tx_custom").innerHTML = d.custom.map(c => '<div class="actions" style="margin-bottom:6px"><b>' + esc(c.title) + '</b><span class="hint">' + esc(tr(c.freq === "monthly" ? "Monthly" : c.freq === "quarterly" ? "Quarterly" : "Yearly")) + ", " + esc(tr("day")) + " " + c.day + ", +" + c.offset + " " + esc(tr("month(s)")) + '</span><button class="ghost" data-cid="' + c.id + '" style="padding:3px 8px">' + esc(tr("Delete")) + '</button></div>').join("");
+  $("tx_custom").querySelectorAll("button[data-cid]").forEach(b => b.onclick = async () => { await J("/api/taxes/custom/" + b.dataset.cid, null, "DELETE"); loadTaxes(); });
+}
+$("tx_year").onchange = () => { TXY = Number($("tx_year").value); loadTaxes(); };
+$("tx_start").onchange = async () => { const r = await J("/api/settings", {tax_start: $("tx_start").value}); loadTaxes(); loadDue(); };
+$("tx_to_setup").onclick = () => document.querySelector('nav button[data-tab="setup"]').click();
+$("tc_add").onclick = async () => {
+  const r = await J("/api/taxes/custom", {title: $("tc_title").value, freq: $("tc_freq").value, day: $("tc_day").value, offset: $("tc_off").value});
+  if (r.error) { $("tc_msg").className = "msg err"; $("tc_msg").textContent = r.error; return; }
+  $("tc_title").value = ""; $("tc_msg").textContent = ""; loadTaxes(); loadDue();
+};
+$("vw_from").value = iso(new Date()).slice(0, 4) + "-01-01"; $("vw_to").value = iso(new Date());
+$("vw_go").onclick = async () => {
+  $("vw_msg").className = "msg"; $("vw_msg").textContent = tr("Creating...");
+  const r = await J("/api/taxes/workpaper", {from: $("vw_from").value, to: $("vw_to").value});
+  if (r.error) { $("vw_msg").className = "msg err"; $("vw_msg").textContent = r.error; return; }
+  $("vw_msg").textContent = tr("Created: ") + r.file; $("vw_open").style.display = "inline-block"; $("vw_open").onclick = () => openFile(null, "exports");
+};
+async function fillViesCountries() {
+  if (!REGIONS.countries.length) REGIONS = await J("/api/regions");
+  $("vi_country").innerHTML = REGIONS.countries.filter(c => c.region === "EU").map(c => `<option value="${c.code}">${esc(tr(c.name))}</option>`).join("");
+}
+$("vi_go").onclick = async () => {
+  $("vi_msg").className = "msg"; $("vi_msg").textContent = tr("Contacting the EU VAT number service...");
+  const r = await fetch("/api/vies", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({country: $("vi_country").value, number: $("vi_number").value})}).then(x => x.json());
+  if (!r.ok) { $("vi_msg").className = "msg err"; $("vi_msg").textContent = tr(r.error); return; }
+  $("vi_msg").className = r.valid ? "msg" : "msg err"; $("vi_msg").textContent = (r.valid ? tr("Valid") : tr("Not found as an active VAT number")) + (r.name ? ": " + r.name : "") + "  |  " + tr("Checked on") + " " + r.date;
+};
+async function loadDue() {
+  const rows = await J("/api/taxes/upcoming");
+  $("pj_due").style.display = rows.length ? "" : "none";
+  $("pj_due_rows").innerHTML = rows.map(r => '<div style="' + (r.overdue ? "color:var(--red);" : "") + 'margin-bottom:4px"><b>' + esc(r.due) + '</b>  ' + esc(tr(r.title)) + '  ' + esc(r.period) + '  <span class="hint">' + (r.overdue ? esc(tr("overdue")) : r.days + " " + esc(tr("days"))) + '</span></div>').join("");
+}
+
+// --- suggested VAT treatment on the Invoice tab
+async function vatSuggest() {
+  const cc = $("n_country").value.trim().toUpperCase();
+  if (cc.length !== 2 || !settings.reg_country) { $("vs_box").style.display = "none"; return; }
+  const r = await J("/api/vat-suggest?country=" + cc + "&business=" + ($("vs_biz").checked ? "1" : "0")); VSUG = r;
+  $("vs_box").style.display = "";
+  let t = esc(tr(r.why)) + (r.rate ? " " + esc(tr("Rate:")) + " " + esc(r.rate) + "%." : "");
+  const lang = $("lang").value || "en", w = r.wording && (r.wording[lang] || r.wording.en);
+  if (w) t += '<br><i>' + esc(w) + '</i>' + (r.code ? '  <b>' + esc(r.code) + '</b>' : "");
+  if (r.code) t += '<br><span class="hint">' + esc(tr("The code M40 is the one you used before for Swiss business clients. Confirm it with your accountant.")) + '</span>';
+  $("vs_text").innerHTML = t;
+  $("vs_use").style.display = w ? "" : "none"; $("vs_vies").style.display = (r.treatment === "eu_b2b" || (cc !== settings.reg_country && $("vs_biz").checked && ["AT","BE","BG","HR","CY","CZ","DK","EE","FI","FR","DE","GR","HU","IE","IT","LV","LT","LU","MT","NL","PL","PT","RO","SK","SI","ES","SE"].includes(cc))) ? "" : "none";
+}
+$("n_country").addEventListener("input", vatSuggest); $("vs_biz").onchange = vatSuggest; $("lang").addEventListener("change", vatSuggest);
+$("vs_use").onclick = e => { e.preventDefault(); const lang = $("lang").value || "en", w = VSUG && VSUG.wording && (VSUG.wording[lang] || VSUG.wording.en); if (w) $("tax_note").value = w + (VSUG.code ? " " + VSUG.code : ""); };
+$("vs_vies").onclick = async e => {
+  e.preventDefault(); $("vs_msg").className = "msg"; $("vs_msg").textContent = tr("Contacting the EU VAT number service...");
+  const r = await fetch("/api/vies", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({country: $("n_country").value, number: $("n_vat").value})}).then(x => x.json());
+  if (!r.ok) { $("vs_msg").className = "msg err"; $("vs_msg").textContent = tr(r.error); return; }
+  $("vs_msg").className = r.valid ? "msg" : "msg err"; $("vs_msg").textContent = (r.valid ? tr("Valid") : tr("Not found as an active VAT number")) + (r.name ? ": " + r.name : "") + "  |  " + tr("Checked on") + " " + r.date;
+};
+
 // ---- program updates: an UPDATE zip is picked here or dropped anywhere on the window
 function updShow(text, buttons) {
   $("upd_text").textContent = text; $("upd_actions").innerHTML = "";
@@ -1298,7 +1448,7 @@ window.addEventListener("drop", e => {
   document.documentElement.style.setProperty("--red", "#" + String(settings.color_accent || "C8102E").replace("#", ""));
   const ver = await J("/api/version"); $("ver_line").textContent = "Version " + ver.version + (ver.update ? "  |  " + ver.update : "") + (ver.files.length ? "  |  " + ver.files.join(", ") : "");
   await loadLang(settings.ui_lang); await loadSettings(); showFonts(); await resetForm(); await loadProjects(); await loadMeta(); gate();
-  if (settings.setup_done) showProjectList();
+  if (settings.setup_done) { showProjectList(); loadDue(); }
 })();
 </script>
 </body>
