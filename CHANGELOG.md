@@ -2,6 +2,13 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V2.2.4
+Main: full-width layout on every tab, Invoice tab renamed Billing
+- The fixed maximum widths that left an empty third of the screen on Proposal, Call sheet, Shotlist, Report, Release, Agreement, Audio, Taxes, Settings, Setup, Price list and Help are gone. The content now uses the whole window.
+- Document tabs: the form takes the wide left side. Project, reference number, Generate and Undo sit in a panel on the right that stays in view while you scroll.
+- Settings, Taxes and Setup flow into two columns on wide screens and one column on narrow windows.
+- The Invoice tab is now called Billing (it makes the payment notice with the original invoice). Invoice Archive keeps its name.
+
 ## V2.2.3
 Main: History and Help moved inside Settings as sub tabs
 - Settings opens with three sub tabs: Settings, History, Help. The top bar is shorter: Projects, Proposal, Call sheet, Shotlist, Report, Release, Agreement, Audio, Invoice, Invoice Archive, Taxes, Clients, Price list, Settings.

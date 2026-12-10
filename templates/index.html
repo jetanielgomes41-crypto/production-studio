@@ -16,7 +16,10 @@ h1{font:20px "Arial Black",Arial,sans-serif;margin:0;letter-spacing:.5px}
 nav{margin-left:auto;display:flex;gap:2px 6px;flex-wrap:wrap;justify-content:flex-end}
 nav button{background:none;border:0;color:var(--glacier);font:700 13px "Trebuchet MS",Arial,sans-serif;padding:8px 9px;cursor:pointer;border-bottom:2px solid transparent}
 nav button.on{color:var(--white);border-bottom-color:var(--red)}
-main{padding:22px 28px;max-width:1500px;margin:auto}
+main{padding:22px 28px;max-width:2200px;margin:auto}
+.cols{columns:2 540px;column-gap:20px}.cols>*{break-inside:avoid}.cols .span{column-span:all}
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(360px,430px);gap:20px;align-items:start}.split .side{position:sticky;top:12px}.split .side .row{grid-template-columns:1fr}
+@media(max-width:1150px){.split{grid-template-columns:1fr}.cols{columns:1}}
 .tab{display:none}.tab.on{display:block}
 .grid{display:grid;grid-template-columns:minmax(520px,640px) 1fr;gap:24px;align-items:start}
 .card{background:var(--panel);border:1px solid var(--shadow);padding:16px 18px;margin-bottom:16px}
@@ -82,7 +85,7 @@ nav button:disabled{opacity:.3}
     <button data-tab="doc" data-type="RLS" data-t>Release</button>
     <button data-tab="doc" data-type="LSA" data-t>Agreement</button>
     <button data-tab="doc" data-type="AUD" data-t>Audio</button>
-    <button data-tab="new" data-t>Invoice</button>
+    <button data-tab="new" data-t>Billing</button>
     <button data-tab="inbox"><span data-t>Invoice Archive</span><b id="ib_badge" style="color:var(--red);margin-left:4px"></b></button>
     <button data-tab="taxes" data-t>Taxes</button>
     <button data-tab="clients" data-t>Clients</button>
@@ -209,10 +212,10 @@ nav button:disabled{opacity:.3}
 </section>
 
 <section id="tab-taxes" class="tab">
- <div style="max-width:1100px">
+ <div>
   <div class="card" id="tx_setup" style="display:none"><h2 data-t>Taxes</h2><p class="hint" data-t>Choose the country where you are registered in Setup. The calendar of tax deadlines is built from it.</p><button class="btn" id="tx_to_setup" data-t>Open Setup</button></div>
-  <div id="tx_main">
-   <div class="card"><h2 data-t>Tax deadlines</h2>
+  <div id="tx_main" class="cols">
+   <div class="card span"><h2 data-t>Tax deadlines</h2>
     <p class="hint" data-t>This list is a reminder and a record. The returns are filed on the government websites with your own login, this program cannot file them. Dates marked with a star are standard dates: check them in the calendar of the tax authority.</p>
     <div class="row c3"><div><label data-t>Year</label><select id="tx_year"></select></div><div><label data-t>Show deadlines from</label><input type="date" id="tx_start"></div><div></div></div>
     <div style="overflow-x:auto"><table><thead><tr><th data-t>Due</th><th data-t>Obligation</th><th data-t>Period</th><th data-t>Status</th><th class="r" data-t>Amount</th><th data-t>Proof of filing</th></tr></thead><tbody id="tx_rows"></tbody></table></div>
@@ -239,7 +242,7 @@ nav button:disabled{opacity:.3}
 </section>
 
 <section id="tab-setup" class="tab">
- <div style="max-width:880px">
+ <div class="cols">
   <div class="card"><h2 data-t>Setup</h2>
    <p class="hint" data-t>Answer these questions first. They decide how invoicing works. You can change them later in this tab.</p>
    <div class="row c21"><div><label data-t>Program language</label><select id="su_ui_lang"></select></div><div></div></div>
@@ -365,7 +368,9 @@ nav button:disabled{opacity:.3}
 </section>
 
 <section id="tab-doc" class="tab">
- <div style="max-width:980px">
+ <div class="split">
+  <div id="doc_form"></div>
+  <div class="side">
   <div class="card"><h2 id="doc_title_h">Document</h2>
    <div class="row c21"><div><label data-t>Project (a proposal creates one if you leave this empty)</label><select id="doc_project"></select></div><div></div></div>
    <div class="row c21"><div><label data-t>Reference number (used only when the document is generated)</label><input id="doc_number"></div>
@@ -373,8 +378,8 @@ nav button:disabled{opacity:.3}
    <div class="actions"><button class="ghost" id="doc_undo" disabled data-t>Undo</button><button class="ghost" id="doc_redo" disabled data-t>Redo</button><button class="ghost" id="doc_reset" data-t>Reset all fields</button></div>
    <div class="msg" id="doc_msg"></div>
   </div>
-  <div id="doc_form"></div>
   <div class="card"><div class="actions"><button class="btn" id="doc_gen2" data-t>Generate Word file</button><button class="ghost" id="doc_open" style="display:none" data-t>Open in Word</button><button class="ghost" id="doc_folder" data-t>Show documents folder</button><button class="ghost" id="doc_price" data-t>Edit the price list</button><span class="msg" id="doc_msg2"></span></div></div>
+  </div>
  </div>
 </section>
 
@@ -394,7 +399,7 @@ nav button:disabled{opacity:.3}
 </section>
 
 <section id="tab-price" class="tab">
- <div style="max-width:1400px">
+ <div>
   <div class="card"><h2 data-t>Your price list</h2>
    <p class="hint" data-t>The price list is the Excel file pricelist.xlsx in the pricelist folder, one sheet per currency. The program reads it every time and saves your edits back to it, so the program and Excel are always the same list.</p>
    <div class="actions" id="pl_tabs"></div>
@@ -415,9 +420,9 @@ nav button:disabled{opacity:.3}
 <section id="tab-settings" class="tab">
  <div class="subnav" style="display:flex;gap:8px;margin-bottom:16px"><button class="ghost on" id="st_b_main" data-t>Settings</button><button class="ghost" id="st_b_hist" data-t>History</button><button class="ghost" id="st_b_help" data-t>Help</button></div>
  <div id="st_main">
- <div style="max-width:900px">
+ <div class="cols">
   <div class="card"><div class="actions"><span class="hint" data-t>Drag the tabs at the top to put them in the order you like.</span><button class="ghost" id="tab_reset" data-t>Reset tab order</button></div></div>
-  <div id="setup_host"></div>
+  <div id="setup_host" class="span"></div>
   <div class="card"><div class="actions"><button class="btn" id="s_save" data-t>Save settings</button><span class="msg" id="s_msg"></span></div></div>
   <div id="s_form"></div>
   <div class="card"><h2 data-t>Logo</h2>
@@ -444,7 +449,7 @@ nav button:disabled{opacity:.3}
  </div>
  </div>
  <div id="st_help" style="display:none">
- <div class="card" style="max-width:760px"><h2 data-t>Help</h2>
+ <div class="card"><h2 data-t>Help</h2>
   <p class="hint" data-t>The user manual is coming in the next version. Until then, every section bar and field label says what it is for.</p>
   <p class="hint" id="ver_line"></p>
   <h3 data-t>Program updates</h3>
