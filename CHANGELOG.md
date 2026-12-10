@@ -2,6 +2,12 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V2.5.0
+Main: import your whole Invoice Archive library
+- Invoice Archive has a new sub tab, Import from Invoice Archive. Choose the library folder (the one with _archive), read it, pick the company, check size and free disk space, and import.
+- Every invoice is copied with its file, date, number, amount, VAT and category and filed with this program's naming. Missing clients, suppliers and categories are created. Invoices whose file is missing are still imported (no receipt). The same file is never filed twice, and running it again adds only what is new.
+- Your old folders and database are only read, never changed or deleted. Limits: invoices marked removed in the old program are skipped, and the old change history and accountant zips are not imported.
+
 ## V2.4.6
 Main: saved and imported clients in the start-from field
 - Typing in the start-from field on every document tab now also finds saved and imported clients (by name or tax number). Picking one fills client, tax number, address and language.

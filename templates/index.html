@@ -152,7 +152,7 @@ a.btn,a.ghost{display:inline-block;text-decoration:none;line-height:1.2}
 </section>
 
 <section id="tab-inbox" class="tab">
- <div class="subnav" style="display:flex;gap:8px;margin-bottom:16px"><button class="ghost on" id="ia_b_inbox" data-t>Inbox</button><button class="ghost" id="ia_b_arch" data-t>Archive</button><button class="ghost" id="ia_b_cats" data-t>Categories and check</button></div>
+ <div class="subnav" style="display:flex;gap:8px;margin-bottom:16px"><button class="ghost on" id="ia_b_inbox" data-t>Inbox</button><button class="ghost" id="ia_b_arch" data-t>Archive</button><button class="ghost" id="ia_b_cats" data-t>Categories and check</button><button class="ghost" id="ia_b_imp" data-t>Import from Invoice Archive</button></div>
  <div id="ia_inbox">
  <div class="card"><h2 data-t>Inbox</h2>
   <p class="hint"><span data-t>Drop invoices and receipts (PDF or scans) anywhere on this window, or save them from your scanner app into the inbox folder. The program reads the QR code or the text and fills in what it finds. Check it, then file.</span> <b id="ib_read" style="color:var(--red)"></b></p>
@@ -229,6 +229,26 @@ a.btn,a.ghost{display:inline-block;text-decoration:none;line-height:1.2}
  </div>
 
  <datalist id="dl_cats"></datalist><datalist id="dl_all"></datalist><datalist id="dl_clients"></datalist><datalist id="dl_suppliers"></datalist><datalist id="dl_rn"></datalist>
+ </div>
+
+ <div id="ia_imp" style="display:none">
+  <div class="grid" style="grid-template-columns:minmax(520px,1fr) minmax(420px,1fr)">
+   <div class="card"><h2 data-t>Import your Invoice Archive library</h2>
+    <p class="hint" data-t>Brings in every invoice of the Invoice Archive program with its file, date, number, amount, VAT and category, and creates the missing clients and suppliers. The files are copied into this program's folders with its own naming. Your old folders are not changed or deleted. Running it again only adds what is new.</p>
+    <div class="row"><div><label data-t>Library folder (the one that contains the folder _archive)</label><input id="iai_path"></div></div>
+    <div class="actions"><button class="ghost" id="iai_pick" data-t>Choose folder</button><button class="btn" id="iai_scan" data-t>Read the library</button><span class="msg" id="iai_msg"></span></div>
+    <div id="iai_plan" style="display:none;margin-top:14px">
+     <div class="row"><div><label data-t>Company to import</label><select id="iai_co"></select></div></div>
+     <div class="hint" id="iai_sum"></div>
+     <div class="actions"><button class="btn" id="iai_go" data-t>Import now</button></div>
+    </div>
+    <div id="iai_prog" class="hint" style="margin-top:10px"></div>
+    <div id="iai_res"></div>
+   </div>
+   <div class="card"><h2 data-t>What to expect</h2>
+    <ul class="hint" style="margin:0;padding-left:18px;line-height:1.7"><li data-t>Needs free disk space for a copy of the invoice files. The size is shown before you start.</li><li data-t>Invoices whose file is missing are still imported and show as no receipt.</li><li data-t>The same file is never filed twice.</li><li data-t>Close the Invoice Archive program first so its database is complete.</li><li data-t>Afterwards, use Categories and check to confirm everything is in order.</li></ul>
+   </div>
+  </div>
  </div>
  <div id="ia_cats" style="display:none">
   <div class="grid" style="grid-template-columns:minmax(420px,1fr) minmax(420px,1fr)">
@@ -1564,11 +1584,34 @@ function drawManuals() { const mine = (settings.ui_lang || "en").toUpperCase(); 
     const o = el("a", c === mine ? "btn" : "ghost", esc(tr("Read") + " " + n)); o.href = "/manual/" + c; o.target = "_blank"; o.style.textDecoration = "none";
     const d = el("a", "ghost", esc(tr("Download"))); d.href = "/manual/" + c + "?download=1"; d.style.textDecoration = "none"; w.append(o, d); $("man_btns").appendChild(w); }); }
 // --- Invoice Archive sub tabs
-function iaView(v) { ["inbox", "arch", "cats"].forEach(k => { $("ia_" + k).style.display = v === k ? "" : "none"; $("ia_b_" + k).classList.toggle("on", v === k); });
+function iaView(v) { ["inbox", "arch", "cats", "imp"].forEach(k => { $("ia_" + k).style.display = v === k ? "" : "none"; $("ia_b_" + k).classList.toggle("on", v === k); });
   if (v === "arch") { loadMeta().then(() => { if (!$("ar_cur").value) $("ar_cur").value = settings.default_currency || "EUR"; arDir(); runSearch(); }); }
   else if (v === "cats") { loadMeta().then(loadCats); }
   else loadInbox(false); }
-$("ia_b_inbox").onclick = () => iaView("inbox"); $("ia_b_arch").onclick = () => iaView("arch"); $("ia_b_cats").onclick = () => iaView("cats");
+$("ia_b_inbox").onclick = () => iaView("inbox"); $("ia_b_arch").onclick = () => iaView("arch"); $("ia_b_cats").onclick = () => iaView("cats"); $("ia_b_imp").onclick = () => iaView("imp");
+
+// --- import of a whole Invoice Archive library
+const mb = n => n > 1073741824 ? (n / 1073741824).toFixed(1) + " GB" : Math.max(1, Math.round(n / 1048576)) + " MB";
+let IAI = {cos: [], free: 0};
+$("iai_pick").onclick = async () => { const r = await J("/api/import/pick", {}); if (r.error) { $("iai_msg").textContent = r.error; return; } if (r.path) $("iai_path").value = r.path; };
+function iaiSum() { const c = IAI.cos.find(x => String(x.id) === $("iai_co").value); if (!c) return; const low = IAI.free && c.size * 1.1 > IAI.free;
+  $("iai_sum").innerHTML = esc(c.count + " " + tr("invoices") + " (" + c.income + " " + tr("income") + ", " + c.expense + " " + tr("expenses") + ")  |  " + c.years + "  |  " + mb(c.size) + " " + tr("of files") + (c.missing ? "  |  " + c.missing + " " + tr("files missing") : "") + (IAI.free ? "  |  " + mb(IAI.free) + " " + tr("free on this disk") : "")) + (low ? ' <b style="color:#e0a000">' + esc(tr("Not enough free disk space.")) + "</b>" : ""); }
+$("iai_co").onchange = iaiSum;
+$("iai_scan").onclick = async () => {
+  $("iai_msg").textContent = tr("Reading..."); $("iai_plan").style.display = "none"; $("iai_res").innerHTML = "";
+  const r = await J("/api/iaimport/scan", {path: $("iai_path").value}); if (r.error) { $("iai_msg").textContent = tr(r.error); return; }
+  IAI = {cos: r.companies, free: r.free}; $("iai_msg").textContent = ""; $("iai_co").innerHTML = r.companies.map(c => '<option value="' + c.id + '">' + esc(c.name + (c.tax ? " (" + c.tax + ")" : "") + "  |  " + c.count) + "</option>").join(""); $("iai_plan").style.display = ""; iaiSum();
+};
+$("iai_go").onclick = async () => {
+  const cid = IAI.cos.find(x => String(x.id) === $("iai_co").value).id; $("iai_go").disabled = true; $("iai_res").innerHTML = "";
+  await J("/api/iaimport/run", {company_id: cid});
+  const t = setInterval(async () => { const j = await J("/api/iaimport/status"); $("iai_prog").textContent = (j.done || 0) + " / " + (j.total || 0);
+    if (j.status === "done" || j.status === "error") { clearInterval(t); $("iai_go").disabled = false; $("iai_prog").textContent = "";
+      if (j.status === "error") { $("iai_res").innerHTML = '<p class="msg err">' + esc(j.error) + "</p>"; return; }
+      const r = j.result; $("iai_res").innerHTML = "<h3>" + esc(tr("Done")) + "</h3><ul><li>" + r.filed + " " + esc(tr("invoices filed")) + "</li><li>" + r.already + " " + esc(tr("already imported before")) + "</li><li>" + r.duplicates + " " + esc(tr("skipped, the same file was already filed")) + "</li><li>" + r.nofile + " " + esc(tr("filed without a file (no receipt)")) + "</li><li>" + r.clients + " " + esc(tr("new clients")) + ", " + r.suppliers + " " + esc(tr("new suppliers")) + "</li></ul>" + (r.failed.length ? "<h3>" + esc(tr("Not imported")) + "</h3><ul>" + r.failed.map(x => "<li>" + esc(x) + "</li>").join("") + "</ul>" : "");
+      loadMeta(); } }, 700);
+};
+
 // --- V2.4.0: batch edit, suppliers and clients, categories, archive check, import of other programs' data
 const BT = new Set();
 function btDraw() { $("bt_card").style.display = BT.size ? "" : "none"; $("bt_n").textContent = BT.size; $("bt_project").innerHTML = projOptions(tr("Keep as it is")) + '<option value="__none">' + esc(tr("Remove from any project")) + '</option>'; }

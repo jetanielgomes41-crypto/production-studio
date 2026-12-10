@@ -30,7 +30,7 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "2.4.6"
+VERSION = "2.5.0"
 try:
     from build_info import BUILD
 except ImportError:
@@ -2085,6 +2085,142 @@ def parties_import_apply():
         clients.sort(key=lambda x: x["name"].lower())
         save("clients.json", clients)
     return jsonify(clients=nc, suppliers=ns)
+
+
+# ---------- import of a whole Invoice Archive library (V2.5.0)
+IAI = {"job": None}
+
+
+def _ia_find(path):
+    """The library folder (the one that holds _archive) and the archive.db inside it, from whatever the person chose."""
+    p = os.path.abspath(path)
+    cands = [p, os.path.dirname(p)] if os.path.basename(p).lower() == "_archive" or os.path.isfile(p) else [p]
+    for c in cands:
+        db = c if os.path.isfile(c) and c.lower().endswith(".db") else os.path.join(c, "archive.db" if os.path.basename(c).lower() == "_archive" else os.path.join("_archive", "archive.db"))
+        if os.path.isfile(db):
+            lib = os.path.dirname(os.path.dirname(db))
+            return lib, db
+    return None, None
+
+
+def _ia_read(db):
+    data = open(db, "rb").read()
+    wal = open(db + "-wal", "rb").read() if os.path.isfile(db + "-wal") else None
+    return _SQ(data, wal)
+
+
+@app.route("/api/iaimport/scan", methods=["POST"])
+def iaimport_scan():
+    lib, db = _ia_find(str((request.get_json() or {}).get("path", "")).strip().strip('"'))
+    if not db:
+        return jsonify(error="No archive.db was found there. Choose the folder of your Invoice Archive library (the one that contains the folder _archive)."), 400
+    try:
+        sq = _ia_read(db)
+        tabs = sq.tables()
+        if "documents" not in tabs:
+            return jsonify(error="This database has no invoices table."), 400
+        comps = {r["id"]: r for r in sq.table_rows("companies")[1]} if "companies" in tabs else {}
+        docs = [r for r in sq.table_rows("documents")[1] if not r.get("removed")]
+    except Exception as e:
+        return jsonify(error="The database could not be read: " + repr(e)[:100]), 400
+    out = []
+    for cid in sorted({d.get("company_id") for d in docs}, key=lambda x: (x is None, x)):
+        mine = [d for d in docs if d.get("company_id") == cid]
+        size, missing = 0, 0
+        for d in mine:
+            f = _inside(lib, str(d.get("rel_path") or ""))
+            if f:
+                size += os.path.getsize(f)
+            else:
+                missing += 1
+        yrs = sorted({str(d.get("doc_date") or "")[:4] for d in mine if d.get("doc_date")})
+        out.append({"id": cid, "name": (comps.get(cid) or {}).get("name") or ("Company %s" % cid), "tax": (comps.get(cid) or {}).get("tax_id") or "",
+                    "count": len(mine), "income": sum(1 for d in mine if d.get("kind") == "income"), "expense": sum(1 for d in mine if d.get("kind") != "income"),
+                    "missing": missing, "size": size, "years": (yrs[0] + "-" + yrs[-1]) if yrs else ""})
+    try:
+        free = shutil.disk_usage(records._cfg["archive"] if os.path.isdir(records._cfg["archive"]) else APP_DIR).free
+    except Exception:
+        free = 0
+    IAI["job"] = {"status": "ready", "library": lib, "db": db, "docs": docs}
+    return jsonify(library=lib, companies=out, free=free)
+
+
+def _ia_run(job, cid):
+    res = {"filed": 0, "duplicates": 0, "already": 0, "nofile": 0, "failed": [], "clients": 0, "suppliers": 0}
+    job.update(status="running", done=0, result=res)
+    try:
+        s = get_settings()
+        mine = [d for d in job["docs"] if d.get("company_id") == cid]
+        job["total"] = len(mine)
+        refs = {r.get("ref") for r in records.list_records() if r.get("ref")}
+        seen_p = set()
+        for d in mine:
+            job["done"] += 1
+            ref = "ia:%s:%s" % (cid, d.get("id"))
+            if ref in refs:
+                res["already"] += 1
+                continue
+            kind = "income" if d.get("kind") == "income" else "expense"
+            party = re.sub(r"\s+", " ", str(d.get("party_name") or "")).strip() or ("Unknown client" if kind == "income" else "Unknown supplier")
+            path = _inside(job["library"], str(d.get("rel_path") or ""))
+            body = {"direction": kind, "date": d.get("doc_date"), "party": party, "number": d.get("number") or "", "amount": d.get("total") or "0",
+                    "currency": (d.get("currency") or s.get("default_currency") or "EUR"), "vat": d.get("vat") or "", "category": d.get("category") or "",
+                    "description": d.get("note") or "", "party_tax": d.get("party_tax") or ""}
+            data, name = None, ""
+            if path:
+                try:
+                    if os.path.getsize(path) <= records.MAX_FILE:
+                        data, name = open(path, "rb").read(), os.path.basename(path)
+                except OSError:
+                    pass
+            if not data:
+                res["nofile"] += 1
+            with lock:
+                try:
+                    records.add_record(body, data, name, source="ia-import", ref=ref)
+                    res["filed"] += 1
+                except records.RecordError as e:
+                    if getattr(e, "duplicate", None):
+                        res["duplicates"] += 1
+                    elif len(res["failed"]) < 50:
+                        res["failed"].append("%s %s: %s" % (d.get("doc_date"), party, e))
+                    continue
+                key = (kind, records.norm(party))
+                if key not in seen_p:
+                    seen_p.add(key)
+                    tax = re.sub(r"[\s.\-]", "", str(d.get("party_tax") or "")).upper()
+                    if kind == "income":
+                        cl = load("clients.json", [])
+                        if not any(records.norm(c["name"]) == records.norm(party) for c in cl):
+                            cl.append({"id": uuid.uuid4().hex[:10], "name": party, "uid": "" if re.match(r"[A-Z]{2}", tax) else tax, "vat": tax if re.match(r"[A-Z]{2}", tax) else "",
+                                       "street": "", "house_num": "", "pcode": "", "city": "", "country": tax[:2] if re.match(r"[A-Z]{2}", tax) else (s.get("reg_country") or ""), "lang": s.get("ui_lang", "en"), "imported": True})
+                            cl.sort(key=lambda x: x["name"].lower())
+                            save("clients.json", cl)
+                            res["clients"] += 1
+                    elif not any(records.norm(x["name"]) == records.norm(party) for x in records.list_suppliers()):
+                        records.save_supplier({"name": party, "tax": tax, "address": "", "country": tax[:2] if re.match(r"[A-Z]{2}", tax) else "", "source": "ia-import"})
+                        res["suppliers"] += 1
+        job["status"] = "done"
+    except Exception as e:
+        job.update(status="error", error="The import stopped: " + repr(e)[:120])
+
+
+@app.route("/api/iaimport/run", methods=["POST"])
+def iaimport_run():
+    job = IAI["job"]
+    if not job or job.get("status") not in ("ready", "done"):
+        return jsonify(error="Scan a library first."), 400
+    cid = (request.get_json() or {}).get("company_id")
+    threading.Thread(target=_ia_run, args=(job, cid), daemon=True).start()
+    return jsonify(ok=True)
+
+
+@app.route("/api/iaimport/status")
+def iaimport_status():
+    j = IAI["job"]
+    if not j:
+        return jsonify(status="none")
+    return jsonify({k: v for k, v in j.items() if k != "docs"})
 
 
 @app.route("/api/party/rename", methods=["POST"])
