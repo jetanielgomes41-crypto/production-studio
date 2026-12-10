@@ -2,6 +2,15 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V2.2.5
+Main: Clients and Price list inside Settings, History removed, manuals stored in Help, one Generate button
+- Settings has four sub tabs: Settings, Clients, Price list, Help. The top bar is shorter again.
+- History is gone. Issued invoices, with Open and Reuse, are listed at the bottom of Billing. To bring back an earlier proposal, call sheet or other document, use Start from a saved document at the top of its tab. Generated files are in the documents folder (button Show documents folder).
+- Document tabs had two Generate Word file buttons. Now there is one panel on the right with Generate, Open in Word, Undo, Redo, Reset, documents folder and price list.
+- Help holds the user manual in English, French, Portuguese and Spanish, stored inside the program (no internet needed). Read opens it, Download saves it. Your own language is first. The manuals were updated for the new tab names.
+- Settings: the Save button sits at the top, and the cards flow into two columns without gaps. Link buttons look like buttons. Shot tables show full dropdown text and scroll sideways on narrow windows.
+- UPDATE zips now carry the manuals too.
+
 ## V2.2.4
 Main: full-width layout on every tab, Invoice tab renamed Billing
 - The fixed maximum widths that left an empty third of the screen on Proposal, Call sheet, Shotlist, Report, Release, Agreement, Audio, Taxes, Settings, Setup, Price list and Help are gone. The content now uses the whole window.

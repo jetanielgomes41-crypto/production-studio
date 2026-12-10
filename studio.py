@@ -30,7 +30,7 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "2.2.4"
+VERSION = "2.2.5"
 try:
     from build_info import BUILD
 except ImportError:
@@ -1286,6 +1286,20 @@ def inbox_upload():
             saved.append(os.path.basename(target))
     files, pending = _inbox_list()
     return jsonify(saved=saved, skipped=skipped, files=files, pending=pending)
+
+
+@app.route("/manual/<code>")
+def manual_file(code):
+    """The user manual (PDF) stored inside the program, in English, French, Portuguese or Spanish."""
+    code = code.upper()
+    if code not in ("EN", "FR", "PT", "ES"):
+        return "Unknown language.", 404
+    name = "Production_Studio_Manual_%s.pdf" % code
+    for base in (os.path.join(UPDATE_DIR, "static", "manual"), os.path.join(APP_DIR, "static", "manual"), os.path.join(RES_DIR, "static", "manual")):
+        f = os.path.join(base, name)
+        if os.path.isfile(f):
+            return send_file(f, mimetype="application/pdf", as_attachment=bool(request.args.get("download")), download_name=name)
+    return "The manual file is missing from this installation.", 404
 
 
 @app.route("/inbox-file/<path:name>")

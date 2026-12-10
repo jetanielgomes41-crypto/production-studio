@@ -33,10 +33,10 @@ textarea{resize:vertical;min-height:64px}
 .row{display:grid;gap:12px;margin-bottom:12px}
 .c2{grid-template-columns:1fr 1fr}.c3{grid-template-columns:1fr 1fr 1fr}.c4{grid-template-columns:2fr 1fr 1fr 1fr}
 .c21{grid-template-columns:2fr 1fr}
-button.btn{background:var(--red);color:var(--white);border:1px solid var(--red);font:700 14px "Trebuchet MS",Arial,sans-serif;padding:9px 16px;cursor:pointer}
-button.btn:hover{background:#cc0000}
-button.ghost{background:none;color:var(--white);border:1px solid var(--shadow);font:700 13px "Trebuchet MS",Arial,sans-serif;padding:7px 12px;cursor:pointer}
-button.ghost:hover{border-color:var(--red)}
+button.btn,a.btn{background:var(--red);color:var(--white);border:1px solid var(--red);font:700 14px "Trebuchet MS",Arial,sans-serif;padding:9px 16px;cursor:pointer}
+button.btn:hover,a.btn:hover{background:#cc0000}
+button.ghost,a.ghost{background:none;color:var(--white);border:1px solid var(--shadow);font:700 13px "Trebuchet MS",Arial,sans-serif;padding:7px 12px;cursor:pointer}
+button.ghost:hover,a.ghost:hover{border-color:var(--red)}
 .items .it{display:grid;grid-template-columns:1fr 130px 34px;gap:8px;margin-bottom:8px}
 .items button{padding:0}
 .total{display:flex;justify-content:space-between;border-top:1px solid var(--white);padding-top:10px;margin-top:6px;font:700 17px "Trebuchet MS",Arial,sans-serif}
@@ -69,6 +69,10 @@ button:disabled{opacity:.35;cursor:default}
 .prev td{font-size:13px}
 button:disabled{opacity:.35;cursor:default}
 nav button:disabled{opacity:.3}
+a.btn,a.ghost{display:inline-block;text-decoration:none;line-height:1.2}
+.fld{overflow-x:auto}.tbl{min-width:1080px}.tbl select{min-width:104px}.tbl input{min-width:64px}
+.side .actions{margin-top:10px}.side .actions:first-of-type{margin-top:0}
+.sep{border:0;border-top:1px solid var(--shadow);margin:14px 0}
 .subnav button.on{background:var(--red);border-color:var(--red);color:#fff}
 </style>
 </head>
@@ -88,8 +92,6 @@ nav button:disabled{opacity:.3}
     <button data-tab="new" data-t>Billing</button>
     <button data-tab="inbox"><span data-t>Invoice Archive</span><b id="ib_badge" style="color:var(--red);margin-left:4px"></b></button>
     <button data-tab="taxes" data-t>Taxes</button>
-    <button data-tab="clients" data-t>Clients</button>
-    <button data-tab="price" data-t>Price list</button>
     <button data-tab="settings" data-t>Settings</button>
   </nav>
 </header>
@@ -242,7 +244,7 @@ nav button:disabled{opacity:.3}
 </section>
 
 <section id="tab-setup" class="tab">
- <div class="cols">
+ <div>
   <div class="card"><h2 data-t>Setup</h2>
    <p class="hint" data-t>Answer these questions first. They decide how invoicing works. You can change them later in this tab.</p>
    <div class="row c21"><div><label data-t>Program language</label><select id="su_ui_lang"></select></div><div></div></div>
@@ -365,65 +367,42 @@ nav button:disabled{opacity:.3}
    <iframe id="preview" title="Preview"></iframe>
   </div>
  </div>
+
+ <div class="card"><h2 data-t>Issued invoices</h2>
+  <table><thead><tr><th data-t>Number</th><th data-t>Date</th><th data-t>Client</th><th class="r" data-t>Total</th><th data-t>Original</th><th></th></tr></thead><tbody id="h_list"></tbody></table>
+ </div>
 </section>
 
 <section id="tab-doc" class="tab">
  <div class="split">
   <div id="doc_form"></div>
   <div class="side">
-  <div class="card"><h2 id="doc_title_h">Document</h2>
-   <div class="row c21"><div><label data-t>Project (a proposal creates one if you leave this empty)</label><select id="doc_project"></select></div><div></div></div>
-   <div class="row c21"><div><label data-t>Reference number (used only when the document is generated)</label><input id="doc_number"></div>
-   <div><label>&nbsp;</label><div class="actions"><button class="btn" id="doc_gen" data-t>Generate Word file</button></div></div></div>
-   <div class="actions"><button class="ghost" id="doc_undo" disabled data-t>Undo</button><button class="ghost" id="doc_redo" disabled data-t>Redo</button><button class="ghost" id="doc_reset" data-t>Reset all fields</button></div>
-   <div class="msg" id="doc_msg"></div>
-  </div>
-  <div class="card"><div class="actions"><button class="btn" id="doc_gen2" data-t>Generate Word file</button><button class="ghost" id="doc_open" style="display:none" data-t>Open in Word</button><button class="ghost" id="doc_folder" data-t>Show documents folder</button><button class="ghost" id="doc_price" data-t>Edit the price list</button><span class="msg" id="doc_msg2"></span></div></div>
+   <div class="card"><h2 id="doc_title_h">Document</h2>
+    <div class="row"><div><label data-t>Project (a proposal creates one if you leave this empty)</label><select id="doc_project"></select></div></div>
+    <div class="row"><div><label data-t>Reference number (used only when the document is generated)</label><input id="doc_number"></div></div>
+    <div class="actions"><button class="btn" id="doc_gen" style="flex:1" data-t>Generate Word file</button></div>
+    <div class="msg" id="doc_msg"></div>
+    <div class="actions"><button class="ghost" id="doc_open" style="display:none;flex:1" data-t>Open in Word</button></div>
+    <hr class="sep">
+    <div class="actions"><button class="ghost" id="doc_undo" disabled data-t>Undo</button><button class="ghost" id="doc_redo" disabled data-t>Redo</button><button class="ghost" id="doc_reset" data-t>Reset all fields</button></div>
+    <div class="actions"><button class="ghost" id="doc_folder" data-t>Show documents folder</button><button class="ghost" id="doc_price" data-t>Edit the price list</button></div>
+   </div>
   </div>
  </div>
 </section>
 
-<section id="tab-clients" class="tab">
- <div class="grid" style="grid-template-columns:minmax(420px,520px) 1fr">
-  <div class="card"><h2 id="cl_title" data-t>New client</h2>
-    <input type="hidden" id="c_id">
-    <div class="row"><div><label data-t>Company name</label><input id="c_name"></div></div>
-    <div class="row c2"><div><label data-t>Registration number</label><input id="c_uid"></div><div><label data-t>VAT number (optional)</label><input id="c_vat"></div></div>
-    <div class="row c21"><div><label data-t>Street</label><input id="c_street"></div><div><label data-t>Number</label><input id="c_house"></div></div>
-    <div class="row c3"><div><label data-t>Postcode</label><input id="c_pcode"></div><div><label data-t>Town</label><input id="c_city"></div><div><label data-t>Country code</label><input id="c_country" maxlength="2"></div></div>
-    <div class="row"><div><label data-t>Language</label><select id="c_lang"><option value="en">English</option><option value="fr">Français</option><option value="pt">Português</option><option value="es">Español</option></select></div></div>
-    <div class="actions"><button class="btn" id="c_save" data-t>Save client</button><button class="ghost" id="c_clear" data-t>Clear</button><span class="msg" id="c_msg"></span></div>
-  </div>
-  <div class="card"><h2 data-t>Saved clients</h2><table><thead><tr><th data-t>Name</th><th data-t>Registration number</th><th data-t>Town</th><th></th></tr></thead><tbody id="c_list"></tbody></table></div>
- </div>
-</section>
 
-<section id="tab-price" class="tab">
- <div>
-  <div class="card"><h2 data-t>Your price list</h2>
-   <p class="hint" data-t>The price list is the Excel file pricelist.xlsx in the pricelist folder, one sheet per currency. The program reads it every time and saves your edits back to it, so the program and Excel are always the same list.</p>
-   <div class="actions" id="pl_tabs"></div>
-   <div class="actions" style="margin-top:10px"><input id="pl_newcur" maxlength="3" placeholder="USD" style="width:90px;text-transform:uppercase"><button class="ghost" id="pl_addcur" data-t>+ Add currency</button><span class="hint" data-t>The new list can start as a copy of the current one.</span></div>
-  </div>
-  <div class="card">
-   <div class="actions" style="margin-bottom:10px"><select id="pl_type" style="width:auto"></select><button class="ghost" id="pl_addrow" data-t>+ Add row</button><button class="btn" id="pl_save" data-t>Save price list</button>
-    <button class="ghost" id="pl_reload" data-t>Reload from Excel</button><button class="ghost" id="pl_open" data-t>Open in Excel</button><button class="ghost" id="pl_folder" data-t>Show price list folder</button>
-    <button class="ghost" id="pl_delcur" data-t>Delete this currency list</button><span class="msg" id="pl_msg"></span></div>
-   <div style="overflow-x:auto"><table class="prev" id="pl_table"><thead id="pl_head"></thead><tbody id="pl_body"></tbody></table></div>
-   <datalist id="pl_units"><option value="day"><option value="half day"><option value="hour"><option value="reel"><option value="video"><option value="session"><option value="photo"><option value="pack"><option value="month"><option value="quarter"><option value="project"><option value="job"></datalist>
-  </div>
- </div>
-</section>
+
+
 
 
 
 <section id="tab-settings" class="tab">
- <div class="subnav" style="display:flex;gap:8px;margin-bottom:16px"><button class="ghost on" id="st_b_main" data-t>Settings</button><button class="ghost" id="st_b_hist" data-t>History</button><button class="ghost" id="st_b_help" data-t>Help</button></div>
+ <div class="subnav" style="display:flex;gap:8px;margin-bottom:16px"><button class="ghost on" id="st_b_main" data-t>Settings</button><button class="ghost" id="st_b_clients" data-t>Clients</button><button class="ghost" id="st_b_price" data-t>Price list</button><button class="ghost" id="st_b_help" data-t>Help</button></div>
  <div id="st_main">
  <div class="cols">
-  <div class="card"><div class="actions"><span class="hint" data-t>Drag the tabs at the top to put them in the order you like.</span><button class="ghost" id="tab_reset" data-t>Reset tab order</button></div></div>
-  <div id="setup_host" class="span"></div>
-  <div class="card"><div class="actions"><button class="btn" id="s_save" data-t>Save settings</button><span class="msg" id="s_msg"></span></div></div>
+  <div class="card"><div class="actions"><button class="btn" id="s_save" data-t>Save settings</button><span class="msg" id="s_msg"></span><span class="hint" data-t>Drag the tabs at the top to put them in the order you like.</span><button class="ghost" id="tab_reset" data-t>Reset tab order</button></div></div>
+  <div id="setup_host"></div>
   <div id="s_form"></div>
   <div class="card"><h2 data-t>Logo</h2>
    <p class="hint" data-t>A PNG image. A transparent background works best. It prints in the header of every document and invoice.</p>
@@ -440,17 +419,41 @@ nav button:disabled{opacity:.3}
   </div>
  </div>
  </div>
- <div id="st_hist" style="display:none">
- <div class="card"><h2 data-t>Generated documents</h2>
-  <table><thead><tr><th data-t>Number</th><th data-t>Type</th><th data-t>For</th><th></th></tr></thead><tbody id="dh_list"></tbody></table>
+ <div id="st_clients" style="display:none">
+ <div class="grid" style="grid-template-columns:minmax(420px,520px) 1fr">
+  <div class="card"><h2 id="cl_title" data-t>New client</h2>
+    <input type="hidden" id="c_id">
+    <div class="row"><div><label data-t>Company name</label><input id="c_name"></div></div>
+    <div class="row c2"><div><label data-t>Registration number</label><input id="c_uid"></div><div><label data-t>VAT number (optional)</label><input id="c_vat"></div></div>
+    <div class="row c21"><div><label data-t>Street</label><input id="c_street"></div><div><label data-t>Number</label><input id="c_house"></div></div>
+    <div class="row c3"><div><label data-t>Postcode</label><input id="c_pcode"></div><div><label data-t>Town</label><input id="c_city"></div><div><label data-t>Country code</label><input id="c_country" maxlength="2"></div></div>
+    <div class="row"><div><label data-t>Language</label><select id="c_lang"><option value="en">English</option><option value="fr">Français</option><option value="pt">Português</option><option value="es">Español</option></select></div></div>
+    <div class="actions"><button class="btn" id="c_save" data-t>Save client</button><button class="ghost" id="c_clear" data-t>Clear</button><span class="msg" id="c_msg"></span></div>
+  </div>
+  <div class="card"><h2 data-t>Saved clients</h2><table><thead><tr><th data-t>Name</th><th data-t>Registration number</th><th data-t>Town</th><th></th></tr></thead><tbody id="c_list"></tbody></table></div>
  </div>
- <div class="card"><h2 data-t>Issued invoices</h2>
-  <table><thead><tr><th data-t>Number</th><th data-t>Date</th><th data-t>Client</th><th class="r" data-t>Total</th><th data-t>Original</th><th></th></tr></thead><tbody id="h_list"></tbody></table>
+ </div>
+ <div id="st_price" style="display:none">
+ <div>
+  <div class="card"><h2 data-t>Your price list</h2>
+   <p class="hint" data-t>The price list is the Excel file pricelist.xlsx in the pricelist folder, one sheet per currency. The program reads it every time and saves your edits back to it, so the program and Excel are always the same list.</p>
+   <div class="actions" id="pl_tabs"></div>
+   <div class="actions" style="margin-top:10px"><input id="pl_newcur" maxlength="3" placeholder="USD" style="width:90px;text-transform:uppercase"><button class="ghost" id="pl_addcur" data-t>+ Add currency</button><span class="hint" data-t>The new list can start as a copy of the current one.</span></div>
+  </div>
+  <div class="card">
+   <div class="actions" style="margin-bottom:10px"><select id="pl_type" style="width:auto"></select><button class="ghost" id="pl_addrow" data-t>+ Add row</button><button class="btn" id="pl_save" data-t>Save price list</button>
+    <button class="ghost" id="pl_reload" data-t>Reload from Excel</button><button class="ghost" id="pl_open" data-t>Open in Excel</button><button class="ghost" id="pl_folder" data-t>Show price list folder</button>
+    <button class="ghost" id="pl_delcur" data-t>Delete this currency list</button><span class="msg" id="pl_msg"></span></div>
+   <div style="overflow-x:auto"><table class="prev" id="pl_table"><thead id="pl_head"></thead><tbody id="pl_body"></tbody></table></div>
+   <datalist id="pl_units"><option value="day"><option value="half day"><option value="hour"><option value="reel"><option value="video"><option value="session"><option value="photo"><option value="pack"><option value="month"><option value="quarter"><option value="project"><option value="job"></datalist>
+  </div>
  </div>
  </div>
  <div id="st_help" style="display:none">
  <div class="card"><h2 data-t>Help</h2>
-  <p class="hint" data-t>The user manual is coming in the next version. Until then, every section bar and field label says what it is for.</p>
+  <h3 data-t>User manual</h3>
+  <p class="hint" data-t>The manual is stored inside the program and works without internet. Open it in your language, or download another one.</p>
+  <div class="actions" id="man_btns"></div>
   <p class="hint" id="ver_line"></p>
   <h3 data-t>Program updates</h3>
   <p class="hint" data-t>Drop an UPDATE zip on this window, or pick it here. It replaces the program files without downloading the whole program again.</p>
@@ -493,9 +496,8 @@ document.querySelectorAll("nav button").forEach(b => b.onclick = async () => {
   if (b.dataset.tab === "projects") { showProjectList(); loadDue(); }
   if (b.dataset.tab === "taxes") { await fillViesCountries(); loadTaxes(); }
   if (b.dataset.tab === "inbox") { await loadMeta(); await loadProjects(); iaView(b.dataset.view || "inbox"); }
-  if (b.dataset.tab === "new") { await loadProjects(); }
+  if (b.dataset.tab === "new") { await loadProjects(); loadHistory(); }
   if (b.dataset.tab === "doc") openDoc(b.dataset.type);
-  if (b.dataset.tab === "price") loadPrice();
 });
 
 // ---------- invoice ----------
@@ -644,8 +646,6 @@ $("pdf_folder").onclick = () => openFile(null, "invoices");
 
 // ---------- history, price list, settings ----------
 async function loadHistory() {
-  const dh = await J("/api/docs");
-  $("dh_list").innerHTML = dh.map(i => `<tr><td>${esc(i.number)}</td><td>${esc(tr((DT.labels || {})[i.code] || i.code))}</td><td>${esc(i.label)}</td><td class="r"><button class="ghost" onclick="openFile('${esc(i.file)}','documents')">${esc(tr("Open"))}</button></td></tr>`).join("") || `<tr><td colspan="4" class="hint">${esc(tr("No documents yet."))}</td></tr>`;
   const h = await J("/api/invoices"); window._hist = h;
   $("h_list").innerHTML = h.map((i, n) => `<tr><td>${esc(i.number)}</td><td>${esc(i.date)}</td><td>${esc(i.client)}</td><td class="r">${esc(i.currency)} ${fmt(parseFloat(i.total))}</td><td>${esc(i.original_no)}</td>
     <td class="r"><button class="ghost" onclick="openFile('${esc(i.file)}','invoices')">${esc(tr("Open"))}</button> <button class="ghost" onclick="reuse(${n})">${esc(tr("Reuse"))}</button></td></tr>`).join("") || `<tr><td colspan="6" class="hint">${esc(tr("No invoices yet."))}</td></tr>`;
@@ -1204,17 +1204,17 @@ async function openDoc(type) {
     if (priced && confirm(tr("The prices in the tables may be in another currency. Clear the services table, the extras table and the total? Undo brings them back."))) { form.map.pack.set([]); form.map.extras.set([]); form.map.total.set(""); } });
   lastState = JSON.stringify(form.get()); updUndo();
   $("doc_number").value = (await J("/api/next/" + type)).number;
-  $("doc_msg").textContent = $("doc_msg2").textContent = ""; $("doc_open").style.display = "none";
+  $("doc_msg").textContent = ""; $("doc_open").style.display = "none";
 }
 
 async function genDoc() {
   const data = form.get(); data.number = $("doc_number").value.trim(); data.project_id = $("doc_project").value;
-  $("doc_msg").className = $("doc_msg2").className = "msg"; $("doc_msg").textContent = $("doc_msg2").textContent = tr("Generating...");
+  $("doc_msg").className = "msg"; $("doc_msg").textContent = tr("Generating...");
   const r = await J("/api/doc/" + curType, data);
-  if (r.error) { $("doc_msg").className = $("doc_msg2").className = "msg err"; $("doc_msg").textContent = $("doc_msg2").textContent = r.error; alert(r.error); return; }
+  if (r.error) { $("doc_msg").className = "msg err"; $("doc_msg").textContent = r.error; alert(r.error); return; }
   settings.counters = r.counters; DOCS = await J("/api/docs"); await loadProjects(); $("doc_project").value = r.project_id || "";
   $("doc_number").value = (await J("/api/next/" + curType)).number;
-  $("doc_msg").textContent = $("doc_msg2").textContent = tr("Saved in the documents folder: ") + (r.files || [r.file]).join("  |  ");
+  $("doc_msg").textContent = tr("Saved in the documents folder: ") + (r.files || [r.file]).join("  |  ");
   $("doc_open").style.display = "inline-block"; $("doc_open").onclick = () => openFile(r.file, "documents");
 }
 // Choosing a project fills the client (and the project title when empty) from the saved client.
@@ -1225,9 +1225,9 @@ $("doc_project").onchange = () => {
   ["project_title", "production_title"].forEach(k => { if (m[k] && m[k].set && !m[k].get()) m[k].set(p.title); });
   form.refresh();
 };
-$("doc_gen").onclick = genDoc; $("doc_gen2").onclick = genDoc;
+$("doc_gen").onclick = genDoc;
 $("doc_folder").onclick = () => openFile(null, "documents");
-$("doc_price").onclick = () => document.querySelector('nav button[data-tab="price"]').click();
+$("doc_price").onclick = () => openSettingsView("price");
 
 
 
@@ -1401,9 +1401,17 @@ $("ar_save").onclick = async () => {
 };
 
 // --- Settings sub tabs: Settings, History, Help
-function stView(v) { [["main", "st_main"], ["hist", "st_hist"], ["help", "st_help"]].forEach(([k, id]) => { $(id).style.display = k === v ? "" : "none"; $("st_b_" + k).classList.toggle("on", k === v); });
-  if (v === "hist") loadHistory(); }
-$("st_b_main").onclick = () => stView("main"); $("st_b_hist").onclick = () => stView("hist"); $("st_b_help").onclick = () => stView("help");
+function stView(v) { ["main", "clients", "price", "help"].forEach(k => { $("st_" + k).style.display = k === v ? "" : "none"; $("st_b_" + k).classList.toggle("on", k === v); });
+  if (v === "price") loadPrice(); if (v === "clients") J("/api/clients").then(c => { clients = c; renderClients(); });
+  if (v === "help") drawManuals(); }
+["main", "clients", "price", "help"].forEach(k => $("st_b_" + k).onclick = () => stView(k));
+function openSettingsView(v) { document.querySelector('nav button[data-tab="settings"]').click(); stView(v); }
+// --- manuals stored in the program
+const MANUALS = [["EN", "English"], ["FR", "Français"], ["PT", "Português"], ["ES", "Español"]];
+function drawManuals() { const mine = (settings.ui_lang || "en").toUpperCase(); $("man_btns").innerHTML = "";
+  MANUALS.slice().sort((a, b) => (b[0] === mine) - (a[0] === mine)).forEach(([c, n]) => { const w = el("span"); w.style.cssText = "display:inline-flex;gap:4px;margin:0 10px 8px 0";
+    const o = el("a", c === mine ? "btn" : "ghost", esc(tr("Read") + " " + n)); o.href = "/manual/" + c; o.target = "_blank"; o.style.textDecoration = "none";
+    const d = el("a", "ghost", esc(tr("Download"))); d.href = "/manual/" + c + "?download=1"; d.style.textDecoration = "none"; w.append(o, d); $("man_btns").appendChild(w); }); }
 // --- Invoice Archive sub tabs
 function iaView(v) { $("ia_inbox").style.display = v === "inbox" ? "" : "none"; $("ia_arch").style.display = v === "arch" ? "" : "none";
   $("ia_b_inbox").classList.toggle("on", v === "inbox"); $("ia_b_arch").classList.toggle("on", v === "arch");

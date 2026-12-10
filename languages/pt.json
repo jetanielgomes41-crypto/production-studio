@@ -766,6 +766,10 @@
   "Tick the files to file first.": "Assinale primeiro os ficheiros a arquivar.",
   "filed": "arquivados",
   "Invoice Archive": "Arquivo de faturas",
-  "Billing": "Faturação"
+  "Billing": "Faturação",
+  "Download": "Descarregar",
+  "Read": "Ler",
+  "The manual is stored inside the program and works without internet. Open it in your language, or download another one.": "O manual está guardado dentro do programa e funciona sem internet. Abra-o no seu idioma ou descarregue outro.",
+  "User manual": "Manual do utilizador"
  }
 }
