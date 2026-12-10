@@ -143,7 +143,7 @@ def _update_members(files):
         rel = n[len(root):]
         if not rel or ".." in rel.split("/") or ":" in rel:
             continue
-        if rel in UPDATE_FILES or rel.startswith(("templates/", "static/")):
+        if rel in UPDATE_FILES or rel.startswith(("templates/", "static/", "languages/")):
             keep[rel] = b
     return keep if "BUILD.txt" in keep and "studio.py" in keep else None
 
@@ -494,7 +494,7 @@ def logo_file():
 # ---------- languages ----------
 def lang_files():
     found = {}
-    for folder in (BUNDLED_LANGS, USER_LANGS):
+    for folder in (BUNDLED_LANGS, os.path.join(UPDATE_DIR, "templates", "languages"), USER_LANGS):   # an update carries its translations inside templates/languages
         if os.path.isdir(folder):
             for f in sorted(os.listdir(folder)):
                 if f.endswith(".json") and not f.startswith("_"):
