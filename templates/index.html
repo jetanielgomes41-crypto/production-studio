@@ -74,6 +74,9 @@ a.btn,a.ghost{display:inline-block;text-decoration:none;line-height:1.2}
 .side .actions{margin-top:10px}.side .actions:first-of-type{margin-top:0}
 .sep{border:0;border-top:1px solid var(--shadow);margin:14px 0}
 .subnav button.on{background:var(--red);border-color:var(--red);color:#fff}
+.cl_tbl{table-layout:fixed;width:100%}.cl_tbl th:nth-child(2){width:24%}.cl_tbl th:nth-child(3){width:20%}.cl_tbl th:last-child{width:150px}
+.cl_tbl td{vertical-align:middle;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cl_act{display:flex;gap:6px;justify-content:flex-end;white-space:nowrap}.cl_act button{min-width:68px;padding:6px 10px;margin:0}
 </style>
 </head>
 <body>
@@ -490,7 +493,7 @@ a.btn,a.ghost{display:inline-block;text-decoration:none;line-height:1.2}
     <div class="row"><div><label data-t>Language</label><select id="c_lang"><option value="en">English</option><option value="fr">Français</option><option value="pt">Português</option><option value="es">Español</option></select></div></div>
     <div class="actions"><button class="btn" id="c_save" data-t>Save client</button><button class="ghost" id="c_clear" data-t>Clear</button><span class="msg" id="c_msg"></span></div>
   </div>
-  <div class="card"><h2 data-t>Saved clients</h2><table><thead><tr><th data-t>Name</th><th data-t>Registration number</th><th data-t>Town</th><th></th></tr></thead><tbody id="c_list"></tbody></table></div>
+  <div class="card"><h2 data-t>Saved clients</h2><table class="cl_tbl"><thead><tr><th data-t>Name</th><th data-t>Registration number</th><th data-t>Town</th><th></th></tr></thead><tbody id="c_list"></tbody></table></div>
  </div>
  </div>
  <div id="st_price" style="display:none">
@@ -599,7 +602,7 @@ function renderClients() {
   $("client_id").innerHTML = `<option value="">${esc(tr("+ New client"))}</option>` + clients.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join("");
   $("client_id").value = cur;
   $("client_names").innerHTML = clients.map(c => `<option value="${esc(c.name)}">`).join("");
-  $("c_list").innerHTML = clients.map(c => `<tr><td>${esc(c.name)}</td><td>${esc(c.uid)}</td><td>${esc(c.city)}</td><td class="r"><button class="ghost" onclick="editClient('${c.id}')">${esc(tr("Edit"))}</button> <button class="ghost" onclick="delClient('${c.id}')">${esc(tr("Delete"))}</button></td></tr>`).join("") || `<tr><td colspan="4" class="hint">${esc(tr("No clients yet."))}</td></tr>`;
+  $("c_list").innerHTML = clients.map(c => `<tr><td class="cl_n" title="${esc(c.name)}">${esc(c.name)}</td><td>${esc(c.uid)}</td><td>${esc(c.city)}</td><td class="r cl_act"><button class="ghost" onclick="editClient('${c.id}')">${esc(tr("Edit"))}</button><button class="ghost" onclick="delClient('${c.id}')">${esc(tr("Delete"))}</button></td></tr>`).join("") || `<tr><td colspan="4" class="hint">${esc(tr("No clients yet."))}</td></tr>`;
 }
 function editClient(id) {
   const c = clients.find(x => x.id === id);

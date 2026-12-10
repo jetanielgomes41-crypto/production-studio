@@ -2,6 +2,10 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V2.4.1
+Main: tidy Saved clients list
+- Fixed column widths, one-line rows with ellipsis for long names, Edit and Delete buttons of equal size and aligned.
+
 ## V2.4.0
 Main: the Invoice Archive tab now behaves like your Invoice Archive program, and it can read your old archive.db
 - Categories can be typed freely and are saved. More built in categories (restaurants, accommodation, telecoms, office, marketing, bank fees, taxes). A supplier remembers its usual category and fills it in.
