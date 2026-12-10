@@ -2,6 +2,10 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V2.4.4
+Main: the database import no longer needs Python's sqlite3 module
+- The installed program does not contain that module, so reading archive.db failed with "No module named sqlite3". The database is now read by the program itself (read only, including archive.db-wal). Tested on a database with 3000 invoices.
+
 ## V2.4.3
 Main: the database import now works with drag and drop and with live databases
 - Dropping a file on the import box no longer sends it to the Inbox.

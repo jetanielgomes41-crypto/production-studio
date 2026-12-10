@@ -30,7 +30,7 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "2.4.3"
+VERSION = "2.4.4"
 try:
     from build_info import BUILD
 except ImportError:
@@ -1759,45 +1759,185 @@ def _rows_from_table(headers, rows, default_kind):
     return out
 
 
+# A small reader for SQLite files written in plain Python. The program does not carry Python's own sqlite3 module,
+# and an update cannot add one, so the database is read directly. Read only; WAL files are applied when given.
+def _sq_varint(b, i):
+    n = 0
+    for k in range(9):
+        c = b[i + k]
+        if k == 8:
+            return (n << 8) | c, i + 9
+        n = (n << 7) | (c & 0x7F)
+        if not c & 0x80:
+            return n, i + k + 1
+
+
+class _SQ:
+    def __init__(self, data, wal=None):
+        import struct
+        self.st = struct
+        if data[:15] != b"SQLite format 3":
+            raise ValueError("not a SQLite database")
+        self.data = data
+        self.ps = struct.unpack(">H", data[16:18])[0] or 65536
+        self.usable = self.ps - data[20]
+        self.enc = struct.unpack(">I", data[56:60])[0] or 1
+        self.over = {}
+        if wal and len(wal) >= 32:
+            self._wal(wal)
+
+    def _wal(self, w):
+        st = self.st
+        magic, _v, ps, _seq, s1, s2 = st.unpack(">IIIIII", w[:24])
+        if magic not in (0x377F0682, 0x377F0683) or ps != self.ps:
+            return
+        pend, pos = {}, 32
+        while pos + 24 + ps <= len(w):
+            pgno, commit, f1, f2 = st.unpack(">IIII", w[pos:pos + 16])
+            if (f1, f2) != (s1, s2) or pgno == 0:
+                break
+            pend[pgno] = w[pos + 24:pos + 24 + ps]
+            if commit:
+                self.over.update(pend)
+                pend = {}
+            pos += 24 + ps
+
+    def page(self, n):
+        if n in self.over:
+            return self.over[n]
+        return self.data[(n - 1) * self.ps:n * self.ps]
+
+    def _text(self, raw):
+        return raw.decode({1: "utf-8", 2: "utf-16-le", 3: "utf-16-be"}.get(self.enc, "utf-8"), "replace")
+
+    def _record(self, p):
+        st = self.st
+        hl, i = _sq_varint(p, 0)
+        types, end = [], hl
+        while i < end:
+            v, i = _sq_varint(p, i)
+            types.append(v)
+        out, pos = [], hl
+        for ty in types:
+            if ty == 0:
+                out.append(None)
+            elif ty in (1, 2, 3, 4, 5, 6):
+                ln = {1: 1, 2: 2, 3: 3, 4: 4, 5: 6, 6: 8}[ty]
+                out.append(int.from_bytes(p[pos:pos + ln], "big", signed=True)); pos += ln
+            elif ty == 7:
+                out.append(st.unpack(">d", p[pos:pos + 8])[0]); pos += 8
+            elif ty == 8:
+                out.append(0)
+            elif ty == 9:
+                out.append(1)
+            else:
+                ln = (ty - 12) // 2 if ty % 2 == 0 else (ty - 13) // 2
+                raw = p[pos:pos + ln]; pos += ln
+                out.append(raw if ty % 2 == 0 else self._text(raw))
+        return out
+
+    def _payload(self, pg, off, total):
+        st, u = self.st, self.usable
+        x = u - 35
+        if total <= x:
+            return pg[off:off + total]
+        m = ((u - 12) * 32 // 255) - 23
+        k = m + ((total - m) % (u - 4))
+        local = k if k <= x else m
+        buf = bytearray(pg[off:off + local])
+        nxt = st.unpack(">I", pg[off + local:off + local + 4])[0]
+        while nxt and len(buf) < total:
+            op = self.page(nxt)
+            nxt = st.unpack(">I", op[:4])[0]
+            buf += op[4:4 + min(u - 4, total - len(buf))]
+        return bytes(buf)
+
+    def rows(self, root, depth=0):
+        """Yields (rowid, values) of a table b-tree."""
+        st = self.st
+        if depth > 40:
+            return
+        pg = self.page(root)
+        hb = 100 if root == 1 else 0
+        kind = pg[hb]
+        n = st.unpack(">H", pg[hb + 3:hb + 5])[0]
+        if kind == 0x0D:
+            for c in range(n):
+                off = st.unpack(">H", pg[hb + 8 + 2 * c:hb + 10 + 2 * c])[0]
+                total, i = _sq_varint(pg, off)
+                rid, i = _sq_varint(pg, i)
+                yield rid, self._record(self._payload(pg, i, total))
+        elif kind == 0x05:
+            for c in range(n):
+                off = st.unpack(">H", pg[hb + 12 + 2 * c:hb + 14 + 2 * c])[0]
+                yield from self.rows(st.unpack(">I", pg[off:off + 4])[0], depth + 1)
+            yield from self.rows(st.unpack(">I", pg[hb + 8:hb + 12])[0], depth + 1)
+
+    def tables(self):
+        """{table name: (column names, root page)}"""
+        out = {}
+        for _rid, r in self.rows(1):
+            if len(r) >= 5 and r[0] == "table" and r[4]:
+                sql = r[4]
+                body = sql[sql.index("(") + 1:sql.rindex(")")]
+                parts, depth, cur = [], 0, ""
+                for ch in body:
+                    if ch == "(":
+                        depth += 1
+                    elif ch == ")":
+                        depth -= 1
+                    if ch == "," and depth == 0:
+                        parts.append(cur); cur = ""
+                    else:
+                        cur += ch
+                parts.append(cur)
+                cols = []
+                for p in parts:
+                    w = p.strip().split()
+                    if w and w[0].upper() not in ("PRIMARY", "UNIQUE", "FOREIGN", "CHECK", "CONSTRAINT"):
+                        cols.append(w[0].strip('"`[]'))
+                out[r[1]] = (cols, r[3])
+        return out
+
+    def table_rows(self, name):
+        cols, root = self.tables()[name]
+        res = []
+        for rid, v in self.rows(root):
+            v = list(v) + [None] * (len(cols) - len(v))
+            if v and v[0] is None and cols and cols[0].lower() == "id":
+                v[0] = rid
+            res.append(dict(zip(cols, v)))
+        return cols, res
+
+
 def _parse_sqlite(data, default_kind, extra=None):
-    import sqlite3, tempfile
-    fd, tmp = tempfile.mkstemp(suffix=".db")
-    os.close(fd)
-    try:
-        with open(tmp, "wb") as f:
-            f.write(data)
-        for ex in (extra or []):        # the -wal and -shm files that sit next to archive.db hold the newest rows
-            suffix = "-wal" if ex[0].lower().endswith("-wal") else "-shm"
-            with open(tmp + suffix, "wb") as f:
-                f.write(ex[1])
-        con = sqlite3.connect(tmp)      # our own temporary copy, so it may be opened normally (WAL files need that)
-        con.row_factory = sqlite3.Row
-        tables = [r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")]
-        out, notes = [], []
-        if "documents" in tables and "suppliers" in tables:     # the Invoice Archive program
-            notes.append("Invoice Archive database recognised")
-            for r in con.execute("SELECT tax_key, legal_name, short_name, address, country FROM suppliers"):
-                nm = (r["legal_name"] or r["short_name"] or "").strip()
-                if nm:
-                    out.append({"kind": "supplier", "name": nm, "tax": re.sub(r"[\s.\-]", "", r["tax_key"] or "").upper(), "address": r["address"] or "", "country": (r["country"] or "").upper()[:2], "email": ""})
-            for r in con.execute("SELECT kind, party_name, party_tax, COUNT(*) n FROM documents WHERE removed=0 AND party_name<>'' GROUP BY kind, party_name, party_tax"):
-                out.append({"kind": "client" if r["kind"] == "income" else "supplier", "name": r["party_name"].strip(), "tax": re.sub(r"[\s.\-]", "", r["party_tax"] or "").upper(), "address": "", "country": "", "email": ""})
-            notes.append("%d invoices in that database. Only names and details are taken, no invoice files." % con.execute("SELECT COUNT(*) FROM documents WHERE removed=0").fetchone()[0])
-        else:
-            for t in tables:
-                cols = [r[1] for r in con.execute('PRAGMA table_info("%s")' % t.replace('"', ""))]
-                if "name" in _map_header(cols):
-                    rows = [list(r) for r in con.execute('SELECT * FROM "%s" LIMIT 20000' % t.replace('"', ""))]
-                    out += _rows_from_table(cols, rows, "client" if re.search(r"client|custom|cliente", t, re.I) else default_kind)
-            notes.append("tables: " + ", ".join(tables))
-        con.close()
-        return out, notes
-    finally:
-        for suffix in ("", "-wal", "-shm", "-journal"):
-            try:
-                os.remove(tmp + suffix)
-            except OSError:
-                pass
+    wal = next((b for n, b in (extra or []) if n.lower().endswith("-wal")), None)
+    db = _SQ(data, wal)
+    tabs = db.tables()
+    out, notes = [], []
+    clean = lambda v: re.sub(r"[\s.\-]", "", str(v or "")).upper()
+    if "documents" in tabs and "suppliers" in tabs:     # the Invoice Archive program
+        notes.append("Invoice Archive database recognised")
+        for r in db.table_rows("suppliers")[1]:
+            nm = str(r.get("legal_name") or r.get("short_name") or "").strip()
+            if nm:
+                out.append({"kind": "supplier", "name": nm, "tax": clean(r.get("tax_key")), "address": r.get("address") or "", "country": str(r.get("country") or "").upper()[:2], "email": ""})
+        docs = [r for r in db.table_rows("documents")[1] if not r.get("removed")]
+        seen = set()
+        for r in docs:
+            nm = str(r.get("party_name") or "").strip()
+            key = (r.get("kind"), nm, clean(r.get("party_tax")))
+            if nm and key not in seen:
+                seen.add(key)
+                out.append({"kind": "client" if r.get("kind") == "income" else "supplier", "name": nm, "tax": clean(r.get("party_tax")), "address": "", "country": "", "email": ""})
+        notes.append("%d invoices in that database. Only names and details are taken, no invoice files." % len(docs))
+    else:
+        for t, (cols, _root) in tabs.items():
+            if "name" in _map_header(cols):
+                rows = [[r.get(c) for c in cols] for r in db.table_rows(t)[1][:20000]]
+                out += _rows_from_table(cols, rows, "client" if re.search(r"client|custom|cliente", t, re.I) else default_kind)
+        notes.append("tables: " + ", ".join(tabs))
+    return out, notes
 
 
 def _parse_any(filename, data, default_kind, extra=None):
