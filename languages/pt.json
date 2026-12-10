@@ -871,6 +871,8 @@
   "The name and tax number fill in invoices by themselves.": "O nome e o número fiscal preenchem as faturas sozinhos.",
   "This database looks empty because its newest data sits in the files archive.db-wal and archive.db-shm next to it. Close Invoice Archive and try again, or select all the archive.db files together (Ctrl+click) when you choose the file.": "Esta base de dados parece vazia porque os dados mais recentes estão nos ficheiros archive.db-wal e archive.db-shm ao lado. Feche o Invoice Archive e tente de novo, ou selecione todos os ficheiros archive.db em conjunto (Ctrl+clique) ao escolher o ficheiro.",
   "No clients or suppliers were found in that file. It needs a column with names (Name, Nome, Nom, Company...).": "Não foram encontrados clientes ou fornecedores neste ficheiro. É preciso uma coluna com nomes (Name, Nome, Nom, Company...).",
-  "This file could not be read.": "Não foi possível ler este ficheiro."
+  "This file could not be read.": "Não foi possível ler este ficheiro.",
+  "Leave empty for a brand new document, or type a project, client or number": "Deixe vazio para um documento novo, ou escreva um projeto, cliente ou número",
+  "Start from an active project or a saved document (optional, fills client and project info)": "Partir de um projeto ativo ou de um documento guardado (opcional, preenche cliente e projeto)"
  }
 }

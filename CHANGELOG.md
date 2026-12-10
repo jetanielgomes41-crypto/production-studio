@@ -2,6 +2,10 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V2.4.5
+Main: shorter "start from" list on every document tab
+- The long drop-down is now a type-to-search field. Empty, it suggests only your active (Open) projects. Typing a name, client or number also finds saved documents. Choosing a project fills client and project info from its latest document. Leaving it empty starts a brand new document.
+
 ## V2.4.4
 Main: the database import no longer needs Python's sqlite3 module
 - The installed program does not contain that module, so reading archive.db failed with "No module named sqlite3". The database is now read by the program itself (read only, including archive.db-wal). Tested on a database with 3000 invoices.

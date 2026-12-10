@@ -25,7 +25,7 @@ def HEAD(k, title, hint="", toggle=None, plain=False, label_only=False, off=Fals
     return {"k": k, "t": "head", "title": title, "hint": hint, "toggle": toggle, "plain": plain, "label_only": label_only, "off": off}
 
 
-PROJECT = [T("project", "Start from a saved document (optional, fills client and project info)", "source"),
+PROJECT = [T("project", "Start from an active project or a saved document (optional, fills client and project info)", "source"),
            T("project_title", "Project title"), T("project_ref", "Project reference")]
 CLIENT = [T("client", "Client", "client"), T("client_tax", "Tax or register number"), T("client_address", "Client address")]
 LANGS = ["en", "fr", "pt", "es"]
@@ -37,7 +37,7 @@ def NOTES(k):
 
 PROP = [
     HEAD("h_basics", "Client and basics", "Who the proposal is for, language and currency.", plain=True),
-    T("project", "Start from a saved document (optional, fills client and project info)", "source"),
+    T("project", "Start from an active project or a saved document (optional, fills client and project info)", "source"),
     *CLIENT,
     T("project_title", "Project title (saved with the proposal)"),
     T("lang", "Language of this document", "select", opts=LANGS, val="en"),
