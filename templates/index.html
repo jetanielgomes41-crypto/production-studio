@@ -82,8 +82,7 @@ nav button:disabled{opacity:.3}
     <button data-tab="doc" data-type="LSA" data-t>Agreement</button>
     <button data-tab="doc" data-type="AUD" data-t>Audio</button>
     <button data-tab="new" data-t>Invoice</button>
-    <button data-tab="inbox"><span data-t>Inbox</span><b id="ib_badge" style="color:var(--red);margin-left:4px"></b></button>
-    <button data-tab="archive" data-t>Archive</button>
+    <button data-tab="inbox"><span data-t>Invoice Archive</span><b id="ib_badge" style="color:var(--red);margin-left:4px"></b></button>
     <button data-tab="taxes" data-t>Taxes</button>
     <button data-tab="clients" data-t>Clients</button>
     <button data-tab="price" data-t>Price list</button>
@@ -160,9 +159,7 @@ nav button:disabled{opacity:.3}
    </div>
   </div>
  </div>
-</section>
-
-<section id="tab-archive" class="tab">
+<hr style="border:0;border-top:1px solid var(--shadow);margin:26px 0 18px">
  <div class="grid" style="grid-template-columns:minmax(380px,440px) 1fr">
   <div>
    <div class="card"><h2 id="ar_h" data-t>Add an invoice or expense</h2>
@@ -482,8 +479,7 @@ document.querySelectorAll("nav button").forEach(b => b.onclick = async () => {
   if (b.dataset.tab === "history") loadHistory();
   if (b.dataset.tab === "projects") { showProjectList(); loadDue(); }
   if (b.dataset.tab === "taxes") { await fillViesCountries(); loadTaxes(); }
-  if (b.dataset.tab === "inbox") { await loadMeta(); await loadProjects(); loadInbox(); }
-  if (b.dataset.tab === "archive") { await loadMeta(); if (!$("ar_cur").value) $("ar_cur").value = settings.default_currency || "EUR"; arDir(); runSearch(); }
+  if (b.dataset.tab === "inbox") { await loadMeta(); await loadProjects(); loadInbox(); if (!$("ar_cur").value) $("ar_cur").value = settings.default_currency || "EUR"; arDir(); runSearch(); }
   if (b.dataset.tab === "new") { await loadProjects(); }
   if (b.dataset.tab === "doc") openDoc(b.dataset.type);
   if (b.dataset.tab === "price") loadPrice();
@@ -1305,7 +1301,7 @@ $("pjp_del").onclick = async () => {
   if (!confirm(tr("Delete this project? Its invoices, documents and files stay where they are, only the project label is removed."))) return;
   await J("/api/project/" + $("pjp_id").value, null, "DELETE"); showProjectList();
 };
-$("pjp_inv").onclick = () => { document.querySelector('nav button[data-tab="archive"]').click(); setTimeout(() => { clearArchiveForm(); $("ar_project").value = $("pjp_id").value; $("ar_party").focus(); }, 50); };
+$("pjp_inv").onclick = () => { document.querySelector('nav button[data-tab="inbox"]').click(); setTimeout(() => { clearArchiveForm(); $("ar_project").value = $("pjp_id").value; $("ar_party").focus(); }, 50); };
 $("pjp_up").onclick = () => $("pjp_pick").click();
 $("pjp_pick").onchange = async e => {
   const f = e.target.files[0]; e.target.value = ""; if (!f) return;
@@ -1369,7 +1365,7 @@ $("ar_dir").onchange = arDir; $("ar_clear").onclick = () => { $("ar_date").value
 $("ar_project").onchange = () => { if ($("ar_project").value) $("ar_every").checked = false; };
 $("ar_every").onchange = () => { if ($("ar_every").checked) $("ar_project").value = ""; };
 async function editRecord(id) {
-  document.querySelector('nav button[data-tab="archive"]').click(); await loadMeta();
+  document.querySelector('nav button[data-tab="inbox"]').click(); await loadMeta();
   const r = await J("/api/record/" + id); if (r.error) { alert(r.error); return; }
   $("ar_id").value = r.id; $("ar_h").textContent = tr("Edit invoice or expense"); $("ar_dir").value = r.direction; arDir();
   $("ar_date").value = r.date; $("ar_party").value = r.party; $("ar_number").value = r.number; $("ar_amount").value = r.amount; $("ar_vat").value = r.vat || ""; $("ar_cur").value = r.currency;

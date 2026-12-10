@@ -2,6 +2,10 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V2.2.1
+Main: Inbox and Archive merged into one tab, Invoice Archive
+- One tab called Invoice Archive: the Inbox (drop, read, file) on top, the archive (add by hand, search, edit, folder) below. The separate Archive tab is gone. Nothing was removed from it.
+
 ## V2.2.0
 Main: Inbox tab that reads invoices by itself, with project filing
 - New Inbox tab (with a count of waiting files) between Invoice and Archive. Drop PDFs or photos anywhere on the window. The program reads each file: the Portuguese tax QR code, the Spanish tax QR codes, electronic invoice data inside the PDF, the Swiss QR-bill and the SEPA QR code, then the text of the PDF as a last resort. Whatever it finds fills the form: income or expense (income when your own tax number is the issuer), supplier or client, date, number, amount, currency, VAT.

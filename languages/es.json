@@ -764,6 +764,7 @@
   "This project is marked as finished or archived. File it there anyway?": "Este proyecto está marcado como terminado o archivado. ¿Archivar aquí de todos modos?",
   "Tick the complete ones": "Marcar los completos",
   "Tick the files to file first.": "Marque primero los archivos a archivar.",
-  "filed": "archivados"
+  "filed": "archivados",
+  "Invoice Archive": "Archivo de facturas"
  }
 }
