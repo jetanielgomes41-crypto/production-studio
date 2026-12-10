@@ -19,7 +19,7 @@ import webbrowser
 from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 
-from flask import Flask, jsonify, render_template, request, send_from_directory
+from flask import Flask, jsonify, render_template, request, send_from_directory, send_file
 
 if getattr(sys, "frozen", False):
     RES_DIR = sys._MEIPASS
@@ -30,7 +30,7 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "2.1.2"
+VERSION = "2.1.3"
 try:
     from build_info import BUILD
 except ImportError:
@@ -81,6 +81,7 @@ DOCS = os.path.join(APP_DIR, "documents")
 PRICE = os.path.join(APP_DIR, "pricelist")
 ARCHIVE = os.path.join(APP_DIR, "archive")
 EXPORTS = os.path.join(APP_DIR, "exports")
+INBOX = os.path.join(APP_DIR, "inbox")
 USER_LANGS = os.path.join(APP_DIR, "languages")
 USER_FONTS = os.path.join(APP_DIR, "fonts")
 BUNDLED_LANGS = os.path.join(RES_DIR, "languages")
@@ -273,7 +274,7 @@ DEFAULT_SETTINGS = {
     "default_tax_note": "", "account_holder": "", "bank_name": "", "iban": "", "bic": "", "payment_note": "",
     "setup_done": False, "issuer_region": "", "other_invoicing": True, "bills_swiss": False,
     "vat_registered": False, "vat_rates": "",
-    "reg_country": "", "entity_type": "", "vat_period": "quarterly", "tax_track_saft": True, "tax_start": "",
+    "reg_country": "", "entity_type": "", "vat_period": "quarterly", "tax_track_saft": True, "tax_start": "", "tab_order": "",
     "swiss_iban": "", "swiss_holder": "", "creditor_street": "", "creditor_house_num": "", "creditor_pcode": "", "creditor_city": "", "creditor_country": "CH",
     "file_pattern": "{number}_{client}", "tier_1": "Low", "tier_2": "Standard", "tier_3": "High",
 }
@@ -1033,7 +1034,7 @@ def doc_create(code):
 def open_api():
     body = request.get_json() or {}
     name = body.get("file")
-    base = {"documents": DOCS, "pricelist": PRICE, "languages": USER_LANGS, "fonts": USER_FONTS, "archive": ARCHIVE, "exports": EXPORTS}.get(body.get("dir"), OUT)
+    base = {"documents": DOCS, "pricelist": PRICE, "languages": USER_LANGS, "fonts": USER_FONTS, "archive": ARCHIVE, "exports": EXPORTS, "inbox": INBOX}.get(body.get("dir"), OUT)
     target = os.path.join(base, os.path.basename(name)) if name else base
     if not os.path.exists(target):
         return jsonify(error="File not found."), 404
@@ -1162,6 +1163,102 @@ def doc_link_api():
         except records.RecordError as e:
             return _fail(e)
     return jsonify(ok=True)
+
+
+# ---------- inbox: drop files here, then file them one by one (V2.1.3)
+INBOX_EXT = (".pdf", ".jpg", ".jpeg", ".png", ".heic", ".webp")
+
+
+def _inbox_path(name):
+    p = os.path.join(INBOX, os.path.basename(name or ""))
+    if not os.path.isfile(p):
+        raise records.RecordError("That file is no longer in the inbox.")
+    return p
+
+
+def _inbox_list():
+    os.makedirs(INBOX, exist_ok=True)
+    out = []
+    for fn in os.listdir(INBOX):
+        p = os.path.join(INBOX, fn)
+        if os.path.isfile(p) and fn.lower().endswith(INBOX_EXT) and not fn.startswith("."):
+            st = os.stat(p)
+            out.append({"name": fn, "size": st.st_size, "mtime": int(st.st_mtime)})
+    return sorted(out, key=lambda x: x["mtime"])
+
+
+@app.route("/api/inbox")
+def inbox_api():
+    return jsonify(files=_inbox_list(), folder=INBOX)
+
+
+@app.route("/api/inbox/upload", methods=["POST"])
+def inbox_upload():
+    d = request.get_json() or {}
+    os.makedirs(INBOX, exist_ok=True)
+    saved, skipped = [], []
+    with lock:
+        for f in d.get("files", []):
+            name = os.path.basename(str(f.get("name") or "file")).strip() or "file"
+            base, ext = os.path.splitext(name)
+            if ext.lower() not in INBOX_EXT:
+                skipped.append(name + ": only PDF and photos (jpg, png, heic, webp) are accepted.")
+                continue
+            try:
+                data = base64.b64decode(str(f.get("file_b64") or "").split(",")[-1])
+            except Exception:
+                skipped.append(name + ": could not read the file.")
+                continue
+            if not data or len(data) > records.MAX_FILE:
+                skipped.append(name + ": empty or larger than 40 MB.")
+                continue
+            n, target = 1, os.path.join(INBOX, name)
+            while os.path.exists(target):
+                n += 1
+                target = os.path.join(INBOX, "%s (%d)%s" % (base, n, ext))
+            with open(target, "wb") as fh:
+                fh.write(data)
+            saved.append(os.path.basename(target))
+    return jsonify(saved=saved, skipped=skipped, files=_inbox_list())
+
+
+@app.route("/inbox-file/<path:name>")
+def inbox_file(name):
+    try:
+        return send_file(_inbox_path(name), conditional=True)
+    except records.RecordError as e:
+        return _fail(e)
+
+
+@app.route("/api/inbox/file", methods=["POST"])
+def inbox_file_it():
+    d = request.get_json() or {}
+    with lock:
+        try:
+            p = _inbox_path(d.get("file"))
+            with open(p, "rb") as fh:
+                data = fh.read()
+            rec = records.add_record(d, data, os.path.basename(p), force=bool(d.get("force")), source="inbox")
+        except records.RecordError as e:
+            return _fail(e)
+        os.remove(p)
+    return jsonify(rec)
+
+
+@app.route("/api/inbox/discard", methods=["POST"])
+def inbox_discard():
+    d = request.get_json() or {}
+    with lock:
+        try:
+            p = _inbox_path(d.get("file"))
+        except records.RecordError as e:
+            return _fail(e)
+        dest = os.path.join(ARCHIVE, "_Removed", "_Inbox")
+        os.makedirs(dest, exist_ok=True)
+        base, ext = os.path.splitext(os.path.basename(p))
+        target = os.path.join(dest, "%s_%s%s" % (base, datetime.now().strftime("%Y%m%d-%H%M%S"), ext))
+        os.replace(p, target)
+    return jsonify(ok=True, files=_inbox_list())
 
 
 @app.route("/api/records", methods=["POST"])
@@ -1438,7 +1535,7 @@ def main():
     shown = False
     try:
         import webview
-        WINDOW["w"] = webview.create_window("Production Studio", url, width=1400, height=900, min_size=(1000, 650), maximized=True, background_color="#000000")
+        WINDOW["w"] = webview.create_window("Production Studio V" + VERSION, url, width=1400, height=900, min_size=(1000, 650), maximized=True, background_color="#000000")
         webview.start(gui="edgechromium" if os.name == "nt" else None)
         shown = True
     except Exception as e:

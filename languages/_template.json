@@ -719,6 +719,23 @@
   "No projects yet. Create one, or generate a proposal. Documents you made earlier are still in History.": "No projects yet. Create one, or generate a proposal. Documents you made earlier are still in History.",
   "Client (from your saved clients)": "Client (from your saved clients)",
   "Choose a client": "Choose a client",
-  "Choose a client. Add new clients in the Clients tab first.": "Choose a client. Add new clients in the Clients tab first."
+  "Choose a client. Add new clients in the Clients tab first.": "Choose a client. Add new clients in the Clients tab first.",
+  "Inbox": "Inbox",
+  "Drop invoices and receipts (PDF or photos) anywhere on this window, or add them here. They wait in the inbox until you file them. Click Use, check the details next to the file, then Save.": "Drop invoices and receipts (PDF or photos) anywhere on this window, or add them here. They wait in the inbox until you file them. Click Use, check the details next to the file, then Save.",
+  "Add files": "Add files",
+  "Open inbox folder": "Open inbox folder",
+  "File": "File",
+  "Size": "Size",
+  "File from the inbox:": "File from the inbox:",
+  "Not this one": "Not this one",
+  "Drop the files to add them to the Inbox": "Drop the files to add them to the Inbox",
+  "The inbox is empty.": "The inbox is empty.",
+  "Use": "Use",
+  "Discard": "Discard",
+  "Move this file out of the inbox? It is kept in the _Removed folder.": "Move this file out of the inbox? It is kept in the _Removed folder.",
+  "Adding...": "Adding...",
+  "added": "added",
+  "Drag the tabs at the top to put them in the order you like.": "Drag the tabs at the top to put them in the order you like.",
+  "Reset tab order": "Reset tab order"
  }
 }

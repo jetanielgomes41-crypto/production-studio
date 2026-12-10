@@ -70,7 +70,7 @@ nav button:disabled{opacity:.3}
 </head>
 <body>
 <header>
-  <svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><rect x="14.38" y="10.62" width="35.25" height="42.75" rx="2.25" fill="#FFFFFF"/><rect x="14.38" y="10.62" width="11.88" height="42.75" rx="2.25" fill="#1A1A1A"/><rect x="20.62" y="10.62" width="5.62" height="42.75" fill="#1A1A1A"/><g fill="#FFFFFF"><rect x="18.12" y="13.19" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="18.06" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="22.94" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="27.81" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="32.69" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="37.56" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="42.44" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="47.31" width="4.38" height="3.5" rx="0.6"/></g><g fill="#B8B8B8"><rect x="30" y="18.75" width="16.5" height="2.5" rx="1.25"/><rect x="30" y="25" width="11.5" height="2.5" rx="1.25"/><rect x="30" y="31.25" width="16.5" height="2.5" rx="1.25"/><rect x="30" y="37.5" width="11.5" height="2.5" rx="1.25"/><rect x="30" y="43.75" width="16.5" height="2.5" rx="1.25"/></g><circle class="dot" cx="45.62" cy="13.75" r="5.62" fill="#FF0000" stroke="#000000" stroke-width="1.62"/></svg><h1>PRODUCTION STUDIO</h1><span class="tag" data-t>Documents and invoices</span>
+  <svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><rect x="14.38" y="10.62" width="35.25" height="42.75" rx="2.25" fill="#FFFFFF"/><rect x="14.38" y="10.62" width="11.88" height="42.75" rx="2.25" fill="#1A1A1A"/><rect x="20.62" y="10.62" width="5.62" height="42.75" fill="#1A1A1A"/><g fill="#FFFFFF"><rect x="18.12" y="13.19" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="18.06" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="22.94" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="27.81" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="32.69" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="37.56" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="42.44" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="47.31" width="4.38" height="3.5" rx="0.6"/></g><g fill="#B8B8B8"><rect x="30" y="18.75" width="16.5" height="2.5" rx="1.25"/><rect x="30" y="25" width="11.5" height="2.5" rx="1.25"/><rect x="30" y="31.25" width="16.5" height="2.5" rx="1.25"/><rect x="30" y="37.5" width="11.5" height="2.5" rx="1.25"/><rect x="30" y="43.75" width="16.5" height="2.5" rx="1.25"/></g><circle class="dot" cx="45.62" cy="13.75" r="5.62" fill="#FF0000" stroke="#000000" stroke-width="1.62"/></svg><h1>PRODUCTION STUDIO</h1><span class="tag"><span data-t>Documents and invoices</span><br><b id="hdr_ver" style="color:var(--red)"></b></span>
   <nav>
     <button class="on" data-tab="projects" data-t>Projects</button>
     <button data-tab="setup" data-t>Setup</button>
@@ -91,6 +91,7 @@ nav button:disabled{opacity:.3}
     <button data-tab="help" data-t>Help</button>
   </nav>
 </header>
+<div id="drop_ov" style="display:none;position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.82);border:4px dashed var(--red);align-items:center;justify-content:center;font-size:26px;color:#fff;pointer-events:none"><span data-t>Drop the files to add them to the Inbox</span></div>
 <main>
 <datalist id="cur_list"></datalist><datalist id="client_names"></datalist>
 
@@ -130,6 +131,12 @@ nav button:disabled{opacity:.3}
 </section>
 
 <section id="tab-archive" class="tab">
+ <div class="card" id="ib_card"><h2 data-t>Inbox</h2>
+  <p class="hint" data-t>Drop invoices and receipts (PDF or photos) anywhere on this window, or add them here. They wait in the inbox until you file them. Click Use, check the details next to the file, then Save.</p>
+  <div class="actions"><button class="btn" id="ib_add" data-t>Add files</button><input type="file" id="ib_pick" multiple accept=".pdf,.jpg,.jpeg,.png,.heic,.webp" style="display:none"><button class="ghost" id="ib_folder" data-t>Open inbox folder</button><span class="msg" id="ib_msg"></span></div>
+  <div style="overflow-x:auto"><table><thead><tr><th data-t>File</th><th class="r" data-t>Size</th><th></th></tr></thead><tbody id="ib_rows"></tbody></table></div>
+  <div id="ib_prev_box" style="display:none;margin-top:10px"><div class="hint" id="ib_prev_name"></div><iframe id="ib_prev" style="width:100%;height:560px;border:1px solid var(--shadow);background:#222"></iframe></div>
+ </div>
  <div class="grid" style="grid-template-columns:minmax(380px,440px) 1fr">
   <div>
    <div class="card"><h2 id="ar_h" data-t>Add an invoice or expense</h2>
@@ -142,6 +149,7 @@ nav button:disabled{opacity:.3}
     <div class="row"><div><label data-t>Project (optional)</label><select id="ar_project"></select></div></div>
     <div class="row"><label class="chk"><input type="checkbox" id="ar_every"><span data-t>Everyday cost (not part of a production)</span></label></div>
     <div class="row"><div><label data-t>Note</label><input id="ar_desc"></div></div>
+    <div class="row" id="ar_inbox_note" style="display:none"><div class="hint"><span data-t>File from the inbox:</span> <b id="ar_inbox_name"></b> <button class="ghost" id="ar_inbox_clear" style="padding:2px 8px" data-t>Not this one</button></div></div>
     <div class="row"><div><label data-t>File (PDF or photo of the invoice or receipt)</label><input type="file" id="ar_file" accept=".pdf,.jpg,.jpeg,.png,.heic,.webp"></div></div>
     <div class="actions"><button class="btn" id="ar_save" data-t>Save</button><button class="ghost" id="ar_clear" data-t>Clear</button><span class="msg" id="ar_msg"></span></div>
    </div>
@@ -388,6 +396,7 @@ nav button:disabled{opacity:.3}
 
 <section id="tab-settings" class="tab">
  <div style="max-width:900px">
+  <div class="card"><div class="actions"><span class="hint" data-t>Drag the tabs at the top to put them in the order you like.</span><button class="ghost" id="tab_reset" data-t>Reset tab order</button></div></div>
   <div id="setup_host"></div>
   <div class="card"><div class="actions"><button class="btn" id="s_save" data-t>Save settings</button><span class="msg" id="s_msg"></span></div></div>
   <div id="s_form"></div>
@@ -448,7 +457,7 @@ document.querySelectorAll("nav button").forEach(b => b.onclick = async () => {
   if (b.dataset.tab === "history") loadHistory();
   if (b.dataset.tab === "projects") { showProjectList(); loadDue(); }
   if (b.dataset.tab === "taxes") { await fillViesCountries(); loadTaxes(); }
-  if (b.dataset.tab === "archive") { await loadMeta(); if (!$("ar_cur").value) $("ar_cur").value = settings.default_currency || "EUR"; arDir(); runSearch(); }
+  if (b.dataset.tab === "archive") { loadInbox(); await loadMeta(); if (!$("ar_cur").value) $("ar_cur").value = settings.default_currency || "EUR"; arDir(); runSearch(); }
   if (b.dataset.tab === "new") { await loadProjects(); }
   if (b.dataset.tab === "doc") openDoc(b.dataset.type);
   if (b.dataset.tab === "price") loadPrice();
@@ -727,6 +736,31 @@ function gate() {
   placeSetup();
 }
 // Setup is a tab only until the first save. After that it lives at the top of Settings.
+// Tabs can be dragged into any order. The order is kept in the settings.
+const tabKey = b => b.dataset.type ? "doc:" + b.dataset.type : b.dataset.tab;
+function applyTabOrder() {
+  const nav = document.querySelector("nav"), btns = [...nav.querySelectorAll("button")], saved = String(settings.tab_order || "").split(",").filter(Boolean);
+  const byKey = Object.fromEntries(btns.map(b => [tabKey(b), b]));
+  const order = saved.filter(k => byKey[k]).concat(btns.map(tabKey).filter(k => !saved.includes(k)));
+  order.forEach(k => nav.appendChild(byKey[k]));
+}
+function setupTabDrag() {
+  const nav = document.querySelector("nav"); let drag = null;
+  nav.querySelectorAll("button").forEach(b => {
+    b.draggable = true;
+    b.addEventListener("dragstart", e => { drag = b; e.dataTransfer.setData("text/plain", tabKey(b)); e.dataTransfer.effectAllowed = "move"; b.style.opacity = ".4"; });
+    b.addEventListener("dragend", () => { b.style.opacity = ""; nav.querySelectorAll("button").forEach(x => x.style.outline = ""); });
+    b.addEventListener("dragover", e => { if (drag && drag !== b) { e.preventDefault(); b.style.outline = "1px solid var(--red)"; } });
+    b.addEventListener("dragleave", () => { b.style.outline = ""; });
+    b.addEventListener("drop", async e => {
+      if (!drag || drag === b) return; e.preventDefault(); e.stopPropagation(); b.style.outline = "";
+      const before = drag.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? b.nextSibling : b; nav.insertBefore(drag, before); drag = null;
+      const order = [...nav.querySelectorAll("button")].map(tabKey).join(",");
+      settings.tab_order = order; await J("/api/settings", {tab_order: order});
+    });
+  });
+}
+$("tab_reset").onclick = async () => { settings.tab_order = ""; await J("/api/settings", {tab_order: ""}); location.reload(); };
 function placeSetup() {
   const done = !!settings.setup_done, nav = document.querySelector('nav button[data-tab="setup"]'), inner = $("tab-setup").firstElementChild || $("setup_host").firstElementChild;
   nav.style.display = done ? "none" : "";
@@ -1319,14 +1353,62 @@ $("ar_save").onclick = async () => {
   const body = {direction: $("ar_dir").value, date: $("ar_date").value, party: $("ar_party").value, number: $("ar_number").value, amount: $("ar_amount").value, vat: $("ar_vat").value, currency: $("ar_cur").value,
     category: $("ar_cat").value, project_id: $("ar_project").value, everyday: $("ar_every").checked, description: $("ar_desc").value};
   if (f) { body.file_b64 = await readB64(f); body.filename = f.name; }
-  let r = await J(id ? "/api/record/" + id : "/api/records", body);
-  if (r.error && r.duplicate && !id && confirm(tr("This file is already filed. Save it again anyway?"))) { body.force = true; r = await J("/api/records", body); }
+  const fromInbox = INBOXSEL && !id && !f, url = id ? "/api/record/" + id : (fromInbox ? "/api/inbox/file" : "/api/records");
+  if (fromInbox) body.file = INBOXSEL;
+  let r = await J(url, body);
+  if (r.error && r.duplicate && !id && confirm(tr("This file is already filed. Save it again anyway?"))) { body.force = true; r = await J(url, body); }
   if (r.error) { $("ar_msg").className = "msg err"; $("ar_msg").textContent = r.error; return; }
   const keepDate = $("ar_date").value, keepCur = $("ar_cur").value, keepProj = $("ar_project").value;
   clearArchiveForm(); $("ar_date").value = keepDate; $("ar_cur").value = keepCur; $("ar_project").value = keepProj;
   $("ar_msg").className = "msg"; $("ar_msg").textContent = tr("Saved.") + (r.file ? "" : " " + tr("No file attached yet."));
   await loadMeta(); await loadProjects(); runSearch();
+  if (fromInbox) { INBOXSEL = ""; await loadInbox(true); }
 };
+
+// --- inbox (V2.1.3)
+let INBOXSEL = "", INBOXFILES = [];
+const kb = n => n > 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
+function inboxSelect(name) {
+  INBOXSEL = name || "";
+  $("ar_inbox_note").style.display = name ? "" : "none"; $("ar_inbox_name").textContent = name || "";
+  $("ib_prev_box").style.display = name ? "" : "none";
+  if (name) { $("ib_prev").src = "/inbox-file/" + encodeURIComponent(name); $("ib_prev_name").textContent = name; $("ar_file").value = ""; $("ar_h").scrollIntoView && $("ar_h").scrollIntoView(); } else $("ib_prev").removeAttribute("src");
+}
+async function loadInbox(pickNext) {
+  const r = await J("/api/inbox"); INBOXFILES = r.files;
+  $("ib_rows").innerHTML = r.files.length ? "" : '<tr><td colspan="3" class="hint">' + esc(tr("The inbox is empty.")) + '</td></tr>';
+  r.files.forEach(f => {
+    const row = el("tr"); if (f.name === INBOXSEL) row.style.background = "#1a0000";
+    row.innerHTML = '<td>' + esc(f.name) + '</td><td class="r">' + kb(f.size) + '</td><td></td>';
+    const act = el("div", "actions"), b1 = el("button", "ghost"), b2 = el("button", "ghost");
+    b1.textContent = tr("Use"); b1.style.padding = "4px 10px"; b1.onclick = () => { inboxSelect(f.name); loadInbox(); };
+    b2.textContent = tr("Discard"); b2.style.padding = "4px 10px"; b2.onclick = async () => { if (!confirm(tr("Move this file out of the inbox? It is kept in the _Removed folder."))) return; await J("/api/inbox/discard", {file: f.name}); if (INBOXSEL === f.name) inboxSelect(""); loadInbox(); };
+    act.append(b1, b2); row.children[2].appendChild(act); $("ib_rows").appendChild(row);
+  });
+  if (INBOXSEL && !r.files.some(f => f.name === INBOXSEL)) inboxSelect("");
+  if (pickNext && !INBOXSEL && r.files.length) inboxSelect(r.files[0].name);
+}
+$("ar_inbox_clear").onclick = e => { e.preventDefault(); inboxSelect(""); loadInbox(); };
+$("ib_folder").onclick = () => openFile(null, "inbox");
+$("ib_add").onclick = () => $("ib_pick").click();
+async function inboxUpload(fileList) {
+  const files = [...fileList]; if (!files.length) return;
+  $("ib_msg").className = "msg"; $("ib_msg").textContent = tr("Adding...");
+  const body = {files: []}; for (const f of files) body.files.push({name: f.name, file_b64: await readB64(f)});
+  const r = await J("/api/inbox/upload", body);
+  if (r.error) { $("ib_msg").className = "msg err"; $("ib_msg").textContent = r.error; return; }
+  document.querySelector('nav button[data-tab="archive"]').click();
+  $("ib_msg").className = r.skipped.length ? "msg err" : "msg"; $("ib_msg").textContent = r.saved.length + " " + tr("added") + (r.skipped.length ? "  |  " + r.skipped.join("  |  ") : "");
+  await loadInbox(!INBOXSEL);
+}
+$("ib_pick").onchange = async () => { await inboxUpload($("ib_pick").files); $("ib_pick").value = ""; };
+let dragDepth = 0; const isFiles = e => e.dataTransfer && [...(e.dataTransfer.types || [])].includes("Files");
+window.addEventListener("dragenter", e => { if (!isFiles(e)) return; e.preventDefault(); dragDepth++; $("drop_ov").style.display = "flex"; });
+window.addEventListener("dragover", e => { if (isFiles(e)) e.preventDefault(); });
+window.addEventListener("dragleave", e => { if (!isFiles(e)) return; dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) $("drop_ov").style.display = "none"; });
+window.addEventListener("drop", e => { if (!isFiles(e)) return; if (e.target && e.target.type === "file") { dragDepth = 0; $("drop_ov").style.display = "none"; return; }
+  e.preventDefault(); dragDepth = 0; $("drop_ov").style.display = "none"; if (settings.setup_done) inboxUpload(e.dataTransfer.files); });
+setInterval(() => { if ($("tab-archive").classList.contains("on") && !document.hidden) loadInbox(); }, 5000);
 
 // --- search
 let srTimer = null;
@@ -1473,10 +1555,10 @@ window.addEventListener("drop", e => {
   clients = await J("/api/clients"); renderClients();
   $("cur_list").innerHTML = DT.currencies.map(c => `<option value="${c}">`).join("");
   document.documentElement.style.setProperty("--red", "#" + String(settings.color_accent || "C8102E").replace("#", ""));
-  const ver = await J("/api/version"); $("ver_line").textContent = "Version " + ver.version + (ver.update ? "  |  " + ver.update : "") + (ver.files.length ? "  |  " + ver.files.join(", ") : "");
+  const ver = await J("/api/version"); $("hdr_ver").textContent = "V" + ver.version; document.title = "Production Studio V" + ver.version; $("ver_line").textContent = "Version " + ver.version + (ver.update ? "  |  " + ver.update : "") + (ver.files.length ? "  |  " + ver.files.join(", ") : "");
   await loadLang(settings.ui_lang); await loadSettings(); showFonts(); await resetForm(); await loadProjects(); await loadMeta(); gate();
   if (settings.setup_done) { showProjectList(); loadDue(); }
-  fitScreen();
+  applyTabOrder(); setupTabDrag(); fitScreen();
 })();
 // Scale the whole interface to the window width so it reads well on small laptops and large screens.
 function fitScreen() { const w = window.innerWidth || 1500; document.body.style.zoom = String(Math.max(0.85, Math.min(1.5, w / 1500)).toFixed(2)); }

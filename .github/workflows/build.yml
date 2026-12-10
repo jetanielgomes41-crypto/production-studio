@@ -43,12 +43,12 @@ jobs:
       - name: Stamp the build
         run: python tools/stamp.py
       - name: Build
-        run: python -m PyInstaller --noconfirm --onefile --noconsole --name ProductionStudio --icon icon.ico --add-data "templates;templates" --add-data "static;static" --add-data "languages;languages" --collect-all qrbill --collect-all segno --collect-all svglib --collect-all reportlab --collect-all certifi --collect-all docx --collect-all openpyxl --collect-all webview --hidden-import truststore --hidden-import studio --hidden-import build_info app.py
+        run: python -m PyInstaller --noconfirm --onefile --noconsole --name ProductionStudio --icon icon.ico --version-file version_info.txt --add-data "templates;templates" --add-data "static;static" --add-data "languages;languages" --collect-all qrbill --collect-all segno --collect-all svglib --collect-all reportlab --collect-all certifi --collect-all docx --collect-all openpyxl --collect-all webview --hidden-import truststore --hidden-import studio --hidden-import build_info app.py
       - name: Build the installer
         continue-on-error: true
         run: |
           choco install innosetup -y --no-progress
-          "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" ProductionStudio.iss
+          MSYS2_ARG_CONV_EXCL="*" "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" "/DMyVer=${VER}" ProductionStudio.iss
       - name: Put the files in one folder and zip its contents
         run: |
           mkdir stage

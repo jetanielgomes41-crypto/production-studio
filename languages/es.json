@@ -719,6 +719,23 @@
   "No projects yet. Create one, or generate a proposal. Documents you made earlier are still in History.": "Aún no hay proyectos. Cree uno o genere una propuesta. Los documentos creados antes siguen en el Historial.",
   "Client (from your saved clients)": "Cliente (de sus clientes guardados)",
   "Choose a client": "Elegir un cliente",
-  "Choose a client. Add new clients in the Clients tab first.": "Elija un cliente. Añada primero los nuevos clientes en la pestaña Clientes."
+  "Choose a client. Add new clients in the Clients tab first.": "Elija un cliente. Añada primero los nuevos clientes en la pestaña Clientes.",
+  "Inbox": "Bandeja de entrada",
+  "Drop invoices and receipts (PDF or photos) anywhere on this window, or add them here. They wait in the inbox until you file them. Click Use, check the details next to the file, then Save.": "Suelte facturas y recibos (PDF o fotos) en cualquier parte de esta ventana, o añádalos aquí. Esperan en la bandeja hasta que los archive. Pulse Usar, compruebe los datos junto al archivo y luego Guardar.",
+  "Add files": "Añadir archivos",
+  "Open inbox folder": "Abrir carpeta de la bandeja",
+  "File": "Archivo",
+  "Size": "Tamaño",
+  "File from the inbox:": "Archivo de la bandeja:",
+  "Not this one": "Este no",
+  "Drop the files to add them to the Inbox": "Suelte los archivos para añadirlos a la bandeja",
+  "The inbox is empty.": "La bandeja está vacía.",
+  "Use": "Usar",
+  "Discard": "Descartar",
+  "Move this file out of the inbox? It is kept in the _Removed folder.": "¿Sacar este archivo de la bandeja? Se conserva en la carpeta _Removed.",
+  "Adding...": "Añadiendo...",
+  "added": "añadido(s)",
+  "Drag the tabs at the top to put them in the order you like.": "Arrastre las pestañas de arriba para ponerlas en el orden que quiera.",
+  "Reset tab order": "Restablecer el orden de las pestañas"
  }
 }

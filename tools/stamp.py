@@ -10,3 +10,25 @@ with open(os.path.join(here, "build_info.py"), "w", encoding="utf-8") as f:
 with open(os.path.join(here, "BUILD.txt"), "w", encoding="utf-8") as f:
     f.write(stamp + "\n")
 print("build", stamp)
+
+# Windows version resource: the file description shows when you hover the program or a pinned icon.
+import re
+ver = re.search(r'^VERSION = "(.*)"', open(os.path.join(here, "studio.py"), encoding="utf-8").read(), re.M).group(1)
+nums = (tuple(int(x) for x in re.findall(r"\d+", ver)) + (0, 0, 0, 0))[:4]
+with open(os.path.join(here, "version_info.txt"), "w", encoding="utf-8") as f:
+    f.write("""VSVersionInfo(
+  ffi=FixedFileInfo(filevers=%s, prodvers=%s, mask=0x3f, flags=0x0, OS=0x40004, fileType=0x1, subtype=0x0, date=(0, 0)),
+  kids=[
+    StringFileInfo([StringTable('040904B0', [
+      StringStruct('CompanyName', 'Eiger Visuals'),
+      StringStruct('FileDescription', 'Production Studio V%s'),
+      StringStruct('FileVersion', '%s'),
+      StringStruct('InternalName', 'ProductionStudio'),
+      StringStruct('OriginalFilename', 'ProductionStudio.exe'),
+      StringStruct('ProductName', 'Production Studio V%s'),
+      StringStruct('ProductVersion', '%s')])]),
+    VarFileInfo([VarStruct('Translation', [1033, 1200])])
+  ]
+)
+""" % (nums, nums, ver, ver, ver, ver))
+print("version", ver)

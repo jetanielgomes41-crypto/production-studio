@@ -719,6 +719,23 @@
   "No projects yet. Create one, or generate a proposal. Documents you made earlier are still in History.": "Aucun projet pour l'instant. Créez-en un ou générez une proposition. Les documents créés avant sont toujours dans l'Historique.",
   "Client (from your saved clients)": "Client (parmi vos clients enregistrés)",
   "Choose a client": "Choisir un client",
-  "Choose a client. Add new clients in the Clients tab first.": "Choisissez un client. Ajoutez d'abord les nouveaux clients dans l'onglet Clients."
+  "Choose a client. Add new clients in the Clients tab first.": "Choisissez un client. Ajoutez d'abord les nouveaux clients dans l'onglet Clients.",
+  "Inbox": "Boîte de réception",
+  "Drop invoices and receipts (PDF or photos) anywhere on this window, or add them here. They wait in the inbox until you file them. Click Use, check the details next to the file, then Save.": "Déposez factures et reçus (PDF ou photos) n'importe où dans cette fenêtre, ou ajoutez-les ici. Ils attendent dans la boîte de réception jusqu'à leur classement. Cliquez sur Utiliser, vérifiez les détails à côté du fichier, puis Enregistrer.",
+  "Add files": "Ajouter des fichiers",
+  "Open inbox folder": "Ouvrir le dossier de la boîte",
+  "File": "Fichier",
+  "Size": "Taille",
+  "File from the inbox:": "Fichier de la boîte de réception :",
+  "Not this one": "Pas celui-ci",
+  "Drop the files to add them to the Inbox": "Déposez les fichiers pour les ajouter à la boîte de réception",
+  "The inbox is empty.": "La boîte de réception est vide.",
+  "Use": "Utiliser",
+  "Discard": "Écarter",
+  "Move this file out of the inbox? It is kept in the _Removed folder.": "Retirer ce fichier de la boîte de réception ? Il est conservé dans le dossier _Removed.",
+  "Adding...": "Ajout...",
+  "added": "ajouté(s)",
+  "Drag the tabs at the top to put them in the order you like.": "Faites glisser les onglets du haut pour les mettre dans l'ordre souhaité.",
+  "Reset tab order": "Rétablir l'ordre des onglets"
  }
 }

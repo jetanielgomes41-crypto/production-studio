@@ -2,6 +2,13 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V2.1.3
+Main: Inbox with drag and drop, draggable tabs, version in the header and on the icons
+- Inbox in the Archive tab: drop invoices and receipts (PDF or photos) anywhere on the window, or use Add files. They wait in an inbox folder next to your data. Click Use to see the file next to the form, fill in the details and Save: the file is filed in the archive and leaves the inbox. Discard moves a file to _Removed. The program does not read the invoices by itself yet (planned for a later version).
+- Tabs can be dragged into any order. The order is saved. Settings has a button to reset it.
+- The version shows in the header, in the window title, in the Windows file description (hover the program or a pinned icon) and in the tooltip of the desktop and Start menu shortcuts.
+- Install: full Windows download needed once for the version on the icons. The rest works through the UPDATE zip.
+
 ## V2.1.2
 Main: Projects first, Setup inside Settings, maximized window
 - The program opens on Projects. Tab order: Projects, Proposal, Call sheet, Shotlist, Report, Release, Agreement, Audio, Invoice, Archive, Taxes, Clients, Price list, History, Settings, Help. Invoice is the last step of the production flow.

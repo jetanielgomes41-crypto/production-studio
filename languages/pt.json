@@ -719,6 +719,23 @@
   "No projects yet. Create one, or generate a proposal. Documents you made earlier are still in History.": "Ainda sem projetos. Crie um ou gere uma proposta. Os documentos criados antes continuam no Histórico.",
   "Client (from your saved clients)": "Cliente (entre os seus clientes guardados)",
   "Choose a client": "Escolher um cliente",
-  "Choose a client. Add new clients in the Clients tab first.": "Escolha um cliente. Adicione primeiro os novos clientes no separador Clientes."
+  "Choose a client. Add new clients in the Clients tab first.": "Escolha um cliente. Adicione primeiro os novos clientes no separador Clientes.",
+  "Inbox": "Caixa de entrada",
+  "Drop invoices and receipts (PDF or photos) anywhere on this window, or add them here. They wait in the inbox until you file them. Click Use, check the details next to the file, then Save.": "Largue faturas e recibos (PDF ou fotos) em qualquer parte desta janela, ou adicione-os aqui. Ficam na caixa de entrada até os arquivar. Clique em Usar, confirme os dados junto ao ficheiro e depois em Guardar.",
+  "Add files": "Adicionar ficheiros",
+  "Open inbox folder": "Abrir pasta da caixa de entrada",
+  "File": "Ficheiro",
+  "Size": "Tamanho",
+  "File from the inbox:": "Ficheiro da caixa de entrada:",
+  "Not this one": "Não este",
+  "Drop the files to add them to the Inbox": "Largue os ficheiros para os adicionar à caixa de entrada",
+  "The inbox is empty.": "A caixa de entrada está vazia.",
+  "Use": "Usar",
+  "Discard": "Descartar",
+  "Move this file out of the inbox? It is kept in the _Removed folder.": "Retirar este ficheiro da caixa de entrada? Fica guardado na pasta _Removed.",
+  "Adding...": "A adicionar...",
+  "added": "adicionado(s)",
+  "Drag the tabs at the top to put them in the order you like.": "Arraste os separadores do topo para os pôr na ordem que quiser.",
+  "Reset tab order": "Repor a ordem dos separadores"
  }
 }
