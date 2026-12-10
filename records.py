@@ -233,7 +233,8 @@ def _clean(d, existing=None):
     return {"direction": direction, "date": parse_date(d.get("date")), "party": party,
             "number": str(d.get("number", "")).strip(), "amount": str(parse_amount(d.get("amount"))), "currency": cur,
             "category": cat, "project_id": pid, "everyday": bool(d.get("everyday")) and not pid,
-            "description": str(d.get("description", "")).strip(), "vat": _vat(d.get("vat"), parse_amount(d.get("amount")))}
+            "description": str(d.get("description", "")).strip(), "vat": _vat(d.get("vat"), parse_amount(d.get("amount"))),
+            "party_tax": re.sub(r"[\s.\-]", "", str(d.get("party_tax", "") or "")).upper()[:20]}
 
 
 def add_record(d, file_bytes=None, filename="", force=False, source="upload", ref=""):

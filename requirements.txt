@@ -9,3 +9,6 @@ python-docx
 openpyxl
 truststore
 segno
+pypdfium2
+zxing-cpp
+pillow

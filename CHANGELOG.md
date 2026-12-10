@@ -2,6 +2,16 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V2.2.0
+Main: Inbox tab that reads invoices by itself, with project filing
+- New Inbox tab (with a count of waiting files) between Invoice and Archive. Drop PDFs or photos anywhere on the window. The program reads each file: the Portuguese tax QR code, the Spanish tax QR codes, electronic invoice data inside the PDF, the Swiss QR-bill and the SEPA QR code, then the text of the PDF as a last resort. Whatever it finds fills the form: income or expense (income when your own tax number is the issuer), supplier or client, date, number, amount, currency, VAT.
+- The list shows each file with a Complete or Check mark. Click a file to see it next to its form. Tick the complete ones and file them all at once into a project, or file them one by one. Duplicates are refused and reported per file.
+- A tax number with no name can be looked up in the EU VAT database (VIES), only when you press the button. Names from earlier records with the same tax number are filled in by themselves.
+- Every expense and income can be linked to a project. Project lists are grouped Ongoing, Done, Archived, and filing into a finished or archived project asks first.
+- Folders stay as in Production Studio: Clients/<name>/<year> and Suppliers/<name>/<year>.
+- Install: full download needed once (new reading libraries). Later updates work through the UPDATE zip, which now also carries readers.py.
+- Not yet (next stages): Suppliers and clients list, Check archive, undo history.
+
 ## V2.1.3
 Main: Inbox with drag and drop, draggable tabs, version in the header and on the icons
 - Inbox in the Archive tab: drop invoices and receipts (PDF or photos) anywhere on the window, or use Add files. They wait in an inbox folder next to your data. Click Use to see the file next to the form, fill in the details and Save: the file is filed in the archive and leaves the inbox. Discard moves a file to _Removed. The program does not read the invoices by itself yet (planned for a later version).

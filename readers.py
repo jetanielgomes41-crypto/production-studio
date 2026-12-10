@@ -1,0 +1,409 @@
+"""Reads invoice data out of a PDF or image.
+
+Order of trust:
+1. Portuguese AT QR code (Portaria 195/2020): NIFs, date, number, ATCUD, VAT, total.
+   Spanish VeriFactu and TicketBAI QR codes: issuer NIF, number, date, total.
+2. Factur-X / ZUGFeRD / XRechnung XML embedded in the PDF.
+3. Swiss QR-bill (creditor, amount, currency, Swico billing info with invoice number, date and UID).
+4. EPC / GiroCode QR (SEPA transfer: beneficiary, amount).
+5. Text of the PDF (guesses that must be checked).
+Scans without text and without a QR code are not read: the fields are filled by hand.
+"""
+import io
+import os
+import re
+import threading
+import xml.etree.ElementTree as ET
+from datetime import date
+from decimal import Decimal, InvalidOperation
+
+
+def _d(v):
+    try:
+        return str(Decimal(str(v).replace(",", ".")).quantize(Decimal("0.01")))
+    except (InvalidOperation, ValueError):
+        return ""
+
+
+# ---------------------------------------------------------------- QR codes
+
+def qr_texts_from_images(images):
+    try:
+        import zxingcpp
+    except ImportError:
+        return []
+    out = []
+    for im in images:
+        for scale in (1.0, 1.6):
+            try:
+                img = im if scale == 1.0 else im.resize((int(im.width * scale), int(im.height * scale)))
+                found = zxingcpp.read_barcodes(img)
+            except Exception:
+                found = []
+            texts = [b.text for b in found if getattr(b, "text", "")]
+            for t in texts:
+                if t not in out:
+                    out.append(t)
+            if texts:
+                break
+    return out
+
+
+# PDFium is not thread-safe: two pages opened at the same time (the preview and the reader, or several
+# preview pages) can fail at random. Every PDFium call in the program goes through this lock.
+PDF_LOCK = threading.RLock()
+
+
+def pdf_page_images(raw, max_pages=3, dpi=220):
+    try:
+        import pypdfium2 as pdfium
+    except ImportError:
+        return []
+    imgs = []
+    try:
+        with PDF_LOCK:
+            pdf = pdfium.PdfDocument(raw)
+            try:
+                n = len(pdf)
+                idx = list(range(min(n, max_pages - 1)))
+                if n - 1 not in idx:
+                    idx.append(n - 1)            # the AT QR code is often on the last page
+                for i in idx:
+                    page = pdf[i]
+                    bm = page.render(scale=dpi / 72)
+                    imgs.append(bm.to_pil().convert("L"))     # convert makes its own copy
+                    bm.close()
+                    page.close()
+            finally:
+                pdf.close()
+    except Exception:
+        pass
+    return imgs
+
+
+def parse_at_qr(text):
+    if not re.match(r"^A:\d{9}\*B:", text or ""):
+        return None
+    f = {}
+    for part in text.split("*"):
+        if ":" in part:
+            k, v = part.split(":", 1)
+            f[k] = v
+    out = {"source": "at_qr", "issuer_tax": f.get("A", ""), "buyer_tax": f.get("B", ""), "buyer_country": f.get("C", ""),
+           "doc_type": f.get("D", ""), "number": f.get("G", ""), "atcud": f.get("H", ""), "currency": "EUR"}
+    if re.fullmatch(r"\d{8}", f.get("F", "")):
+        out["doc_date"] = f"{f['F'][:4]}-{f['F'][4:6]}-{f['F'][6:]}"
+    if f.get("O"):
+        out["total"] = _d(f["O"])
+    if f.get("N"):
+        out["vat"] = _d(f["N"])
+    if f.get("B") in ("999999990", "999999999"):
+        out["buyer_tax"] = ""              # final consumer
+    out["cancelled"] = f.get("E") == "A"
+    return out
+
+
+def _query(text):
+    from urllib.parse import parse_qs, urlparse
+    try:
+        u = urlparse(text.strip())
+    except ValueError:
+        return None, {}
+    return u, {k: v[0] for k, v in parse_qs(u.query).items() if v}
+
+
+def parse_verifactu(text):
+    """Spain, VeriFactu QR (Agencia Tributaria): issuer NIF, invoice number, date and total."""
+    if "agenciatributaria" not in (text or "") or "nif=" not in text:
+        return None
+    _, q = _query(text)
+    out = {"source": "es_qr", "issuer_tax": "ES" + q.get("nif", "").strip().upper(), "number": q.get("numserie", "").strip(), "currency": "EUR"}
+    m = re.fullmatch(r"(\d{2})-(\d{2})-(\d{4})", q.get("fecha", "").strip())
+    if m:
+        out["doc_date"] = f"{m.group(3)}-{m.group(2)}-{m.group(1)}"
+    if q.get("importe"):
+        out["total"] = _d(q["importe"])
+    return out
+
+
+def parse_ticketbai(text):
+    """Spain, Basque Country TicketBAI QR: issuer NIF and date from the TBAI code, series, number and total."""
+    if "TBAI-" not in (text or ""):
+        return None
+    _, q = _query(text)
+    m = re.match(r"TBAI-([0-9A-Z]{9})-(\d{2})(\d{2})(\d{2})-", q.get("id", ""))
+    if not m:
+        return None
+    out = {"source": "es_qr", "issuer_tax": "ES" + m.group(1), "doc_date": f"20{m.group(4)}-{m.group(3)}-{m.group(2)}", "currency": "EUR"}
+    num = " ".join(x for x in (q.get("s", "").strip(), q.get("nf", "").strip()) if x)
+    if num:
+        out["number"] = num
+    if q.get("i"):
+        out["total"] = _d(q["i"])
+    return out
+
+
+def parse_swiss_qr(text):
+    lines = (text or "").replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    if len(lines) < 31 or lines[0] != "SPC":
+        return None
+    g = lambda i: lines[i].strip() if i < len(lines) else ""
+    # 0 SPC, 3 IBAN, 5 creditor name, 18 amount, 19 currency, 27 ref type, 28 reference, 29 message, 30 EPD, 31 billing info
+    out = {"source": "swiss_qr", "party_name": g(5), "issuer_iban": g(3), "currency": g(19) or "CHF",
+           "reference": g(28), "message": g(29), "buyer_name": g(21)}
+    out["total"] = _d(g(18)) if g(18) else ""
+    billing = g(31)
+    if billing.startswith("//S1/"):
+        parts = billing[5:].split("/")
+        vals = {}
+        i = 0
+        while i + 1 < len(parts):
+            vals[parts[i]] = parts[i + 1].replace("\\/", "/")
+            i += 2
+        if vals.get("10"):
+            out["number"] = vals["10"]
+        d = vals.get("11", "")
+        if re.fullmatch(r"\d{6}", d[:6]):
+            out["doc_date"] = f"20{d[:2]}-{d[2:4]}-{d[4:6]}"
+        if re.fullmatch(r"\d{9}", vals.get("30", "")):
+            out["issuer_tax"] = "CHE" + vals["30"]
+        if vals.get("32"):
+            out["vat_rates"] = vals["32"]
+    if not out.get("number") and out.get("message"):
+        m = re.search(r"(?:facture|rechnung|invoice|fattura|nr\.?|n°|no\.?)\s*[:#]?\s*([A-Z0-9][A-Z0-9\-/.]{2,})", out["message"], re.I)
+        if m:
+            out["number"] = m.group(1)
+    return out
+
+
+def parse_epc_qr(text):
+    lines = (text or "").replace("\r\n", "\n").split("\n")
+    if len(lines) < 7 or lines[0] != "BCD" or lines[3] != "SCT":
+        return None
+    out = {"source": "epc_qr", "party_name": lines[5].strip(), "issuer_iban": lines[6].strip()}
+    if len(lines) > 7 and lines[7].startswith("EUR"):
+        out["total"] = _d(lines[7][3:])
+        out["currency"] = "EUR"
+    rest = " ".join(l for l in lines[9:12] if l.strip()) if len(lines) > 9 else ""
+    m = re.search(r"([A-Z]{1,5}\s?\d{1,6}\s?[/\-]\s?\d{1,8}|[A-Z]{1,4}[\- ]?\d{3,})", rest)
+    if m:
+        out["number"] = m.group(1)
+    return out
+
+
+# ---------------------------------------------------------------- Factur-X / ZUGFeRD
+
+def _local(tag):
+    return tag.rsplit("}", 1)[-1]
+
+
+def _find(el, path):
+    cur = [el]
+    for name in path.split("/"):
+        nxt = []
+        for c in cur:
+            nxt += [x for x in c if _local(x.tag) == name]
+        cur = nxt
+        if not cur:
+            return None
+    return cur[0]
+
+
+def _text(el, path):
+    x = _find(el, path)
+    return (x.text or "").strip() if x is not None and x.text else ""
+
+
+def parse_cii(xml_bytes):
+    try:
+        root = ET.fromstring(xml_bytes)
+    except ET.ParseError:
+        return None
+    if _local(root.tag) != "CrossIndustryInvoice":
+        return parse_ubl(root)
+    doc = _find(root, "ExchangedDocument")
+    tr = _find(root, "SupplyChainTradeTransaction")
+    if doc is None or tr is None:
+        return None
+    out = {"source": "facturx", "number": _text(doc, "ID")}
+    d = _text(doc, "IssueDateTime/DateTimeString")
+    if re.fullmatch(r"\d{8}", d):
+        out["doc_date"] = f"{d[:4]}-{d[4:6]}-{d[6:]}"
+    ag = _find(tr, "ApplicableHeaderTradeAgreement")
+    if ag is not None:
+        seller = _find(ag, "SellerTradeParty")
+        buyer = _find(ag, "BuyerTradeParty")
+        if seller is not None:
+            out["party_name"] = _text(seller, "Name")
+            for reg in [x for x in seller if _local(x.tag) == "SpecifiedTaxRegistration"]:
+                v = _text(reg, "ID")
+                if v:
+                    out["issuer_tax"] = v
+        if buyer is not None:
+            out["buyer_name"] = _text(buyer, "Name")
+            for reg in [x for x in buyer if _local(x.tag) == "SpecifiedTaxRegistration"]:
+                v = _text(reg, "ID")
+                if v:
+                    out["buyer_tax"] = v
+    st = _find(tr, "ApplicableHeaderTradeSettlement")
+    if st is not None:
+        out["currency"] = _text(st, "InvoiceCurrencyCode")
+        summ = _find(st, "SpecifiedTradeSettlementHeaderMonetarySummation")
+        if summ is not None:
+            out["total"] = _d(_text(summ, "GrandTotalAmount") or _text(summ, "DuePayableAmount"))
+            vat = _text(summ, "TaxTotalAmount")
+            if vat:
+                out["vat"] = _d(vat)
+    return out
+
+
+def parse_ubl(root):
+    if _local(root.tag) not in ("Invoice", "CreditNote"):
+        return None
+    out = {"source": "facturx", "number": _text(root, "ID"), "currency": _text(root, "DocumentCurrencyCode")}
+    d = _text(root, "IssueDate")
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", d):
+        out["doc_date"] = d
+    sp = _find(root, "AccountingSupplierParty/Party")
+    if sp is not None:
+        out["party_name"] = _text(sp, "PartyLegalEntity/RegistrationName") or _text(sp, "PartyName/Name")
+        out["issuer_tax"] = _text(sp, "PartyTaxScheme/CompanyID")
+    cp = _find(root, "AccountingCustomerParty/Party")
+    if cp is not None:
+        out["buyer_tax"] = _text(cp, "PartyTaxScheme/CompanyID")
+    out["total"] = _d(_text(root, "LegalMonetaryTotal/PayableAmount"))
+    vat = _text(root, "TaxTotal/TaxAmount")
+    if vat:
+        out["vat"] = _d(vat)
+    return out
+
+
+def embedded_xml(reader):
+    try:
+        att = reader.attachments
+    except Exception:
+        return None
+    for name, contents in (att or {}).items():
+        if name.lower().endswith(".xml") and contents:
+            r = parse_cii(contents[0])
+            if r and (r.get("number") or r.get("total")):
+                return r
+    return None
+
+
+# ---------------------------------------------------------------- text
+
+AMOUNT = r"(\d{1,3}(?:[ .\u202f']\d{3})*[.,]\d{2}|\d+[.,]\d{2})"
+
+
+def to_amount(txt):
+    t = re.sub(r"[ \u202f']", "", txt)
+    if "," in t and "." in t:
+        t = t.replace(".", "").replace(",", ".") if t.rfind(",") > t.rfind(".") else t.replace(",", "")
+    else:
+        t = t.replace(",", ".")
+    return _d(t)
+
+
+def parse_text(text):
+    out = {"source": "text"}
+    m = re.search(r"(?:fatura(?:-recibo)?|factura|facture|invoice|rechnung|recibo|receipt)\s*(?:n\.?\s?[°ºo]?|no\.?|nr\.?|#|number|número)?\s*[:\-]?\s*"
+                  r"([A-Z]{1,6}\s?[A-Z0-9]{0,8}\s?/\s?\d{1,8}|[A-Z]{0,4}[\- ]?\d{3,}[\-/]?\d*)", text, re.I)
+    if m:
+        out["number"] = re.sub(r"\s+", " ", m.group(1)).strip()
+    m = re.search(r"\b(\d{4})-(\d{2})-(\d{2})\b", text)
+    if m:
+        out["doc_date"] = f"{m.group(1)}-{m.group(2)}-{m.group(3)}"
+    else:
+        m = re.search(r"\b(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})\b", text)
+        if m and 1 <= int(m.group(2)) <= 12 and 1 <= int(m.group(1)) <= 31:
+            out["doc_date"] = f"{m.group(3)}-{int(m.group(2)):02d}-{int(m.group(1)):02d}"
+    for code in ("EUR", "CHF", "USD", "GBP"):
+        if re.search(r"\b%s\b" % code, text):
+            out["currency"] = code
+            break
+    else:
+        if "€" in text:
+            out["currency"] = "EUR"
+    totals = []
+    for line in text.splitlines():
+        if re.search(r"total|montant|amount due|a pagar|importe|gesamt|to pay|à payer", line, re.I) and not re.search(
+                r"sub\s?-?total|total (sem|sans|excl|net|s/)|base", line, re.I):
+            amts = re.findall(AMOUNT, line)
+            if amts:
+                totals.append(to_amount(amts[-1]))
+    totals = [t for t in totals if t]
+    if totals:
+        out["total"] = max(totals, key=lambda x: Decimal(x))
+    taxes = []
+    for m in re.finditer(r"(?:NIF|NIPC|N\.?\s?I\.?\s?F\.?|contribuinte|VAT(?:\s?(?:no|number|reg))?|TVA|UID|IDE|MWST)\s*(?:n\.?\s?[°ºo]?)?\s*[:.]?\s*"
+                         r"((?:PT|CHE[\s\-]?)?[\d][\d\s.\-]{7,14}\d)", text, re.I):
+        v = re.sub(r"[\s.]", "", m.group(1))
+        if v not in taxes:
+            taxes.append(v)
+    if not taxes:
+        for m in re.finditer(r"CHE[\s\-]?\d{3}[.\s]?\d{3}[.\s]?\d{3}", text):
+            taxes.append(m.group(0))
+    out["tax_candidates"] = taxes[:4]
+    first = [l.strip() for l in text.splitlines() if len(l.strip()) > 3][:6]
+    out["header_lines"] = first
+    return out
+
+
+# ---------------------------------------------------------------- main entry
+
+def read_document(path):
+    """Returns {found: {...best values...}, sources: [...], text: bool, qr: [...]}."""
+    ext = os.path.splitext(path)[1].lower()
+    with open(path, "rb") as f:
+        raw = f.read()
+    sources, qrs, text = [], [], ""
+    images = []
+    page_count = 1
+    if ext == ".pdf":
+        try:
+            from pypdf import PdfReader
+            reader = PdfReader(io.BytesIO(raw))
+            if reader.is_encrypted:
+                reader.decrypt("")
+            page_count = len(reader.pages)
+            x = embedded_xml(reader)
+            if x:
+                sources.append(x)
+            text = "\n".join((p.extract_text() or "") for p in reader.pages[:4])
+        except Exception:
+            pass
+        images = pdf_page_images(raw)
+    else:
+        try:
+            from PIL import Image, ImageOps
+            im = ImageOps.exif_transpose(Image.open(io.BytesIO(raw))).convert("L")
+            images = [im]
+        except Exception:
+            images = []
+    for t in qr_texts_from_images(images):
+        qrs.append(t)
+        for parser in (parse_at_qr, parse_verifactu, parse_ticketbai, parse_swiss_qr, parse_epc_qr):
+            r = parser(t)
+            if r:
+                sources.append(r)
+                break
+    if text.strip():
+        sources.append(parse_text(text))
+    order = {"at_qr": 0, "es_qr": 0, "facturx": 1, "swiss_qr": 2, "epc_qr": 3, "text": 4}
+    sources.sort(key=lambda r: order.get(r["source"], 9))
+    found = {}
+    for r in sources:
+        for k, v in r.items():
+            if v not in ("", None, []) and k not in found:
+                found[k] = v
+    if sources:
+        found["source"] = sources[0]["source"]
+    else:
+        found["source"] = "manual"
+    if found.get("doc_date"):
+        try:
+            date.fromisoformat(found["doc_date"])
+        except ValueError:
+            found.pop("doc_date")
+    return {"found": found, "sources": [r["source"] for r in sources], "has_text": bool(text.strip()), "qr": qrs, "pages": page_count}

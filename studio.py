@@ -30,7 +30,7 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "2.1.3"
+VERSION = "2.2.0"
 try:
     from build_info import BUILD
 except ImportError:
@@ -52,7 +52,7 @@ def load_updates():
     loaded = []
     if not update_allowed():
         return loaded
-    for name in ("clauses_i18n", "docs_schema", "pricelist", "invoice_pdf", "docs_build", "records"):
+    for name in ("clauses_i18n", "docs_schema", "pricelist", "invoice_pdf", "docs_build", "records", "readers"):
         f = os.path.join(UPDATE_DIR, name + ".py")
         if not os.path.exists(f):
             continue
@@ -125,7 +125,7 @@ def version_api():
 # ---------------------------------------------------------------- installing an update zip from inside the program
 
 WINDOW = {"w": None}
-UPDATE_FILES = ("studio.py", "clauses_i18n.py", "docs_schema.py", "pricelist.py", "invoice_pdf.py", "docs_build.py", "records.py", "BUILD.txt", "VERSION.txt")
+UPDATE_FILES = ("studio.py", "clauses_i18n.py", "docs_schema.py", "pricelist.py", "invoice_pdf.py", "docs_build.py", "records.py", "readers.py", "BUILD.txt", "VERSION.txt")
 
 
 def _update_members(files):
@@ -1165,8 +1165,9 @@ def doc_link_api():
     return jsonify(ok=True)
 
 
-# ---------- inbox: drop files here, then file them one by one (V2.1.3)
-INBOX_EXT = (".pdf", ".jpg", ".jpeg", ".png", ".heic", ".webp")
+# ---------- inbox: drop files here, they are read, then filed (V2.2.0)
+INBOX_EXT = (".pdf", ".jpg", ".jpeg", ".png", ".heic", ".webp", ".tif", ".tiff")
+_read_cache, _reading = {}, {"now": "", "running": False}
 
 
 def _inbox_path(name):
@@ -1176,7 +1177,53 @@ def _inbox_path(name):
     return p
 
 
-def _inbox_list():
+def _digits(v):
+    return re.sub(r"\D", "", str(v or ""))
+
+
+def _suggest(found, s):
+    """Turns what the reader found into form values. The user always checks and can change everything."""
+    mine = _digits(s.get("tax_id"))
+    issuer, buyer = found.get("issuer_tax", ""), found.get("buyer_tax", "")
+    direction, party, ptax = "expense", found.get("party_name", ""), ""
+    if mine and _digits(issuer) == mine:
+        direction, ptax = "income", buyer
+        party = found.get("buyer_name", "") if found.get("buyer_name") else ""
+    else:
+        ptax = issuer
+    known = {}
+    for r in records.list_records():
+        if r.get("party_tax"):
+            known[r["party_tax"]] = r["party"]
+    pt = re.sub(r"\s", "", str(ptax or "")).upper()
+    if pt and not party:
+        party = known.get(pt) or known.get("PT" + pt) or known.get(pt.replace("PT", "", 1), "")
+    return {"direction": direction, "party": party, "party_tax": pt, "date": found.get("doc_date", ""), "number": found.get("number", ""),
+            "amount": found.get("total", ""), "currency": found.get("currency", ""), "vat": found.get("vat", ""),
+            "source": found.get("source", "manual"), "cancelled": bool(found.get("cancelled"))}
+
+
+def _read_worker():
+    _reading["running"] = True
+    try:
+        while True:
+            todo = [(n, k) for n, k in ((x["name"], (x["name"], x["mtime"], x["size"])) for x in _inbox_raw()) if k not in _read_cache]
+            if not todo:
+                break
+            name, key = todo[0]
+            _reading["now"] = name
+            try:
+                import readers
+                res = readers.read_document(os.path.join(INBOX, name))
+                _read_cache[key] = {"found": res["found"], "has_text": res["has_text"], "qr": bool(res["qr"])}
+            except Exception as e:
+                _read_cache[key] = {"found": {"source": "manual"}, "error": repr(e)[:100], "has_text": False, "qr": False}
+    finally:
+        _reading["now"] = ""
+        _reading["running"] = False
+
+
+def _inbox_raw():
     os.makedirs(INBOX, exist_ok=True)
     out = []
     for fn in os.listdir(INBOX):
@@ -1187,9 +1234,27 @@ def _inbox_list():
     return sorted(out, key=lambda x: x["mtime"])
 
 
+def _inbox_list():
+    s = get_settings()
+    files, pending = _inbox_raw(), 0
+    for f in files:
+        res = _read_cache.get((f["name"], f["mtime"], f["size"]))
+        if res is None:
+            pending += 1
+            f["suggest"] = None
+        else:
+            f["suggest"] = _suggest(res["found"], s)
+            f["suggest"]["readable"] = bool(res["qr"] or res["has_text"])
+            f["ready"] = bool(f["suggest"]["party"] and f["suggest"]["date"] and f["suggest"]["number"] and f["suggest"]["amount"] and f["suggest"]["currency"])
+    if pending and not _reading["running"]:
+        threading.Thread(target=_read_worker, daemon=True).start()
+    return files, pending
+
+
 @app.route("/api/inbox")
 def inbox_api():
-    return jsonify(files=_inbox_list(), folder=INBOX)
+    files, pending = _inbox_list()
+    return jsonify(files=files, folder=INBOX, pending=pending, reading_now=_reading["now"])
 
 
 @app.route("/api/inbox/upload", methods=["POST"])
@@ -1202,7 +1267,7 @@ def inbox_upload():
             name = os.path.basename(str(f.get("name") or "file")).strip() or "file"
             base, ext = os.path.splitext(name)
             if ext.lower() not in INBOX_EXT:
-                skipped.append(name + ": only PDF and photos (jpg, png, heic, webp) are accepted.")
+                skipped.append(name + ": only PDF and photos (jpg, png, heic, webp, tif) are accepted.")
                 continue
             try:
                 data = base64.b64decode(str(f.get("file_b64") or "").split(",")[-1])
@@ -1219,7 +1284,8 @@ def inbox_upload():
             with open(target, "wb") as fh:
                 fh.write(data)
             saved.append(os.path.basename(target))
-    return jsonify(saved=saved, skipped=skipped, files=_inbox_list())
+    files, pending = _inbox_list()
+    return jsonify(saved=saved, skipped=skipped, files=files, pending=pending)
 
 
 @app.route("/inbox-file/<path:name>")
@@ -1230,19 +1296,40 @@ def inbox_file(name):
         return _fail(e)
 
 
+def _file_one(d, force=False):
+    p = _inbox_path(d.get("file"))
+    with open(p, "rb") as fh:
+        data = fh.read()
+    rec = records.add_record(d, data, os.path.basename(p), force=force, source="inbox")
+    os.remove(p)
+    return rec
+
+
 @app.route("/api/inbox/file", methods=["POST"])
 def inbox_file_it():
     d = request.get_json() or {}
     with lock:
         try:
-            p = _inbox_path(d.get("file"))
-            with open(p, "rb") as fh:
-                data = fh.read()
-            rec = records.add_record(d, data, os.path.basename(p), force=bool(d.get("force")), source="inbox")
+            return jsonify(_file_one(d, bool(d.get("force"))))
         except records.RecordError as e:
             return _fail(e)
-        os.remove(p)
-    return jsonify(rec)
+
+
+@app.route("/api/inbox/file-many", methods=["POST"])
+def inbox_file_many():
+    """Files several inbox files in one go. A duplicate or an error is reported per file and the file stays in the inbox."""
+    d = request.get_json() or {}
+    done, failed = [], []
+    with lock:
+        for item in d.get("items", []):
+            try:
+                _file_one(dict(item, project_id=item.get("project_id", d.get("project_id", "")), everyday=item.get("everyday", d.get("everyday", False)),
+                               category=item.get("category") or d.get("category", "")))
+                done.append(item.get("file"))
+            except records.RecordError as e:
+                failed.append({"file": item.get("file"), "error": str(e), "duplicate": bool(getattr(e, "duplicate", None))})
+    files, pending = _inbox_list()
+    return jsonify(done=done, failed=failed, files=files, pending=pending)
 
 
 @app.route("/api/inbox/discard", methods=["POST"])
@@ -1258,7 +1345,20 @@ def inbox_discard():
         base, ext = os.path.splitext(os.path.basename(p))
         target = os.path.join(dest, "%s_%s%s" % (base, datetime.now().strftime("%Y%m%d-%H%M%S"), ext))
         os.replace(p, target)
-    return jsonify(ok=True, files=_inbox_list())
+    files, pending = _inbox_list()
+    return jsonify(ok=True, files=files, pending=pending)
+
+
+@app.route("/api/party-name")
+def party_name_api():
+    """Looks up a company name from its tax number (VIES, free). Only on request, never silently."""
+    tax = re.sub(r"[\s.\-]", "", request.args.get("tax", "")).upper()
+    m = re.fullmatch(r"([A-Z]{2})?([A-Z0-9]{8,12})", tax)
+    if not m:
+        return jsonify(error="That tax number does not look right."), 400
+    cc = m.group(1) or (get_settings().get("reg_country") or "PT")
+    r = records.vies_check(cc, m.group(2))
+    return jsonify(r)
 
 
 @app.route("/api/records", methods=["POST"])
