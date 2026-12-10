@@ -102,8 +102,17 @@ a.btn,a.ghost{display:inline-block;text-decoration:none;line-height:1.2}
 <section id="tab-projects" class="tab on">
  <div id="pj_list_view">
   <div class="card" id="pj_due" style="display:none;border-color:var(--red)"><h2 data-t>Tax deadlines</h2><div id="pj_due_rows"></div></div>
+  <div class="card" id="imp_card" style="display:none"><h2 data-t>Import old projects</h2>
+   <p class="hint" data-t>Choose a folder that holds one folder per finished job. Each folder becomes a project marked Done. Invoices and receipts inside are read and filed in the Invoice Archive, clients are created from the income invoices, and every other file is attached to the project. Your original files stay where they are. You see everything and can change it before anything is created.</p>
+   <div class="row c21"><div><label data-t>Folder with the old jobs</label><input id="imp_path" data-ph="Paste the folder path or press Choose folder"></div><div><label>&nbsp;</label><div class="actions"><button class="ghost" id="imp_pick" data-t>Choose folder</button><button class="btn" id="imp_scan" data-t>Scan</button></div></div></div>
+   <div class="msg" id="imp_msg"></div>
+   <div id="imp_prog" class="hint"></div>
+   <div id="imp_plan"></div>
+   <div class="actions" id="imp_go_row" style="display:none"><button class="btn" id="imp_go" data-t>Import the ticked projects</button><button class="ghost" id="imp_close" data-t>Close</button></div>
+   <div id="imp_res" style="margin-top:10px"></div>
+  </div>
   <div class="card"><h2 data-t>Projects</h2>
-   <div class="actions"><button class="btn" id="pj_new" data-t>New project</button>
+   <div class="actions"><button class="btn" id="pj_new" data-t>New project</button><button class="ghost" id="pj_import" data-t>Import old projects</button>
     <select id="pj_filter" style="width:auto"><option value="" data-t>All projects</option><option value="Open" data-t>Ongoing</option><option value="Done" data-t>Done</option><option value="Archived" data-t>Archived</option></select>
     <input id="pj_q" data-ph="Search projects" style="width:240px"><span class="msg" id="pj_msg"></span></div>
    <p class="hint" data-t>A proposal creates its project by itself. Amounts are shown per currency and are never added across currencies.</p>
@@ -1277,7 +1286,7 @@ $("rn_kind").onchange = fillRenameList;
 function drawProjects() {
   const f = $("pj_filter").value, q = $("pj_q").value.trim().toLowerCase();
   const rows = PROJECTS.filter(p => (!f || p.status === f) && (!q || (p.title + " " + p.client).toLowerCase().includes(q)));
-  $("pj_rows").innerHTML = rows.length ? "" : '<tr><td colspan="8" class="hint">' + esc(tr("No projects yet. Create one, or generate a proposal. Documents you made earlier are still in History.")) + '</td></tr>';
+  $("pj_rows").innerHTML = rows.length ? "" : '<tr><td colspan="8" class="hint">' + esc(tr("No projects yet. Create one, generate a proposal, or import your old projects.")) + '</td></tr>';
   rows.forEach(p => {
     const tr_ = el("tr"); tr_.style.cursor = "pointer";
     tr_.innerHTML = '<td><b>' + esc(p.title) + '</b>' + (p.missing_receipts ? ' <span class="badge off">' + p.missing_receipts + ' ' + esc(tr("no receipt")) + '</span>' : "") + '</td><td>' + esc(p.client) + '</td><td>' + esc(tr(p.status === "Open" ? "Ongoing" : p.status)) + '</td><td class="r">' + (p.budget ? esc(amt(p.budget, p.currency)) : "–") + '</td><td class="r">' + money(p.income) + '</td><td class="r">' + money(p.expenses) + '</td><td class="r">' + money(p.margin) + '</td><td></td>';
@@ -1413,6 +1422,69 @@ $("ar_save").onclick = async () => {
   await loadMeta(); await loadProjects(); runSearch();
 };
 
+// --- import of old projects from a folder
+let IMPJ = null, impTimer = null;
+const impEsc = esc;
+$("pj_import").onclick = async () => { try { clients = await J("/api/clients"); } catch (e) {} $("imp_card").style.display = ""; $("imp_card").scrollIntoView(); };
+$("imp_close").onclick = () => { $("imp_card").style.display = "none"; };
+$("imp_pick").onclick = async () => { const r = await J("/api/import/pick", {}); if (r.error) { $("imp_msg").className = "msg err"; $("imp_msg").textContent = r.error; return; } if (r.path) $("imp_path").value = r.path; };
+$("imp_scan").onclick = async () => {
+  $("imp_res").innerHTML = ""; $("imp_plan").innerHTML = ""; $("imp_go_row").style.display = "none"; $("imp_msg").className = "msg"; $("imp_msg").textContent = "";
+  const r = await J("/api/import/scan", {path: $("imp_path").value}); if (r.error) { $("imp_msg").className = "msg err"; $("imp_msg").textContent = r.error; return; }
+  clearInterval(impTimer); impTimer = setInterval(impPoll, 1000); impPoll();
+};
+async function impPoll() {
+  const j = await J("/api/import/status"); if (j.status === "scanning") { $("imp_prog").textContent = tr("Reading") + " " + j.done + " / " + j.total + "  " + (j.now || ""); return; }
+  clearInterval(impTimer); $("imp_prog").textContent = "";
+  if (j.status === "error") { $("imp_msg").className = "msg err"; $("imp_msg").textContent = tr(j.error); return; }
+  if (j.status === "done") { IMPJ = j; impDraw(); }
+}
+const IMPACT = [["income", "Income"], ["expense", "Expense"], ["attach", "Attach"], ["skip", "Skip"]];
+function impDraw() {
+  const box = $("imp_plan"); box.innerHTML = "";
+  if (!IMPJ.projects.length) { box.innerHTML = '<p class="hint">' + esc(tr("No folders found inside that folder.")) + '</p>'; return; }
+  const dl = '<datalist id="imp_clients">' + (typeof clients !== "undefined" ? clients : []).map(c => '<option value="' + esc(c.name) + '">').join("") + '</datalist>'; box.insertAdjacentHTML("beforeend", dl);
+  IMPJ.projects.forEach((p, pi) => {
+    p.include = true; const card = el("div", "card"); card.style.background = "#0a0a0a";
+    const cnt = a => p.files.filter(f => f.action === a).length;
+    card.innerHTML = '<div class="row" style="grid-template-columns:auto 2fr 1.4fr 130px"><label class="chk" style="margin-top:22px"><input type="checkbox" checked data-pi="' + pi + '" class="imp_inc"></label>'
+      + '<div><label>' + esc(tr("Project title")) + '</label><input class="imp_title" value="' + esc(p.title) + '"></div>'
+      + '<div><label>' + esc(tr("Client")) + '</label><input class="imp_client" list="imp_clients" value="' + esc(p.client) + '"></div>'
+      + '<div><label>' + esc(tr("Status")) + '</label><select class="imp_status"><option value="Done">' + esc(tr("Done")) + '</option><option value="Open">' + esc(tr("Ongoing")) + '</option><option value="Archived">' + esc(tr("Archived")) + '</option></select></div></div>'
+      + '<div class="hint imp_sum"></div><div class="imp_files" style="display:none;overflow-x:auto"></div><div class="actions"><button class="ghost imp_tog"></button></div>';
+    box.appendChild(card);
+    const need = () => p.files.filter(f => (f.action === "expense" && !(f.suggest && f.suggest.party)) || (f.action === "income" && !(f.suggest && f.suggest.party) && !String(p.client || "").trim())).length;
+    const sum = () => { const n = need(); card.querySelector(".imp_sum").innerHTML = esc(cnt("income") + " " + tr("income") + ", " + cnt("expense") + " " + tr("expense") + ", " + cnt("attach") + " " + tr("attached") + (p.exists ? "  |  " + tr("A project with this title exists: files are added to it.") : ""))
+      + (n ? ' <b style="color:#e0a000">' + esc(n + " " + tr("invoices need a client or supplier name. Open Show files, or they are not imported.")) + '</b>' : ""); };
+    sum();
+    card.querySelector(".imp_inc").onchange = e => { p.include = e.target.checked; };
+    card.querySelector(".imp_title").oninput = e => { p.title = e.target.value; };
+    card.querySelector(".imp_client").oninput = e => { p.client = e.target.value; sum(); };
+    card.querySelector(".imp_status").onchange = e => { p.status = e.target.value; };
+    const fb = card.querySelector(".imp_files"), tg = card.querySelector(".imp_tog"); tg.textContent = tr("Show files") + " (" + p.files.length + ")";
+    tg.onclick = () => { const open = fb.style.display === "none"; fb.style.display = open ? "" : "none"; tg.textContent = (open ? tr("Hide files") : tr("Show files")) + " (" + p.files.length + ")"; if (open && !fb.innerHTML) drawFiles(); };
+    function drawFiles() {
+      fb.innerHTML = '<table class="tbl" style="min-width:900px"><thead><tr><th>' + esc(tr("File")) + '</th><th>' + esc(tr("Action")) + '</th><th>' + esc(tr("Supplier / client")) + '</th><th>' + esc(tr("Date")) + '</th><th>' + esc(tr("Number")) + '</th><th>' + esc(tr("Amount")) + '</th><th>' + esc(tr("Currency")) + '</th></tr></thead><tbody></tbody></table>';
+      p.files.forEach(f => { const sg = f.suggest || {}, tr_ = el("tr");
+        tr_.innerHTML = '<td title="' + esc(f.name) + '" style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(f.name) + (f.note ? '<div class="hint">' + esc(tr(f.note)) + '</div>' : "") + '</td><td><select>' + IMPACT.map(([v, l]) => '<option value="' + v + '"' + (f.action === v ? " selected" : "") + '>' + esc(tr(l)) + '</option>').join("") + '</select></td>'
+          + ["party", "date", "number", "amount", "currency"].map(k => '<td><input data-k="' + k + '" value="' + esc(sg[k] || "") + '"' + (k === "currency" ? ' style="width:64px"' : "") + '></td>').join("");
+        tr_.querySelector("select").onchange = e => { f.action = e.target.value; sum(); };
+        tr_.querySelectorAll("input").forEach(i => i.oninput = () => { f.suggest = f.suggest || {direction: "expense", party_tax: ""}; f.suggest[i.dataset.k] = i.value; sum(); });
+        fb.querySelector("tbody").appendChild(tr_); });
+    }
+  });
+  if (IMPJ.loose) { const n = el("p", "hint"); n.textContent = IMPJ.loose + " " + tr("loose files in the main folder were ignored. Put them in a folder to import them."); box.appendChild(n); }
+  $("imp_go_row").style.display = "";
+}
+$("imp_go").onclick = async () => {
+  const body = {projects: IMPJ.projects.map(p => ({include: p.include, title: p.title, client: p.client, status: p.status || "Done", files: p.files.map(f => Object.assign({rel: f.rel, action: f.action}, f.suggest || {}))}))};
+  $("imp_msg").className = "msg"; $("imp_msg").textContent = tr("Importing...");
+  const r = await J("/api/import/run", body); if (r.error) { $("imp_msg").className = "msg err"; $("imp_msg").textContent = r.error; return; }
+  $("imp_msg").textContent = "";
+  const lst = (t, a) => a.length ? '<p class="hint"><b>' + esc(tr(t)) + ' (' + a.length + ')</b><br>' + a.map(esc).join("<br>") + '</p>' : "";
+  $("imp_res").innerHTML = '<p><b>' + esc(tr("Done.")) + '</b> ' + r.projects + " " + esc(tr("projects created")) + ", " + r.projects_existing + " " + esc(tr("existing projects completed")) + ", " + r.clients + " " + esc(tr("clients created")) + ", " + r.invoices + " " + esc(tr("invoices filed")) + ", " + r.attached + " " + esc(tr("files attached")) + '.</p>' + lst("Already filed, skipped", r.duplicates) + lst("Not imported", r.failed);
+  $("imp_plan").innerHTML = ""; $("imp_go_row").style.display = "none"; await loadProjects(); await loadMeta();
+};
 // --- Settings sub tabs: Settings, History, Help
 function stView(v) { ["main", "clients", "price", "help"].forEach(k => { $("st_" + k).style.display = k === v ? "" : "none"; $("st_b_" + k).classList.toggle("on", k === v); });
   if (v === "price") { drawTiers(); loadPrice(); } if (v === "clients") J("/api/clients").then(c => { clients = c; renderClients(); });

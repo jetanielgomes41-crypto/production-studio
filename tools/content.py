@@ -68,6 +68,9 @@ EN = dict(
 
         ("h", 'Projects and the invoice archive'),
         ('p', 'The program opens on <b>Projects</b>. Every project is one line with its budget, income, expenses and margin. Amounts are shown per currency and never added across currencies. A proposal creates its project by itself. <b>New project</b> makes one by hand.'),
+        ('h2', 'Import old projects'),
+        ('n', ['Press <b>Import old projects</b> on the Projects tab, choose a folder that holds one folder per finished job, and press <b>Scan</b>.', 'Each folder becomes a project marked <b>Done</b>. PDFs and photos are read (QR code or text). Recognised invoices are filed as income or expense, income invoices create the client, and every other file is attached to the project.', 'Check the preview. You can change the title, client, status and every detail, or set a file to Attach or Skip. Press <b>Import the ticked projects</b>.']),
+        ('p', 'Your original files are not touched. Running the import again skips what is already filed.'),
         ('h2', 'Inside a project'),
         ('b', ['Edit the title, client, status (Ongoing, Done, Archived), budget and notes.', '<b>Money</b> shows income, expenses and margin, expenses by category, and a warning when an expense has no receipt file.', 'The list holds every document generated for the project, every invoice and expense tagged to it, and files you upload (a signed contract, for example).', '<b>Remove from project</b> only removes the label. Nothing is deleted or moved.']),
         ('h2', 'Filing invoices and expenses (Invoice Archive tab)'),
@@ -218,6 +221,9 @@ FR = dict(
 
         ("h", 'Projets et archives des factures'),
         ('p', "Le programme s'ouvre sur <b>Projets</b>. Chaque projet est une ligne avec son budget, ses recettes, ses dépenses et sa marge. Les montants sont affichés par devise et jamais additionnés entre devises. Une proposition crée son projet toute seule. <b>Nouveau projet</b> en crée un à la main."),
+        ('h2', "Importer d'anciens projets"),
+        ('n', ["Appuyez sur <b>Importer d'anciens projets</b> dans l'onglet Projets, choisissez un dossier contenant un dossier par travail terminé, puis appuyez sur <b>Analyser</b>.", 'Chaque dossier devient un projet marqué <b>Terminé</b>. Les PDF et photos sont lus (code QR ou texte). Les factures reconnues sont classées en recettes ou dépenses, les factures de recettes créent le client, et tous les autres fichiers sont joints au projet.', "Vérifiez l'aperçu. Vous pouvez modifier le titre, le client, le statut et chaque détail, ou mettre un fichier sur Joindre ou Ignorer. Appuyez sur <b>Importer les projets cochés</b>."]),
+        ('p', "Vos fichiers d'origine ne sont pas touchés. Relancer l'importation ignore ce qui est déjà classé."),
         ('h2', 'Dans un projet'),
         ('b', ['Modifiez le titre, le client, le statut (En cours, Terminé, Archivé), le budget et les notes.', "<b>Argent</b> montre les recettes, les dépenses et la marge, les dépenses par catégorie, et un avertissement quand une dépense n'a pas de reçu.", 'La liste contient chaque document généré pour le projet, chaque facture et dépense qui lui est liée, et les fichiers que vous téléversez (un contrat signé, par exemple).', "<b>Retirer du projet</b> retire seulement l'étiquette. Rien n'est supprimé ni déplacé."]),
         ('h2', 'Classer les factures et dépenses (onglet Archive des factures)'),
@@ -368,6 +374,9 @@ PT = dict(
 
         ("h", 'Projetos e arquivo de faturas'),
         ('p', 'O programa abre em <b>Projetos</b>. Cada projeto é uma linha com orçamento, receitas, despesas e margem. Os valores são mostrados por moeda e nunca somados entre moedas. Uma proposta cria o seu projeto automaticamente. <b>Novo projeto</b> cria um à mão.'),
+        ('h2', 'Importar projetos antigos'),
+        ('n', ['Prima <b>Importar projetos antigos</b> no separador Projetos, escolha uma pasta com uma pasta por trabalho concluído e prima <b>Analisar</b>.', 'Cada pasta torna-se um projeto marcado como <b>Concluído</b>. Os PDF e fotografias são lidos (código QR ou texto). As faturas reconhecidas são arquivadas como receita ou despesa, as faturas de receitas criam o cliente e todos os outros ficheiros ficam anexados ao projeto.', 'Confirme a pré-visualização. Pode alterar o título, o cliente, o estado e cada detalhe, ou pôr um ficheiro em Anexar ou Ignorar. Prima <b>Importar os projetos assinalados</b>.']),
+        ('p', 'Os seus ficheiros originais não são tocados. Repetir a importação ignora o que já está arquivado.'),
         ('h2', 'Dentro de um projeto'),
         ('b', ['Edite o título, o cliente, o estado (Em curso, Concluído, Arquivado), o orçamento e as notas.', '<b>Dinheiro</b> mostra receitas, despesas e margem, despesas por categoria, e um aviso quando uma despesa não tem ficheiro de recibo.', 'A lista tem todos os documentos gerados para o projeto, todas as faturas e despesas associadas, e os ficheiros que carregar (um contrato assinado, por exemplo).', '<b>Tirar do projeto</b> só tira a etiqueta. Nada é apagado nem movido.']),
         ('h2', 'Arquivar faturas e despesas (separador Arquivo de faturas)'),
@@ -518,6 +527,9 @@ ES = dict(
 
         ("h", 'Proyectos y archivo de facturas'),
         ('p', 'El programa se abre en <b>Proyectos</b>. Cada proyecto es una línea con presupuesto, ingresos, gastos y margen. Los importes se muestran por moneda y nunca se suman entre monedas. Una propuesta crea su proyecto sola. <b>Nuevo proyecto</b> crea uno a mano.'),
+        ('h2', 'Importar proyectos antiguos'),
+        ('n', ['Pulse <b>Importar proyectos antiguos</b> en la pestaña Proyectos, elija una carpeta con una carpeta por trabajo terminado y pulse <b>Analizar</b>.', 'Cada carpeta se convierte en un proyecto marcado como <b>Terminado</b>. Los PDF y fotos se leen (código QR o texto). Las facturas reconocidas se archivan como ingreso o gasto, las facturas de ingresos crean el cliente y todos los demás archivos se adjuntan al proyecto.', 'Revise la vista previa. Puede cambiar el título, el cliente, el estado y cada detalle, o poner un archivo en Adjuntar u Omitir. Pulse <b>Importar los proyectos marcados</b>.']),
+        ('p', 'Sus archivos originales no se tocan. Repetir la importación omite lo ya archivado.'),
         ('h2', 'Dentro de un proyecto'),
         ('b', ['Edite el título, el cliente, el estado (En curso, Terminado, Archivado), el presupuesto y las notas.', '<b>Dinero</b> muestra ingresos, gastos y margen, gastos por categoría, y un aviso cuando un gasto no tiene archivo de recibo.', 'La lista contiene cada documento generado para el proyecto, cada factura y gasto asociado, y los archivos que suba (un contrato firmado, por ejemplo).', '<b>Quitar del proyecto</b> solo quita la etiqueta. No se borra ni se mueve nada.']),
         ('h2', 'Archivar facturas y gastos (pestaña Archivo de facturas)'),

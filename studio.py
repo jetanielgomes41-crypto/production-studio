@@ -30,7 +30,7 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "2.2.6"
+VERSION = "2.3.0"
 try:
     from build_info import BUILD
 except ImportError:
@@ -1373,6 +1373,195 @@ def party_name_api():
     cc = m.group(1) or (get_settings().get("reg_country") or "PT")
     r = records.vies_check(cc, m.group(2))
     return jsonify(r)
+
+
+# ---------- import of old projects from a folder (V2.3.0) ----------
+IMP = {"job": None}
+IMP_MAX_FILES = 5000
+IMP_READ_EXT = (".pdf", ".jpg", ".jpeg", ".png", ".heic", ".webp", ".tif", ".tiff")
+IMP_IGNORE = ("thumbs.db", ".ds_store", "desktop.ini")
+
+
+def _imp_files(folder):
+    out = []
+    for base, dirs, files in os.walk(folder):
+        dirs[:] = sorted(d for d in dirs if not d.startswith((".", "~")))
+        for fn in sorted(files):
+            if fn.startswith((".", "~$")) or fn.lower() in IMP_IGNORE:
+                continue
+            out.append(os.path.join(base, fn))
+    return out
+
+
+def _client_by_tax(tax):
+    d = _digits(tax)
+    if len(d) < 6:
+        return None
+    for c in load("clients.json", []):
+        if d in (_digits(c.get("uid")), _digits(c.get("vat"))):
+            return c
+    return None
+
+
+def _imp_scan(job, root):
+    try:
+        s = get_settings()
+        names = sorted(n for n in os.listdir(root) if not n.startswith((".", "~")) and os.path.isdir(os.path.join(root, n)))
+        loose = [n for n in os.listdir(root) if os.path.isfile(os.path.join(root, n)) and not n.startswith((".", "~"))]
+        plan = []
+        for n in names:
+            files = _imp_files(os.path.join(root, n))
+            plan.append({"name": n, "path": os.path.join(root, n), "files": files})
+        job["total"] = sum(len(p["files"]) for p in plan)
+        if job["total"] > IMP_MAX_FILES:
+            job.update(status="error", error="That folder holds %d files. Choose a smaller folder (limit %d)." % (job["total"], IMP_MAX_FILES))
+            return
+        import readers
+        out = []
+        for p in plan:
+            items, parties = [], {}
+            for f in p["files"]:
+                job["now"] = os.path.basename(f)
+                size = os.path.getsize(f)
+                item = {"rel": os.path.relpath(f, root).replace("\\", "/"), "name": os.path.relpath(f, p["path"]).replace("\\", "/"), "size": size, "action": "attach", "note": ""}
+                if size > records.MAX_FILE:
+                    item.update(action="skip", note="Larger than 40 MB")
+                elif f.lower().endswith(IMP_READ_EXT):
+                    try:
+                        res = readers.read_document(f)
+                        sg = _suggest(res["found"], s)
+                        c = _client_by_tax(sg["party_tax"])
+                        if c and not sg["party"]:
+                            sg["party"] = c.get("name", "")
+                        item["suggest"] = sg
+                        if sg["amount"] and sg["currency"] and sg["date"]:
+                            item["action"] = sg["direction"]
+                            if sg["direction"] == "income" and sg["party"]:
+                                parties[sg["party"]] = parties.get(sg["party"], 0) + 1
+                        else:
+                            item["note"] = "Not recognised as an invoice"
+                    except Exception as e:
+                        item["note"] = "Could not be read"
+                items.append(item)
+                job["done"] += 1
+            parties.pop("", None)
+            client = max(parties, key=parties.get) if parties else ""
+            existing = next((x for x in records.list_projects() if records.norm(x["title"]) == records.norm(p["name"])), None)
+            out.append({"name": p["name"], "title": p["name"], "client": client or (existing or {}).get("client", ""), "status": "Done",
+                        "exists": bool(existing), "files": items})
+        job.update(status="done", projects=out, loose=len(loose), now="")
+    except Exception as e:
+        job.update(status="error", error="The scan stopped: " + repr(e)[:120])
+
+
+@app.route("/api/import/pick", methods=["POST"])
+def import_pick():
+    w = WINDOW.get("w")
+    if not w:
+        return jsonify(error="No folder window here. Type or paste the folder path."), 400
+    try:
+        import webview
+        r = w.create_file_dialog(webview.FOLDER_DIALOG)
+    except Exception as e:
+        return jsonify(error="The folder window could not open: " + repr(e)[:80]), 400
+    return jsonify(path=(r[0] if r else ""))
+
+
+@app.route("/api/import/scan", methods=["POST"])
+def import_scan():
+    root = str((request.get_json() or {}).get("path", "")).strip().strip('"')
+    if not root or not os.path.isdir(root):
+        return jsonify(error="That folder was not found."), 400
+    job = {"status": "scanning", "root": root, "total": 0, "done": 0, "now": "", "projects": []}
+    IMP["job"] = job
+    threading.Thread(target=_imp_scan, args=(job, root), daemon=True).start()
+    return jsonify(ok=True)
+
+
+@app.route("/api/import/status")
+def import_status():
+    job = IMP["job"]
+    if not job:
+        return jsonify(status="none")
+    return jsonify(job)
+
+
+def _inside(root, rel):
+    p = os.path.realpath(os.path.join(root, rel))
+    r = os.path.realpath(root)
+    return p if (p == r or p.startswith(r + os.sep)) and os.path.isfile(p) else None
+
+
+@app.route("/api/import/run", methods=["POST"])
+def import_run():
+    d = request.get_json() or {}
+    job = IMP["job"]
+    if not job or job.get("status") != "done":
+        return jsonify(error="Scan a folder first."), 400
+    root = job["root"]
+    res = {"projects": 0, "projects_existing": 0, "clients": 0, "invoices": 0, "attached": 0, "duplicates": [], "failed": []}
+    s = get_settings()
+    with lock:
+        for pj in d.get("projects", []):
+            if not pj.get("include", True):
+                continue
+            title, client = str(pj.get("title", "")).strip(), str(pj.get("client", "")).strip()
+            status = pj.get("status") if pj.get("status") in records.STATUSES else "Done"
+            try:
+                existing = next((x for x in records.list_projects() if records.norm(x["title"]) == records.norm(title)), None)
+                if existing:
+                    res["projects_existing"] += 1
+                    proj = existing
+                else:
+                    proj = records.save_project({"title": title, "client": client, "status": status, "notes": "Imported from " + job["root"]})
+                    res["projects"] += 1
+            except records.RecordError as e:
+                res["failed"].append("%s: %s" % (title, e))
+                continue
+            clients = load("clients.json", [])
+            if client and not any(records.norm(c.get("name", "")) == records.norm(client) for c in clients):
+                tax = next((f.get("party_tax") for f in pj.get("files", []) if f.get("action") == "income" and f.get("party_tax")), "")
+                cc = re.match(r"[A-Z]{2}", tax or "")
+                clients.append({"id": uuid.uuid4().hex[:10], "name": client, "uid": "", "vat": tax or "", "street": "", "number": "", "pcode": "", "city": "",
+                                "country": cc.group(0) if cc else (s.get("reg_country") or ""), "lang": s.get("ui_lang", "en"), "imported": True})
+                clients.sort(key=lambda x: x["name"].lower())
+                save("clients.json", clients)
+                res["clients"] += 1
+            for f in pj.get("files", []):
+                act = f.get("action")
+                if act not in ("income", "expense", "attach"):
+                    continue
+                path = _inside(root, str(f.get("rel", "")))
+                if not path:
+                    res["failed"].append("%s: file not found" % f.get("rel"))
+                    continue
+                with open(path, "rb") as fh:
+                    data = fh.read()
+                try:
+                    if act == "attach":
+                        h = records.sha256(data)
+                        same = False
+                        for pf in records.list_files(proj["id"]):
+                            try:
+                                with open(records.archive_path(pf["file"]), "rb") as ex:
+                                    same = records.sha256(ex.read()) == h
+                            except OSError:
+                                same = False
+                            if same:
+                                break
+                        if same:
+                            res["duplicates"].append("%s: already attached to this project" % f.get("rel"))
+                            continue
+                        records.add_project_file(proj["id"], data, os.path.basename(path), "Imported")
+                        res["attached"] += 1
+                    else:
+                        rec = {k: f.get(k, "") for k in ("date", "number", "amount", "currency", "vat", "party_tax", "category")}
+                        rec.update(direction=act, party=str(f.get("party", "")).strip() or (client if act == "income" else ""), project_id=proj["id"])
+                        records.add_record(rec, data, os.path.basename(path), source="import")
+                        res["invoices"] += 1
+                except records.RecordError as e:
+                    (res["duplicates"] if getattr(e, "duplicate", None) else res["failed"]).append("%s: %s" % (f.get("rel"), e))
+    return jsonify(res)
 
 
 @app.route("/api/records", methods=["POST"])

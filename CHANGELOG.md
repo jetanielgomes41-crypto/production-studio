@@ -2,6 +2,15 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V2.3.0
+Main: import old finished projects from a folder
+- Projects tab, button Import old projects. Choose a folder that holds one folder per finished job and press Scan. Each folder becomes a project marked Done (the status can be changed).
+- Every PDF and photo is read with the same reader as the Inbox. Recognised invoices are filed in the Invoice Archive as income or expense and linked to the project. Income invoices create the client when it does not exist. Every other file (contracts, proposals, lists, anything) is attached to the project.
+- A preview comes first. Per project you can change the title, client and status, and untick it. Per file you can change the action (Income, Expense, Attach, Skip) and every detail. Invoices that still lack a client or supplier name are flagged and not imported.
+- Your original files are not touched. Running the import again skips what is already filed or attached, and adds new files to the existing project.
+- Loose files directly in the chosen folder are ignored and counted. Limit: 5000 files per scan, 40 MB per file.
+- Manuals (four languages) have a new section. The Projects empty-state text no longer mentions History.
+
 ## V2.2.6
 Main: price column names moved from Settings to the Price list tab
 - The three price column names (Low, Standard, High by default) are now edited at the top of Settings > Price list, next to the prices. They were duplicated in the main Settings screen.
