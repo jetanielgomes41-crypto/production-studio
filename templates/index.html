@@ -66,6 +66,7 @@ button:disabled{opacity:.35;cursor:default}
 .prev td{font-size:13px}
 button:disabled{opacity:.35;cursor:default}
 nav button:disabled{opacity:.3}
+.subnav button.on{background:var(--red);border-color:var(--red);color:#fff}
 </style>
 </head>
 <body>
@@ -131,6 +132,8 @@ nav button:disabled{opacity:.3}
 </section>
 
 <section id="tab-inbox" class="tab">
+ <div class="subnav" style="display:flex;gap:8px;margin-bottom:16px"><button class="ghost on" id="ia_b_inbox" data-t>Inbox</button><button class="ghost" id="ia_b_arch" data-t>Archive</button></div>
+ <div id="ia_inbox">
  <div class="card"><h2 data-t>Inbox</h2>
   <p class="hint"><span data-t>Drop invoices and receipts (PDF or scans) anywhere on this window, or save them from your scanner app into the inbox folder. The program reads the QR code or the text and fills in what it finds. Check it, then file.</span> <b id="ib_read" style="color:var(--red)"></b></p>
   <div class="actions"><button class="btn" id="ib_add" data-t>Add files</button><input type="file" id="ib_pick" multiple accept=".pdf,.jpg,.jpeg,.png,.heic,.webp,.tif,.tiff" style="display:none"><button class="ghost" id="ib_refresh" data-t>Refresh</button><button class="ghost" id="ib_folder" data-t>Open inbox folder</button><span class="msg" id="ib_msg"></span></div>
@@ -159,7 +162,8 @@ nav button:disabled{opacity:.3}
    </div>
   </div>
  </div>
-<hr style="border:0;border-top:1px solid var(--shadow);margin:26px 0 18px">
+ </div>
+ <div id="ia_arch" style="display:none">
  <div class="grid" style="grid-template-columns:minmax(380px,440px) 1fr">
   <div>
    <div class="card"><h2 id="ar_h" data-t>Add an invoice or expense</h2>
@@ -203,6 +207,7 @@ nav button:disabled{opacity:.3}
   </div>
  </div>
  <datalist id="dl_clients"></datalist><datalist id="dl_suppliers"></datalist><datalist id="dl_rn"></datalist>
+ </div>
 </section>
 
 <section id="tab-taxes" class="tab">
@@ -479,7 +484,7 @@ document.querySelectorAll("nav button").forEach(b => b.onclick = async () => {
   if (b.dataset.tab === "history") loadHistory();
   if (b.dataset.tab === "projects") { showProjectList(); loadDue(); }
   if (b.dataset.tab === "taxes") { await fillViesCountries(); loadTaxes(); }
-  if (b.dataset.tab === "inbox") { await loadMeta(); await loadProjects(); loadInbox(); if (!$("ar_cur").value) $("ar_cur").value = settings.default_currency || "EUR"; arDir(); runSearch(); }
+  if (b.dataset.tab === "inbox") { await loadMeta(); await loadProjects(); iaView(b.dataset.view || "inbox"); }
   if (b.dataset.tab === "new") { await loadProjects(); }
   if (b.dataset.tab === "doc") openDoc(b.dataset.type);
   if (b.dataset.tab === "price") loadPrice();
@@ -1301,7 +1306,7 @@ $("pjp_del").onclick = async () => {
   if (!confirm(tr("Delete this project? Its invoices, documents and files stay where they are, only the project label is removed."))) return;
   await J("/api/project/" + $("pjp_id").value, null, "DELETE"); showProjectList();
 };
-$("pjp_inv").onclick = () => { document.querySelector('nav button[data-tab="inbox"]').click(); setTimeout(() => { clearArchiveForm(); $("ar_project").value = $("pjp_id").value; $("ar_party").focus(); }, 50); };
+$("pjp_inv").onclick = () => { document.querySelector('nav button[data-tab="inbox"]').click(); iaView("arch"); setTimeout(() => { clearArchiveForm(); $("ar_project").value = $("pjp_id").value; $("ar_party").focus(); }, 50); };
 $("pjp_up").onclick = () => $("pjp_pick").click();
 $("pjp_pick").onchange = async e => {
   const f = e.target.files[0]; e.target.value = ""; if (!f) return;
@@ -1365,7 +1370,7 @@ $("ar_dir").onchange = arDir; $("ar_clear").onclick = () => { $("ar_date").value
 $("ar_project").onchange = () => { if ($("ar_project").value) $("ar_every").checked = false; };
 $("ar_every").onchange = () => { if ($("ar_every").checked) $("ar_project").value = ""; };
 async function editRecord(id) {
-  document.querySelector('nav button[data-tab="inbox"]').click(); await loadMeta();
+  document.querySelector('nav button[data-tab="inbox"]').click(); iaView("arch"); await loadMeta();
   const r = await J("/api/record/" + id); if (r.error) { alert(r.error); return; }
   $("ar_id").value = r.id; $("ar_h").textContent = tr("Edit invoice or expense"); $("ar_dir").value = r.direction; arDir();
   $("ar_date").value = r.date; $("ar_party").value = r.party; $("ar_number").value = r.number; $("ar_amount").value = r.amount; $("ar_vat").value = r.vat || ""; $("ar_cur").value = r.currency;
@@ -1387,8 +1392,13 @@ $("ar_save").onclick = async () => {
   await loadMeta(); await loadProjects(); runSearch();
 };
 
+// --- Invoice Archive sub tabs
+function iaView(v) { $("ia_inbox").style.display = v === "inbox" ? "" : "none"; $("ia_arch").style.display = v === "arch" ? "" : "none";
+  $("ia_b_inbox").classList.toggle("on", v === "inbox"); $("ia_b_arch").classList.toggle("on", v === "arch");
+  if (v === "arch") { loadMeta().then(() => { if (!$("ar_cur").value) $("ar_cur").value = settings.default_currency || "EUR"; arDir(); runSearch(); }); } else loadInbox(false); }
+$("ia_b_inbox").onclick = () => iaView("inbox"); $("ia_b_arch").onclick = () => iaView("arch");
 // --- inbox with automatic reading (V2.2.0)
-let INB = {files: [], sel: "", edit: {}, tick: new Set()};
+let INB = {files: [], sel: "", edit: {}, tick: new Set(), shown: {}};
 const kb = n => n > 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
 const SRC = {at_qr: "Portuguese tax QR code", es_qr: "Spanish tax QR code", facturx: "Electronic invoice data in the PDF", swiss_qr: "Swiss QR-bill", epc_qr: "SEPA payment QR code", text: "Text of the PDF (check it)", manual: "Not read: fill in by hand"};
 function ibVals(f) {
@@ -1411,11 +1421,11 @@ function ibDrawRows() {
     $("ib_rows").appendChild(row);
   });
 }
-function ibSelect(name) {
-  INB.sel = name || ""; const f = ibCurrent(); $("ib_side").style.display = f ? "" : "none";
+function ibSelect(name, keepPreview) {
+  INB.sel = name || ""; const f = ibCurrent(); if (f && f.suggest) INB.shown[f.name] = true; $("ib_side").style.display = f ? "" : "none";
   if (!f) { $("ib_prev").removeAttribute("src"); ibDrawRows(); return; }
   const v = ibVals(f);
-  $("ib_prev").src = "/inbox-file/" + encodeURIComponent(f.name); $("ib_prev_name").textContent = f.name;
+  if (!keepPreview || !$("ib_prev").src.endsWith(encodeURIComponent(f.name))) $("ib_prev").src = "/inbox-file/" + encodeURIComponent(f.name); $("ib_prev_name").textContent = f.name;
   $("ib_dir").value = v.direction; $("ib_date").value = v.date; $("ib_party").value = v.party; $("ib_tax").value = v.party_tax; $("ib_number").value = v.number; $("ib_amount").value = v.amount;
   $("ib_cur").value = v.currency; $("ib_vat").value = v.vat; $("ib_fcat").value = v.category; $("ib_fproject").value = v.project_id || $("ib_project").value; $("ib_desc").value = v.description;
   $("ib_party_l").textContent = tr(v.direction === "income" ? "Client" : "Supplier");
@@ -1433,8 +1443,9 @@ async function loadInbox(pickNext) {
   ibCatFill(); const keepP = $("ib_project").value; $("ib_project").innerHTML = projOptions(tr("No project")); $("ib_project").value = keepP; $("ib_fproject").innerHTML = projOptions(tr("No project"));
   if (INB.sel && !INB.files.some(f => f.name === INB.sel)) INB.sel = "";
   const f = ibCurrent();
-  if (f && f.suggest && !f._shown && !INB.edit[f.name]) { ibSelect(INB.sel); } else ibDrawRows();
-  if ((pickNext || !INB.sel) && INB.files.length && pickNext !== false) ibSelect(INB.files[0].name);
+  // the preview and the form are only rebuilt when the selection changes or the reading of the selected file has just finished
+  if (f && f.suggest && !INB.shown[f.name] && !INB.edit[f.name]) { INB.shown[f.name] = true; ibSelect(INB.sel, true); } else ibDrawRows();
+  if (!INB.sel && INB.files.length && pickNext !== false) ibSelect(INB.files[0].name);
   if (!INB.files.length) ibSelect("");
 }
 $("ib_refresh").onclick = () => loadInbox();
@@ -1494,7 +1505,7 @@ window.addEventListener("dragover", e => { if (isFiles(e)) e.preventDefault(); }
 window.addEventListener("dragleave", e => { if (!isFiles(e)) return; dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) $("drop_ov").style.display = "none"; });
 window.addEventListener("drop", e => { if (!isFiles(e)) return; if (e.target && e.target.type === "file") { dragDepth = 0; $("drop_ov").style.display = "none"; return; }
   e.preventDefault(); dragDepth = 0; $("drop_ov").style.display = "none"; if (settings.setup_done) inboxUpload(e.dataTransfer.files); });
-setInterval(() => { if (!document.hidden && $("tab-inbox").classList.contains("on")) loadInbox(); }, 3000);
+setInterval(() => { if (!document.hidden && $("tab-inbox").classList.contains("on") && $("ia_inbox").style.display !== "none") loadInbox(false); }, 3000);
 
 // --- search
 let srTimer = null;

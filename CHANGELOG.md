@@ -2,6 +2,11 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V2.2.2
+Main: Invoice Archive split into Inbox and Archive sub tabs, preview no longer reloads
+- Invoice Archive opens on two sub tabs: Inbox (drop, read, file) and Archive (add by hand, search, accountant export, rename or merge). Less on screen at once.
+- The PDF preview no longer reloads every few seconds. The form is only rebuilt when you pick another file or when the reading of the selected file has just finished, so what you type is kept.
+
 ## V2.2.1
 Main: Inbox and Archive merged into one tab, Invoice Archive
 - One tab called Invoice Archive: the Inbox (drop, read, file) on top, the archive (add by hand, search, edit, folder) below. The separate Archive tab is gone. Nothing was removed from it.
