@@ -72,8 +72,8 @@ nav button:disabled{opacity:.3}
 <header>
   <svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><rect x="14.38" y="10.62" width="35.25" height="42.75" rx="2.25" fill="#FFFFFF"/><rect x="14.38" y="10.62" width="11.88" height="42.75" rx="2.25" fill="#1A1A1A"/><rect x="20.62" y="10.62" width="5.62" height="42.75" fill="#1A1A1A"/><g fill="#FFFFFF"><rect x="18.12" y="13.19" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="18.06" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="22.94" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="27.81" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="32.69" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="37.56" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="42.44" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="47.31" width="4.38" height="3.5" rx="0.6"/></g><g fill="#B8B8B8"><rect x="30" y="18.75" width="16.5" height="2.5" rx="1.25"/><rect x="30" y="25" width="11.5" height="2.5" rx="1.25"/><rect x="30" y="31.25" width="16.5" height="2.5" rx="1.25"/><rect x="30" y="37.5" width="11.5" height="2.5" rx="1.25"/><rect x="30" y="43.75" width="16.5" height="2.5" rx="1.25"/></g><circle class="dot" cx="45.62" cy="13.75" r="5.62" fill="#FF0000" stroke="#000000" stroke-width="1.62"/></svg><h1>PRODUCTION STUDIO</h1><span class="tag" data-t>Documents and invoices</span>
   <nav>
+    <button class="on" data-tab="projects" data-t>Projects</button>
     <button data-tab="setup" data-t>Setup</button>
-    <button class="on" data-tab="new" data-t>Invoice</button>
     <button data-tab="doc" data-type="PROP" data-t>Proposal</button>
     <button data-tab="doc" data-type="CLSHT" data-t>Call sheet</button>
     <button data-tab="doc" data-type="SHTLST" data-t>Shotlist</button>
@@ -81,12 +81,12 @@ nav button:disabled{opacity:.3}
     <button data-tab="doc" data-type="RLS" data-t>Release</button>
     <button data-tab="doc" data-type="LSA" data-t>Agreement</button>
     <button data-tab="doc" data-type="AUD" data-t>Audio</button>
+    <button data-tab="new" data-t>Invoice</button>
+    <button data-tab="archive" data-t>Archive</button>
+    <button data-tab="taxes" data-t>Taxes</button>
     <button data-tab="clients" data-t>Clients</button>
     <button data-tab="price" data-t>Price list</button>
     <button data-tab="history" data-t>History</button>
-    <button data-tab="projects" data-t>Projects</button>
-    <button data-tab="archive" data-t>Archive</button>
-    <button data-tab="taxes" data-t>Taxes</button>
     <button data-tab="settings" data-t>Settings</button>
     <button data-tab="help" data-t>Help</button>
   </nav>
@@ -94,7 +94,7 @@ nav button:disabled{opacity:.3}
 <main>
 <datalist id="cur_list"></datalist><datalist id="client_names"></datalist>
 
-<section id="tab-projects" class="tab">
+<section id="tab-projects" class="tab on">
  <div id="pj_list_view">
   <div class="card" id="pj_due" style="display:none;border-color:var(--red)"><h2 data-t>Tax deadlines</h2><div id="pj_due_rows"></div></div>
   <div class="card"><h2 data-t>Projects</h2>
@@ -110,7 +110,7 @@ nav button:disabled{opacity:.3}
    <h2 id="pjp_h" data-t>New project</h2>
    <input type="hidden" id="pjp_id">
    <div class="row c21"><div><label data-t>Project title</label><input id="pjp_title"></div><div><label data-t>Status</label><select id="pjp_status"><option value="Open" data-t>Ongoing</option><option value="Done" data-t>Done</option><option value="Archived" data-t>Archived</option></select></div></div>
-   <div class="row c3"><div><label data-t>Client</label><input id="pjp_client" list="dl_clients"></div><div><label data-t>Budget (optional)</label><input id="pjp_budget"></div><div><label data-t>Currency</label><input id="pjp_cur" list="cur_list" maxlength="3" style="text-transform:uppercase"></div></div>
+   <div class="row c3"><div><label data-t>Client (from your saved clients)</label><select id="pjp_client"></select></div><div><label data-t>Budget (optional)</label><input id="pjp_budget"></div><div><label data-t>Currency</label><input id="pjp_cur" list="cur_list" maxlength="3" style="text-transform:uppercase"></div></div>
    <div class="row"><div><label data-t>Notes</label><textarea id="pjp_notes"></textarea></div></div>
    <div class="actions"><button class="btn" id="pjp_save" data-t>Save project</button><button class="ghost" id="pjp_del" data-t>Delete project</button><span class="msg" id="pjp_msg"></span></div>
   </div>
@@ -244,7 +244,7 @@ nav button:disabled{opacity:.3}
  </div>
 </section>
 
-<section id="tab-new" class="tab on">
+<section id="tab-new" class="tab">
  <div class="grid">
   <div>
    <div class="card" style="padding:12px 18px"><b id="mode_banner"></b></div>
@@ -388,6 +388,7 @@ nav button:disabled{opacity:.3}
 
 <section id="tab-settings" class="tab">
  <div style="max-width:900px">
+  <div id="setup_host"></div>
   <div class="card"><div class="actions"><button class="btn" id="s_save" data-t>Save settings</button><span class="msg" id="s_msg"></span></div></div>
   <div id="s_form"></div>
   <div class="card"><h2 data-t>Logo</h2>
@@ -723,8 +724,19 @@ function gate() {
   const locked = !settings.setup_done;
   document.querySelectorAll("nav button").forEach(b => { b.disabled = locked && b.dataset.tab !== "setup" && b.dataset.tab !== "help"; });
   if (locked) document.querySelector('nav button[data-tab="setup"]').click();
+  placeSetup();
 }
+// Setup is a tab only until the first save. After that it lives at the top of Settings.
+function placeSetup() {
+  const done = !!settings.setup_done, nav = document.querySelector('nav button[data-tab="setup"]'), inner = $("tab-setup").firstElementChild || $("setup_host").firstElementChild;
+  nav.style.display = done ? "none" : "";
+  if (!inner) return;
+  if (done && inner.parentElement.id !== "setup_host") $("setup_host").appendChild(inner);
+  if (!done && inner.parentElement.id !== "tab-setup") $("tab-setup").appendChild(inner);
+}
+function openSetup() { if (settings.setup_done) { document.querySelector('nav button[data-tab="settings"]').click(); $("setup_host").scrollIntoView(); } else document.querySelector('nav button[data-tab="setup"]').click(); }
 $("su_save").onclick = async () => {
+  const firstTime = !settings.setup_done;
   const body = {setup_done: true};
   SU.forEach(k => { const e = $("su_" + k); body[k] = e.type === "checkbox" ? e.checked : e.value.trim(); });
   if (!settings.setup_done) body.invoice_lang = body.ui_lang;
@@ -735,7 +747,7 @@ $("su_save").onclick = async () => {
   if (r.ui_lang !== old) await loadLang(r.ui_lang);
   $("su_msg").className = "msg"; $("su_msg").textContent = tr("Saved.");
   await loadSettings(); gate(); await resetForm();
-  document.querySelector('nav button[data-tab="projects"]').click();
+  if (firstTime) document.querySelector('nav button[data-tab="projects"]').click();
 };
 
 let sform = null;
@@ -1017,7 +1029,7 @@ function renderForm(fields) {
           if (map.lang && c.lang) { map.lang.set(c.lang); map.lang.input.dispatchEvent(new Event("change")); } };
         sel.onchange = () => apply(clients.find(c => c.id === sel.value));
         inp.addEventListener("input", () => { const c = clients.find(x => x.name.toLowerCase() === inp.value.trim().toLowerCase()); if (c) { sel.value = c.id; apply(c); } });
-        o = {el: wrap, get: () => inp.value.trim(), set: v => inp.value = v || "", input: inp};
+        o = {el: wrap, get: () => inp.value.trim(), set: v => inp.value = v || "", input: inp, pick: c => { sel.value = c.id; apply(c); }};
       }
       if (!o) {
         if (!inp) inp = el("input");
@@ -1136,6 +1148,14 @@ async function genDoc() {
   $("doc_msg").textContent = $("doc_msg2").textContent = tr("Saved in the documents folder: ") + (r.files || [r.file]).join("  |  ");
   $("doc_open").style.display = "inline-block"; $("doc_open").onclick = () => openFile(r.file, "documents");
 }
+// Choosing a project fills the client (and the project title when empty) from the saved client.
+$("doc_project").onchange = () => {
+  const p = PROJECTS.find(x => x.id === $("doc_project").value); if (!p) return;
+  const c = clients.find(x => x.name.trim().toLowerCase() === (p.client || "").trim().toLowerCase()), m = form.map;
+  if (m.client) { if (c && m.client.pick) m.client.pick(c); else m.client.set(p.client || ""); }
+  ["project_title", "production_title"].forEach(k => { if (m[k] && m[k].set && !m[k].get()) m[k].set(p.title); });
+  form.refresh();
+};
 $("doc_gen").onclick = genDoc; $("doc_gen2").onclick = genDoc;
 $("doc_folder").onclick = () => openFile(null, "documents");
 $("doc_price").onclick = () => document.querySelector('nav button[data-tab="price"]').click();
@@ -1183,6 +1203,11 @@ function drawProjects() {
 $("pj_filter").onchange = drawProjects; $("pj_q").oninput = drawProjects;
 function showProjectList() { $("pj_page").style.display = "none"; $("pj_list_view").style.display = "block"; loadProjects(); }
 $("pjp_back").onclick = showProjectList;
+$("inv_project").onchange = () => {
+  const p = PROJECTS.find(x => x.id === $("inv_project").value); if (!p || !p.client) return;
+  const c = clients.find(x => x.name.trim().toLowerCase() === p.client.trim().toLowerCase());
+  if (c) { $("client_id").value = c.id; fillClient(c); applyMode(); }
+};
 $("pj_new").onclick = () => { fillProjectPage(null); };
 
 // --- project page
@@ -1190,7 +1215,8 @@ let CURPJ = null;
 function fillProjectPage(p) {
   $("pj_list_view").style.display = "none"; $("pj_page").style.display = "block";
   $("pjp_id").value = p ? p.id : ""; $("pjp_h").textContent = p ? p.title : tr("New project");
-  $("pjp_title").value = p ? p.title : ""; $("pjp_status").value = p ? p.status : "Open"; $("pjp_client").value = p ? p.client : "";
+  $("pjp_title").value = p ? p.title : ""; $("pjp_status").value = p ? p.status : "Open"; { const cur = p ? p.client : "", names = clients.map(c => c.name); if (cur && !names.includes(cur)) names.unshift(cur);
+    $("pjp_client").innerHTML = '<option value="">' + esc(tr("Choose a client")) + '</option>' + names.map(n => '<option value="' + esc(n) + '">' + esc(n) + '</option>').join(""); $("pjp_client").value = cur; }
   $("pjp_budget").value = p ? p.budget : ""; $("pjp_cur").value = p ? p.currency : (settings.default_currency || "EUR"); $("pjp_notes").value = p ? p.notes : "";
   $("pjp_more").style.display = p ? "block" : "none"; $("pjp_del").style.display = p ? "inline-block" : "none"; $("pjp_msg").textContent = "";
   $("pjx_msg").textContent = ""; $("pjx_open").style.display = "none";
@@ -1207,6 +1233,7 @@ async function openProject(id) {
 }
 $("pjx_mode").onchange = () => { $("pjx_exp_l").style.display = $("pjx_mode").value === "external" ? "none" : "flex"; };
 $("pjp_save").onclick = async () => {
+  if (!$("pjp_client").value) { $("pjp_msg").className = "msg err"; $("pjp_msg").textContent = tr("Choose a client. Add new clients in the Clients tab first."); return; }
   const body = {id: $("pjp_id").value || undefined, title: $("pjp_title").value, status: $("pjp_status").value, client: $("pjp_client").value, budget: $("pjp_budget").value, currency: $("pjp_cur").value, notes: $("pjp_notes").value};
   const r = await J("/api/project", body);
   if (r.error) { $("pjp_msg").className = "msg err"; $("pjp_msg").textContent = r.error; return; }
@@ -1360,7 +1387,7 @@ async function loadTaxes() {
 }
 $("tx_year").onchange = () => { TXY = Number($("tx_year").value); loadTaxes(); };
 $("tx_start").onchange = async () => { const r = await J("/api/settings", {tax_start: $("tx_start").value}); loadTaxes(); loadDue(); };
-$("tx_to_setup").onclick = () => document.querySelector('nav button[data-tab="setup"]').click();
+$("tx_to_setup").onclick = openSetup;
 $("tc_add").onclick = async () => {
   const r = await J("/api/taxes/custom", {title: $("tc_title").value, freq: $("tc_freq").value, day: $("tc_day").value, offset: $("tc_off").value});
   if (r.error) { $("tc_msg").className = "msg err"; $("tc_msg").textContent = r.error; return; }
@@ -1448,7 +1475,12 @@ window.addEventListener("drop", e => {
   document.documentElement.style.setProperty("--red", "#" + String(settings.color_accent || "C8102E").replace("#", ""));
   const ver = await J("/api/version"); $("ver_line").textContent = "Version " + ver.version + (ver.update ? "  |  " + ver.update : "") + (ver.files.length ? "  |  " + ver.files.join(", ") : "");
   await loadLang(settings.ui_lang); await loadSettings(); showFonts(); await resetForm(); await loadProjects(); await loadMeta(); gate();
+  if (settings.setup_done) { showProjectList(); loadDue(); }
+  fitScreen();
 })();
+// Scale the whole interface to the window width so it reads well on small laptops and large screens.
+function fitScreen() { const w = window.innerWidth || 1500; document.body.style.zoom = String(Math.max(0.85, Math.min(1.5, w / 1500)).toFixed(2)); }
+window.addEventListener("resize", fitScreen);
 </script>
 </body>
 </html>

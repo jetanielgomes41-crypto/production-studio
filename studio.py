@@ -30,7 +30,7 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "2.1.1"
+VERSION = "2.1.2"
 try:
     from build_info import BUILD
 except ImportError:
@@ -1438,7 +1438,7 @@ def main():
     shown = False
     try:
         import webview
-        WINDOW["w"] = webview.create_window("Production Studio", url, width=1400, height=900, min_size=(1100, 700), background_color="#000000")
+        WINDOW["w"] = webview.create_window("Production Studio", url, width=1400, height=900, min_size=(1000, 650), maximized=True, background_color="#000000")
         webview.start(gui="edgechromium" if os.name == "nt" else None)
         shown = True
     except Exception as e:

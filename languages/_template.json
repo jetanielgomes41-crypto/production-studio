@@ -716,6 +716,9 @@
   "Iceland": "Iceland",
   "Liechtenstein": "Liechtenstein",
   "United Kingdom": "United Kingdom",
-  "No projects yet. Create one, or generate a proposal. Documents you made earlier are still in History.": "No projects yet. Create one, or generate a proposal. Documents you made earlier are still in History."
+  "No projects yet. Create one, or generate a proposal. Documents you made earlier are still in History.": "No projects yet. Create one, or generate a proposal. Documents you made earlier are still in History.",
+  "Client (from your saved clients)": "Client (from your saved clients)",
+  "Choose a client": "Choose a client",
+  "Choose a client. Add new clients in the Clients tab first.": "Choose a client. Add new clients in the Clients tab first."
  }
 }

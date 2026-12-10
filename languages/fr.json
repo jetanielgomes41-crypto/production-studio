@@ -716,6 +716,9 @@
   "Iceland": "Islande",
   "Liechtenstein": "Liechtenstein",
   "United Kingdom": "Royaume-Uni",
-  "No projects yet. Create one, or generate a proposal. Documents you made earlier are still in History.": "Aucun projet pour l'instant. Créez-en un ou générez une proposition. Les documents créés avant sont toujours dans l'Historique."
+  "No projects yet. Create one, or generate a proposal. Documents you made earlier are still in History.": "Aucun projet pour l'instant. Créez-en un ou générez une proposition. Les documents créés avant sont toujours dans l'Historique.",
+  "Client (from your saved clients)": "Client (parmi vos clients enregistrés)",
+  "Choose a client": "Choisir un client",
+  "Choose a client. Add new clients in the Clients tab first.": "Choisissez un client. Ajoutez d'abord les nouveaux clients dans l'onglet Clients."
  }
 }

@@ -2,6 +2,15 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V2.1.2
+Main: Projects first, Setup inside Settings, maximized window
+- The program opens on Projects. Tab order: Projects, Proposal, Call sheet, Shotlist, Report, Release, Agreement, Audio, Invoice, Archive, Taxes, Clients, Price list, History, Settings, Help. Invoice is the last step of the production flow.
+- Setup is a tab only on the very first start. After the first save it disappears and its content sits at the top of Settings.
+- The window opens maximized and the interface scales with the window width (smaller on laptop screens, larger on big screens).
+- Choosing a project on a document tab fills the client (name, tax number, address, language) from your saved clients, and the project title when empty. The same on the Invoice tab.
+- A project needs a client from your saved clients. Add new clients in the Clients tab first.
+- Install: UPDATE zip from V2.1.1 or earlier from V2.0.0 (Help > Install an update). The maximized window needs the full download once, because it is set when the program starts.
+
 ## V2.1.1
 Main: Original tab order and start screen restored
 - The program opens on Invoice again, and Setup, Invoice, Proposal, Call sheet, Shotlist, Report, Release, Agreement, Audio, Clients, Price list and History are back in their original order. Projects, Archive and Taxes now sit after History.
