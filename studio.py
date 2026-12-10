@@ -30,7 +30,7 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "2.5.0"
+VERSION = "2.6.0"
 try:
     from build_info import BUILD
 except ImportError:
@@ -299,7 +299,15 @@ def save(name, obj):
     os.replace(tmp, path(name))
 
 
-records.configure(load, save, ARCHIVE, DOCS, OUT, EXPORTS, LABELS)
+DEFAULT_ARCHIVE = ARCHIVE
+_stor = load("storage.json", {})        # where the invoice archive lives (V2.5.0): any folder, also an external drive or a network share
+if str(_stor.get("archive_dir") or "").strip():
+    ARCHIVE = str(_stor["archive_dir"]).strip()
+try:
+    records.configure(load, save, ARCHIVE, DOCS, OUT, EXPORTS, LABELS)
+except OSError as _e:                    # the drive is not connected: start anyway, the Invoice Archive tab shows a warning
+    print("archive folder not reachable:", repr(_e)[:100], flush=True)
+    records._cfg.update(load=load, save=save, archive=ARCHIVE, docs=DOCS, out=OUT, exports=EXPORTS, labels=LABELS)
 
 
 def get_settings():
@@ -1034,7 +1042,7 @@ def doc_create(code):
 def open_api():
     body = request.get_json() or {}
     name = body.get("file")
-    base = {"documents": DOCS, "pricelist": PRICE, "languages": USER_LANGS, "fonts": USER_FONTS, "archive": ARCHIVE, "exports": EXPORTS, "inbox": INBOX}.get(body.get("dir"), OUT)
+    base = {"documents": DOCS, "pricelist": PRICE, "languages": USER_LANGS, "fonts": USER_FONTS, "archive": records._cfg["archive"], "exports": EXPORTS, "inbox": INBOX}.get(body.get("dir"), OUT)
     target = os.path.join(base, os.path.basename(name)) if name else base
     if not os.path.exists(target):
         return jsonify(error="File not found."), 404
@@ -1359,7 +1367,7 @@ def inbox_discard():
             p = _inbox_path(d.get("file"))
         except records.RecordError as e:
             return _fail(e)
-        dest = os.path.join(ARCHIVE, "_Removed", "_Inbox")
+        dest = os.path.join(records._cfg["archive"], "_Removed", "_Inbox")
         os.makedirs(dest, exist_ok=True)
         base, ext = os.path.splitext(os.path.basename(p))
         target = os.path.join(dest, "%s_%s%s" % (base, datetime.now().strftime("%Y%m%d-%H%M%S"), ext))
@@ -1621,7 +1629,7 @@ def archive_open_api():
             f = records.get_record(d.get("id", ""))
         rel = f["file"] if f else ""
         target = records.archive_path(rel) if rel else ""
-        if target and not os.path.abspath(target).startswith(os.path.abspath(ARCHIVE)):
+        if target and not os.path.abspath(target).startswith(os.path.abspath(records._cfg["archive"])):
             target = ""
     if d.get("folder") and target:
         target = os.path.dirname(target)
@@ -2221,6 +2229,118 @@ def iaimport_status():
     if not j:
         return jsonify(status="none")
     return jsonify({k: v for k, v in j.items() if k != "docs"})
+
+
+# ---------- storage: where the archive files live (V2.5.0)
+STO = {"job": None}
+
+
+def _tree_size(root, limit=200000):
+    n = size = 0
+    for base, _d, files in os.walk(root):
+        for fn in files:
+            try:
+                size += os.path.getsize(os.path.join(base, fn))
+            except OSError:
+                pass
+            n += 1
+            if n >= limit:
+                return n, size
+    return n, size
+
+
+@app.route("/api/storage")
+def storage_api():
+    cur = records._cfg["archive"]
+    ok = os.path.isdir(cur)
+    n, size = _tree_size(cur) if ok else (0, 0)
+    free = total = 0
+    if ok:
+        try:
+            u = shutil.disk_usage(cur)
+            free, total = u.free, u.total
+        except OSError:
+            pass
+    return jsonify(archive=cur, default=DEFAULT_ARCHIVE, reachable=ok, files=n, size=size, free=free, total=total, custom=os.path.abspath(cur) != os.path.abspath(DEFAULT_ARCHIVE))
+
+
+def _set_archive(path):
+    global ARCHIVE
+    ARCHIVE = path
+    records._cfg["archive"] = path
+    st = load("storage.json", {})
+    st["archive_dir"] = "" if os.path.abspath(path) == os.path.abspath(DEFAULT_ARCHIVE) else path
+    save("storage.json", st)
+
+
+def _sto_move(job, src, dst, copy_files):
+    try:
+        todo = []
+        for base, dirs, files in os.walk(src):
+            for fn in files:
+                todo.append(os.path.join(base, fn))
+        job["total"] = len(todo)
+        for f in todo:
+            rel = os.path.relpath(f, src)
+            target = os.path.join(dst, rel)
+            job["now"] = rel
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            if os.path.isfile(target) and os.path.getsize(target) == os.path.getsize(f):
+                job["done"] += 1
+                continue
+            tmp = target + ".part"
+            shutil.copy2(f, tmp)
+            if os.path.getsize(tmp) != os.path.getsize(f):
+                raise OSError("The copy of %s is incomplete" % rel)
+            os.replace(tmp, target)
+            job["done"] += 1
+        with lock:
+            _set_archive(dst)
+        job.update(status="done", now="", old=src)
+    except Exception as e:
+        job.update(status="error", error="Stopped, nothing was switched. The old folder is unchanged. " + repr(e)[:140])
+
+
+@app.route("/api/storage/set", methods=["POST"])
+def storage_set():
+    d = request.get_json() or {}
+    new = str(d.get("path", "")).strip().strip('"')
+    mode = d.get("mode", "move")
+    cur = records._cfg["archive"]
+    if not new or not os.path.isabs(new):
+        return jsonify(error="Enter the full path of a folder, for example D:\\Archive or \\\\server\\share\\Archive."), 400
+    a, b = os.path.abspath(new), os.path.abspath(cur)
+    if a == b:
+        return jsonify(error="That is the folder already in use."), 400
+    if a.startswith(b + os.sep) or b.startswith(a + os.sep):
+        return jsonify(error="Choose a folder that is not inside the current archive folder, and not one that contains it."), 400
+    try:
+        os.makedirs(a, exist_ok=True)
+        probe = os.path.join(a, ".write_test")
+        with open(probe, "w") as fh:
+            fh.write("ok")
+        os.remove(probe)
+    except OSError as e:
+        return jsonify(error="That folder cannot be used (not reachable or not writable): " + repr(e)[:100]), 400
+    if mode == "use":
+        with lock:
+            _set_archive(a)
+        return jsonify(ok=True, switched=True)
+    if STO["job"] and STO["job"].get("status") == "running":
+        return jsonify(error="A move is already running."), 400
+    free = shutil.disk_usage(a).free
+    n, size = _tree_size(cur) if os.path.isdir(cur) else (0, 0)
+    if size * 1.05 > free:
+        return jsonify(error="Not enough free space there: the archive needs %d MB, the folder has %d MB free." % (size // 1048576, free // 1048576)), 400
+    job = {"status": "running", "total": 0, "done": 0, "now": "", "target": a}
+    STO["job"] = job
+    threading.Thread(target=_sto_move, args=(job, cur, a, True), daemon=True).start()
+    return jsonify(ok=True)
+
+
+@app.route("/api/storage/status")
+def storage_status():
+    return jsonify(STO["job"] or {"status": "none"})
 
 
 @app.route("/api/party/rename", methods=["POST"])

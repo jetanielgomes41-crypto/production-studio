@@ -2,6 +2,13 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V2.6.0
+Main: storage location, multi select in the Inbox, neater layout
+- Settings has a new Storage page. Choose any folder for the invoice archive: another disk, an external drive, a mapped drive or a network share. Either copy everything there and switch (checked file by file, with a free space check) or only switch to a folder that already holds the files. The old folder is never deleted. If the drive is not connected at start, the program still opens and the page says the folder cannot be reached.
+- Inbox: the "File several at once" block is gone. Tick files (or the box in the header) and a bar appears with client or supplier search, category, project, then File the selected or Apply without filing.
+- Archive sub tab: search and export side by side, the add form opens with one button, tables never wrap or overlap, long values are cut with an ellipsis.
+- New check before every release (tools/layout_audit.py): every tab and sub tab is opened at six screen sizes and any wrapped button, overlap or sideways scroll is reported.
+
 ## V2.5.0
 Main: import your whole Invoice Archive library
 - Invoice Archive has a new sub tab, Import from Invoice Archive. Choose the library folder (the one with _archive), read it, pick the company, check size and free disk space, and import.
