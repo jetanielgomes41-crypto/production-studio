@@ -2,6 +2,12 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V2.1.1
+Main: Original tab order and start screen restored
+- The program opens on Invoice again, and Setup, Invoice, Proposal, Call sheet, Shotlist, Report, Release, Agreement, Audio, Clients, Price list and History are back in their original order. Projects, Archive and Taxes now sit after History.
+- The Projects screen says that documents made before V2.0.0 are still in History.
+- Install: UPDATE zip from V2.0.0 or V2.1.0 (Help > Install an update).
+
 ## V2.1.0
 Main: Country and VAT setup, tax deadlines tracker, suggested VAT treatment
 - Setup now asks for the country where you are registered and whether you are an independent or a company. The program derives the region (European Union, European Economic Area, Switzerland, International) and shows the matching options. Existing Swiss setups keep working.

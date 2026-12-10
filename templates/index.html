@@ -72,11 +72,8 @@ nav button:disabled{opacity:.3}
 <header>
   <svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><rect x="14.38" y="10.62" width="35.25" height="42.75" rx="2.25" fill="#FFFFFF"/><rect x="14.38" y="10.62" width="11.88" height="42.75" rx="2.25" fill="#1A1A1A"/><rect x="20.62" y="10.62" width="5.62" height="42.75" fill="#1A1A1A"/><g fill="#FFFFFF"><rect x="18.12" y="13.19" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="18.06" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="22.94" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="27.81" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="32.69" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="37.56" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="42.44" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="47.31" width="4.38" height="3.5" rx="0.6"/></g><g fill="#B8B8B8"><rect x="30" y="18.75" width="16.5" height="2.5" rx="1.25"/><rect x="30" y="25" width="11.5" height="2.5" rx="1.25"/><rect x="30" y="31.25" width="16.5" height="2.5" rx="1.25"/><rect x="30" y="37.5" width="11.5" height="2.5" rx="1.25"/><rect x="30" y="43.75" width="16.5" height="2.5" rx="1.25"/></g><circle class="dot" cx="45.62" cy="13.75" r="5.62" fill="#FF0000" stroke="#000000" stroke-width="1.62"/></svg><h1>PRODUCTION STUDIO</h1><span class="tag" data-t>Documents and invoices</span>
   <nav>
-    <button class="on" data-tab="projects" data-t>Projects</button>
-    <button data-tab="archive" data-t>Archive</button>
-    <button data-tab="taxes" data-t>Taxes</button>
     <button data-tab="setup" data-t>Setup</button>
-    <button data-tab="new" data-t>Invoice</button>
+    <button class="on" data-tab="new" data-t>Invoice</button>
     <button data-tab="doc" data-type="PROP" data-t>Proposal</button>
     <button data-tab="doc" data-type="CLSHT" data-t>Call sheet</button>
     <button data-tab="doc" data-type="SHTLST" data-t>Shotlist</button>
@@ -87,6 +84,9 @@ nav button:disabled{opacity:.3}
     <button data-tab="clients" data-t>Clients</button>
     <button data-tab="price" data-t>Price list</button>
     <button data-tab="history" data-t>History</button>
+    <button data-tab="projects" data-t>Projects</button>
+    <button data-tab="archive" data-t>Archive</button>
+    <button data-tab="taxes" data-t>Taxes</button>
     <button data-tab="settings" data-t>Settings</button>
     <button data-tab="help" data-t>Help</button>
   </nav>
@@ -94,7 +94,7 @@ nav button:disabled{opacity:.3}
 <main>
 <datalist id="cur_list"></datalist><datalist id="client_names"></datalist>
 
-<section id="tab-projects" class="tab on">
+<section id="tab-projects" class="tab">
  <div id="pj_list_view">
   <div class="card" id="pj_due" style="display:none;border-color:var(--red)"><h2 data-t>Tax deadlines</h2><div id="pj_due_rows"></div></div>
   <div class="card"><h2 data-t>Projects</h2>
@@ -244,7 +244,7 @@ nav button:disabled{opacity:.3}
  </div>
 </section>
 
-<section id="tab-new" class="tab">
+<section id="tab-new" class="tab on">
  <div class="grid">
   <div>
    <div class="card" style="padding:12px 18px"><b id="mode_banner"></b></div>
@@ -1173,7 +1173,7 @@ $("rn_kind").onchange = fillRenameList;
 function drawProjects() {
   const f = $("pj_filter").value, q = $("pj_q").value.trim().toLowerCase();
   const rows = PROJECTS.filter(p => (!f || p.status === f) && (!q || (p.title + " " + p.client).toLowerCase().includes(q)));
-  $("pj_rows").innerHTML = rows.length ? "" : '<tr><td colspan="8" class="hint">' + esc(tr("No projects yet. Create one, or generate a proposal.")) + '</td></tr>';
+  $("pj_rows").innerHTML = rows.length ? "" : '<tr><td colspan="8" class="hint">' + esc(tr("No projects yet. Create one, or generate a proposal. Documents you made earlier are still in History.")) + '</td></tr>';
   rows.forEach(p => {
     const tr_ = el("tr"); tr_.style.cursor = "pointer";
     tr_.innerHTML = '<td><b>' + esc(p.title) + '</b>' + (p.missing_receipts ? ' <span class="badge off">' + p.missing_receipts + ' ' + esc(tr("no receipt")) + '</span>' : "") + '</td><td>' + esc(p.client) + '</td><td>' + esc(tr(p.status === "Open" ? "Ongoing" : p.status)) + '</td><td class="r">' + (p.budget ? esc(amt(p.budget, p.currency)) : "–") + '</td><td class="r">' + money(p.income) + '</td><td class="r">' + money(p.expenses) + '</td><td class="r">' + money(p.margin) + '</td><td></td>';
@@ -1448,7 +1448,6 @@ window.addEventListener("drop", e => {
   document.documentElement.style.setProperty("--red", "#" + String(settings.color_accent || "C8102E").replace("#", ""));
   const ver = await J("/api/version"); $("ver_line").textContent = "Version " + ver.version + (ver.update ? "  |  " + ver.update : "") + (ver.files.length ? "  |  " + ver.files.join(", ") : "");
   await loadLang(settings.ui_lang); await loadSettings(); showFonts(); await resetForm(); await loadProjects(); await loadMeta(); gate();
-  if (settings.setup_done) { showProjectList(); loadDue(); }
 })();
 </script>
 </body>
