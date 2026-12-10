@@ -2,6 +2,12 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V2.4.6
+Main: saved and imported clients in the start-from field
+- Typing in the start-from field on every document tab now also finds saved and imported clients (by name or tax number). Picking one fills client, tax number, address and language.
+- Choosing a project also fills the client details when the client is saved.
+- Imported clients keep their tax number (the Saved clients list showed it empty). Importing the same file again fills in the empty tax number of clients imported earlier.
+
 ## V2.4.5
 Main: shorter "start from" list on every document tab
 - The long drop-down is now a type-to-search field. Empty, it suggests only your active (Open) projects. Typing a name, client or number also finds saved documents. Choosing a project fills client and project info from its latest document. Leaving it empty starts a brand new document.

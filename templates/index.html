@@ -1152,6 +1152,7 @@ function renderForm(fields) {
       const entries = q => {
         q = q.trim().toLowerCase(); const out = [];
         (q ? PROJECTS : active()).forEach(p => { if (!q || (p.title + " " + p.client).toLowerCase().includes(q)) out.push({v: tr("Project") + ": " + p.title + (p.client ? "  ·  " + p.client : ""), project: p}); });
+        if (q) clients.forEach(c => { if ((c.name + " " + (c.uid || "") + " " + (c.vat || "")).toLowerCase().includes(q)) out.push({v: tr("Client") + ": " + c.name + (c.city ? "  ·  " + c.city : ""), client: c}); });
         if (q.length >= 2) DOCS.forEach(d => { const t = d.number + "  ·  " + tr(DT.labels[d.code] || d.code) + "  ·  " + d.label; if (t.toLowerCase().includes(q)) out.push({v: t, doc: d}); });
         return out.slice(0, 40);
       };
@@ -1159,8 +1160,10 @@ function renderForm(fields) {
       const fill = () => { cur = entries(inp.value); dl.innerHTML = cur.map(e => '<option value="' + esc(e.v) + '">').join(""); };
       inp.addEventListener("focus", fill);
       inp.addEventListener("input", () => { const hit = cur.find(e => e.v === inp.value); if (hit) { inp.dataset.picked = "1";
-          if (hit.doc) pullFrom(hit.doc);
-          else { const d = lastDoc(hit.project.id); if (d) pullFrom(d); else pullFrom({code: "", number: "", form: {client: hit.project.client, project_title: hit.project.title}}); const pj = $("doc_project"); if (pj) pj.value = hit.project.id; } }
+          if (hit.client) { if (map.client && map.client.pick) map.client.pick(hit.client); docDirty.client = true; form.refresh(); track(); }
+          else if (hit.doc) pullFrom(hit.doc);
+          else { const d = lastDoc(hit.project.id); if (d) pullFrom(d); else pullFrom({code: "", number: "", form: {client: hit.project.client, project_title: hit.project.title}}); const pj = $("doc_project"); if (pj) pj.value = hit.project.id;
+            const cc = clients.find(c => c.name.toLowerCase() === (hit.project.client || "").toLowerCase()); if (cc && map.client && map.client.pick) map.client.pick(cc); } }
         else fill(); });
       wrap.append(el("label", "", esc(tr(f.label))), inp, dl); o = {el: wrap};
     } else {

@@ -30,7 +30,7 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "2.4.5"
+VERSION = "2.4.6"
 try:
     from build_info import BUILD
 except ImportError:
@@ -2069,10 +2069,14 @@ def parties_import_apply():
             if not name:
                 continue
             if r.get("kind") == "client":
-                if any(records.norm(c["name"]) == records.norm(name) for c in clients):
+                ex = next((c for c in clients if records.norm(c["name"]) == records.norm(name)), None)
+                if ex:      # an earlier import left the tax number empty: fill it in
+                    if r.get("tax") and not ex.get("uid") and not ex.get("vat"):
+                        ex["vat" if re.match(r"[A-Z]{2}", r["tax"]) else "uid"] = r["tax"]
+                        nc += 1
                     continue
                 cc = (r.get("country") or "").upper()[:2]
-                clients.append({"id": uuid.uuid4().hex[:10], "name": name, "uid": "", "vat": r.get("tax", ""), "street": r.get("address", ""), "number": "", "pcode": "", "city": "",
+                clients.append({"id": uuid.uuid4().hex[:10], "name": name, "uid": "" if re.match(r"[A-Z]{2}", r.get("tax", "")) else r.get("tax", ""), "vat": r.get("tax", "") if re.match(r"[A-Z]{2}", r.get("tax", "")) else "", "street": r.get("address", ""), "house_num": "", "pcode": "", "city": "",
                                 "country": cc or (s.get("reg_country") or ""), "lang": s.get("ui_lang", "en"), "imported": True})
                 nc += 1
             else:
