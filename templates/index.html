@@ -435,6 +435,11 @@ a.btn,a.ghost{display:inline-block;text-decoration:none;line-height:1.2}
  </div>
  <div id="st_price" style="display:none">
  <div>
+  <div class="card"><h2 data-t>Price columns</h2>
+   <p class="hint" data-t>Names of the three price columns in your price list.</p>
+   <div class="row c3"><div><label data-t>Price column 1</label><input id="pt_1"></div><div><label data-t>Price column 2</label><input id="pt_2"></div><div><label data-t>Price column 3</label><input id="pt_3"></div></div>
+   <div class="actions"><button class="ghost" id="pt_save" data-t>Save column names</button><span class="msg" id="pt_msg"></span></div>
+  </div>
   <div class="card"><h2 data-t>Your price list</h2>
    <p class="hint" data-t>The price list is the Excel file pricelist.xlsx in the pricelist folder, one sheet per currency. The program reads it every time and saves your edits back to it, so the program and Excel are always the same list.</p>
    <div class="actions" id="pl_tabs"></div>
@@ -692,6 +697,14 @@ function drawPrice() {
   $("pl_body").querySelectorAll("input,select").forEach(inp => { const on = () => { const r = PLD.lists[PLD.cur][inp.dataset.i]; r[inp.dataset.k] = inp.type === "checkbox" ? (inp.checked ? "yes" : "") : inp.value; PLD.dirty = true; }; inp.oninput = on; inp.onchange = on; });
   $("pl_body").querySelectorAll("button[data-del]").forEach(b => b.onclick = () => { PLD.lists[PLD.cur].splice(parseInt(b.dataset.del), 1); PLD.dirty = true; drawPrice(); });
 }
+function drawTiers() { [1, 2, 3].forEach(i => $("pt_" + i).value = settings["tier_" + i] || ["Low", "Standard", "High"][i - 1]); }
+$("pt_save").onclick = async () => {
+  const names = [1, 2, 3].map(i => $("pt_" + i).value.trim()); if (names.some(x => !x)) { $("pt_msg").className = "msg err"; $("pt_msg").textContent = tr("Every column needs a name."); return; }
+  if (PLD.dirty) await savePrice();
+  const r = await J("/api/settings", {tier_1: names[0], tier_2: names[1], tier_3: names[2]});
+  if (r.error) { $("pt_msg").className = "msg err"; $("pt_msg").textContent = r.error; return; }
+  settings = r; $("pt_msg").className = "msg"; $("pt_msg").textContent = tr("Saved."); await loadPrice();
+};
 async function savePrice() {
   const r = await J("/api/pricelist/save", {lists: PLD.lists}); const m = $("pl_msg");
   if (r.error) { m.className = "msg err"; m.textContent = r.error; return false; }
@@ -1402,7 +1415,7 @@ $("ar_save").onclick = async () => {
 
 // --- Settings sub tabs: Settings, History, Help
 function stView(v) { ["main", "clients", "price", "help"].forEach(k => { $("st_" + k).style.display = k === v ? "" : "none"; $("st_b_" + k).classList.toggle("on", k === v); });
-  if (v === "price") loadPrice(); if (v === "clients") J("/api/clients").then(c => { clients = c; renderClients(); });
+  if (v === "price") { drawTiers(); loadPrice(); } if (v === "clients") J("/api/clients").then(c => { clients = c; renderClients(); });
   if (v === "help") drawManuals(); }
 ["main", "clients", "price", "help"].forEach(k => $("st_b_" + k).onclick = () => stView(k));
 function openSettingsView(v) { document.querySelector('nav button[data-tab="settings"]').click(); stView(v); }

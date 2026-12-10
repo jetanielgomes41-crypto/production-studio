@@ -2,6 +2,10 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V2.2.6
+Main: price column names moved from Settings to the Price list tab
+- The three price column names (Low, Standard, High by default) are now edited at the top of Settings > Price list, next to the prices. They were duplicated in the main Settings screen.
+
 ## V2.2.5
 Main: Clients and Price list inside Settings, History removed, manuals stored in Help, one Generate button
 - Settings has four sub tabs: Settings, Clients, Price list, Help. The top bar is shorter again.

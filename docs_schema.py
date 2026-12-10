@@ -303,6 +303,4 @@ SETTINGS_FORM = [
     HEAD("s_num", "Numbering and file names", "One pattern per document type. {YYYY} year, {YY} short year, {MM} month, {NNNN} counter (more N means more digits). The counter only grows.", plain=True),
     T("numbering", "Document numbers", "table", cols=[T("doc", "Document", ro=True), T("pattern", "Number pattern"), T("next", "Next number")]),
     T("file_pattern", "File name pattern ({number} {client} {project} {date})", val="{number}_{client}"),
-    HEAD("s_tiers", "Price list", "Names of the three price columns in your price list.", plain=True),
-    T("tier_1", "Price column 1", val="Low"), T("tier_2", "Price column 2", val="Standard"), T("tier_3", "Price column 3", val="High"),
 ]

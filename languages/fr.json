@@ -770,6 +770,9 @@
   "Download": "Télécharger",
   "Read": "Lire",
   "The manual is stored inside the program and works without internet. Open it in your language, or download another one.": "Le manuel est stocké dans le programme et fonctionne sans internet. Ouvrez-le dans votre langue ou téléchargez-en un autre.",
-  "User manual": "Manuel d'utilisation"
+  "User manual": "Manuel d'utilisation",
+  "Price columns": "Colonnes de prix",
+  "Save column names": "Enregistrer les noms de colonnes",
+  "Every column needs a name.": "Chaque colonne doit avoir un nom."
  }
 }
