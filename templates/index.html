@@ -87,9 +87,7 @@ nav button:disabled{opacity:.3}
     <button data-tab="taxes" data-t>Taxes</button>
     <button data-tab="clients" data-t>Clients</button>
     <button data-tab="price" data-t>Price list</button>
-    <button data-tab="history" data-t>History</button>
     <button data-tab="settings" data-t>Settings</button>
-    <button data-tab="help" data-t>Help</button>
   </nav>
 </header>
 <div id="drop_ov" style="display:none;position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.82);border:4px dashed var(--red);align-items:center;justify-content:center;font-size:26px;color:#fff;pointer-events:none"><span data-t>Drop the files to add them to the Inbox</span></div>
@@ -412,16 +410,11 @@ nav button:disabled{opacity:.3}
  </div>
 </section>
 
-<section id="tab-history" class="tab">
- <div class="card"><h2 data-t>Generated documents</h2>
-  <table><thead><tr><th data-t>Number</th><th data-t>Type</th><th data-t>For</th><th></th></tr></thead><tbody id="dh_list"></tbody></table>
- </div>
- <div class="card"><h2 data-t>Issued invoices</h2>
-  <table><thead><tr><th data-t>Number</th><th data-t>Date</th><th data-t>Client</th><th class="r" data-t>Total</th><th data-t>Original</th><th></th></tr></thead><tbody id="h_list"></tbody></table>
- </div>
-</section>
+
 
 <section id="tab-settings" class="tab">
+ <div class="subnav" style="display:flex;gap:8px;margin-bottom:16px"><button class="ghost on" id="st_b_main" data-t>Settings</button><button class="ghost" id="st_b_hist" data-t>History</button><button class="ghost" id="st_b_help" data-t>Help</button></div>
+ <div id="st_main">
  <div style="max-width:900px">
   <div class="card"><div class="actions"><span class="hint" data-t>Drag the tabs at the top to put them in the order you like.</span><button class="ghost" id="tab_reset" data-t>Reset tab order</button></div></div>
   <div id="setup_host"></div>
@@ -441,9 +434,16 @@ nav button:disabled{opacity:.3}
    <div class="actions"><a class="ghost" style="text-decoration:none;padding:7px 12px" href="/api/language-template" download="language_template.json" data-t>Download the template</a><button class="ghost" id="lang_folder" data-t>Show languages folder</button></div>
   </div>
  </div>
-</section>
-
-<section id="tab-help" class="tab">
+ </div>
+ <div id="st_hist" style="display:none">
+ <div class="card"><h2 data-t>Generated documents</h2>
+  <table><thead><tr><th data-t>Number</th><th data-t>Type</th><th data-t>For</th><th></th></tr></thead><tbody id="dh_list"></tbody></table>
+ </div>
+ <div class="card"><h2 data-t>Issued invoices</h2>
+  <table><thead><tr><th data-t>Number</th><th data-t>Date</th><th data-t>Client</th><th class="r" data-t>Total</th><th data-t>Original</th><th></th></tr></thead><tbody id="h_list"></tbody></table>
+ </div>
+ </div>
+ <div id="st_help" style="display:none">
  <div class="card" style="max-width:760px"><h2 data-t>Help</h2>
   <p class="hint" data-t>The user manual is coming in the next version. Until then, every section bar and field label says what it is for.</p>
   <p class="hint" id="ver_line"></p>
@@ -453,7 +453,10 @@ nav button:disabled{opacity:.3}
   <input type="file" id="upd_pick" accept=".zip,application/zip,application/x-zip-compressed" style="display:none">
   <p class="hint" data-t>Text codes that work in text boxes: a line starting with a dash and a space is a bullet, **text** is bold, Enter starts a new paragraph.</p>
  </div>
+ </div>
 </section>
+
+
 </main>
 <div id="upd_modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:99;align-items:center;justify-content:center"><div class="card" style="max-width:480px;margin:0"><p id="upd_text" style="margin:0 0 14px"></p><div class="actions" id="upd_actions"></div></div></div>
 <script>
@@ -481,7 +484,7 @@ document.querySelectorAll("nav button").forEach(b => b.onclick = async () => {
   if (typeof PLD !== "undefined" && PLD.dirty && b.dataset.tab !== "price") await savePrice();
   document.querySelectorAll("nav button, .tab").forEach(e => e.classList.remove("on"));
   b.classList.add("on"); $("tab-" + b.dataset.tab).classList.add("on");
-  if (b.dataset.tab === "history") loadHistory();
+  if (b.dataset.tab === "settings") stView(b.dataset.view || "main");
   if (b.dataset.tab === "projects") { showProjectList(); loadDue(); }
   if (b.dataset.tab === "taxes") { await fillViesCountries(); loadTaxes(); }
   if (b.dataset.tab === "inbox") { await loadMeta(); await loadProjects(); iaView(b.dataset.view || "inbox"); }
@@ -758,7 +761,7 @@ $("su_rate_refresh").onclick = async e => {
 };
 function gate() {
   const locked = !settings.setup_done;
-  document.querySelectorAll("nav button").forEach(b => { b.disabled = locked && b.dataset.tab !== "setup" && b.dataset.tab !== "help"; });
+  document.querySelectorAll("nav button").forEach(b => { b.disabled = locked && b.dataset.tab !== "setup"; });
   if (locked) document.querySelector('nav button[data-tab="setup"]').click();
   placeSetup();
 }
@@ -1392,6 +1395,10 @@ $("ar_save").onclick = async () => {
   await loadMeta(); await loadProjects(); runSearch();
 };
 
+// --- Settings sub tabs: Settings, History, Help
+function stView(v) { [["main", "st_main"], ["hist", "st_hist"], ["help", "st_help"]].forEach(([k, id]) => { $(id).style.display = k === v ? "" : "none"; $("st_b_" + k).classList.toggle("on", k === v); });
+  if (v === "hist") loadHistory(); }
+$("st_b_main").onclick = () => stView("main"); $("st_b_hist").onclick = () => stView("hist"); $("st_b_help").onclick = () => stView("help");
 // --- Invoice Archive sub tabs
 function iaView(v) { $("ia_inbox").style.display = v === "inbox" ? "" : "none"; $("ia_arch").style.display = v === "arch" ? "" : "none";
   $("ia_b_inbox").classList.toggle("on", v === "inbox"); $("ia_b_arch").classList.toggle("on", v === "arch");

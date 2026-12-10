@@ -2,6 +2,11 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V2.2.3
+Main: History and Help moved inside Settings as sub tabs
+- Settings opens with three sub tabs: Settings, History, Help. The top bar is shorter: Projects, Proposal, Call sheet, Shotlist, Report, Release, Agreement, Audio, Invoice, Invoice Archive, Taxes, Clients, Price list, Settings.
+- During the first setup only the Setup tab is open. Help is reachable from Settings once setup is saved.
+
 ## V2.2.2
 Main: Invoice Archive split into Inbox and Archive sub tabs, preview no longer reloads
 - Invoice Archive opens on two sub tabs: Inbox (drop, read, file) and Archive (add by hand, search, accountant export, rename or merge). Less on screen at once.
