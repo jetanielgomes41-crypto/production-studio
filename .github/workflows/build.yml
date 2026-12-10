@@ -17,7 +17,16 @@ concurrency:
   group: build
   cancel-in-progress: false
 jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create a temporary staging release that carries the build files between jobs (no artifact storage used)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release create "staging-run${{ github.run_id }}" --prerelease --title "staging (temporary, deleted after the build)" --notes "temporary build files" --target "${{ github.sha }}"
   windows:
+    needs: prepare
     runs-on: windows-latest
     defaults:
       run:
@@ -49,12 +58,13 @@ jobs:
       - name: Zip the folder contents
         shell: pwsh
         run: Compress-Archive -Path stage/* -DestinationPath "ProductionStudio-V$env:VER-Windows.zip"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: windows
-          path: ProductionStudio-V*-Windows.zip
-          retention-days: 1
+      - name: Hand the zip to the publish job
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release upload "staging-run${{ github.run_id }}" ProductionStudio-V*-Windows.zip --clobber
   mac:
+    needs: prepare
     runs-on: macos-latest
     defaults:
       run:
@@ -77,13 +87,13 @@ jobs:
           mkdir "ProductionStudio-V${VER}-Mac"
           cp -R dist/ProductionStudio.app "ProductionStudio-V${VER}-Mac/"
           ditto -c -k --keepParent "ProductionStudio-V${VER}-Mac" "ProductionStudio-V${VER}-Mac.zip"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: mac
-          path: ProductionStudio-V*-Mac.zip
-          retention-days: 1
+      - name: Hand the zip to the publish job
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release upload "staging-run${{ github.run_id }}" ProductionStudio-V*-Mac.zip --clobber
   publish:
-    needs: [windows, mac]
+    needs: [prepare, windows, mac]
     if: ${{ always() && needs.windows.result == 'success' && needs.mac.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
@@ -97,9 +107,11 @@ jobs:
           VER=$(grep -E '^VERSION = ' studio.py | sed -E 's/VERSION = "(.*)"/\1/')
           echo "V${VER}" > pkg/VERSION.txt
           (cd pkg && zip -qr "../ProductionStudio-V${VER}-UPDATE.zip" .)
-      - uses: actions/download-artifact@v4
-        with:
-          path: out
+      - name: Collect the zips from the staging release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release download "staging-run${{ github.run_id }}" --dir out --pattern "*.zip"
       - name: Publish on the Releases page
         env:
           GH_TOKEN: ${{ github.token }}
@@ -110,8 +122,8 @@ jobs:
           W="ProductionStudio-V${VER}-Windows.zip"
           M="ProductionStudio-V${VER}-Mac.zip"
           U="ProductionStudio-V${VER}-UPDATE.zip"
-          mv out/windows/$W "$W"
-          mv out/mac/$M "$M"
+          mv "out/$W" "$W"
+          mv "out/$M" "$M"
           for f in "$W" "$M" "$U"; do
             if [ ! -s "$f" ]; then echo "Missing or empty: $f"; exit 1; fi
           done
@@ -139,3 +151,13 @@ jobs:
           cat notes.md
           gh release delete "$TAG" --yes --cleanup-tag || true
           gh release create "$TAG" "$W" "$M" "$U" --title "$TITLE" --target "${{ github.sha }}" --latest --notes-file notes.md
+  cleanup:
+    needs: [prepare, publish]
+    if: ${{ always() && needs.prepare.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Remove the staging release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release delete "staging-run${{ github.run_id }}" --yes --cleanup-tag || true
