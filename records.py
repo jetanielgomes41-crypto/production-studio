@@ -18,7 +18,8 @@ from decimal import Decimal, InvalidOperation
 
 CATEGORIES = ["Equipment rental", "Crew and freelancers", "Travel", "Location", "Music and licences",
               "Post-production", "Software and subscriptions", "Fuel and transport", "Accounting and legal",
-              "Insurance", "Other"]
+              "Insurance", "Meals and restaurants", "Accommodation", "Telecoms and internet", "Office and supplies",
+              "Marketing and advertising", "Bank fees", "Taxes and charges", "Other"]
 STATUSES = ["Open", "Done", "Archived"]
 MAX_FILE = 40 * 1024 * 1024
 
@@ -229,7 +230,7 @@ def _clean(d, existing=None):
     pid = str(d.get("project_id", "") or "")
     if pid and not get_project(pid):
         raise RecordError("Project not found.")
-    cat = str(d.get("category", "")).strip() if direction == "expense" else ""
+    cat = canonical_category(d.get("category", "")) if direction == "expense" else ""
     return {"direction": direction, "date": parse_date(d.get("date")), "party": party,
             "number": str(d.get("number", "")).strip(), "amount": str(parse_amount(d.get("amount"))), "currency": cur,
             "category": cat, "project_id": pid, "everyday": bool(d.get("everyday")) and not pid,
@@ -381,6 +382,167 @@ def parties(kind, client_names=()):
     if kind == "client":
         names |= {n for n in client_names if n}
     return sorted(names, key=str.lower)
+
+
+# ---------------------------------------------------------------- categories you can type freely
+def custom_categories():
+    return [c for c in _load("categories.json", []) if str(c).strip()]
+
+
+def all_categories():
+    """Built-in list, then your own, then any category an invoice already uses. Spelling is not repeated."""
+    out, seen = [], set()
+    for c in CATEGORIES[:-1] + custom_categories() + sorted({r.get("category", "") for r in list_records()}, key=str.lower) + ["Other"]:
+        c = str(c).strip()
+        if c and norm(c) not in seen:
+            seen.add(norm(c))
+            out.append(c)
+    return out
+
+
+def canonical_category(cat):
+    """The category as already spelled in the list; a new typed one is remembered and offered from then on."""
+    cat = re.sub(r"\s+", " ", str(cat or "")).strip()[:60]
+    if not cat:
+        return ""
+    for c in all_categories():
+        if norm(c) == norm(cat):
+            return c
+    cc = custom_categories()
+    cc.append(cat)
+    _save("categories.json", cc)
+    return cat
+
+
+def category_counts():
+    cnt = {}
+    for r in list_records():
+        if r.get("category"):
+            cnt[r["category"]] = cnt.get(r["category"], 0) + 1
+    custom = {norm(c) for c in custom_categories()}
+    return [{"name": c, "count": cnt.get(c, 0), "builtin": norm(c) in {norm(x) for x in CATEGORIES}, "custom": norm(c) in custom} for c in all_categories()]
+
+
+def category_edit(action, name="", new=""):
+    name, new = str(name or "").strip(), re.sub(r"\s+", " ", str(new or "")).strip()[:60]
+    cc = custom_categories()
+    if action == "add":
+        if not new:
+            raise RecordError("Enter the category name.")
+        canonical_category(new)
+        return 0
+    if action == "rename":
+        if not name or not new:
+            raise RecordError("Enter the new name.")
+        recs, n = list_records(), 0
+        for r in recs:
+            if norm(r.get("category", "")) == norm(name):
+                r["category"] = new
+                n += 1
+        _save("records.json", recs)
+        cc = [c for c in cc if norm(c) != norm(name)]
+        if norm(new) not in {norm(x) for x in CATEGORIES} | {norm(c) for c in cc}:
+            cc.append(new)
+        _save("categories.json", cc)
+        return n
+    if action == "remove":
+        if any(norm(r.get("category", "")) == norm(name) for r in list_records()):
+            raise RecordError("Invoices still use this category. Rename it instead.")
+        if norm(name) in {norm(x) for x in CATEGORIES}:
+            raise RecordError("Built-in categories cannot be removed.")
+        _save("categories.json", [c for c in cc if norm(c) != norm(name)])
+        return 0
+    raise RecordError("Unknown action.")
+
+
+def last_categories():
+    """For every supplier, the category of the most recent invoice. Used to fill the field by itself."""
+    best = {}
+    for r in sorted(list_records(), key=lambda x: x["date"]):
+        if r["direction"] == "expense" and r.get("category"):
+            best[r["party"]] = r["category"]
+    return best
+
+
+# ---------------------------------------------------------------- supplier details (name, tax number, address)
+def list_suppliers():
+    return _load("suppliers.json", [])
+
+
+def save_supplier(d):
+    name = re.sub(r"\s+", " ", str(d.get("name", ""))).strip()
+    if not name:
+        raise RecordError("Enter the supplier name.")
+    tax = re.sub(r"[\s.\-]", "", str(d.get("tax", "") or "")).upper()[:20]
+    sup = list_suppliers()
+    rec = next((x for x in sup if x.get("id") == d.get("id")), None) if d.get("id") else None
+    if not rec:
+        rec = next((x for x in sup if norm(x["name"]) == norm(name) or (tax and x.get("tax") == tax)), None)
+    new = {"name": name, "tax": tax, "address": str(d.get("address", "")).strip(), "country": str(d.get("country", "")).strip().upper()[:2],
+           "email": str(d.get("email", "")).strip(), "source": d.get("source", "")}
+    if rec:
+        rec.update({k: v for k, v in new.items() if v or k == "name"})
+        out = rec
+    else:
+        out = dict(new, id=uuid.uuid4().hex[:10])
+        sup.append(out)
+    sup.sort(key=lambda x: x["name"].lower())
+    _save("suppliers.json", sup)
+    return out
+
+
+# ---------------------------------------------------------------- change several invoices at once
+def batch_update(ids, fields):
+    """Applies the non-empty fields to every selected invoice. Files move to the new folder when the name changes."""
+    ids = set(ids or [])
+    if not ids:
+        raise RecordError("Tick at least one invoice.")
+    allowed = ("party", "category", "project_id", "direction", "currency", "date", "description")
+    f = {k: v for k, v in (fields or {}).items() if k in allowed and str(v or "").strip() != ""}
+    clear_project = bool((fields or {}).get("clear_project"))
+    if not f and not clear_project and not (fields or {}).get("everyday") in (True, False):
+        raise RecordError("Fill in at least one field to change.")
+    if f.get("project_id") and not get_project(f["project_id"]):
+        raise RecordError("Project not found.")
+    n = 0
+    for rid in ids:
+        rec = get_record(rid)
+        if not rec:
+            continue
+        d = dict(rec)
+        for k, v in f.items():
+            d[k] = v
+        if clear_project:
+            d["project_id"] = ""
+        if "everyday" in (fields or {}) and (fields or {}).get("everyday") in (True, False):
+            d["everyday"] = bool(fields["everyday"])
+        update_record(rid, d)
+        n += 1
+    return n
+
+
+# ---------------------------------------------------------------- check the archive
+def check_archive():
+    recs = list_records()
+    problems, seen, dup = [], {}, []
+    for r in recs:
+        why = _verify(r)
+        if why and not (why == "no file" and r["direction"] == "income"):
+            problems.append({"id": r["id"], "party": r["party"], "date": r["date"], "number": r["number"], "problem": why})
+        if r.get("sha256"):
+            if r["sha256"] in seen:
+                dup.append({"id": r["id"], "party": r["party"], "date": r["date"], "number": r["number"], "problem": "same file as %s %s" % (seen[r["sha256"]]["party"], seen[r["sha256"]]["date"])})
+            seen[r["sha256"]] = r
+    known = {r["file"] for r in recs if r.get("file")} | {f["file"] for f in list_files()}
+    orphans = []
+    for kind in ("Clients", "Suppliers", "Projects"):
+        base = archive_path(kind)
+        for b, _d, files in os.walk(base):
+            for fn in files:
+                rel = os.path.relpath(os.path.join(b, fn), _cfg["archive"]).replace("\\", "/")
+                if rel not in known and not fn.startswith("."):
+                    orphans.append(rel)
+    return {"checked": len(recs), "problems": problems, "duplicates": dup, "orphans": orphans[:200], "orphan_count": len(orphans)}
 
 
 # ---------------------------------------------------------------- files uploaded to a project (signed contracts and so on)

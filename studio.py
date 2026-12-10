@@ -30,7 +30,7 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "2.3.0"
+VERSION = "2.4.0"
 try:
     from build_info import BUILD
 except ImportError:
@@ -1084,8 +1084,10 @@ def _open_path(target):
 @app.route("/api/meta")
 def meta_api():
     clients = [c["name"] for c in load("clients.json", [])]
-    return jsonify(categories=records.CATEGORIES, statuses=records.STATUSES, clients=records.parties("client", clients),
-                   suppliers=records.parties("supplier"), labels=LABELS)
+    sup = records.list_suppliers()
+    names = sorted(set(records.parties("supplier")) | {x["name"] for x in sup}, key=str.lower)
+    return jsonify(categories=records.all_categories(), statuses=records.STATUSES, clients=records.parties("client", clients),
+                   suppliers=names, labels=LABELS, last_categories=records.last_categories())
 
 
 @app.route("/api/projects")
@@ -1192,6 +1194,9 @@ def _suggest(found, s):
     else:
         ptax = issuer
     known = {}
+    for x in records.list_suppliers():
+        if x.get("tax"):
+            known[x["tax"]] = x["name"]
     for r in records.list_records():
         if r.get("party_tax"):
             known[r["party_tax"]] = r["party"]
@@ -1632,6 +1637,297 @@ def search_api():
                                   category=a.get("category", ""), date_from=a.get("from", ""), date_to=a.get("to", ""),
                                   everyday=a.get("everyday") == "1", no_receipt=a.get("no_receipt") == "1",
                                   currency=a.get("currency", "")))
+
+
+# ---------- Invoice Archive extras (V2.4.0): categories, batch edit, check, suppliers, import of other programs' data
+@app.route("/api/categories", methods=["GET", "POST"])
+def categories_api():
+    if request.method == "GET":
+        return jsonify(records.category_counts())
+    d = request.get_json() or {}
+    with lock:
+        try:
+            n = records.category_edit(d.get("action"), d.get("name", ""), d.get("new", ""))
+        except records.RecordError as e:
+            return _fail(e)
+    return jsonify(ok=True, changed=n)
+
+
+@app.route("/api/records/batch", methods=["POST"])
+def records_batch_api():
+    d = request.get_json() or {}
+    with lock:
+        try:
+            return jsonify(changed=records.batch_update(d.get("ids", []), d.get("fields", {})))
+        except records.RecordError as e:
+            return _fail(e)
+
+
+@app.route("/api/archive/check")
+def archive_check_api():
+    return jsonify(records.check_archive())
+
+
+@app.route("/api/parties")
+def parties_api():
+    """Everyone met so far: clients (with details), suppliers (with details), and names that only appear on invoices."""
+    recs = records.list_records()
+    cnt = {}
+    for r in recs:
+        k = ("client" if r["direction"] == "income" else "supplier", r["party"])
+        c = cnt.setdefault(k, {"docs": 0, "last": ""})
+        c["docs"] += 1
+        c["last"] = max(c["last"], r["date"])
+    last = records.last_categories()
+    out, seen = [], set()
+    for c in load("clients.json", []):
+        k = ("client", c["name"]); seen.add(k)
+        out.append({"kind": "client", "name": c["name"], "tax": c.get("vat") or c.get("uid", ""), "address": " ".join(x for x in (c.get("street", ""), c.get("number", ""), c.get("pcode", ""), c.get("city", "")) if x),
+                    "country": c.get("country", ""), "id": c["id"], "docs": cnt.get(k, {}).get("docs", 0), "last": cnt.get(k, {}).get("last", ""), "category": ""})
+    for x in records.list_suppliers():
+        k = ("supplier", x["name"]); seen.add(k)
+        out.append({"kind": "supplier", "name": x["name"], "tax": x.get("tax", ""), "address": x.get("address", ""), "country": x.get("country", ""), "id": x["id"],
+                    "docs": cnt.get(k, {}).get("docs", 0), "last": cnt.get(k, {}).get("last", ""), "category": last.get(x["name"], "")})
+    for (kind, name), c in cnt.items():
+        if (kind, name) not in seen:
+            out.append({"kind": kind, "name": name, "tax": "", "address": "", "country": "", "id": "", "docs": c["docs"], "last": c["last"], "category": last.get(name, "") if kind == "supplier" else ""})
+    out.sort(key=lambda x: x["name"].lower())
+    return jsonify(out)
+
+
+@app.route("/api/supplier", methods=["POST"])
+def supplier_save_api():
+    with lock:
+        try:
+            return jsonify(records.save_supplier(request.get_json() or {}))
+        except records.RecordError as e:
+            return _fail(e)
+
+
+# --- reading another program's data: SQLite databases, Excel, CSV, JSON, Word, text, vCard
+_COLS = {
+    "name": ("name", "nome", "nom", "company", "companyname", "empresa", "societe", "raisonsociale", "razaosocial", "legalname", "legal_name", "partyname", "party_name", "supplier", "supplier_name", "fornecedor", "client", "clientname", "cliente", "customer", "shortname", "short_name", "denominacion", "firma"),
+    "tax": ("tax", "taxid", "tax_id", "taxkey", "tax_key", "nif", "nipc", "vat", "vatnumber", "vatid", "uid", "ide", "cif", "nie", "partytax", "party_tax", "numerofiscal", "contribuinte", "tva", "ustid"),
+    "address": ("address", "morada", "adresse", "direccion", "street", "rua", "location", "endereco"),
+    "city": ("city", "town", "cidade", "ville", "localidade", "localite", "ciudad"),
+    "pcode": ("postcode", "zip", "zipcode", "postalcode", "codigopostal", "cp", "npa", "codepostal"),
+    "country": ("country", "pais", "pays", "countrycode"),
+    "email": ("email", "mail", "e-mail", "correio"),
+    "kind": ("kind", "type", "tipo", "genre", "category", "role", "direction"),
+}
+
+
+def _colkey(h):
+    return re.sub(r"[^a-z0-9_]", "", records.norm(h).replace(" ", ""))
+
+
+def _map_header(headers):
+    m = {}
+    keys = [_colkey(h) for h in headers]
+    for field, names in _COLS.items():
+        for i, k in enumerate(keys):
+            if k in names and i not in m.values():
+                m[field] = i
+                break
+    return m
+
+
+def _kind_of(v, default):
+    t = records.norm(v)
+    if any(w in t for w in ("client", "cliente", "customer", "income", "sale", "venda", "vente", "receita", "ingreso")):
+        return "client"
+    if any(w in t for w in ("supplier", "fornecedor", "fournisseur", "proveedor", "expense", "purchase", "compra", "achat", "despesa", "gasto", "vendor")):
+        return "supplier"
+    return default
+
+
+def _rows_from_table(headers, rows, default_kind):
+    hm = _map_header(headers)
+    out = []
+    if "name" not in hm:
+        if not rows:
+            return out
+        hm, rows = {"name": 0, "tax": 1 if len(headers) > 1 else None}, [list(headers)] + rows
+        hm = {k: v for k, v in hm.items() if v is not None}
+    for r in rows:
+        g = lambda f: str(r[hm[f]]).strip() if f in hm and hm[f] < len(r) and r[hm[f]] is not None else ""
+        name = re.sub(r"\s+", " ", g("name"))
+        if not name or len(name) < 2:
+            continue
+        addr = " ".join(x for x in (g("address"), g("pcode"), g("city")) if x)
+        out.append({"kind": _kind_of(g("kind"), default_kind), "name": name, "tax": re.sub(r"[\s.\-]", "", g("tax")).upper()[:20], "address": addr, "country": g("country").upper()[:2], "email": g("email")})
+    return out
+
+
+def _parse_sqlite(data, default_kind):
+    import sqlite3, tempfile
+    fd, tmp = tempfile.mkstemp(suffix=".db")
+    os.close(fd)
+    try:
+        with open(tmp, "wb") as f:
+            f.write(data)
+        con = sqlite3.connect("file:%s?mode=ro" % tmp.replace("\\", "/"), uri=True)
+        con.row_factory = sqlite3.Row
+        tables = [r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")]
+        out, notes = [], []
+        if "documents" in tables and "suppliers" in tables:     # the Invoice Archive program
+            notes.append("Invoice Archive database recognised")
+            for r in con.execute("SELECT tax_key, legal_name, short_name, address, country FROM suppliers"):
+                nm = (r["legal_name"] or r["short_name"] or "").strip()
+                if nm:
+                    out.append({"kind": "supplier", "name": nm, "tax": re.sub(r"[\s.\-]", "", r["tax_key"] or "").upper(), "address": r["address"] or "", "country": (r["country"] or "").upper()[:2], "email": ""})
+            for r in con.execute("SELECT kind, party_name, party_tax, COUNT(*) n FROM documents WHERE removed=0 AND party_name<>'' GROUP BY kind, party_name, party_tax"):
+                out.append({"kind": "client" if r["kind"] == "income" else "supplier", "name": r["party_name"].strip(), "tax": re.sub(r"[\s.\-]", "", r["party_tax"] or "").upper(), "address": "", "country": "", "email": ""})
+            notes.append("%d invoices in that database. Only names and details are taken, no invoice files." % con.execute("SELECT COUNT(*) FROM documents WHERE removed=0").fetchone()[0])
+        else:
+            for t in tables:
+                cols = [r[1] for r in con.execute('PRAGMA table_info("%s")' % t.replace('"', ""))]
+                if "name" in _map_header(cols):
+                    rows = [list(r) for r in con.execute('SELECT * FROM "%s" LIMIT 20000' % t.replace('"', ""))]
+                    out += _rows_from_table(cols, rows, "client" if re.search(r"client|custom|cliente", t, re.I) else default_kind)
+            notes.append("tables: " + ", ".join(tables))
+        con.close()
+        return out, notes
+    finally:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+
+
+def _parse_any(filename, data, default_kind):
+    ext = os.path.splitext(filename or "")[1].lower()
+    notes, out = [], []
+    if data[:15] == b"SQLite format 3" or ext in (".db", ".sqlite", ".sqlite3"):
+        return _parse_sqlite(data, default_kind)
+    if ext in (".xlsx", ".xlsm"):
+        import openpyxl
+        wb = openpyxl.load_workbook(io.BytesIO(data), read_only=True, data_only=True)
+        for ws in wb.worksheets:
+            rows = [list(r) for r in ws.iter_rows(values_only=True) if any(c not in (None, "") for c in r)]
+            if len(rows) > 1:
+                kind = "client" if re.search(r"client|custom|cliente", ws.title, re.I) else default_kind
+                out += _rows_from_table([str(c or "") for c in rows[0]], rows[1:], kind)
+        return out, notes
+    if ext == ".json":
+        j = json.loads(data.decode("utf-8-sig"))
+        def walk(o, kind):
+            res = []
+            if isinstance(o, list):
+                dicts = [x for x in o if isinstance(x, dict)]
+                if dicts:
+                    hs = sorted({k for x in dicts for k in x})
+                    res += _rows_from_table(hs, [[x.get(h) if not isinstance(x.get(h), (dict, list)) else "" for h in hs] for x in dicts], kind)
+                for x in o:
+                    if isinstance(x, (dict, list)):
+                        res += [r for r in walk(x, kind) if r not in res] if not isinstance(x, dict) else []
+            elif isinstance(o, dict):
+                for k, v in o.items():
+                    if isinstance(v, (list, dict)):
+                        res += walk(v, "client" if re.search(r"client|custom", k, re.I) else ("supplier" if re.search(r"supplier|vendor|forn", k, re.I) else kind))
+            return res
+        return walk(j, default_kind), notes
+    if ext == ".docx":
+        import docx
+        d = docx.Document(io.BytesIO(data))
+        for t in d.tables:
+            rows = [[c.text.strip() for c in r.cells] for r in t.rows]
+            if len(rows) > 1:
+                out += _rows_from_table(rows[0], rows[1:], default_kind)
+        if not out:
+            for p in d.paragraphs:
+                if p.text.strip():
+                    out += _rows_from_table(["name", "tax"], [[x.strip() for x in re.split(r"[;\t|]", p.text, 1)] + [""]], default_kind)
+        return out, notes
+    if ext == ".vcf":
+        for card in data.decode("utf-8", "ignore").split("BEGIN:VCARD")[1:]:
+            fn = re.search(r"^ORG[^:]*:(.*)$", card, re.M) or re.search(r"^FN[^:]*:(.*)$", card, re.M)
+            em = re.search(r"^EMAIL[^:]*:(.*)$", card, re.M)
+            if fn:
+                out.append({"kind": default_kind, "name": fn.group(1).replace(";", " ").strip(), "tax": "", "address": "", "country": "", "email": em.group(1).strip() if em else ""})
+        return out, notes
+    text = None
+    for enc in ("utf-8-sig", "cp1252", "latin-1"):
+        try:
+            text = data.decode(enc)
+            break
+        except UnicodeDecodeError:
+            continue
+    if text is None:
+        raise ValueError("This file type cannot be read.")
+    import csv
+    try:
+        dialect = csv.Sniffer().sniff(text[:4000], delimiters=",;\t|")
+    except csv.Error:
+        dialect = csv.excel
+    rows = [r for r in csv.reader(io.StringIO(text), dialect) if any(c.strip() for c in r)]
+    if len(rows) > 1:
+        out = _rows_from_table(rows[0], rows[1:], default_kind)
+    return out, notes
+
+
+def _mark_existing(rows):
+    clients = load("clients.json", [])
+    sups = records.list_suppliers()
+    res, seen = [], set()
+    for r in rows:
+        key = (r["kind"], records.norm(r["name"]), r["tax"])
+        if key in seen:
+            continue
+        seen.add(key)
+        if r["kind"] == "client":
+            ex = any(records.norm(c["name"]) == records.norm(r["name"]) or (r["tax"] and r["tax"] in (re.sub(r"[\s.\-]", "", str(c.get("vat", ""))).upper(), re.sub(r"[\s.\-]", "", str(c.get("uid", ""))).upper())) for c in clients)
+        else:
+            ex = any(records.norm(c["name"]) == records.norm(r["name"]) or (r["tax"] and r["tax"] == c.get("tax")) for c in sups)
+        res.append(dict(r, exists=ex, include=not ex))
+    return res
+
+
+@app.route("/api/parties/import/parse", methods=["POST"])
+def parties_import_parse():
+    """Reads a dropped file in memory. Nothing is written to disk by this step."""
+    d = request.get_json() or {}
+    try:
+        data = base64.b64decode(str(d.get("file_b64") or "").split(",")[-1])
+    except Exception:
+        return jsonify(error="The file could not be read."), 400
+    if not data or len(data) > 200 * 1024 * 1024:
+        return jsonify(error="The file is empty or too large."), 400
+    try:
+        rows, notes = _parse_any(d.get("filename", ""), data, "supplier")
+    except Exception as e:
+        return jsonify(error="This file could not be converted: " + repr(e)[:100]), 400
+    if not rows:
+        return jsonify(error="No clients or suppliers were found in that file. It needs a column with names (Name, Nome, Nom, Company...)."), 400
+    return jsonify(rows=_mark_existing(rows)[:5000], notes=notes)
+
+
+@app.route("/api/parties/import/apply", methods=["POST"])
+def parties_import_apply():
+    d = request.get_json() or {}
+    s = get_settings()
+    nc = ns = 0
+    with lock:
+        clients = load("clients.json", [])
+        for r in d.get("rows", []):
+            if not r.get("include"):
+                continue
+            name = re.sub(r"\s+", " ", str(r.get("name", ""))).strip()
+            if not name:
+                continue
+            if r.get("kind") == "client":
+                if any(records.norm(c["name"]) == records.norm(name) for c in clients):
+                    continue
+                cc = (r.get("country") or "").upper()[:2]
+                clients.append({"id": uuid.uuid4().hex[:10], "name": name, "uid": "", "vat": r.get("tax", ""), "street": r.get("address", ""), "number": "", "pcode": "", "city": "",
+                                "country": cc or (s.get("reg_country") or ""), "lang": s.get("ui_lang", "en"), "imported": True})
+                nc += 1
+            else:
+                records.save_supplier({"name": name, "tax": r.get("tax", ""), "address": r.get("address", ""), "country": r.get("country", ""), "email": r.get("email", ""), "source": "import"})
+                ns += 1
+        clients.sort(key=lambda x: x["name"].lower())
+        save("clients.json", clients)
+    return jsonify(clients=nc, suppliers=ns)
 
 
 @app.route("/api/party/rename", methods=["POST"])

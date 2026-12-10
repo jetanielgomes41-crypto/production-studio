@@ -2,6 +2,15 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V2.4.0
+Main: the Invoice Archive tab now behaves like your Invoice Archive program, and it can read your old archive.db
+- Categories can be typed freely and are saved. More built in categories (restaurants, accommodation, telecoms, office, marketing, bank fees, taxes). A supplier remembers its usual category and fills it in.
+- New sub tab Suppliers and clients: everyone you have worked with, with tax number, country, usual category and number of invoices. Add or edit suppliers. The rename or merge card moved here. Tax numbers fill in names on the Inbox.
+- Batch edit: tick invoices in the Archive and change supplier or client, category, project, everyday cost or date in one step. In the Inbox, set the name and category on all ticked files.
+- New sub tab Categories and check: add, rename (on every invoice) and remove unused categories, and check the archive for missing, changed or duplicate files and orphan files.
+- Drop zone for clients and suppliers from another program: the archive.db of Invoice Archive, Excel, CSV, JSON, Word or vCard. It is read in memory, you tick what to keep, the dropped file is not stored and your original is never touched.
+- Manuals (four languages) have a new section.
+
 ## V2.3.0
 Main: import old finished projects from a folder
 - Projects tab, button Import old projects. Choose a folder that holds one folder per finished job and press Scan. Each folder becomes a project marked Done (the status can be changed).

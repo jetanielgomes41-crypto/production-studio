@@ -144,7 +144,7 @@ a.btn,a.ghost{display:inline-block;text-decoration:none;line-height:1.2}
 </section>
 
 <section id="tab-inbox" class="tab">
- <div class="subnav" style="display:flex;gap:8px;margin-bottom:16px"><button class="ghost on" id="ia_b_inbox" data-t>Inbox</button><button class="ghost" id="ia_b_arch" data-t>Archive</button></div>
+ <div class="subnav" style="display:flex;gap:8px;margin-bottom:16px"><button class="ghost on" id="ia_b_inbox" data-t>Inbox</button><button class="ghost" id="ia_b_arch" data-t>Archive</button><button class="ghost" id="ia_b_parties" data-t>Suppliers and clients</button><button class="ghost" id="ia_b_cats" data-t>Categories and check</button></div>
  <div id="ia_inbox">
  <div class="card"><h2 data-t>Inbox</h2>
   <p class="hint"><span data-t>Drop invoices and receipts (PDF or scans) anywhere on this window, or save them from your scanner app into the inbox folder. The program reads the QR code or the text and fills in what it finds. Check it, then file.</span> <b id="ib_read" style="color:var(--red)"></b></p>
@@ -154,8 +154,9 @@ a.btn,a.ghost{display:inline-block;text-decoration:none;line-height:1.2}
   <div>
    <div class="card"><div style="overflow-x:auto"><table><thead><tr><th></th><th data-t>File</th><th data-t>Type</th><th data-t>Supplier / client</th><th data-t>Date</th><th data-t>Number</th><th class="r" data-t>Amount</th><th></th></tr></thead><tbody id="ib_rows"></tbody></table></div></div>
    <div class="card"><h2 data-t>File several at once</h2>
-    <div class="row c2"><div><label data-t>Project (optional)</label><select id="ib_project"></select></div><div><label data-t>Category for expenses</label><select id="ib_cat"></select></div></div>
+    <div class="row c2"><div><label data-t>Project (optional)</label><select id="ib_project"></select></div><div><label data-t>Category for expenses</label><input id="ib_cat" list="dl_cats" autocomplete="off"></div></div>
     <div class="row"><label class="chk"><input type="checkbox" id="ib_every"><span data-t>Everyday cost (not part of a production)</span></label></div>
+    <div class="row c3"><div><label data-t>Set supplier or client name on the ticked files</label><input id="ib_bparty" list="dl_all"></div><div><label>&nbsp;</label><button class="ghost" id="ib_bapply" data-t>Apply to ticked files</button></div><div><label>&nbsp;</label><span class="msg" id="ib_bmsg"></span></div></div>
     <div class="actions"><button class="ghost" id="ib_tick" data-t>Tick the complete ones</button><button class="btn" id="ib_file_many" data-t>File the ticked files</button><span class="msg" id="ib_msg2"></span></div>
    </div>
   </div>
@@ -166,7 +167,7 @@ a.btn,a.ghost{display:inline-block;text-decoration:none;line-height:1.2}
     <div class="row"><div><label id="ib_party_l" data-t>Supplier</label><input id="ib_party" list="dl_suppliers"></div></div>
     <div class="row c2"><div><label data-t>Tax number</label><input id="ib_tax"></div><div><label>&nbsp;</label><button class="ghost" id="ib_lookup" data-t>Look up the name (EU database)</button></div></div>
     <div class="row c3"><div><label data-t>Invoice number</label><input id="ib_number"></div><div><label data-t>Amount</label><input id="ib_amount" inputmode="decimal"></div><div><label data-t>Currency</label><input id="ib_cur" maxlength="3" style="text-transform:uppercase"></div></div>
-    <div class="row c2"><div><label data-t>VAT included in the amount (optional)</label><input id="ib_vat" inputmode="decimal"></div><div><label data-t>Category</label><select id="ib_fcat"></select></div></div>
+    <div class="row c2"><div><label data-t>VAT included in the amount (optional)</label><input id="ib_vat" inputmode="decimal"></div><div><label data-t>Category</label><input id="ib_fcat" list="dl_cats" autocomplete="off"></div></div>
     <div class="row"><div><label data-t>Project (optional)</label><select id="ib_fproject"></select></div></div>
     <div class="row"><div><label data-t>Note</label><input id="ib_desc"></div></div>
     <div class="hint" id="ib_src"></div>
@@ -184,7 +185,7 @@ a.btn,a.ghost{display:inline-block;text-decoration:none;line-height:1.2}
     <div class="row"><div><label id="ar_party_l" data-t>Supplier</label><input id="ar_party" list="dl_suppliers"></div></div>
     <div class="row c3"><div><label data-t>Invoice number</label><input id="ar_number"></div><div><label data-t>Amount</label><input id="ar_amount" inputmode="decimal"></div><div><label data-t>Currency</label><input id="ar_cur" list="cur_list" maxlength="3" style="text-transform:uppercase"></div></div>
     <div class="row c2"><div><label data-t>VAT included in the amount (optional)</label><input id="ar_vat" inputmode="decimal"></div><div></div></div>
-    <div class="row" id="ar_cat_row"><div><label data-t>Category</label><select id="ar_cat"></select></div></div>
+    <div class="row" id="ar_cat_row"><div><label data-t>Category</label><input id="ar_cat" list="dl_cats" autocomplete="off"></div></div>
     <div class="row"><div><label data-t>Project (optional)</label><select id="ar_project"></select></div></div>
     <div class="row"><label class="chk"><input type="checkbox" id="ar_every"><span data-t>Everyday cost (not part of a production)</span></label></div>
     <div class="row"><div><label data-t>Note</label><input id="ar_desc"></div></div>
@@ -196,12 +197,6 @@ a.btn,a.ghost{display:inline-block;text-decoration:none;line-height:1.2}
     <div class="row" style="grid-template-columns:1fr 1fr 1fr"><div><label data-t>From</label><input type="date" id="ax_from"></div><div><label data-t>To</label><input type="date" id="ax_to"></div><div><label data-t>Include</label><select id="ax_dir"><option value="both" data-t>Both</option><option value="income" data-t>Income</option><option value="expense" data-t>Expenses</option></select></div></div>
     <div class="actions"><button class="btn" id="ax_go" data-t>Create accountant zip</button><button class="ghost" id="ax_open" style="display:none" data-t>Show exports folder</button></div>
     <div class="msg" id="ax_msg"></div>
-   </div>
-   <div class="card"><h2 data-t>Rename or merge a client or supplier</h2>
-    <p class="hint" data-t>If the new name already exists, the two become one and the files move to its folder.</p>
-    <div class="row c2"><div><label data-t>Kind</label><select id="rn_kind"><option value="client" data-t>Client</option><option value="supplier" data-t>Supplier</option></select></div><div></div></div>
-    <div class="row c2"><div><label data-t>Current name</label><input id="rn_old" list="dl_rn"></div><div><label data-t>New name</label><input id="rn_new"></div></div>
-    <div class="actions"><button class="ghost" id="rn_go" data-t>Rename</button><span class="msg" id="rn_msg"></span></div>
    </div>
   </div>
   <div>
@@ -215,10 +210,65 @@ a.btn,a.ghost{display:inline-block;text-decoration:none;line-height:1.2}
      <div><label>&nbsp;</label><div class="actions"><label class="chk"><input type="checkbox" id="sr_every"><span data-t>Everyday only</span></label><label class="chk"><input type="checkbox" id="sr_norec"><span data-t>No receipt</span></label></div></div></div>
     <div class="actions"><button class="ghost" id="sr_reset" data-t>Clear filters</button><button class="ghost" id="ar_folder" data-t>Show archive folder</button><span class="msg" id="sr_count"></span></div>
    </div>
-   <div class="card" style="overflow-x:auto"><table><thead><tr><th data-t>Date</th><th data-t>Type</th><th data-t>Name</th><th data-t>Number</th><th class="r" data-t>Amount</th><th data-t>Project</th><th></th></tr></thead><tbody id="sr_rows"></tbody></table></div>
+   <div class="card" id="bt_card" style="display:none;border-color:var(--red)"><h2><span id="bt_n"></span> <span data-t>invoices ticked</span></h2>
+    <p class="hint" data-t>Fill in only what you want to change. Empty fields stay as they are. Files move to the new client or supplier folder.</p>
+    <div class="row c3"><div><label data-t>New client or supplier name</label><input id="bt_party" list="dl_all"></div><div><label data-t>Category</label><input id="bt_cat" list="dl_cats" autocomplete="off"></div><div><label data-t>Project</label><select id="bt_project"></select></div></div>
+    <div class="row c3"><div><label data-t>Everyday cost</label><select id="bt_every"><option value="" data-t>Keep as it is</option><option value="1" data-t>Yes</option><option value="0" data-t>No</option></select></div><div><label data-t>Date (all get the same)</label><input type="date" id="bt_date"></div><div></div></div>
+    <div class="actions"><button class="btn" id="bt_go" data-t>Apply to the ticked invoices</button><button class="ghost" id="bt_none" data-t>Untick all</button><span class="msg" id="bt_msg"></span></div>
+   </div>
+   <div class="card" style="overflow-x:auto"><table><thead><tr><th><input type="checkbox" id="sr_all" style="width:auto"></th><th data-t>Date</th><th data-t>Type</th><th data-t>Name</th><th data-t>Number</th><th class="r" data-t>Amount</th><th data-t>Project</th><th></th></tr></thead><tbody id="sr_rows"></tbody></table></div>
   </div>
  </div>
- <datalist id="dl_clients"></datalist><datalist id="dl_suppliers"></datalist><datalist id="dl_rn"></datalist>
+
+ <datalist id="dl_cats"></datalist><datalist id="dl_all"></datalist><datalist id="dl_clients"></datalist><datalist id="dl_suppliers"></datalist><datalist id="dl_rn"></datalist>
+ </div>
+ <div id="ia_parties" style="display:none">
+  <div class="grid" style="grid-template-columns:minmax(560px,1.3fr) minmax(380px,1fr)">
+   <div>
+    <div class="card"><h2 data-t>Suppliers and clients</h2>
+     <div class="actions"><input id="pa_q" data-ph="Search by name or tax number" style="width:260px"><select id="pa_kind" style="width:auto"><option value="" data-t>Everyone</option><option value="supplier" data-t>Suppliers</option><option value="client" data-t>Clients</option></select><span class="msg" id="pa_count"></span></div>
+     <div style="overflow-x:auto"><table><thead><tr><th data-t>Name</th><th data-t>Type</th><th data-t>Tax number</th><th data-t>Country</th><th data-t>Usual category</th><th class="r" data-t>Invoices</th></tr></thead><tbody id="pa_rows"></tbody></table></div>
+    </div>
+   </div>
+   <div>
+    <div class="card" id="pa_edit"><h2 id="pa_h" data-t>New supplier</h2>
+     <input type="hidden" id="pa_id"><input type="hidden" id="pa_kindv">
+     <div class="row"><div><label data-t>Name</label><input id="pa_name"></div></div>
+     <div class="row c2"><div><label data-t>Tax number</label><input id="pa_tax"></div><div><label data-t>Country (2 letters)</label><input id="pa_country" maxlength="2" style="text-transform:uppercase"></div></div>
+     <div class="row"><div><label data-t>Address</label><input id="pa_addr"></div></div>
+     <div class="row"><div><label data-t>Email</label><input id="pa_email"></div></div>
+     <div class="actions"><button class="btn" id="pa_save" data-t>Save</button><button class="ghost" id="pa_new" data-t>New supplier</button><span class="msg" id="pa_msg"></span></div>
+     <p class="hint" data-t>For a client with a full address (street, town, language) use Settings, Clients. The name and tax number here fill in invoices by themselves.</p>
+    </div>
+   <div class="card"><h2 data-t>Rename or merge a client or supplier</h2>
+    <p class="hint" data-t>If the new name already exists, the two become one and the files move to its folder.</p>
+    <div class="row c2"><div><label data-t>Kind</label><select id="rn_kind"><option value="client" data-t>Client</option><option value="supplier" data-t>Supplier</option></select></div><div></div></div>
+    <div class="row c2"><div><label data-t>Current name</label><input id="rn_old" list="dl_rn"></div><div><label data-t>New name</label><input id="rn_new"></div></div>
+    <div class="actions"><button class="ghost" id="rn_go" data-t>Rename</button><span class="msg" id="rn_msg"></span></div>
+   </div>
+    <div class="card" id="pi_card"><h2 data-t>Bring in clients and suppliers from another program</h2>
+     <p class="hint" data-t>Drop a file here, for example the archive.db of your Invoice Archive program (folder _archive), or an Excel, CSV, JSON or Word list. It is read and converted, you check the list, and only then it is saved in this program. The file you drop is not kept and your original is never changed or deleted.</p>
+     <div id="pi_drop" style="border:2px dashed var(--shadow);padding:22px;text-align:center;cursor:pointer"><span data-t>Drop the file here or click to choose it</span><input type="file" id="pi_file" style="display:none"></div>
+     <div class="msg" id="pi_msg"></div>
+     <div id="pi_plan"></div>
+     <div class="actions" id="pi_go_row" style="display:none"><button class="btn" id="pi_go" data-t>Save the ticked entries</button><button class="ghost" id="pi_all" data-t>Tick all new</button><button class="ghost" id="pi_cancel" data-t>Cancel</button></div>
+    </div>
+   </div>
+  </div>
+ </div>
+ <div id="ia_cats" style="display:none">
+  <div class="grid" style="grid-template-columns:minmax(420px,1fr) minmax(420px,1fr)">
+   <div class="card"><h2 data-t>Categories</h2>
+    <p class="hint" data-t>You can also type a new category when you file an invoice: it is saved and offered from then on. Rename changes it on every invoice. A category in use cannot be removed.</p>
+    <div class="actions"><input id="ct_new" data-ph="New category" style="width:240px"><button class="btn" id="ct_add" data-t>Add</button><span class="msg" id="ct_msg"></span></div>
+    <table><thead><tr><th data-t>Category</th><th class="r" data-t>Invoices</th><th></th></tr></thead><tbody id="ct_rows"></tbody></table>
+   </div>
+   <div class="card"><h2 data-t>Check the archive</h2>
+    <p class="hint" data-t>Looks for invoices whose file is missing or changed, the same file filed twice, and files in the archive folders that no invoice points to.</p>
+    <div class="actions"><button class="btn" id="ck_go" data-t>Check now</button><span class="msg" id="ck_msg"></span></div>
+    <div id="ck_res"></div>
+   </div>
+  </div>
  </div>
 </section>
 
@@ -429,6 +479,7 @@ a.btn,a.ghost{display:inline-block;text-decoration:none;line-height:1.2}
  </div>
  </div>
  <div id="st_clients" style="display:none">
+ <p class="hint" style="margin:0 0 8px"><span data-t>To bring in clients and suppliers from another program (archive.db, Excel, CSV, Word), use</span> <a href="#" id="cl_goimp" data-t>Invoice Archive, Suppliers and clients</a></p>
  <div class="grid" style="grid-template-columns:minmax(420px,520px) 1fr">
   <div class="card"><h2 id="cl_title" data-t>New client</h2>
     <input type="hidden" id="c_id">
@@ -1272,7 +1323,8 @@ async function loadMeta() {
   META = await J("/api/meta");
   $("dl_clients").innerHTML = META.clients.map(n => '<option value="' + esc(n) + '">').join("");
   $("dl_suppliers").innerHTML = META.suppliers.map(n => '<option value="' + esc(n) + '">').join("");
-  const v = $("ar_cat").value; $("ar_cat").innerHTML = META.categories.map(c => '<option value="' + esc(c) + '">' + esc(tr(c)) + '</option>').join(""); if (v) $("ar_cat").value = v;
+  $("dl_all").innerHTML = [...new Set([...META.clients, ...META.suppliers])].map(n => '<option value="' + esc(n) + '">').join("");
+  $("dl_cats").innerHTML = META.categories.map(c => '<option value="' + esc(c) + '">').join("");
   const v2 = $("sr_cat").value; $("sr_cat").innerHTML = '<option value="">' + esc(tr("Any category")) + '</option>' + META.categories.map(c => '<option value="' + esc(c) + '">' + esc(tr(c)) + '</option>').join(""); $("sr_cat").value = v2;
   const v3 = $("sr_type").value;
   $("sr_type").innerHTML = [["", "Everything"], ["income", "Income invoices"], ["expense", "Expenses"], ["invoices", "All invoices"], ["documents", "All documents"], ["files", "Uploaded files"]].map(([k, t]) => '<option value="' + k + '">' + esc(tr(t)) + '</option>').join("")
@@ -1361,12 +1413,12 @@ async function setProject(it, pid) {
   await loadProjects();
 }
 function drawItems(tbody, items, o) {
-  o = o || {}; tbody.innerHTML = items.length ? "" : '<tr><td colspan="7" class="hint">' + esc(tr("Nothing found.")) + '</td></tr>';
+  o = o || {}; tbody.innerHTML = items.length ? "" : '<tr><td colspan="9" class="hint">' + esc(tr("Nothing found.")) + '</td></tr>';
   items.forEach(it => {
     const tr_ = el("tr"), exp = it.kind === "invoice" && it.direction === "expense";
     const type = it.kind === "invoice" ? tr(it.type) : (it.kind === "file" ? tr("Uploaded file") : tr(it.type));
     const badges = (it.everyday ? ' <span class="badge off">' + esc(tr("everyday")) + '</span>' : "") + (exp && !it.has_file ? ' <span class="badge">' + esc(tr("no receipt")) + '</span>' : "");
-    tr_.innerHTML = '<td>' + esc(it.date) + '</td><td>' + esc(type) + badges + '</td><td>' + esc(it.party) + '</td><td>' + esc(it.number) + '</td><td class="r">' + esc(amt(it.amount, it.currency)) + '</td>' + (o.inProject ? "" : "<td></td>") + '<td></td>';
+    tr_.innerHTML = (o.select ? '<td></td>' : '') + '<td>' + esc(it.date) + '</td><td>' + esc(type) + badges + '</td><td>' + esc(it.party) + '</td><td>' + esc(it.number) + '</td><td class="r">' + esc(amt(it.amount, it.currency)) + '</td>' + (o.inProject ? "" : "<td></td>") + '<td></td>';
     const cells = tr_.children, last = cells[cells.length - 1], act = el("div", "actions");
     const btn = (t, fn) => { const b = el("button", "ghost"); b.textContent = tr(t); b.style.padding = "4px 8px"; b.onclick = fn; act.appendChild(b); return b; };
     if (it.has_file) { btn("Open", () => openItem(it)); btn("Folder", () => openItem(it, true)); }
@@ -1375,8 +1427,9 @@ function drawItems(tbody, items, o) {
     if (it.kind === "file") btn("Delete", async () => { if (!confirm(tr("Delete this file from the list? The file is kept in the _Removed folder."))) return; await J("/api/projectfile/" + it.id, null, "DELETE"); o.inProject ? openProject(CURPJ.project.id) : runSearch(); loadProjects(); });
     if (o.inProject && it.kind !== "file") btn("Remove from project", async () => { await setProject(it, ""); openProject(CURPJ.project.id); });
     last.appendChild(act);
+    if (o.select && it.kind === 'invoice') { const cb = el('input'); cb.type = 'checkbox'; cb.style.width = 'auto'; cb.checked = BT.has(it.id); cb.dataset.id = it.id; cb.onchange = () => { cb.checked ? BT.add(it.id) : BT.delete(it.id); btDraw(); }; cells[0].appendChild(cb); }
     if (!o.inProject) {
-      const pc = cells[5];
+      const pc = cells[o.select ? 6 : 5];
       if (it.kind === "file") pc.textContent = it.project;
       else { const sel = el("select"); sel.innerHTML = projOptions(tr("No project")); sel.value = it.project_id; sel.style.width = "150px"; sel.onchange = async () => { await setProject(it, sel.value); }; pc.appendChild(sel); }
     }
@@ -1498,10 +1551,89 @@ function drawManuals() { const mine = (settings.ui_lang || "en").toUpperCase(); 
     const o = el("a", c === mine ? "btn" : "ghost", esc(tr("Read") + " " + n)); o.href = "/manual/" + c; o.target = "_blank"; o.style.textDecoration = "none";
     const d = el("a", "ghost", esc(tr("Download"))); d.href = "/manual/" + c + "?download=1"; d.style.textDecoration = "none"; w.append(o, d); $("man_btns").appendChild(w); }); }
 // --- Invoice Archive sub tabs
-function iaView(v) { $("ia_inbox").style.display = v === "inbox" ? "" : "none"; $("ia_arch").style.display = v === "arch" ? "" : "none";
-  $("ia_b_inbox").classList.toggle("on", v === "inbox"); $("ia_b_arch").classList.toggle("on", v === "arch");
-  if (v === "arch") { loadMeta().then(() => { if (!$("ar_cur").value) $("ar_cur").value = settings.default_currency || "EUR"; arDir(); runSearch(); }); } else loadInbox(false); }
-$("ia_b_inbox").onclick = () => iaView("inbox"); $("ia_b_arch").onclick = () => iaView("arch");
+function iaView(v) { ["inbox", "arch", "parties", "cats"].forEach(k => { $("ia_" + k).style.display = v === k ? "" : "none"; $("ia_b_" + k).classList.toggle("on", v === k); });
+  if (v === "arch") { loadMeta().then(() => { if (!$("ar_cur").value) $("ar_cur").value = settings.default_currency || "EUR"; arDir(); runSearch(); }); }
+  else if (v === "parties") { loadMeta().then(loadParties); }
+  else if (v === "cats") { loadMeta().then(loadCats); }
+  else loadInbox(false); }
+$("cl_goimp").onclick = e => { e.preventDefault(); document.querySelector('nav button[data-tab="inbox"]').click(); iaView("parties"); };
+$("ia_b_inbox").onclick = () => iaView("inbox"); $("ia_b_arch").onclick = () => iaView("arch"); $("ia_b_parties").onclick = () => iaView("parties"); $("ia_b_cats").onclick = () => iaView("cats");
+// --- V2.4.0: batch edit, suppliers and clients, categories, archive check, import of other programs' data
+const BT = new Set();
+function btDraw() { $("bt_card").style.display = BT.size ? "" : "none"; $("bt_n").textContent = BT.size; $("bt_project").innerHTML = projOptions(tr("Keep as it is")) + '<option value="__none">' + esc(tr("Remove from any project")) + '</option>'; }
+$("sr_all").onchange = () => { document.querySelectorAll("#sr_rows input[type=checkbox]").forEach(c => { c.checked = $("sr_all").checked; $("sr_all").checked ? BT.add(c.dataset.id) : BT.delete(c.dataset.id); }); btDraw(); };
+$("bt_none").onclick = () => { BT.clear(); $("sr_all").checked = false; document.querySelectorAll("#sr_rows input[type=checkbox]").forEach(c => c.checked = false); btDraw(); };
+$("bt_go").onclick = async () => {
+  const pj = $("bt_project").value, ev = $("bt_every").value;
+  const fields = {party: $("bt_party").value.trim(), category: $("bt_cat").value.trim(), date: $("bt_date").value};
+  if (pj === "__none") fields.clear_project = true; else if (pj) fields.project_id = pj;
+  if (ev) fields.everyday = ev === "1";
+  if (!confirm(tr("Change the ticked invoices?") + " (" + BT.size + ")")) return;
+  try { const r = await J("/api/records/batch", {ids: [...BT], fields}); $("bt_msg").textContent = r.changed + " " + tr("changed"); $("bt_party").value = ""; $("bt_cat").value = ""; $("bt_date").value = ""; $("bt_every").value = ""; BT.clear(); await loadMeta(); runSearch(); btDraw(); }
+  catch (e) { $("bt_msg").textContent = e.message; }
+};
+// usual category of a supplier fills in by itself when the category is still empty
+function autoCat(partyId, catId, dirId) { const party = $(partyId).value.trim(), c = META && META.last_categories && META.last_categories[party];
+  if (c && !$(catId).value && $(dirId).value !== "income") { $(catId).value = c; $(catId).dispatchEvent(new Event("input")); } }
+$("ar_party").addEventListener("change", () => autoCat("ar_party", "ar_cat", "ar_dir"));
+$("ib_party").addEventListener("change", () => autoCat("ib_party", "ib_fcat", "ib_dir"));
+// inbox: set the name of all ticked files at once
+$("ib_bapply").onclick = () => { const nm = $("ib_bparty").value.trim(); const cat = $("ib_cat").value.trim(); let n = 0;
+  INB.tick.forEach(name => { const e = INB.edit[name] = INB.edit[name] || {}; if (nm) e.party = nm; if (cat) e.category = cat; n++; });
+  $("ib_bmsg").textContent = n + " " + tr("files updated. Check them and file."); ibDrawRows(); const f = ibCurrent(); if (f) ibSelect(f.name, true); };
+let PARTIES = [];
+async function loadParties() { PARTIES = await J("/api/parties"); drawParties(); }
+function drawParties() {
+  const q = $("pa_q").value.trim().toLowerCase(), k = $("pa_kind").value;
+  const rows = PARTIES.filter(p => (!k || p.kind === k) && (!q || (p.name + " " + p.tax).toLowerCase().includes(q)));
+  $("pa_count").textContent = rows.length + " / " + PARTIES.length;
+  $("pa_rows").innerHTML = rows.length ? "" : '<tr><td colspan="6" class="hint">' + esc(tr("Nothing found.")) + '</td></tr>';
+  rows.forEach(p => { const r = el("tr"); r.style.cursor = "pointer";
+    r.innerHTML = "<td><b>" + esc(p.name) + "</b></td><td>" + esc(tr(p.kind === "client" ? "Client" : "Supplier")) + "</td><td>" + esc(p.tax) + "</td><td>" + esc(p.country) + "</td><td>" + esc(tr(p.category || "")) + '</td><td class="r">' + p.docs + "</td>";
+    r.onclick = () => paEdit(p); $("pa_rows").appendChild(r); });
+}
+$("pa_q").oninput = drawParties; $("pa_kind").onchange = drawParties;
+function paEdit(p) {
+  $("pa_id").value = p.id || ""; $("pa_kindv").value = p.kind; $("pa_name").value = p.name; $("pa_tax").value = p.tax; $("pa_country").value = p.country; $("pa_addr").value = p.address; $("pa_email").value = p.email || "";
+  $("pa_h").textContent = p.name || tr("New supplier"); $("pa_msg").textContent = p.kind === "client" ? tr("Clients are edited in Settings, Clients.") : ""; $("pa_save").style.display = p.kind === "client" ? "none" : "";
+}
+$("pa_new").onclick = () => { paEdit({kind: "supplier", name: "", tax: "", country: "", address: ""}); $("pa_h").textContent = tr("New supplier"); };
+$("pa_save").onclick = async () => { try { await J("/api/supplier", {id: $("pa_id").value, name: $("pa_name").value, tax: $("pa_tax").value, country: $("pa_country").value, address: $("pa_addr").value, email: $("pa_email").value, source: "manual"}); $("pa_msg").textContent = tr("Saved."); await loadMeta(); loadParties(); } catch (e) { $("pa_msg").textContent = e.message; } };
+async function loadCats() {
+  const c = await J("/api/categories"); $("ct_rows").innerHTML = "";
+  c.forEach(x => { const r = el("tr"); r.innerHTML = "<td>" + esc(tr(x.name)) + (x.builtin ? ' <span class="badge off">' + esc(tr("built in")) + "</span>" : "") + '</td><td class="r">' + x.count + "</td><td></td>";
+    const act = el("div", "actions"), b = (t, fn) => { const q = el("button", "ghost"); q.textContent = tr(t); q.style.padding = "4px 8px"; q.onclick = fn; act.appendChild(q); };
+    b("Rename", async () => { const n = prompt(tr("New name"), x.name); if (!n || n === x.name) return; try { await J("/api/categories", {action: "rename", name: x.name, new: n}); await loadMeta(); loadCats(); } catch (e) { $("ct_msg").textContent = e.message; } });
+    if (!x.builtin && !x.count) b("Remove", async () => { await J("/api/categories", {action: "remove", name: x.name}); await loadMeta(); loadCats(); });
+    r.children[2].appendChild(act); $("ct_rows").appendChild(r); });
+}
+$("ct_add").onclick = async () => { try { await J("/api/categories", {action: "add", name: $("ct_new").value}); $("ct_new").value = ""; await loadMeta(); loadCats(); } catch (e) { $("ct_msg").textContent = e.message; } };
+$("ck_go").onclick = async () => {
+  $("ck_msg").textContent = tr("Checking..."); const r = await J("/api/archive/check"); $("ck_msg").textContent = "";
+  const sec = (t, a) => a.length ? "<h3>" + esc(tr(t)) + " (" + a.length + ")</h3><ul>" + a.slice(0, 200).map(x => "<li>" + esc(typeof x === "string" ? x : Object.values(x).join("  |  ")) + "</li>").join("") + "</ul>" : "";
+  const html = sec("Files missing", r.missing || []) + sec("Files changed since they were filed", r.changed || []) + sec("Same file filed more than once", r.duplicates || []) + sec("Files in the archive that no invoice uses", r.orphans || []);
+  $("ck_res").innerHTML = html || '<p style="color:#00B050">' + esc(tr("Everything is in order.")) + "</p>";
+};
+// import of another program's data (any file); the dropped file is read in memory and never stored
+let PIMP = [];
+function piPick(file) {
+  if (!file) return; $("pi_msg").textContent = tr("Reading..."); $("pi_plan").innerHTML = ""; $("pi_go_row").style.display = "none";
+  const fr = new FileReader(); fr.onload = async () => { try { const r = await J("/api/parties/import/parse", {filename: file.name, file_b64: fr.result}); PIMP = r.rows; $("pi_msg").textContent = r.rows.length + " " + tr("entries found.") + " " + (r.notes || []).map(tr).join(" "); piDraw(); }
+    catch (e) { $("pi_msg").textContent = e.message; } }; fr.readAsDataURL(file);
+}
+function piDraw() {
+  const t = el("table"); t.innerHTML = "<thead><tr><th></th><th>" + esc(tr("Name")) + "</th><th>" + esc(tr("Type")) + "</th><th>" + esc(tr("Tax number")) + "</th><th></th></tr></thead>"; const tb = el("tbody");
+  PIMP.forEach(r => { const row = el("tr"); row.innerHTML = "<td></td><td>" + esc(r.name) + "</td><td></td><td>" + esc(r.tax) + "</td><td>" + (r.exists ? '<span class="badge off">' + esc(tr("already there")) + "</span>" : "") + "</td>";
+    const cb = el("input"); cb.type = "checkbox"; cb.style.width = "auto"; cb.checked = r.include; cb.onchange = () => r.include = cb.checked; row.children[0].appendChild(cb);
+    const sel = el("select"); sel.innerHTML = '<option value="supplier">' + esc(tr("Supplier")) + '</option><option value="client">' + esc(tr("Client")) + "</option>"; sel.value = r.kind; sel.style.width = "auto"; sel.onchange = () => r.kind = sel.value; row.children[2].appendChild(sel); tb.appendChild(row); });
+  t.appendChild(tb); const w = el("div"); w.style.cssText = "max-height:340px;overflow:auto;margin-top:10px"; w.appendChild(t); $("pi_plan").innerHTML = ""; $("pi_plan").appendChild(w); $("pi_go_row").style.display = "";
+}
+$("pi_drop").onclick = () => $("pi_file").click(); $("pi_file").onchange = () => { piPick($("pi_file").files[0]); $("pi_file").value = ""; };
+$("pi_drop").ondragover = e => { e.preventDefault(); $("pi_drop").style.borderColor = "var(--red)"; }; $("pi_drop").ondragleave = () => $("pi_drop").style.borderColor = "";
+$("pi_drop").ondrop = e => { e.preventDefault(); $("pi_drop").style.borderColor = ""; piPick(e.dataTransfer.files[0]); };
+$("pi_all").onclick = () => { PIMP.forEach(r => r.include = !r.exists); piDraw(); };
+$("pi_cancel").onclick = () => { PIMP = []; $("pi_plan").innerHTML = ""; $("pi_go_row").style.display = "none"; $("pi_msg").textContent = ""; };
+$("pi_go").onclick = async () => { const r = await J("/api/parties/import/apply", {rows: PIMP}); $("pi_cancel").onclick(); $("pi_msg").textContent = r.clients + " " + tr("clients and") + " " + r.suppliers + " " + tr("suppliers saved."); await loadMeta(); loadParties(); J("/api/clients").then(c => { clients = c; if (typeof renderClients === "function") renderClients(); }); };
 // --- inbox with automatic reading (V2.2.0)
 let INB = {files: [], sel: "", edit: {}, tick: new Set(), shown: {}};
 const kb = n => n > 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
@@ -1513,7 +1645,7 @@ function ibVals(f) {
 }
 const ibDone = v => v.party && v.date && v.number && v.amount && v.currency;
 function ibCurrent() { return INB.files.find(f => f.name === INB.sel); }
-function ibCatFill() { const o = $("ar_cat").innerHTML; $("ib_fcat").innerHTML = o; $("ib_cat").innerHTML = o; }
+function ibCatFill() {}
 function ibDrawRows() {
   $("ib_rows").innerHTML = INB.files.length ? "" : '<tr><td colspan="8" class="hint">' + esc(tr("The inbox is empty. New files appear here by themselves.")) + '</td></tr>';
   INB.files.forEach(f => {
@@ -1617,7 +1749,7 @@ let srTimer = null;
 function runSearch() {
   const p = new URLSearchParams({q: $("sr_q").value, type: $("sr_type").value, party: $("sr_party").value, project: $("sr_project").value, category: $("sr_cat").value,
     currency: $("sr_cur").value, from: $("sr_from").value, to: $("sr_to").value, everyday: $("sr_every").checked ? "1" : "", no_receipt: $("sr_norec").checked ? "1" : ""});
-  J("/api/search?" + p.toString()).then(items => { $("sr_count").textContent = items.length + " " + tr("found"); drawItems($("sr_rows"), items, {}); });
+  J("/api/search?" + p.toString()).then(items => { $("sr_count").textContent = items.length + " " + tr("found"); BT.clear(); btDraw(); drawItems($("sr_rows"), items, {select: true}); });
 }
 ["sr_q", "sr_party", "sr_cur"].forEach(k => $(k).oninput = () => { clearTimeout(srTimer); srTimer = setTimeout(runSearch, 250); });
 ["sr_type", "sr_project", "sr_cat", "sr_from", "sr_to", "sr_every", "sr_norec"].forEach(k => $(k).onchange = runSearch);
