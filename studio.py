@@ -30,7 +30,7 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "2.4.2"
+VERSION = "2.4.3"
 try:
     from build_info import BUILD
 except ImportError:
@@ -1759,14 +1759,18 @@ def _rows_from_table(headers, rows, default_kind):
     return out
 
 
-def _parse_sqlite(data, default_kind):
+def _parse_sqlite(data, default_kind, extra=None):
     import sqlite3, tempfile
     fd, tmp = tempfile.mkstemp(suffix=".db")
     os.close(fd)
     try:
         with open(tmp, "wb") as f:
             f.write(data)
-        con = sqlite3.connect("file:%s?mode=ro" % tmp.replace("\\", "/"), uri=True)
+        for ex in (extra or []):        # the -wal and -shm files that sit next to archive.db hold the newest rows
+            suffix = "-wal" if ex[0].lower().endswith("-wal") else "-shm"
+            with open(tmp + suffix, "wb") as f:
+                f.write(ex[1])
+        con = sqlite3.connect(tmp)      # our own temporary copy, so it may be opened normally (WAL files need that)
         con.row_factory = sqlite3.Row
         tables = [r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")]
         out, notes = [], []
@@ -1789,17 +1793,18 @@ def _parse_sqlite(data, default_kind):
         con.close()
         return out, notes
     finally:
-        try:
-            os.remove(tmp)
-        except OSError:
-            pass
+        for suffix in ("", "-wal", "-shm", "-journal"):
+            try:
+                os.remove(tmp + suffix)
+            except OSError:
+                pass
 
 
-def _parse_any(filename, data, default_kind):
+def _parse_any(filename, data, default_kind, extra=None):
     ext = os.path.splitext(filename or "")[1].lower()
     notes, out = [], []
     if data[:15] == b"SQLite format 3" or ext in (".db", ".sqlite", ".sqlite3"):
-        return _parse_sqlite(data, default_kind)
+        return _parse_sqlite(data, default_kind, extra)
     if ext in (".xlsx", ".xlsm"):
         import openpyxl
         wb = openpyxl.load_workbook(io.BytesIO(data), read_only=True, data_only=True)
@@ -1894,9 +1899,17 @@ def parties_import_parse():
     if not data or len(data) > 200 * 1024 * 1024:
         return jsonify(error="The file is empty or too large."), 400
     try:
-        rows, notes = _parse_any(d.get("filename", ""), data, "supplier")
+        extra = []
+        for x in d.get("extra") or []:
+            try:
+                extra.append((str(x.get("name", "")), base64.b64decode(str(x.get("b64") or "").split(",")[-1])))
+            except Exception:
+                pass
+        rows, notes = _parse_any(d.get("filename", ""), data, "supplier", extra)
     except Exception as e:
         return jsonify(error="This file could not be converted: " + repr(e)[:100]), 400
+    if not rows and data[:15] == b"SQLite format 3" and data[18:19] == b"\x02" and not d.get("extra"):
+        return jsonify(error="This database looks empty because its newest data sits in the files archive.db-wal and archive.db-shm next to it. Close Invoice Archive and try again, or select all the archive.db files together (Ctrl+click) when you choose the file."), 400
     if not rows:
         return jsonify(error="No clients or suppliers were found in that file. It needs a column with names (Name, Nome, Nom, Company...)."), 400
     return jsonify(rows=_mark_existing(rows)[:5000], notes=notes)

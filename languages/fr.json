@@ -868,6 +868,9 @@
   "Files in the archive that no invoice uses": "Fichiers de l'archive qu'aucune facture n'utilise",
   "Invoice Archive database recognised": "Base de données Invoice Archive reconnue",
   "Clients and suppliers": "Clients et fournisseurs",
-  "The name and tax number fill in invoices by themselves.": "Le nom et le numéro fiscal remplissent seuls les factures."
+  "The name and tax number fill in invoices by themselves.": "Le nom et le numéro fiscal remplissent seuls les factures.",
+  "This database looks empty because its newest data sits in the files archive.db-wal and archive.db-shm next to it. Close Invoice Archive and try again, or select all the archive.db files together (Ctrl+click) when you choose the file.": "Cette base semble vide car ses données les plus récentes sont dans les fichiers archive.db-wal et archive.db-shm à côté. Fermez Invoice Archive et réessayez, ou sélectionnez tous les fichiers archive.db ensemble (Ctrl+clic) en choisissant le fichier.",
+  "No clients or suppliers were found in that file. It needs a column with names (Name, Nome, Nom, Company...).": "Aucun client ou fournisseur trouvé dans ce fichier. Il faut une colonne de noms (Name, Nome, Nom, Company...).",
+  "This file could not be read.": "Ce fichier n'a pas pu être lu."
  }
 }

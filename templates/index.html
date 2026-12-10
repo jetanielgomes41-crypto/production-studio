@@ -481,7 +481,7 @@ a.btn,a.ghost{display:inline-block;text-decoration:none;line-height:1.2}
     <div class="actions"><button class="ghost" id="rn_go" data-t>Rename</button><span class="msg" id="rn_msg"></span></div>
    </div><div class="card" id="pi_card"><h2 data-t>Bring in clients and suppliers from another program</h2>
      <p class="hint" data-t>Drop a file here, for example the archive.db of your Invoice Archive program (folder _archive), or an Excel, CSV, JSON or Word list. It is read and converted, you check the list, and only then it is saved in this program. The file you drop is not kept and your original is never changed or deleted.</p>
-     <div id="pi_drop" style="border:2px dashed var(--shadow);padding:22px;text-align:center;cursor:pointer"><span data-t>Drop the file here or click to choose it</span><input type="file" id="pi_file" style="display:none"></div>
+     <div id="pi_drop" data-owndrop="1" style="border:2px dashed var(--shadow);padding:22px;text-align:center;cursor:pointer"><span data-t>Drop the file here or click to choose it</span><input type="file" id="pi_file" multiple style="display:none"></div>
      <div class="msg" id="pi_msg"></div>
      <div id="pi_plan"></div>
      <div class="actions" id="pi_go_row" style="display:none"><button class="btn" id="pi_go" data-t>Save the ticked entries</button><button class="ghost" id="pi_all" data-t>Tick all new</button><button class="ghost" id="pi_cancel" data-t>Cancel</button></div>
@@ -1609,10 +1609,14 @@ $("ck_go").onclick = async () => {
 };
 // import of another program's data (any file); the dropped file is read in memory and never stored
 let PIMP = [];
-function piPick(file) {
-  if (!file) return; $("pi_msg").textContent = tr("Reading..."); $("pi_plan").innerHTML = ""; $("pi_go_row").style.display = "none";
-  const fr = new FileReader(); fr.onload = async () => { try { const r = await J("/api/parties/import/parse", {filename: file.name, file_b64: fr.result}); PIMP = r.rows; $("pi_msg").textContent = r.rows.length + " " + tr("entries found.") + " " + (r.notes || []).map(tr).join(" "); piDraw(); }
-    catch (e) { $("pi_msg").textContent = e.message; } }; fr.readAsDataURL(file);
+const rd = f => new Promise(ok => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.readAsDataURL(f); });
+async function piPick(files) {
+  files = [...(files || [])]; if (!files.length) return;
+  const main = files.find(f => !/-(wal|shm)$/i.test(f.name)) || files[0], extra = files.filter(f => f !== main && /-(wal|shm)$/i.test(f.name));
+  $("pi_msg").textContent = tr("Reading..."); $("pi_plan").innerHTML = ""; $("pi_go_row").style.display = "none";
+  try { const body = {filename: main.name, file_b64: await rd(main), extra: await Promise.all(extra.map(async f => ({name: f.name, b64: await rd(f)})))};
+    const r = await J("/api/parties/import/parse", body); if (!r || r.error || !r.rows) { $("pi_msg").textContent = tr((r && r.error) || "This file could not be read."); return; } PIMP = r.rows; $("pi_msg").textContent = r.rows.length + " " + tr("entries found.") + " " + (r.notes || []).map(tr).join(" "); piDraw(); }
+  catch (e) { $("pi_msg").textContent = (e && e.message) || tr("This file could not be read."); }
 }
 function piDraw() {
   const t = el("table"); t.innerHTML = "<thead><tr><th></th><th>" + esc(tr("Name")) + "</th><th>" + esc(tr("Type")) + "</th><th>" + esc(tr("Tax number")) + "</th><th></th></tr></thead>"; const tb = el("tbody");
@@ -1621,9 +1625,9 @@ function piDraw() {
     const sel = el("select"); sel.innerHTML = '<option value="supplier">' + esc(tr("Supplier")) + '</option><option value="client">' + esc(tr("Client")) + "</option>"; sel.value = r.kind; sel.style.width = "auto"; sel.onchange = () => r.kind = sel.value; row.children[2].appendChild(sel); tb.appendChild(row); });
   t.appendChild(tb); const w = el("div"); w.style.cssText = "max-height:340px;overflow:auto;margin-top:10px"; w.appendChild(t); $("pi_plan").innerHTML = ""; $("pi_plan").appendChild(w); $("pi_go_row").style.display = "";
 }
-$("pi_drop").onclick = () => $("pi_file").click(); $("pi_file").onchange = () => { piPick($("pi_file").files[0]); $("pi_file").value = ""; };
+$("pi_drop").onclick = () => $("pi_file").click(); $("pi_file").onchange = () => { piPick($("pi_file").files); $("pi_file").value = ""; };
 $("pi_drop").ondragover = e => { e.preventDefault(); $("pi_drop").style.borderColor = "var(--red)"; }; $("pi_drop").ondragleave = () => $("pi_drop").style.borderColor = "";
-$("pi_drop").ondrop = e => { e.preventDefault(); $("pi_drop").style.borderColor = ""; piPick(e.dataTransfer.files[0]); };
+$("pi_drop").ondrop = e => { e.preventDefault(); e.stopPropagation(); $("pi_drop").style.borderColor = ""; piPick(e.dataTransfer.files); };
 $("pi_all").onclick = () => { PIMP.forEach(r => r.include = !r.exists); piDraw(); };
 $("pi_cancel").onclick = () => { PIMP = []; $("pi_plan").innerHTML = ""; $("pi_go_row").style.display = "none"; $("pi_msg").textContent = ""; };
 $("pi_go").onclick = async () => { const r = await J("/api/parties/import/apply", {rows: PIMP}); $("pi_cancel").onclick(); $("pi_msg").textContent = r.clients + " " + tr("clients and") + " " + r.suppliers + " " + tr("suppliers saved."); await loadMeta(); loadParties(); J("/api/clients").then(c => { clients = c; if (typeof renderClients === "function") renderClients(); }); };
@@ -1730,10 +1734,11 @@ $("ib_file_many").onclick = async () => {
 };
 
 let dragDepth = 0; const isFiles = e => e.dataTransfer && [...(e.dataTransfer.types || [])].includes("Files");
-window.addEventListener("dragenter", e => { if (!isFiles(e)) return; e.preventDefault(); dragDepth++; $("drop_ov").style.display = "flex"; });
+const ownDrop = e => e.target && e.target.closest && e.target.closest("[data-owndrop]");
+window.addEventListener("dragenter", e => { if (!isFiles(e) || ownDrop(e)) return; e.preventDefault(); dragDepth++; $("drop_ov").style.display = "flex"; });
 window.addEventListener("dragover", e => { if (isFiles(e)) e.preventDefault(); });
 window.addEventListener("dragleave", e => { if (!isFiles(e)) return; dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) $("drop_ov").style.display = "none"; });
-window.addEventListener("drop", e => { if (!isFiles(e)) return; if (e.target && e.target.type === "file") { dragDepth = 0; $("drop_ov").style.display = "none"; return; }
+window.addEventListener("drop", e => { if (!isFiles(e)) return; if (ownDrop(e)) { dragDepth = 0; $("drop_ov").style.display = "none"; return; } if (e.target && e.target.type === "file") { dragDepth = 0; $("drop_ov").style.display = "none"; return; }
   e.preventDefault(); dragDepth = 0; $("drop_ov").style.display = "none"; if (settings.setup_done) inboxUpload(e.dataTransfer.files); });
 setInterval(() => { if (!document.hidden && $("tab-inbox").classList.contains("on") && $("ia_inbox").style.display !== "none") loadInbox(false); }, 3000);
 

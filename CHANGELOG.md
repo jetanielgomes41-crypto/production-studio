@@ -2,6 +2,12 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V2.4.3
+Main: the database import now works with drag and drop and with live databases
+- Dropping a file on the import box no longer sends it to the Inbox.
+- Invoice Archive databases that still have their newest data in archive.db-wal and archive.db-shm are read when you select the files together, and a clear message explains it when only archive.db is given.
+- Every failure now shows a message instead of nothing.
+
 ## V2.4.2
 Main: one place for clients and suppliers
 - Settings, Clients and suppliers now holds both: client form, supplier form, lists, rename or merge, and the drop zone for old databases. The extra Suppliers and clients sub tab in Invoice Archive is gone.
