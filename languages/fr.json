@@ -866,6 +866,8 @@
   "Files changed since they were filed": "Fichiers modifiés depuis le classement",
   "Same file filed more than once": "Même fichier classé plusieurs fois",
   "Files in the archive that no invoice uses": "Fichiers de l'archive qu'aucune facture n'utilise",
-  "Invoice Archive database recognised": "Base de données Invoice Archive reconnue"
+  "Invoice Archive database recognised": "Base de données Invoice Archive reconnue",
+  "Clients and suppliers": "Clients et fournisseurs",
+  "The name and tax number fill in invoices by themselves.": "Le nom et le numéro fiscal remplissent seuls les factures."
  }
 }

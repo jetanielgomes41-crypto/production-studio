@@ -866,6 +866,8 @@
   "Files changed since they were filed": "Ficheiros alterados desde que foram arquivados",
   "Same file filed more than once": "Mesmo ficheiro arquivado mais de uma vez",
   "Files in the archive that no invoice uses": "Ficheiros no arquivo que nenhuma fatura usa",
-  "Invoice Archive database recognised": "Base de dados do Invoice Archive reconhecida"
+  "Invoice Archive database recognised": "Base de dados do Invoice Archive reconhecida",
+  "Clients and suppliers": "Clientes e fornecedores",
+  "The name and tax number fill in invoices by themselves.": "O nome e o número fiscal preenchem as faturas sozinhos."
  }
 }

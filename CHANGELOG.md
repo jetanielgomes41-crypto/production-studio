@@ -2,6 +2,11 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V2.4.2
+Main: one place for clients and suppliers
+- Settings, Clients and suppliers now holds both: client form, supplier form, lists, rename or merge, and the drop zone for old databases. The extra Suppliers and clients sub tab in Invoice Archive is gone.
+- Layout fixes: Archive results table header, one wrapping label, the line remove buttons on Billing.
+
 ## V2.4.1
 Main: tidy Saved clients list
 - Fixed column widths, one-line rows with ellipsis for long names, Edit and Delete buttons of equal size and aligned.
