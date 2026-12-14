@@ -2,6 +2,12 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V2.7.0
+Main: full-window review in the Inbox, date format
+- Inbox: one click still shows the file. Double click a row (or Next and Previous inside it) opens the review in a full window: the form on the left, a large document on the right. Back to the list or Esc returns. After filing, the next file is shown.
+- Choosing a saved supplier or client in the Inbox or Archive form now fills the tax number (NIF, NIPC, VAT) by itself, also for the ticked files filed together. The Archive form has a Tax number field now.
+- Settings has a new Date format (DD/MM/YYYY, DD.MM.YYYY, MM/DD/YYYY, YYYY-MM-DD). It applies to the dates shown in the Inbox, Archive and invoice history lists. The date boxes in forms follow the language of your system.
+
 ## V2.6.0
 Main: storage location, multi select in the Inbox, neater layout
 - Settings has a new Storage page. Choose any folder for the invoice archive: another disk, an external drive, a mapped drive or a network share. Either copy everything there and switch (checked file by file, with a free space check) or only switch to a folder that already holds the files. The old folder is never deleted. If the drive is not connected at start, the program still opens and the page says the folder cannot be reached.

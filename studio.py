@@ -30,7 +30,7 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "2.6.0"
+VERSION = "2.7.0"
 try:
     from build_info import BUILD
 except ImportError:
@@ -270,7 +270,7 @@ DEFAULT_SETTINGS = {
     "header_lines": [], "header_red_lines": [], "sign_lines": [],
     "font_title": "Arial Black", "font_sub": "Trebuchet MS", "font_body": "Arial",
     "color_accent": "C8102E", "color_dark": "111111", "color_price": "2E9E5B",
-    "ui_lang": "en", "default_currency": "EUR", "ref_currency": "EUR", "invoice_lang": "en", "payment_days": 30,
+    "ui_lang": "en", "default_currency": "EUR", "ref_currency": "EUR", "invoice_lang": "en", "date_format": "DD/MM/YYYY", "payment_days": 30,
     "default_tax_note": "", "account_holder": "", "bank_name": "", "iban": "", "bic": "", "payment_note": "",
     "setup_done": False, "issuer_region": "", "other_invoicing": True, "bills_swiss": False,
     "vat_registered": False, "vat_rates": "",
@@ -1094,8 +1094,18 @@ def meta_api():
     clients = [c["name"] for c in load("clients.json", [])]
     sup = records.list_suppliers()
     names = sorted(set(records.parties("supplier")) | {x["name"] for x in sup}, key=str.lower)
+    taxes = {}
+    for r in records.list_records():                      # tax numbers seen on filed invoices (the latest wins)
+        if r.get("party_tax") and r.get("party"):
+            taxes[r["party"].strip().lower()] = r["party_tax"]
+    for x in sup:
+        if x.get("tax"):
+            taxes[x["name"].strip().lower()] = x["tax"]
+    for c in load("clients.json", []):
+        if c.get("vat") or c.get("uid"):
+            taxes[c["name"].strip().lower()] = c.get("vat") or c.get("uid")
     return jsonify(categories=records.all_categories(), statuses=records.STATUSES, clients=records.parties("client", clients),
-                   suppliers=names, labels=LABELS, last_categories=records.last_categories())
+                   suppliers=names, labels=LABELS, last_categories=records.last_categories(), taxes=taxes)
 
 
 @app.route("/api/projects")

@@ -924,6 +924,10 @@
   "This folder cannot be reached. Connect the drive or the network share, then open this page again.": "No se puede acceder a esta carpeta. Conecte el disco o el recurso de red y abra esta página de nuevo.",
   "Switched.": "Cambiado.",
   "Done. The archive now works from the new folder. The old folder is still there:": "Terminado. El archivo funciona ahora desde la nueva carpeta. La carpeta antigua sigue ahí:",
-  "Months after end": "Meses tras el fin del período"
+  "Months after end": "Meses tras el fin del período",
+  "Back to the list": "Volver a la lista",
+  "Previous": "Anterior",
+  "Next": "Siguiente",
+  "Date format in lists": "Formato de fecha en las listas"
  }
 }

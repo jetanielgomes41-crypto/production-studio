@@ -297,6 +297,7 @@ SETTINGS_FORM = [
     T("default_currency", "Default currency for clients outside Switzerland", "currency", val="EUR"),
     T("ref_currency", "Currency of your original invoices (for the exchange rate)", "currency", val="EUR"),
     T("invoice_lang", "Default invoice language", "select", opts=LANGS, val="en"),
+    T("date_format", "Date format in lists", "select", opts=["DD/MM/YYYY", "DD.MM.YYYY", "MM/DD/YYYY", "YYYY-MM-DD"], val="DD/MM/YYYY"),
     T("payment_days", "Payment term in days", "num", val=30),
     T("default_tax_note", "Tax note printed under the total (optional)", "area", rows=2),
     T("payment_note", "Extra payment instructions (optional)", "area", rows=2),
