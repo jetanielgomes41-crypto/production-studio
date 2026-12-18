@@ -66,14 +66,21 @@ button:disabled{opacity:.35;cursor:default}
 button,a.btn,a.ghost{white-space:nowrap}
 #ib_prev{width:100%;height:420px;border:1px solid var(--shadow);background:#222;margin-bottom:10px}
 .ib_fvbar{display:none;margin-bottom:10px}
-#ia_inbox.ibfocus .ib_fvbar{display:flex;align-items:center}
-#ia_inbox.ibfocus #ib_intro,#ia_inbox.ibfocus #ib_left,#ia_inbox.ibfocus .ibhead{display:none}
-#ia_inbox.ibfocus #ib_grid{grid-template-columns:1fr!important}
-#ia_inbox.ibfocus #ib_side{display:grid!important;grid-template-columns:minmax(360px,34%) minmax(0,1fr);gap:0 18px;align-items:start}
-#ia_inbox.ibfocus .ib_fvbar{grid-column:1/-1}
-#ia_inbox.ibfocus #ib_form{grid-column:1;grid-row:2}
-#ia_inbox.ibfocus #ib_pvw{grid-column:2;grid-row:2;position:sticky;top:0}
-#ia_inbox.ibfocus #ib_prev{height:calc(100vh / var(--z, 1) - 230px);min-height:420px;margin:0}
+#ia_inbox.ibwork .ib_fvbar{display:flex;align-items:center;grid-column:1/-1;margin-bottom:8px}
+#ia_inbox.ibwork #ib_intro .hint{display:none}
+#ia_inbox.ibwork #ib_intro{padding:12px 16px}#ia_inbox.ibwork #ib_intro h2{margin-bottom:8px}
+#ia_inbox.ibwork #ib_grid{grid-template-columns:minmax(430px,530px) minmax(0,1fr)!important;align-items:start}
+#ia_inbox.ibwork #ib_left .tidy th,#ia_inbox.ibwork #ib_left .tidy td{padding-left:6px;padding-right:6px}
+#ia_inbox.ibwork #ib_left th:nth-child(3),#ia_inbox.ibwork #ib_left td:nth-child(3){display:none}
+#ia_inbox.ibwork #ib_form .ib_act{position:sticky;bottom:0;background:var(--panel);padding:12px 0;border-top:1px solid var(--shadow);z-index:2}
+#ia_inbox.ibwork #ib_left table th:nth-child(5),#ia_inbox.ibwork #ib_left td:nth-child(5),#ia_inbox.ibwork #ib_left th:nth-child(6),#ia_inbox.ibwork #ib_left td:nth-child(6){display:none}
+#ia_inbox.ibwork #ib_left td:nth-child(4){max-width:95px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#ia_inbox.ibwork #ib_side{display:grid!important;grid-template-columns:minmax(320px,1fr) minmax(300px,1.1fr);gap:0 18px;align-items:start}
+#ia_inbox.ibwork #ib_kindrow{grid-column:1/-1;margin-bottom:12px}
+#ia_inbox.ibwork #ib_form{grid-column:1;grid-row:3}
+#ia_inbox.ibwork #ib_pvw{grid-column:2;grid-row:3;position:sticky;top:8px}
+#ia_inbox.ibwork #ib_prev{height:calc(100vh / var(--z, 1) - 250px);min-height:460px;margin:0}
+@media (max-width:1250px){ #ia_inbox.ibwork #ib_grid{grid-template-columns:1fr!important} #ia_inbox.ibwork #ib_side{grid-template-columns:1fr} #ia_inbox.ibwork #ib_form,#ia_inbox.ibwork #ib_pvw{grid-column:1;grid-row:auto;position:static}}
 #ib_rows tr{user-select:none}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
 .chip{background:none;color:var(--white);border:1px solid var(--shadow);font:700 12px "Trebuchet MS",Arial,sans-serif;padding:5px 10px;cursor:pointer;white-space:nowrap}
@@ -222,10 +229,11 @@ header{gap:14px;padding:10px 28px}
   </div>
   <div>
    <div class="card" id="ib_side" style="display:none"><div class="actions ib_fvbar"><button class="ghost" id="ib_back" data-t>Back to the list</button><button class="ghost" id="ib_prevf" data-t>Previous</button><button class="ghost" id="ib_nextf" data-t>Next</button><span class="hint" id="ib_pos"></span></div>
+    <div id="ib_kindrow"><label data-t>What is this document?</label><div class="kinds" id="ib_kinds"></div></div>
     <div id="ib_pvw"><div class="hint" id="ib_prev_name"></div>
     <iframe id="ib_prev" title="Preview"></iframe></div>
     <div id="ib_form">
-    <div class="row"><div><label data-t>What is this document?</label><div class="kinds" id="ib_kinds"></div></div></div>
+    
     <div id="ib_f_inv">
     <div class="row c2"><div><label data-t>Type</label><select id="ib_dir"><option value="expense" data-t>Expense</option><option value="income" data-t>Income</option></select></div><div><label data-t>Date</label><input type="date" id="ib_date"></div></div>
     <div class="row"><div><label id="ib_party_l" data-t>Supplier</label><input id="ib_party" list="dl_suppliers"></div></div>
@@ -248,7 +256,7 @@ header{gap:14px;padding:10px 28px}
      <div class="row c2"><div><label data-t>Title (the file name)</label><input id="ib_pjtitle"></div><div><label data-t>Note</label><input id="ib_pjnote"></div></div>
     </div>
     <div class="hint" id="ib_src"></div><div class="msg err" id="ib_filed"></div>
-    <div class="actions"><button class="btn" id="ib_file_one" data-t>File this one</button><button class="btn" id="ib_pay_go" style="display:none" data-t>Attach and mark as paid</button><button class="btn" id="ib_pj_go" style="display:none" data-t>Save to the project</button><button class="ghost" id="ib_discard" data-t>Discard</button><span class="msg" id="ib_msg3"></span></div>
+    <div class="actions ib_act"><button class="btn" id="ib_file_one" data-t>File this one</button><button class="btn" id="ib_pay_go" style="display:none" data-t>Attach and mark as paid</button><button class="btn" id="ib_pj_go" style="display:none" data-t>Save to the project</button><button class="ghost" id="ib_discard" data-t>Discard</button><span class="msg" id="ib_msg3"></span></div>
     </div>
    </div>
   </div>
@@ -1864,7 +1872,7 @@ function ibGroups() {
   $("ib_fileready").disabled = !nr; $("ib_fileready").textContent = tr("File all ready") + (nr ? " (" + nr + ")" : "");
 }
 function ibSelect(name, keepPreview) {
-  INB.sel = name || ""; const f = ibCurrent(); if (f && f.suggest) INB.shown[f.name] = true; $("ib_side").style.display = f ? "" : "none";
+  INB.sel = name || ""; const f = ibCurrent(); if (f && f.suggest) INB.shown[f.name] = true; $("ib_side").style.display = f ? "" : "none"; $("ia_inbox").classList.toggle("ibwork", !!f);
   if (!f) { $("ib_prev").removeAttribute("src"); ibFocus(false); ibDrawRows(); return; }
   const v = ibVals(f);
   if (!keepPreview || !$("ib_prev").src.endsWith(encodeURIComponent(f.name))) $("ib_prev").src = "/inbox-file/" + encodeURIComponent(f.name); $("ib_prev_name").textContent = f.name;
@@ -1893,11 +1901,11 @@ async function ibPayFill(f, v) {
   const cur = v.record_id || (list.length && list[0].score >= 6 ? list[0].id : ""); $("ib_pinv").value = cur; if (cur && !v.record_id) { (INB.edit[f.name] = INB.edit[f.name] || {}).record_id = cur; ibDrawRows(); }
 }
 
-function ibFocus(on) { $("ia_inbox").classList.toggle("ibfocus", !!on); ibPos(); if (on) window.scrollTo(0, 0); }
+function ibFocus(on) { ibPos(); }
 function ibPos() { const i = INB.files.findIndex(f => f.name === INB.sel); $("ib_pos").textContent = i >= 0 ? (i + 1) + " / " + INB.files.length : ""; }
 function ibStep(d) { const i = INB.files.findIndex(f => f.name === INB.sel), n = INB.files[i + d]; if (n) { ibSelect(n.name); ibPos(); } }
-$("ib_back").onclick = () => ibFocus(false); $("ib_prevf").onclick = () => ibStep(-1); $("ib_nextf").onclick = () => ibStep(1);
-document.addEventListener("keydown", e => { if (e.key === "Escape" && $("ia_inbox").classList.contains("ibfocus")) ibFocus(false); });
+$("ib_back").onclick = () => ibSelect(""); $("ib_prevf").onclick = () => ibStep(-1); $("ib_nextf").onclick = () => ibStep(1);
+document.addEventListener("keydown", e => { if (e.key === "Escape" && $("ia_inbox").classList.contains("ibwork")) ibSelect(""); });
 const IBMAP = {ib_atcud: "atcud", ib_dir: "direction", ib_date: "date", ib_party: "party", ib_tax: "party_tax", ib_number: "number", ib_amount: "amount", ib_cur: "currency", ib_vat: "vat", ib_fcat: "category", ib_fproject: "project_id", ib_desc: "description"};
 Object.keys(IBMAP).forEach(id => { $(id).addEventListener("input", () => { const f = ibCurrent(); if (!f) return; (INB.edit[f.name] = INB.edit[f.name] || {})[IBMAP[id]] = id === "ib_cur" ? $(id).value.toUpperCase() : $(id).value;
   if (id === "ib_dir") $("ib_party_l").textContent = tr($(id).value === "income" ? "Client" : "Supplier"); ibDrawRows(); }); });

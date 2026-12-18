@@ -2,6 +2,13 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V2.11.1
+Inbox layout
+- The Inbox is now one working screen: the file list on the left, and on the right the document type, the fields and the preview side by side. No more scrolling down to reach the fields.
+- The File this one button stays in view at the bottom of the fields.
+- Escape or Back to the list closes the file. Previous and Next move through the list.
+- The explanation text hides while you work on a file.
+
 ## V2.11.0
 Main: the Inbox sorts documents by type
 - Each file in the Inbox gets a type, guessed from its content and changed with one click: Expense invoice, Income invoice, Payment proof, Project document.
