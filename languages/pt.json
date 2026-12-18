@@ -987,6 +987,12 @@
   "Some files are scans or photos and this version cannot read them yet. Install the latest full version, or type the values.": "Alguns ficheiros são digitalizações ou fotografias que esta versão ainda não consegue ler. Instale a última versão completa, ou escreva os valores.",
   "Not readable": "Ilegível",
   "The amount is too large.": "O valor é demasiado grande.",
-  "For safety, the program does not start this kind of file. Open its folder and decide yourself.": "Por segurança, o programa não inicia este tipo de ficheiro. Abra a pasta e decida você."
+  "For safety, the program does not start this kind of file. Open its folder and decide yourself.": "Por segurança, o programa não inicia este tipo de ficheiro. Abra a pasta e decida você.",
+  "Documents": "Documentos",
+  "New invoice": "Nova fatura",
+  "Search invoices, suppliers, numbers": "Procurar faturas, fornecedores, números",
+  "More filters": "Mais filtros",
+  "Check reading": "Testar a leitura",
+  "Copy": "Copiar"
  }
 }

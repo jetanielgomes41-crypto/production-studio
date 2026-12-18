@@ -30,7 +30,7 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "2.9.1"
+VERSION = "2.10.0"
 try:
     from build_info import BUILD
 except ImportError:
@@ -1399,6 +1399,46 @@ def _inbox_list():
 def inbox_api():
     files, pending = _inbox_list()
     return jsonify(files=files, folder=INBOX, pending=pending, reading_now=_reading["now"], ocr=__import__("readers").ocr_status())
+
+
+@app.route("/api/diag")
+def diag_api():
+    """What this computer can read: every reading part is tested, so a problem shows its real cause."""
+    import importlib
+    rep = {"version": VERSION, "build": BUILD, "frozen": bool(getattr(sys, "frozen", False)), "inbox": INBOX, "parts": {}, "tests": {}, "files": []}
+    for mod in ("pypdf", "pypdfium2", "zxingcpp", "PIL", "numpy", "cv2", "onnxruntime", "rapidocr_onnxruntime", "pillow_heif", "xlrd", "openpyxl", "segno"):
+        try:
+            m = importlib.import_module(mod)
+            rep["parts"][mod] = "ok " + str(getattr(m, "__version__", ""))
+        except Exception as e:
+            rep["parts"][mod] = "MISSING: " + repr(e)[:90]
+    try:
+        import io as _io, segno, zxingcpp
+        from PIL import Image
+        buf = _io.BytesIO()
+        segno.make("A:504499777*B:999999990*C:PT*D:FT*F:20260314*G:FT 2026/1*O:123.00", error="m").save(buf, kind="png", scale=4)
+        res = zxingcpp.read_barcodes(Image.open(_io.BytesIO(buf.getvalue())).convert("L"))
+        rep["tests"]["QR code"] = "ok" if res else "decoded nothing"
+    except Exception as e:
+        rep["tests"]["QR code"] = "FAILED: " + repr(e)[:100]
+    try:
+        import io as _io, pypdfium2 as pdfium
+        from reportlab.pdfgen import canvas as _cv
+        b = _io.BytesIO(); c = _cv.Canvas(b); c.drawString(50, 750, "test"); c.save()
+        im = pdfium.PdfDocument(b.getvalue())[0].render(scale=1).to_pil()
+        rep["tests"]["PDF pages as pictures"] = "ok %dx%d" % im.size
+    except Exception as e:
+        rep["tests"]["PDF pages as pictures"] = "FAILED: " + repr(e)[:100]
+    try:
+        import readers
+        rep["tests"]["Text recognition (scans)"] = readers.ocr_status()
+        rep["tests"]["iPhone photos (HEIC)"] = "ok" if readers.HEIC_OK else "not in this build"
+    except Exception as e:
+        rep["tests"]["Text recognition (scans)"] = "FAILED: " + repr(e)[:100]
+    for f in _inbox_raw()[:30]:
+        c = _read_cache.get((f["name"], f["mtime"], f["size"]))
+        rep["files"].append({"name": f["name"], "state": "waiting" if c is None else ("ERROR: " + c["error"] if c.get("error") else "read: text=%s qr=%s ocr=%s source=%s" % (c.get("has_text"), c.get("qr"), c.get("ocr"), (c.get("found") or {}).get("source")))})
+    return jsonify(rep)
 
 
 @app.route("/api/inbox/refresh", methods=["POST"])

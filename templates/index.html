@@ -105,6 +105,21 @@ a.btn,a.ghost{display:inline-block;text-decoration:none;line-height:1.2}
 .side .actions{margin-top:10px}.side .actions:first-of-type{margin-top:0}
 .sep{border:0;border-top:1px solid var(--shadow);margin:14px 0}
 .subnav button.on{background:var(--red);border-color:var(--red);color:#fff}
+header{gap:14px;padding:10px 28px}
+.gnav{margin-left:auto;display:flex;gap:4px}
+.gnav button{background:none;border:0;color:var(--glacier);font:700 14px "Trebuchet MS",Arial,sans-serif;padding:10px 14px;cursor:pointer;border-bottom:3px solid transparent;position:relative}
+.gnav button:hover{color:#fff}.gnav button.on{color:#fff;border-bottom-color:var(--red)}
+.gnav button:disabled{opacity:.3;cursor:default}
+.gsearch{width:230px;padding:7px 10px;font-size:13px;background:#0d0d0d;border:1px solid #2a2a2a;color:#fff}
+.sbar{display:flex;align-items:center;gap:2px;padding:0 28px;background:#080808;border-bottom:1px solid #1d1d1d;min-height:44px;flex-wrap:wrap}
+.sbar:empty{display:none}
+.sbar button{background:none;border:0;color:var(--glacier);font:600 13px "Trebuchet MS",Arial,sans-serif;padding:12px 14px;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px}
+.sbar button:hover{color:#fff}.sbar button.on{color:#fff;border-bottom-color:var(--red)}
+.sbar .sp{flex:1}.sbar button.act{color:var(--red)}
+.bdg{color:var(--red);font-weight:700;margin-left:5px}
+.subnav{display:none!important}
+.ftool .frow{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap}.ftool .frow>input,.ftool .frow>select{width:auto;min-width:150px}
+.ftool label{margin-bottom:2px}#ax_det summary{padding:2px 0}#ax_det[open] summary{margin-bottom:10px}
 .cl_tbl{table-layout:fixed;width:100%}.cl_tbl th{white-space:nowrap}.cl_tbl th:nth-child(2){width:30%}.cl_tbl th:nth-child(3){width:20%}.cl_tbl th:last-child{width:150px}
 .cl_tbl td{vertical-align:middle;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sp_tbl{table-layout:fixed;width:100%}.sp_tbl th:nth-child(2){width:22%}.sp_tbl th:nth-child(3){width:11%}.sp_tbl th:nth-child(4){width:24%}.sp_tbl th:nth-child(5){width:11%}.sp_tbl td{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -114,7 +129,9 @@ a.btn,a.ghost{display:inline-block;text-decoration:none;line-height:1.2}
 <body>
 <header>
   <svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><rect x="14.38" y="10.62" width="35.25" height="42.75" rx="2.25" fill="#FFFFFF"/><rect x="14.38" y="10.62" width="11.88" height="42.75" rx="2.25" fill="#1A1A1A"/><rect x="20.62" y="10.62" width="5.62" height="42.75" fill="#1A1A1A"/><g fill="#FFFFFF"><rect x="18.12" y="13.19" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="18.06" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="22.94" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="27.81" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="32.69" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="37.56" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="42.44" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="47.31" width="4.38" height="3.5" rx="0.6"/></g><g fill="#B8B8B8"><rect x="30" y="18.75" width="16.5" height="2.5" rx="1.25"/><rect x="30" y="25" width="11.5" height="2.5" rx="1.25"/><rect x="30" y="31.25" width="16.5" height="2.5" rx="1.25"/><rect x="30" y="37.5" width="11.5" height="2.5" rx="1.25"/><rect x="30" y="43.75" width="16.5" height="2.5" rx="1.25"/></g><circle class="dot" cx="45.62" cy="13.75" r="5.62" fill="#FF0000" stroke="#000000" stroke-width="1.62"/></svg><h1>PRODUCTION STUDIO</h1><span class="tag"><span data-t>Documents and invoices</span><br><b id="hdr_ver" style="color:var(--red)"></b></span>
-  <nav>
+  <div class="gnav" id="gnav"></div>
+  <input id="gsearch" class="gsearch" type="search" data-ph="Search invoices, suppliers, numbers" placeholder="Search invoices, suppliers, numbers" autocomplete="off">
+  <nav id="legacy_nav" style="display:none">
     <button class="on" data-tab="projects" data-t>Projects</button>
     <button data-tab="setup" data-t>Setup</button>
     <button data-tab="doc" data-type="PROP" data-t>Proposal</button>
@@ -130,6 +147,7 @@ a.btn,a.ghost{display:inline-block;text-decoration:none;line-height:1.2}
     <button data-tab="settings" data-t>Settings</button>
   </nav>
 </header>
+<div class="sbar" id="sbar"></div>
 <div id="drop_ov" style="display:none;position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.82);border:4px dashed var(--red);align-items:center;justify-content:center;font-size:26px;color:#fff;pointer-events:none"><span data-t>Drop the files to add them to the Inbox</span></div>
 <main>
 <datalist id="cur_list"></datalist><datalist id="client_names"></datalist>
@@ -183,7 +201,7 @@ a.btn,a.ghost{display:inline-block;text-decoration:none;line-height:1.2}
  <div id="ia_inbox">
  <div class="card" id="ib_intro"><h2 data-t>Inbox</h2>
   <p class="hint"><span data-t>Drop invoices and receipts (PDF or scans) anywhere on this window, or save them from your scanner app into the inbox folder. The program reads the QR code or the text and fills in what it finds. Check it, then file.</span> <b id="ib_read" style="color:var(--red)"></b></p>
-  <div class="actions"><button class="btn" id="ib_add" data-t>Add files</button><input type="file" id="ib_pick" multiple accept=".pdf,.jpg,.jpeg,.png,.heic,.webp,.tif,.tiff" style="display:none"><button class="ghost" id="ib_tick" data-t>Select the complete ones</button><button class="btn" id="ib_fileready" data-t>File all ready</button><button class="ghost" id="ib_dropfiled" style="display:none" data-t>Discard the ones already filed</button><button class="ghost" id="ib_refresh" data-t>Refresh</button><button class="ghost" id="ib_folder" data-t>Open inbox folder</button><span class="msg" id="ib_msg"></span></div>
+  <div class="actions"><button class="btn" id="ib_add" data-t>Add files</button><input type="file" id="ib_pick" multiple accept=".pdf,.jpg,.jpeg,.png,.heic,.webp,.tif,.tiff" style="display:none"><button class="ghost" id="ib_tick" data-t>Select the complete ones</button><button class="btn" id="ib_fileready" data-t>File all ready</button><button class="ghost" id="ib_dropfiled" style="display:none" data-t>Discard the ones already filed</button><button class="ghost" id="ib_diag" data-t>Check reading</button><button class="ghost" id="ib_refresh" data-t>Refresh</button><button class="ghost" id="ib_folder" data-t>Open inbox folder</button><span class="msg" id="ib_msg"></span></div>
  </div>
  <div class="grid" id="ib_grid" style="grid-template-columns:minmax(520px,1.15fr) minmax(420px,1fr)">
   <div id="ib_left">
@@ -217,22 +235,13 @@ a.btn,a.ghost{display:inline-block;text-decoration:none;line-height:1.2}
  </div>
  </div>
  <div id="ia_arch" style="display:none">
- <div class="grid2"><div class="card"><h2 data-t>Search</h2>
-    <div class="row c3"><div><label data-t>Text</label><input id="sr_q" data-ph="client, number, amount, project"></div>
-     <div><label data-t>Type</label><select id="sr_type"></select></div>
-     <div><label data-t>Client or supplier</label><input id="sr_party"></div></div>
-    <div class="row c3"><div><label data-t>Project</label><select id="sr_project"></select></div><div><label data-t>Category</label><select id="sr_cat"></select></div>
-     <div><label data-t>Currency</label><input id="sr_cur" list="cur_list" maxlength="3" style="text-transform:uppercase"></div></div>
-    <div class="row c3"><div><label data-t>From</label><input type="date" id="sr_from"></div><div><label data-t>To</label><input type="date" id="sr_to"></div>
-     <div><label>&nbsp;</label><div class="actions"><label class="chk"><input type="checkbox" id="sr_every"><span data-t>Everyday only</span></label><label class="chk"><input type="checkbox" id="sr_norec"><span data-t>No receipt</span></label></div></div></div>
-    <div class="actions"><button class="ghost" id="sr_reset" data-t>Clear filters</button><button class="ghost" id="ar_folder" data-t>Show archive folder</button><span class="msg" id="sr_count"></span></div>
-   </div><div class="card"><h2 data-t>Export for the accounting firm</h2>
-    <p class="hint" data-t>Only invoices: income and expenses, in folders by month, with an Excel list.</p>
-    <div class="row" style="grid-template-columns:1fr 1fr 1fr"><div><label data-t>From</label><input type="date" id="ax_from"></div><div><label data-t>To</label><input type="date" id="ax_to"></div><div><label data-t>Include</label><select id="ax_dir"><option value="both" data-t>Both</option><option value="income" data-t>Income</option><option value="expense" data-t>Expenses</option></select></div></div>
-    <div class="actions"><button class="btn" id="ax_go" data-t>Create accountant zip</button><button class="ghost" id="ax_open" style="display:none" data-t>Show exports folder</button></div>
-    <div class="msg" id="ax_msg"></div>
-   </div></div>
- <div class="actions" style="margin:0 0 14px"><button class="btn" id="ar_toggle" data-t>Add an invoice or expense</button></div>
+ <div class="card ftool">
+  <div class="frow"><input id="sr_q" data-ph="client, number, amount, project" style="flex:2;min-width:220px"><select id="sr_type"></select><select id="sr_project"></select><select id="sr_cat"></select>
+   <button class="ghost" id="sr_more" data-t>More filters</button><button class="ghost" id="sr_reset" data-t>Clear filters</button><span class="msg" id="sr_count"></span><span style="flex:1"></span><button class="btn" id="ar_toggle" data-t>Add an invoice or expense</button></div>
+  <div class="frow" id="sr_extra" style="display:none;margin-top:10px"><div><label data-t>Client or supplier</label><input id="sr_party"></div><div><label data-t>Currency</label><input id="sr_cur" list="cur_list" maxlength="3" style="text-transform:uppercase;width:90px"></div>
+   <div><label data-t>From</label><input type="date" id="sr_from"></div><div><label data-t>To</label><input type="date" id="sr_to"></div>
+   <label class="chk"><input type="checkbox" id="sr_every"><span data-t>Everyday only</span></label><label class="chk"><input type="checkbox" id="sr_norec"><span data-t>No receipt</span></label><button class="ghost" id="ar_folder" data-t>Show archive folder</button></div>
+ </div>
  <div class="card" id="ar_card" style="display:none;max-width:780px"><h2 id="ar_h" data-t>Add an invoice or expense</h2>
     <input type="hidden" id="ar_id">
     <div class="row c2"><div><label data-t>Type</label><select id="ar_dir"><option value="expense" data-t>Expense</option><option value="income" data-t>Income</option></select></div><div><label data-t>Date</label><input type="date" id="ar_date"></div></div>
@@ -260,6 +269,12 @@ a.btn,a.ghost{display:inline-block;text-decoration:none;line-height:1.2}
     <div class="actions" style="margin-bottom:10px"><button class="ghost" id="ar_excel" data-t>Excel</button><button class="ghost" id="ar_zip" data-t>Zip for the accountant</button><button class="ghost" id="ar_alist" data-t>Accountant's list</button><label class="chk"><input type="checkbox" id="ar_only"><span data-t>Only the ticked</span></label><span class="msg" id="ar_xmsg"></span><button class="ghost" id="ar_xopen" style="display:none" data-t>Show exports folder</button></div>
     <div style="overflow-x:auto"><table class="tidy"><thead><tr><th><input type="checkbox" id="sr_all" style="width:auto"></th><th class="sortable" data-s="date" data-t>Date</th><th class="sortable" data-s="type" data-t>Type</th><th class="sortable" data-s="party" data-t>Name</th><th class="sortable" data-s="number" data-t>Number</th><th class="r sortable" data-s="amount" data-t>Amount</th><th class="paid sortable" data-s="paid" data-t>Paid</th><th class="sortable" data-s="project" data-t>Project</th><th></th></tr></thead><tbody id="sr_rows"></tbody></table></div>
     <div class="actions" style="margin-top:10px"><button class="ghost" id="ar_more" style="display:none" data-t>Show more</button></div></div>
+ <details class="card" id="ax_det"><summary style="cursor:pointer;font-weight:700" data-t>Export for the accounting firm</summary>
+    <p class="hint" data-t>Only invoices: income and expenses, in folders by month, with an Excel list.</p>
+    <div class="row" style="grid-template-columns:1fr 1fr 1fr"><div><label data-t>From</label><input type="date" id="ax_from"></div><div><label data-t>To</label><input type="date" id="ax_to"></div><div><label data-t>Include</label><select id="ax_dir"><option value="both" data-t>Both</option><option value="income" data-t>Income</option><option value="expense" data-t>Expenses</option></select></div></div>
+    <div class="actions"><button class="btn" id="ax_go" data-t>Create accountant zip</button><button class="ghost" id="ax_open" style="display:none" data-t>Show exports folder</button></div>
+    <div class="msg" id="ax_msg"></div>
+   </details>
  <div class="mdl" id="pa_mdl"><div class="box" id="pa_box"></div></div>
  <datalist id="dl_cats"></datalist><datalist id="dl_all"></datalist><datalist id="dl_clients"></datalist><datalist id="dl_suppliers"></datalist><datalist id="dl_rn"></datalist>
  </div>
@@ -486,7 +501,7 @@ a.btn,a.ghost{display:inline-block;text-decoration:none;line-height:1.2}
  <div class="subnav" style="display:flex;gap:8px;margin-bottom:16px"><button class="ghost on" id="st_b_main" data-t>Settings</button><button class="ghost" id="st_b_clients" data-t>Clients and suppliers</button><button class="ghost" id="st_b_price" data-t>Price list</button><button class="ghost" id="st_b_storage" data-t>Storage</button><button class="ghost" id="st_b_help" data-t>Help</button></div>
  <div id="st_main">
  <div class="cols">
-  <div class="card"><div class="actions"><button class="btn" id="s_save" data-t>Save settings</button><span class="msg" id="s_msg"></span><span class="hint" data-t>Drag the tabs at the top to put them in the order you like.</span><button class="ghost" id="tab_reset" data-t>Reset tab order</button></div></div>
+  <div class="card"><div class="actions"><button class="btn" id="s_save" data-t>Save settings</button><span class="msg" id="s_msg"></span><button class="ghost" id="tab_reset" style="display:none"></button></div></div>
   <div id="setup_host"></div>
   <div id="s_form"></div>
   <div class="card"><h2 data-t>Logo</h2>
@@ -942,6 +957,7 @@ $("tab_reset").onclick = async () => { settings.tab_order = ""; await J("/api/se
 function placeSetup() {
   const done = !!settings.setup_done, nav = document.querySelector('nav button[data-tab="setup"]'), inner = $("tab-setup").firstElementChild || $("setup_host").firstElementChild;
   nav.style.display = done ? "none" : "";
+  if (typeof syncNav === "function") syncNav();
   if (!inner) return;
   if (done && inner.parentElement.id !== "setup_host") $("setup_host").appendChild(inner);
   if (!done && inner.parentElement.id !== "tab-setup") $("tab-setup").appendChild(inner);
@@ -1912,6 +1928,14 @@ $("ib_file_many").onclick = async () => {
   await ibAfter(r.done, r.failed);
 };
 
+$("ib_diag").onclick = async () => {
+  const r = await J("/api/diag"); const lines = ["Production Studio V" + r.version + " build " + r.build + (r.frozen ? " (installed)" : " (source)"), "Inbox folder: " + r.inbox, "", "Parts:"];
+  Object.keys(r.parts).forEach(k => lines.push("  " + k + ": " + r.parts[k])); lines.push("", "Tests:"); Object.keys(r.tests).forEach(k => lines.push("  " + k + ": " + r.tests[k]));
+  lines.push("", "Files in the inbox:"); r.files.forEach(f => lines.push("  " + f.name + ": " + f.state)); if (!r.files.length) lines.push("  (none)");
+  const txt = lines.join("\n");
+  $("pa_box").innerHTML = '<h2>' + esc(tr("Check reading")) + '</h2><pre style="white-space:pre-wrap;font-size:12px;color:#ddd">' + esc(txt) + '</pre><div class="actions"><button class="btn" id="dg_copy">' + esc(tr("Copy")) + '</button><button class="ghost" id="dg_close">' + esc(tr("Close")) + '</button></div>';
+  $("pa_mdl").style.display = "flex"; $("dg_close").onclick = () => { $("pa_mdl").style.display = "none"; }; $("dg_copy").onclick = () => { (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => { $("dg_copy").textContent = tr("Copied."); }).catch(() => prompt(tr("Copy this:"), txt)); };
+};
 $("ib_fileready").onclick = async () => {
   const sel = INB.files.filter(f => ibDone(ibVals(f)) && !f.filed); if (!sel.length) return;
   if (!confirm(tr("File all the ready files?") + " (" + sel.length + ")")) return;
@@ -1993,9 +2017,53 @@ $("ar_more").onclick = () => { AR.shown += 200; arDraw(); };
 $("ar_only").onchange = arDraw;
 ["sr_q", "sr_party", "sr_cur"].forEach(k => $(k).oninput = () => { clearTimeout(srTimer); srTimer = setTimeout(() => runSearch(), 250); });
 ["sr_type", "sr_project", "sr_cat", "sr_from", "sr_to", "sr_every", "sr_norec"].forEach(k => $(k).onchange = () => runSearch());
+$("sr_more").onclick = () => { $("sr_extra").style.display = $("sr_extra").style.display === "none" ? "flex" : "none"; };
 $("sr_reset").onclick = () => { ["sr_q", "sr_type", "sr_party", "sr_project", "sr_cat", "sr_cur", "sr_from", "sr_to"].forEach(k => $(k).value = ""); $("sr_every").checked = $("sr_norec").checked = false; AR.check = ""; runSearch(); };
 $("ar_folder").onclick = () => openFile(null, "archive");
 $("ar_date").value = iso(new Date());
+
+// ---------- V2.10.0: grouped navigation (top groups, a second row of sub tabs)
+const GROUPS = [
+  {id: "projects", label: "Projects", subs: [], go: {tab: "projects"}},
+  {id: "docs", label: "Documents", subs: [["Proposal", {tab: "doc", type: "PROP"}], ["Call sheet", {tab: "doc", type: "CLSHT"}], ["Shotlist", {tab: "doc", type: "SHTLST"}], ["Report", {tab: "doc", type: "PRPT"}], ["Release", {tab: "doc", type: "RLS"}], ["Agreement", {tab: "doc", type: "LSA"}], ["Audio", {tab: "doc", type: "AUD"}]]},
+  {id: "money", label: "Invoices", badge: true, subs: [["Inbox", {tab: "inbox", view: "inbox"}, true], ["Archive", {tab: "inbox", view: "arch"}], ["New invoice", {tab: "new"}], ["Clients and suppliers", {tab: "settings", view: "clients"}], ["Categories and check", {tab: "inbox", view: "cats"}], ["Import from Invoice Archive", {tab: "inbox", view: "imp"}]]},
+  {id: "taxes", label: "Taxes", subs: [], go: {tab: "taxes"}},
+  {id: "settings", label: "Settings", subs: [["Settings", {tab: "settings", view: "main"}], ["Price list", {tab: "settings", view: "price"}], ["Storage", {tab: "settings", view: "storage"}], ["Help", {tab: "settings", view: "help"}]]}
+];
+function legacyFor(g) { return document.querySelector('#legacy_nav button[data-tab="' + g.tab + '"]' + (g.type ? '[data-type="' + g.type + '"]' : '')); }
+function goTo(g) { const b = legacyFor(g); if (!b) return; if (g.view) b.dataset.view = g.view; else delete b.dataset.view; b.click(); }
+function curState() {
+  const on = document.querySelector("#legacy_nav button.on"); if (!on) return {};
+  const t = on.dataset.tab; let view = "";
+  if (t === "inbox") view = ["inbox", "arch", "cats", "imp"].find(k => $("ia_" + k).style.display !== "none") || "inbox";
+  if (t === "settings") view = ["main", "clients", "price", "storage", "help"].find(k => $("st_" + k).style.display !== "none") || "main";
+  return {tab: t, type: on.dataset.type || "", view};
+}
+function inGroup(g, st) { return g.subs.length ? g.subs.some(x => subOn(x, st)) : g.go.tab === st.tab; }
+function subOn(x, st) { return x[1].tab === st.tab && (!x[1].type || x[1].type === st.type) && (!x[1].view || x[1].view === st.view); }
+function syncNav() {
+  const st = curState(), setup = getComputedStyle(document.querySelector('#legacy_nav button[data-tab="setup"]')).display !== "none", badge = $("ib_badge").textContent;
+  const gn = $("gnav"); gn.innerHTML = "";
+  if (setup) { const b = el("button", "on"); b.textContent = tr("Setup"); b.onclick = () => goTo({tab: "setup"}); gn.appendChild(b); $("sbar").innerHTML = ""; return; }
+  let active = null;
+  GROUPS.forEach(g => {
+    const b = el("button", inGroup(g, st) ? "on" : ""); b.innerHTML = esc(tr(g.label)) + (g.badge && badge ? '<span class="bdg">' + esc(badge) + '</span>' : "");
+    if (inGroup(g, st)) active = g;
+    b.onclick = () => goTo(g.go || g.subs[0][1]); gn.appendChild(b);
+  });
+  const bar = $("sbar"); bar.innerHTML = "";
+  if (!active || !active.subs.length) return;
+  active.subs.forEach(x => { const b = el("button", subOn(x, st) ? "on" : ""); b.innerHTML = esc(tr(x[0])) + (x[2] && badge ? '<span class="bdg">' + esc(badge) + '</span>' : ""); b.onclick = () => goTo(x[1]); bar.appendChild(b); });
+  if (active.id === "money") {
+    bar.appendChild(el("span", "sp"));
+    const r = el("button"); r.textContent = tr("Refresh"); r.onclick = () => { st.view === "arch" ? runSearch() : loadInbox(false, true); }; bar.appendChild(r);
+    const o = el("button"); o.textContent = tr(st.view === "inbox" ? "Open inbox folder" : "Open the folder"); o.onclick = () => J("/api/open", {dir: st.view === "inbox" ? "inbox" : "archive"}); bar.appendChild(o);
+  }
+}
+document.querySelectorAll("#legacy_nav button").forEach(b => b.addEventListener("click", () => setTimeout(syncNav, 0)));
+(function () { const a = iaView, b = stView, c = ibBadge; iaView = function (v) { a(v); syncNav(); }; stView = function (v) { b(v); syncNav(); }; ibBadge = function () { c(); syncNav(); }; })();
+$("gsearch").onkeydown = async e => { if (e.key !== "Enter") return; const q = $("gsearch").value.trim(); goTo({tab: "inbox", view: "arch"}); await new Promise(r => setTimeout(r, 400)); $("sr_q").value = q; AR.check = ""; runSearch(); };
+syncNav();
 
 // --- V2.8.0: Excel, accountant zip and list, everything of one client or supplier
 $("ar_excel").onclick = async () => {

@@ -2,6 +2,13 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V2.10.0
+Main: new navigation and a tidier Archive
+- Five groups at the top: Projects, Documents (the seven document tabs), Invoices, Taxes, Settings. The tabs of the group you are in sit in a second row. Invoices holds Inbox, Archive, New invoice, Clients and suppliers, Categories and check, and the import. Settings holds Settings, Price list, Storage and Help.
+- A search box in the top bar opens the Archive on what you type.
+- Archive: one compact filter row (more filters on request), the list comes first with its check buttons, Excel, Zip and Accountant's list, and the accountant export sits in a collapsible block below. Add an invoice is on the filter row.
+- Inbox: new Check reading button. It tests each reading part on this computer (QR code, PDF pages, text recognition for scans, HEIC photos) and shows what happened to each file, so a reading problem shows its real cause. Copy the report and send it to me.
+
 ## V2.9.1
 Main: the Inbox reads scans and photos, fills more by itself, and a round of bug fixes
 - Scans and photos (JPG, PNG, iPhone HEIC, scanned PDFs) are now read with built-in text recognition, like in Property Investor. This needs the full download of this version (Windows or Mac): the update zip cannot add it. Until then the Inbox says which files are scans it cannot read.
