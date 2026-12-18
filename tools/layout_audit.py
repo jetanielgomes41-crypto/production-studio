@@ -144,12 +144,19 @@ def main():
                                 n = pg.evaluate("document.querySelectorAll('#ib_rows .qth').length")
                                 if not n: continue
                                 pg.evaluate("document.querySelectorAll('#ib_rows .qth')[%d].click()" % min(1, n - 1)); pg.wait_for_timeout(900)
-                                if var == "row": pg.evaluate("arClose()")
                             if var == "big": pg.evaluate("document.querySelector('#ib_big').click()"); pg.wait_for_timeout(500)
                             r = pg.evaluate(CHECK_JS); screens += 1
                             if shots: pg.screenshot(path=os.path.join(shots, "%s_%s_%s.png" % (sname.split("-")[1], re.sub(r"\W+", "_", label), var or "base")))
                             if r: bad += 1; print("%s %s%s -> %s" % (sname, label, ("[" + var + "]") if var else "", "; ".join(r[:7])))
-                            if var == "row": pg.evaluate("arClose()")
+                            if var == "row":
+                                pg.evaluate("[...document.querySelectorAll('#ar_info button')].find(b=>b.classList.contains('btn'))?.click()"); pg.wait_for_timeout(500)
+                                r2 = pg.evaluate(CHECK_JS); screens += 1
+                                if r2: bad += 1; print("%s %s[edit] -> %s" % (sname, label, "; ".join(r2[:7])))
+                                pg.evaluate("[...document.querySelectorAll('.arpvh button')].find(b=>b.textContent==='Full screen')?.click()"); pg.wait_for_timeout(1500)
+                                r3 = pg.evaluate(CHECK_JS); screens += 1
+                                if shots: pg.screenshot(path=os.path.join(shots, "%s_fullscreen.png" % sname.split("-")[1]))
+                                if r3: bad += 1; print("%s %s[fullscreen] -> %s" % (sname, label, "; ".join(r3[:7])))
+                                pg.evaluate("arClose()")
                             if var == "big": pg.evaluate("document.querySelector('#ib_big') && document.querySelector('#ib_big').click()"); pg.wait_for_timeout(300)
             if errs: bad += 1; print("SCRIPT/HTTP ERRORS", sorted(set(errs))[:8])
         print("%d screens checked" % screens)

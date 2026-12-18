@@ -2,6 +2,11 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V2.16.0
+Main: Archive works like Property Investor's Arquivo
+- All invoices: list on the left, on the right the large page preview with the details of the invoice under it. Edit changes the invoice right there (no jump to the top form). Full screen opens the page over the whole window; Previous, Next and the left and right arrow keys move through the list.
+- Escape closes the full screen first, then the preview.
+
 ## V2.15.0
 Main: Archive All invoices with a large page preview
 Archive > All invoices with a large page preview

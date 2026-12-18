@@ -83,7 +83,11 @@ body.ibfull #ia_inbox{flex:1;min-height:0;display:flex;flex-direction:column}
 .qth.cur{border-color:#fff}.qth.sel{background:#1a0000;border-color:var(--red)}.qth.ready .ql{color:#00B050}.qth.wait{opacity:.55}.qth.done{opacity:.45}.qth.bad .ql{color:#e0a000}
 .arsplit.pv{display:grid;grid-template-columns:minmax(0,1fr) minmax(400px,42%);gap:16px;align-items:start}.arsplit.pv #ar_list th:nth-child(8),.arsplit.pv #sr_rows td:nth-child(8){display:none}
 .arpv{display:none;flex-direction:column;gap:8px;position:sticky;top:8px;height:calc(100vh / var(--z, 1) - 150px);min-height:460px}.arsplit.pv .arpv{display:flex}
-.arpvh{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.arpvh b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.arpv .qpv{flex:1}
+.arpv .qpv{flex:1.5;min-height:200px}.arinfo{flex:1;min-height:150px;overflow:auto;border:1px solid #2a2a2a;background:#0a0a0a;padding:10px 12px}
+.arinfo .ig{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px 14px;margin:6px 0}.arinfo .ig div{min-width:0;overflow:hidden;text-overflow:ellipsis}.arinfo .ig label{margin:0}.arinfo h3{margin:0 0 2px;font-size:15px}
+.arinfo .ef{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px 12px}.arinfo .ef>div{min-width:0}.arinfo .fname{color:var(--glacier);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.arfs{display:none;position:fixed;inset:0;z-index:90;background:#000;flex-direction:column;gap:8px;padding:10px}.arfs.on{display:flex}.arfs .qpv{flex:1}.arfst{display:flex;align-items:center;gap:10px}
+.arpvh{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.arpvh b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .arsplit.pv td select{width:118px!important;min-width:0}.arsplit.pv td.act,.arsplit.pv th:last-child{display:none}.tidy tbody tr.cur{background:#1a0000;outline:1px solid var(--red)}.tidy tbody tr{cursor:pointer}
 .qpv{position:relative;display:flex;min-height:0;min-width:0;background:#050505;border:1px solid #2a2a2a;cursor:zoom-in}.qpv.zoomed{cursor:grab}
 .qpv .pages{width:100%;height:100%;overflow:auto;padding:12px;display:flex;flex-direction:column;align-items:center;gap:12px}
@@ -321,13 +325,14 @@ header{gap:14px;padding:10px 28px}
    </div><div class="arsplit" id="ar_split"><div style="min-width:0"><div class="card" id="ar_list"><div class="chips" id="ar_chips"></div>
     <div class="actions" style="margin-bottom:10px"><button class="ghost" id="ar_excel" data-t>Excel</button><button class="ghost" id="ar_zip" data-t>Zip for the accountant</button><button class="ghost" id="ar_alist" data-t>Accountant's list</button><label class="chk"><input type="checkbox" id="ar_only"><span data-t>Only the ticked</span></label><span class="msg" id="ar_xmsg"></span><button class="ghost" id="ar_xopen" style="display:none" data-t>Show exports folder</button></div>
     <div style="overflow-x:auto"><table class="tidy"><thead><tr><th><input type="checkbox" id="sr_all" style="width:auto"></th><th class="sortable" data-s="date" data-t>Date</th><th class="sortable" data-s="type" data-t>Type</th><th class="sortable" data-s="party" data-t>Name</th><th class="sortable" data-s="number" data-t>Number</th><th class="r sortable" data-s="amount" data-t>Amount</th><th class="paid sortable" data-s="paid" data-t>Paid</th><th class="sortable" data-s="project" data-t>Project</th><th></th></tr></thead><tbody id="sr_rows"></tbody></table></div>
-    <div class="actions" style="margin-top:10px"><button class="ghost" id="ar_more" style="display:none" data-t>Show more</button></div></div></div><div class="arpv" id="ar_pv"><div class="arpvh"><b id="ar_pvt"></b><span class="actions" id="ar_pva"></span></div><div class="qpv" id="ar_pvw"></div></div></div>
+    <div class="actions" style="margin-top:10px"><button class="ghost" id="ar_more" style="display:none" data-t>Show more</button></div></div></div><div class="arpv" id="ar_pv"><div class="arpvh"><b id="ar_pvt"></b><span class="actions" id="ar_pva"></span></div><div class="qpv" id="ar_pvw"></div><div class="arinfo" id="ar_info"></div></div></div>
  <details class="card" id="ax_det"><summary style="cursor:pointer;font-weight:700" data-t>Export for the accounting firm</summary>
     <p class="hint" data-t>Only invoices: income and expenses, in folders by month, with an Excel list.</p>
     <div class="row" style="grid-template-columns:1fr 1fr 1fr"><div><label data-t>From</label><input type="date" id="ax_from"></div><div><label data-t>To</label><input type="date" id="ax_to"></div><div><label data-t>Include</label><select id="ax_dir"><option value="both" data-t>Both</option><option value="income" data-t>Income</option><option value="expense" data-t>Expenses</option></select></div></div>
     <div class="actions"><button class="btn" id="ax_go" data-t>Create accountant zip</button><button class="ghost" id="ax_open" style="display:none" data-t>Show exports folder</button></div>
     <div class="msg" id="ax_msg"></div>
    </details>
+ <div class="arfs" id="ar_fs"><div class="arfst"><b id="ar_fst" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></b><button class="ghost" id="ar_fsp">Previous</button><button class="ghost" id="ar_fsn">Next</button><button class="btn" id="ar_fsx">Close</button></div><div class="qpv" id="ar_fsw"></div></div>
  <div class="mdl" id="pa_mdl"><div class="box" id="pa_box"></div></div>
  <datalist id="dl_cats"></datalist><datalist id="dl_all"></datalist><datalist id="dl_clients"></datalist><datalist id="dl_suppliers"></datalist><datalist id="dl_rn"></datalist>
  </div>
@@ -1607,7 +1612,8 @@ function arSelect(it, row) {
   if (it.has_file) { mk("Open", () => openItem(it)); mk("Folder", () => openItem(it, true)); }
   const rb = t => [...row.querySelectorAll(".act button")].find(b => b.textContent === tr(t));
   if (it.kind === "invoice") { mk("Edit", () => editRecord(it.id)); mk("Delete", () => { const b = rb("Delete"); if (b) b.click(); }); }
-  mk("Close", arClose);
+  mk("Full screen", () => arFs(true)); mk("Close", arClose);
+  arInfo(it);
   const box = $("ar_pvw"), key = it.kind + "|" + it.id + "|" + (it.has_file ? 1 : 0);
   if (box.dataset.key === key) return; box.dataset.key = key;
   if (!it.has_file) { box.innerHTML = '<div class="pagemsg" style="margin:auto">' + esc(tr("No file is attached to this line.")) + '</div>'; return; }
@@ -1619,10 +1625,54 @@ function arSelect(it, row) {
     pg.querySelectorAll("img").forEach(im => { im.src = im.dataset.src; });
   }).catch(() => {});
 }
-function arClose() { ARSEL = null; $("ar_split").classList.remove("pv"); $("ar_pvw").dataset.key = ""; $("ar_pvw").innerHTML = ""; document.querySelectorAll("tr.cur").forEach(r => r.classList.remove("cur")); }
+
+async function arInfo(it) {
+  const box = $("ar_info"); box.innerHTML = "";
+  if (it.kind !== "invoice") { box.innerHTML = '<h3>' + esc(it.party || it.number || "") + '</h3><div class="hint">' + esc(tr(it.type || "") ) + (it.project ? " | " + esc(it.project) : "") + '</div>'; return; }
+  const r = await J("/api/record/" + it.id); if (r.error || !ARSEL || ARSEL.it.id !== it.id) return;
+  const exp = r.direction === "expense", pj = (PROJECTS.find(x => x.id === r.project_id) || {}).title || "";
+  const f = (l, v) => '<div><label>' + esc(tr(l)) + '</label>' + (esc(v) || "&nbsp;") + '</div>';
+  box.innerHTML = '<h3>' + esc(r.party) + '</h3><div class="hint" style="margin:0">' + esc(tr(exp ? "Expense" : "Income")) + (r.party_tax ? " | " + esc(r.party_tax) : "") + '</div><div class="ig">' +
+    f("Date", fmtD(r.date)) + f("Invoice number", r.number) + f("Amount", amt(r.amount, r.currency)) + f("VAT included in the amount (optional)", r.vat) + f("Category", r.category) + f("Project (optional)", pj) +
+    f(exp ? "Paid" : "Received", r.paid ? "\u2713" : "-") + f("ATCUD (if the invoice has one)", r.atcud) + '</div>' + (r.description ? '<label>' + esc(tr("Note")) + '</label><div>' + esc(r.description) + '</div>' : "") +
+    '<label>' + esc(tr("File")) + '</label><div class="fname">' + esc(r.file || "") + '</div><div class="actions" style="margin-top:8px"></div>';
+  const a = box.querySelector(".actions"); const b = (t, fn, c) => { const x = el("button", c || "ghost", esc(tr(t))); x.onclick = fn; a.appendChild(x); };
+  b("Edit", () => arEdit(it, r), "btn");
+}
+function arEdit(it, r) {
+  const box = $("ar_info"), exp = r.direction === "expense";
+  const fld = (id, l, v, ex) => '<div><label>' + esc(tr(l)) + '</label><input id="ae_' + id + '" value="' + esc(v == null ? "" : v) + '" ' + (ex || "") + '></div>';
+  box.innerHTML = '<div class="ef">' + fld("party", exp ? "Supplier" : "Client", r.party) + fld("tax", "Tax number", r.party_tax) + fld("date", "Date", r.date, 'type="date"') + fld("number", "Invoice number", r.number) +
+    fld("amount", "Amount", r.amount, 'inputmode="decimal"') + fld("cur", "Currency", r.currency, 'maxlength="3" list="cur_list"') + fld("vat", "VAT included in the amount (optional)", r.vat, 'inputmode="decimal"') +
+    (exp ? fld("cat", "Category", r.category, 'list="dl_cats" autocomplete="off"') : "") + '<div><label>' + esc(tr("Project (optional)")) + '</label><select id="ae_project"></select></div>' + fld("desc", "Note", r.description) + fld("atcud", "ATCUD (if the invoice has one)", r.atcud) +
+    '</div><label class="chk"><input type="checkbox" id="ae_paid"' + (r.paid ? " checked" : "") + '><span>' + esc(tr("Paid or received")) + '</span></label><div class="actions" style="margin-top:8px"><button class="btn" id="ae_save">' + esc(tr("Save")) + '</button><button class="ghost" id="ae_cancel">' + esc(tr("Cancel")) + '</button><span class="msg" id="ae_msg"></span></div>';
+  $("ae_project").innerHTML = projOptions(tr("No project")); $("ae_project").value = r.project_id || "";
+  $("ae_cancel").onclick = () => arInfo(it);
+  $("ae_save").onclick = async () => {
+    const body = {direction: r.direction, date: $("ae_date").value, party: $("ae_party").value, party_tax: $("ae_tax").value, number: $("ae_number").value, amount: $("ae_amount").value, vat: $("ae_vat").value, currency: $("ae_cur").value,
+      category: exp ? $("ae_cat").value : "", project_id: $("ae_project").value, everyday: !!r.everyday, description: $("ae_desc").value, atcud: $("ae_atcud").value, paid: $("ae_paid").checked};
+    if (body.project_id && body.project_id !== (r.project_id || "") && !confirmProject(body.project_id)) return;
+    const x = await J("/api/record/" + it.id, body); if (x.error) { $("ae_msg").className = "msg err"; $("ae_msg").textContent = x.error; return; }
+    await runSearch(true); loadProjects();
+    const n = AR.items.find(i => i.id === it.id); if (n && ARSEL) { ARSEL.row.classList.remove("cur"); const rr = document.querySelector("#sr_rows tr.cur") || ARSEL.row; arSelect(n, rr); }
+  };
+}
+function arFs(on) {
+  $("ar_fs").classList.toggle("on", !!on); if (!on) { $("ar_fsw").innerHTML = ""; $("ar_fsw").dataset.key = ""; return; }
+  const it = ARSEL.it; $("ar_fst").textContent = [fmtD(it.date), it.party, it.number].filter(Boolean).join("  |  ");
+  const box = $("ar_fsw"); box.innerHTML = '<div class="pages"></div>'; ibZoomBind("ar_fsw");
+  if (!it.has_file) { box.innerHTML = '<div class="pagemsg" style="margin:auto">' + esc(tr("No file is attached to this line.")) + '</div>'; return; }
+  const q = "kind=" + encodeURIComponent(it.kind) + "&id=" + encodeURIComponent(it.id), key = q; box.dataset.key = key;
+  J("/api/archive/pages?" + q).then(r => { if (box.dataset.key !== key) return; const n = (r && r.pages) || 1, pg = box.querySelector(".pages");
+    pg.innerHTML = Array.from({length: Math.min(n, 12)}, (_, k) => '<img data-src="/preview/archive?' + q + '&page=' + k + '" onerror="pageRetry(this)">').join(""); pg.querySelectorAll("img").forEach(im => { im.src = im.dataset.src; }); });
+}
+function arStep(d) { if (!ARSEL) return; const r = d > 0 ? ARSEL.row.nextElementSibling : ARSEL.row.previousElementSibling; if (r && r.onclick) { r.click(); r.scrollIntoView({block: "nearest"}); if ($("ar_fs").classList.contains("on")) arFs(true); } }
+$("ar_fsx").onclick = () => arFs(false); $("ar_fsp").onclick = () => arStep(-1); $("ar_fsn").onclick = () => arStep(1);
+function arClose() { arFs(false); ARSEL = null; $("ar_split").classList.remove("pv"); $("ar_pvw").dataset.key = ""; $("ar_pvw").innerHTML = ""; document.querySelectorAll("tr.cur").forEach(r => r.classList.remove("cur")); }
 document.addEventListener("keydown", e => {
   if (!ARSEL || $("ia_arch").style.display === "none" || e.target.closest("input,select,textarea")) return;
-  if (e.key === "Escape") { arClose(); return; }
+  if (e.key === "Escape") { $("ar_fs").classList.contains("on") ? arFs(false) : arClose(); return; }
+  if (e.key === "ArrowRight" || e.key === "ArrowLeft") { arStep(e.key === "ArrowRight" ? 1 : -1); return; }
   if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
   const r = e.key === "ArrowDown" ? ARSEL.row.nextElementSibling : ARSEL.row.previousElementSibling; if (r && r.onclick) { e.preventDefault(); r.click(); r.scrollIntoView({block: "nearest"}); }
 });
