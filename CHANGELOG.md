@@ -2,6 +2,12 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V2.9.0
+Main: the archive, the inbox and the exports live in Documents
+- Windows: on the first start after this update, the archive, the Inbox and the Exports are copied to Documents\Production Studio (Archive, Inbox, Exports). The sizes are checked, then the program switches. The old folders in AppData are not deleted, so you can check first. You never need to open AppData again.
+- Settings > Storage shows the three folders and has a Move everything to Documents button. Folders you chose yourself are left alone.
+- A fresh install starts in Documents directly.
+
 ## V2.8.0
 Main: the Archive works like the one in Property Investor, adapted to projects and everyday expenses
 - Archive list: click a column title to sort. Check buttons with counts (No amount, No tax number, No number, No file, Not paid, Repeated, No project) show what still needs work. A Paid tick on every invoice. Show more loads the rest of long lists.

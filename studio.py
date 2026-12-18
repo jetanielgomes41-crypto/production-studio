@@ -30,7 +30,7 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "2.8.0"
+VERSION = "2.9.0"
 try:
     from build_info import BUILD
 except ImportError:
@@ -299,10 +299,35 @@ def save(name, obj):
     os.replace(tmp, path(name))
 
 
-DEFAULT_ARCHIVE = ARCHIVE
+def documents_dir():
+    """The real Documents folder. On Windows it can be moved (for example into OneDrive), so ask Windows."""
+    if os.name == "nt":
+        try:
+            import ctypes
+            from ctypes import wintypes
+
+            class GUID(ctypes.Structure):
+                _fields_ = [("d1", wintypes.DWORD), ("d2", wintypes.WORD), ("d3", wintypes.WORD), ("d4", ctypes.c_ubyte * 8)]
+            g = GUID(0xFDD39AD0, 0x238F, 0x46AF, (ctypes.c_ubyte * 8)(0xAD, 0xB4, 0x6C, 0x85, 0x48, 0x03, 0x69, 0xC7))
+            pth = ctypes.c_wchar_p()
+            if ctypes.windll.shell32.SHGetKnownFolderPath(ctypes.byref(g), 0, None, ctypes.byref(pth)) == 0:
+                val = pth.value
+                ctypes.windll.ole32.CoTaskMemFree(pth)
+                if val:
+                    return val
+        except Exception:
+            pass
+    return os.path.join(os.path.expanduser("~"), "Documents")
+
+
+DEFAULT_ARCHIVE, DEFAULT_INBOX, DEFAULT_EXPORTS = ARCHIVE, INBOX, EXPORTS
 _stor = load("storage.json", {})        # where the invoice archive lives (V2.5.0): any folder, also an external drive or a network share
 if str(_stor.get("archive_dir") or "").strip():
     ARCHIVE = str(_stor["archive_dir"]).strip()
+if str(_stor.get("inbox_dir") or "").strip():
+    INBOX = str(_stor["inbox_dir"]).strip()
+if str(_stor.get("exports_dir") or "").strip():
+    EXPORTS = str(_stor["exports_dir"]).strip()
 try:
     records.configure(load, save, ARCHIVE, DOCS, OUT, EXPORTS, LABELS)
 except OSError as _e:                    # the drive is not connected: start anyway, the Invoice Archive tab shows a warning
@@ -2392,7 +2417,102 @@ def storage_api():
             free, total = u.free, u.total
         except OSError:
             pass
-    return jsonify(archive=cur, default=DEFAULT_ARCHIVE, reachable=ok, files=n, size=size, free=free, total=total, custom=os.path.abspath(cur) != os.path.abspath(DEFAULT_ARCHIVE))
+    home = docs_home()
+    return jsonify(inbox=INBOX, exports=EXPORTS, in_documents=os.path.abspath(cur).startswith(os.path.abspath(home)), home=home, archive=cur, default=DEFAULT_ARCHIVE, reachable=ok, files=n, size=size, free=free, total=total, custom=os.path.abspath(cur) != os.path.abspath(DEFAULT_ARCHIVE))
+
+
+def _set_dirs(archive=None, inbox=None, exports=None):
+    """Switch the folders the program works from and remember them."""
+    global ARCHIVE, INBOX, EXPORTS
+    st = load("storage.json", {})
+    for key, val, dflt in (("archive_dir", archive, DEFAULT_ARCHIVE), ("inbox_dir", inbox, DEFAULT_INBOX), ("exports_dir", exports, DEFAULT_EXPORTS)):
+        if val is None:
+            continue
+        st[key] = "" if os.path.abspath(val) == os.path.abspath(dflt) else val
+    if archive is not None:
+        ARCHIVE = archive
+        records._cfg["archive"] = archive
+    if inbox is not None:
+        INBOX = inbox
+    if exports is not None:
+        EXPORTS = exports
+        records._cfg["exports"] = exports
+    save("storage.json", st)
+
+
+def _copy_tree(job, pairs):
+    """Copy every file of each (src, dst) pair, checking sizes. Nothing is deleted from the old folders."""
+    todo = []
+    for src, dst in pairs:
+        if os.path.isdir(src):
+            for base, _d, files in os.walk(src):
+                for fn in files:
+                    todo.append((os.path.join(base, fn), os.path.join(dst, os.path.relpath(os.path.join(base, fn), src))))
+    job["total"] = len(todo)
+    for f, target in todo:
+        job["now"] = os.path.basename(f)
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        if os.path.isfile(target) and os.path.getsize(target) == os.path.getsize(f):
+            job["done"] += 1
+            continue
+        tmp = target + ".part"
+        shutil.copy2(f, tmp)
+        if os.path.getsize(tmp) != os.path.getsize(f):
+            raise OSError("The copy of %s is incomplete" % os.path.basename(f))
+        os.replace(tmp, target)
+        job["done"] += 1
+
+
+def docs_home():
+    return os.path.join(documents_dir(), "Production Studio")
+
+
+def _home_job(job, home):
+    try:
+        new = {"archive": os.path.join(home, "Archive"), "inbox": os.path.join(home, "Inbox"), "exports": os.path.join(home, "Exports")}
+        pairs = [(a, b) for a, b in ((ARCHIVE, new["archive"]), (INBOX, new["inbox"]), (EXPORTS, new["exports"])) if os.path.abspath(a) != os.path.abspath(b)]
+        _copy_tree(job, pairs)
+        for d in new.values():
+            os.makedirs(d, exist_ok=True)
+        with lock:
+            _set_dirs(new["archive"], new["inbox"], new["exports"])
+        st = load("storage.json", {})
+        st["home"] = "documents"
+        save("storage.json", st)
+        job.update(status="done", now="", old=[a for a, _b in pairs])
+    except Exception as e:
+        job.update(status="error", error="Stopped, nothing was switched. The old folders are unchanged. " + repr(e)[:140])
+
+
+def start_home_migration(auto=False):
+    """Move the archive, the inbox and the exports into Documents/Production Studio (copy first, switch after the check)."""
+    if STO["job"] and STO["job"].get("status") == "running":
+        return False
+    home = docs_home()
+    job = {"status": "running", "total": 0, "done": 0, "now": "", "target": home, "auto": auto}
+    STO["job"] = job
+    threading.Thread(target=_home_job, args=(job, home), daemon=True).start()
+    return True
+
+
+def auto_home():
+    """First start after V2.9.0 on Windows: bring everything to Documents, unless the folders were already chosen by hand."""
+    if not getattr(sys, "frozen", False) or os.name != "nt":
+        return
+    st = load("storage.json", {})
+    if st.get("home") or any(str(st.get(k) or "").strip() for k in ("archive_dir", "inbox_dir", "exports_dir")):
+        return
+    try:
+        start_home_migration(auto=True)
+    except Exception as e:
+        print("home move skipped:", repr(e)[:100], flush=True)
+
+
+@app.route("/api/storage/home", methods=["POST"])
+def storage_home():
+    if not start_home_migration():
+        return jsonify(error="A move is already running."), 400
+    return jsonify(ok=True)
 
 
 def _set_archive(path):
@@ -2619,6 +2739,7 @@ def free_port():
 def serve(port):
     import logging
     logging.getLogger("werkzeug").setLevel(logging.ERROR)
+    auto_home()
     app.run(host="127.0.0.1", port=port, debug=False, use_reloader=False, threaded=True)
 
 

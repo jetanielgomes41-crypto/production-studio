@@ -977,6 +977,12 @@
   "Already filed": "Ya archivado",
   "This file is already in the archive:": "Este archivo ya está en el archivo:",
   "File all the ready files?": "¿Archivar todos los archivos listos?",
-  "Move the files that are already in the archive out of the inbox? They are kept in the _Removed folder.": "¿Sacar de la bandeja los archivos que ya están en el archivo? Se guardan en la carpeta _Removed."
+  "Move the files that are already in the archive out of the inbox? They are kept in the _Removed folder.": "¿Sacar de la bandeja los archivos que ya están en el archivo? Se guardan en la carpeta _Removed.",
+  "Inbox folder": "Carpeta de la bandeja",
+  "Exports folder": "Carpeta de exportaciones",
+  "Move everything to Documents": "Mover todo a Documentos",
+  "Everything is in your Documents folder:": "Todo está en su carpeta Documentos:",
+  "Done. The program now works from the new folder. The old folder is still there: delete it yourself when you have checked.": "Hecho. El programa trabaja ahora desde la nueva carpeta. La carpeta antigua sigue ahí: bórrela usted tras comprobar.",
+  "Copy the archive, the inbox and the exports to Documents/Production Studio and switch to them? The old folders are not deleted.": "¿Copiar el archivo, la bandeja y las exportaciones a Documentos/Production Studio y pasar a usarlos? Las carpetas antiguas no se borran."
  }
 }

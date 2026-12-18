@@ -977,6 +977,12 @@
   "Already filed": "Já arquivado",
   "This file is already in the archive:": "Este ficheiro já está no arquivo:",
   "File all the ready files?": "Arquivar todos os ficheiros prontos?",
-  "Move the files that are already in the archive out of the inbox? They are kept in the _Removed folder.": "Tirar da caixa de entrada os ficheiros que já estão no arquivo? Ficam na pasta _Removed."
+  "Move the files that are already in the archive out of the inbox? They are kept in the _Removed folder.": "Tirar da caixa de entrada os ficheiros que já estão no arquivo? Ficam na pasta _Removed.",
+  "Inbox folder": "Pasta da caixa de entrada",
+  "Exports folder": "Pasta das exportações",
+  "Move everything to Documents": "Mover tudo para os Documentos",
+  "Everything is in your Documents folder:": "Tudo está na sua pasta Documentos:",
+  "Done. The program now works from the new folder. The old folder is still there: delete it yourself when you have checked.": "Concluído. O programa trabalha agora a partir da nova pasta. A pasta antiga continua lá: apague-a você depois de verificar.",
+  "Copy the archive, the inbox and the exports to Documents/Production Studio and switch to them? The old folders are not deleted.": "Copiar o arquivo, a caixa de entrada e as exportações para Documentos/Production Studio e passar a usá-los? As pastas antigas não são apagadas."
  }
 }

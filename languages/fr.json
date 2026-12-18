@@ -977,6 +977,12 @@
   "Already filed": "Déjà classé",
   "This file is already in the archive:": "Ce fichier est déjà dans l'archive :",
   "File all the ready files?": "Classer tous les fichiers prêts ?",
-  "Move the files that are already in the archive out of the inbox? They are kept in the _Removed folder.": "Sortir de la boîte les fichiers déjà dans l'archive ? Ils sont gardés dans le dossier _Removed."
+  "Move the files that are already in the archive out of the inbox? They are kept in the _Removed folder.": "Sortir de la boîte les fichiers déjà dans l'archive ? Ils sont gardés dans le dossier _Removed.",
+  "Inbox folder": "Dossier de la boîte de réception",
+  "Exports folder": "Dossier des exports",
+  "Move everything to Documents": "Tout déplacer dans Documents",
+  "Everything is in your Documents folder:": "Tout est dans votre dossier Documents :",
+  "Done. The program now works from the new folder. The old folder is still there: delete it yourself when you have checked.": "Terminé. Le programme travaille maintenant depuis le nouveau dossier. L'ancien dossier est toujours là : supprimez-le vous-même après vérification.",
+  "Copy the archive, the inbox and the exports to Documents/Production Studio and switch to them? The old folders are not deleted.": "Copier l'archive, la boîte de réception et les exports dans Documents/Production Studio et passer dessus ? Les anciens dossiers ne sont pas supprimés."
  }
 }

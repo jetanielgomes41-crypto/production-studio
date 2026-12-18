@@ -567,7 +567,9 @@ a.btn,a.ghost{display:inline-block;text-decoration:none;line-height:1.2}
    <p class="hint" data-t>Invoices, receipts and project files are kept in one folder. You can move it to another disk, an external drive or a network share when this computer runs out of space.</p>
    <div class="row"><div><label data-t>Current folder</label><input id="sto_cur" readonly></div></div>
    <div class="hint" id="sto_info"></div><div class="msg err" id="sto_warn"></div>
-   <div class="actions"><button class="ghost" id="sto_open" data-t>Open the folder</button></div>
+   <div class="row"><div><label data-t>Inbox folder</label><input id="sto_inb" readonly></div><div><label data-t>Exports folder</label><input id="sto_exp" readonly></div></div>
+   <div class="actions"><button class="ghost" id="sto_open" data-t>Open the folder</button><button class="btn" id="sto_home" data-t>Move everything to Documents</button></div>
+   <div class="hint" id="sto_homeinfo"></div>
   </div>
   <div class="card"><h2 data-t>Move or change the folder</h2>
    <div class="row"><div><label data-t>New folder (full path, for example D:\Archive or \\server\share\Archive)</label><input id="sto_new"></div></div>
@@ -1647,7 +1649,17 @@ function iaView(v) { ["inbox", "arch", "cats", "imp"].forEach(k => { $("ia_" + k
 $("ia_b_inbox").onclick = () => iaView("inbox"); $("ia_b_arch").onclick = () => iaView("arch"); $("ia_b_cats").onclick = () => iaView("cats"); $("ia_b_imp").onclick = () => iaView("imp");
 
 // --- storage (V2.5.0)
-async function loadStorage() { const r = await J("/api/storage"); $("sto_cur").value = r.archive;
+function stoWatch() {
+  const t = setInterval(async () => { const j = await J("/api/storage/status"); if (j.status === "none") { clearInterval(t); return; }
+    $("sto_prog").textContent = (j.done || 0) + " / " + (j.total || 0) + (j.now ? "  " + j.now : "");
+    if (j.status === "done" || j.status === "error") { clearInterval(t); $("sto_prog").textContent = ""; $("sto_go").disabled = false; $("sto_home").disabled = false;
+      $("sto_msg").className = j.status === "error" ? "msg err" : "msg"; $("sto_msg").textContent = j.status === "error" ? tr(j.error) : tr("Done. The program now works from the new folder. The old folder is still there: delete it yourself when you have checked."); loadStorage(); } }, 700);
+}
+$("sto_home").onclick = async () => { if (!confirm(tr("Copy the archive, the inbox and the exports to Documents/Production Studio and switch to them? The old folders are not deleted."))) return;
+  const r = await J("/api/storage/home", {}); if (r.error) { $("sto_msg").className = "msg err"; $("sto_msg").textContent = tr(r.error); return; } $("sto_home").disabled = true; stoWatch(); };
+async function loadStorage() { const r = await J("/api/storage"); $("sto_cur").value = r.archive; $("sto_inb").value = r.inbox; $("sto_exp").value = r.exports;
+  $("sto_homeinfo").textContent = r.in_documents ? tr("Everything is in your Documents folder:") + " " + r.home : ""; $("sto_home").style.display = r.in_documents ? "none" : "";
+  J("/api/storage/status").then(j => { if (j.status === "running") { $("sto_home").disabled = true; stoWatch(); } });
   $("sto_info").textContent = r.reachable ? r.files + " " + tr("files") + "  |  " + mb(r.size) + "  |  " + mb(r.free) + " " + tr("free on this disk") + (r.custom ? "" : "  |  " + tr("default location")) : "";
   $("sto_warn").textContent = r.reachable ? "" : tr("This folder cannot be reached. Connect the drive or the network share, then open this page again."); }
 $("sto_open").onclick = () => J("/api/open", {dir: "archive"});
