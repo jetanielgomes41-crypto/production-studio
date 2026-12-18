@@ -21,7 +21,8 @@ main{padding:16px 22px;max-width:none;margin:0}
 .split{display:grid;grid-template-columns:minmax(0,1fr) minmax(360px,430px);gap:20px;align-items:start}.split .side{position:sticky;top:12px}.split .side .row{grid-template-columns:1fr}
 @media(max-width:1150px){.split{grid-template-columns:1fr}.cols{columns:1}}
 .tab{display:none}.tab.on{display:block}
-.grid{display:grid;grid-template-columns:minmax(520px,44%) minmax(0,1fr);gap:22px;align-items:start}
+.grid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(340px,1fr);gap:22px;align-items:start}
+.fgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:2px 16px;align-items:start}.fgrid>*{min-width:0}.fgrid>.wide,.fgrid>.head{grid-column:1/-1}
 .card{background:var(--panel);border:1px solid var(--shadow);padding:16px 18px;margin-bottom:16px}
 h2{font:700 15px "Trebuchet MS",Arial,sans-serif;margin:0 0 12px;color:var(--white);display:flex;align-items:center;gap:8px}
 h2:before{content:"";width:8px;height:8px;background:var(--red);border-radius:50%}
@@ -83,7 +84,7 @@ body.ibfull #ia_inbox{flex:1;min-height:0;display:flex;flex-direction:column}
 .qpv{position:relative;display:flex;min-height:0;min-width:0;background:#050505;border:1px solid #2a2a2a;cursor:zoom-in}.qpv.zoomed{cursor:grab}
 .qpv .pages{width:100%;height:100%;overflow:auto;padding:12px;display:flex;flex-direction:column;align-items:center;gap:12px}
 .qpv .pages img{max-width:100%;max-height:100%;width:auto;flex:none;object-fit:contain;background:#fff;box-shadow:0 4px 18px rgba(0,0,0,.6)}
-.qpv .pages img.pageFail{display:none}.qpv.zoomed .pages img{user-select:none;-webkit-user-drag:none}
+.qpv .pages img.pagemsg{padding:24px;color:var(--glacier);border:1px dashed var(--shadow);text-align:center;margin:10px}.pagemsg small{color:var(--red)}.pageFail{display:none}.qpv.zoomed .pages img{user-select:none;-webkit-user-drag:none}
 .qzbar{position:absolute;top:8px;right:18px;display:flex;align-items:center;gap:4px;background:rgba(0,0,0,.8);border:1px solid #333;padding:3px 6px;z-index:3;cursor:default}
 .qzbar button{background:none;border:0;color:#fff;font-size:15px;padding:2px 8px;cursor:pointer}.qzbar button:hover{color:var(--red)}.qzbar span{color:var(--glacier);font-size:12px;min-width:40px;text-align:center}
 #ib_side{min-height:0;min-width:0;overflow:auto;padding-right:4px;display:flex;flex-direction:column;visibility:hidden}#ia_inbox.ibwork #ib_side{visibility:visible}
@@ -129,7 +130,8 @@ input[type=date],input[type=time]{height:42px;box-sizing:border-box}
 button:disabled{opacity:.35;cursor:default}
 nav button:disabled{opacity:.3}
 a.btn,a.ghost{display:inline-block;text-decoration:none;line-height:1.2}
-.fld{overflow-x:auto}.tbl{min-width:1080px}.tbl select{min-width:104px}.tbl input{min-width:64px}
+.fld{overflow-x:auto}.tbl{min-width:1080px}#tab-settings .tbl,#tab-settings .fld .tbl{min-width:0}
+.fld>label,.fgrid label,.row>div>label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tbl select{min-width:104px}.tbl input{min-width:64px}
 .side .actions{margin-top:10px}.side .actions:first-of-type{margin-top:0}
 .sep{border:0;border-top:1px solid var(--shadow);margin:14px 0}
 .subnav button.on{background:var(--red);border-color:var(--red);color:#fff}
@@ -1335,6 +1337,7 @@ function renderForm(fields) {
       }
     }
     if (f.t !== "picker") { o.reset = () => resetField(f, o); }
+    if (f.t === "table" || f.t === "repeat" || f.t === "tree" || f.t === "picker" || f.t === "source") o.el.classList.add("wide");
     o.el._o = o; map[f.k] = o; root.appendChild(o.el);
   });
   refresh();
@@ -1895,7 +1898,7 @@ function ibDrawRows() {
     ibAutoTick(f);
     const card = el("div"); card.dataset.n = f.name;
     card.innerHTML = '<input type="checkbox" class="qck"><img loading="lazy" draggable="false" alt=""><div class="qtx"><div class="ql"></div><div class="q2"></div><div class="qfnm"></div></div>';
-    card.querySelector("img").src = "/preview/inbox/" + encodeURIComponent(f.name) + "?w=120&m=" + f.size; card.querySelector(".qfnm").textContent = f.name + " | " + kb(f.size);
+    { const im = card.querySelector("img"); im.onerror = () => { im.style.visibility = "hidden"; }; im.src = "/preview/inbox/" + encodeURIComponent(f.name) + "?w=120&m=" + f.size; } card.querySelector(".qfnm").textContent = f.name + " | " + kb(f.size);
     const cb = card.querySelector(".qck"); cb.onclick = e => e.stopPropagation();
     cb.onchange = () => { cb.checked ? INB.tick.add(f.name) : INB.tick.delete(f.name); INB.auto.add(f.name); ibCardUpdate(f); };
     card.onclick = e => { if (e.target.closest("input")) return; if (e.shiftKey || e.ctrlKey || e.metaKey) { INB.tick.has(f.name) ? INB.tick.delete(f.name) : INB.tick.add(f.name); INB.auto.add(f.name); ibCardUpdate(f); return; } ibSelect(f.name, true); };
@@ -1951,7 +1954,13 @@ function ibZoomBind() {
   box.onpointermove = e => { if (!drag) return; const sc = box.querySelector(".pages"); sc.scrollLeft = drag.l - (e.clientX - drag.x); sc.scrollTop = drag.t - (e.clientY - drag.y); };
   box.onpointerup = box.onpointercancel = () => { drag = null; };
 }
-function pageRetry(im) { const n = +(im.dataset.tries || 0); if (n >= 4 || !im.isConnected) { im.classList.add("pageFail"); return; } im.dataset.tries = n + 1; setTimeout(() => { if (im.isConnected) im.src = im.dataset.src + "&r=" + Date.now(); }, 400 * (n + 1)); }
+function pageRetry(im) { const n = +(im.dataset.tries || 0); if (!im.isConnected) return;
+  if (n >= 3) { im.classList.add("pageFail"); if (im.dataset.shown) return; im.dataset.shown = "1";
+    const u = new URL(im.dataset.src, location.href), q = "file=" + encodeURIComponent(decodeURIComponent(u.pathname.replace("/preview/inbox/", ""))) + "&page=" + (u.searchParams.get("page") || 0);
+    J("/api/pagetest?" + q).then(r => { const d = document.createElement("div"); d.className = "pagemsg";
+      d.innerHTML = esc(tr("This page could not be drawn.")) + (r && r.error ? '<br><small>' + esc(r.error) + '</small>' : "") + '<br><button class="ghost" onclick="openFile(' + esc(JSON.stringify(decodeURIComponent(u.pathname.replace("/preview/inbox/", "")))) + ',\'inbox\')">' + esc(tr("Open")) + '</button>';
+      if (im.isConnected) im.replaceWith(d); }).catch(() => {}); return; }
+  im.dataset.tries = n + 1; setTimeout(() => { if (im.isConnected) im.src = im.dataset.src + "&r=" + Date.now(); }, 400 * (n + 1)); }
 async function ibShowPages(f) {
   const box = $("ib_pvw"), key = f.name + "|" + f.size; if (box.dataset.key === key) return; box.dataset.key = key;
   box.innerHTML = '<div class="pages"></div>'; ibZoomBind();

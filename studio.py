@@ -30,7 +30,7 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "2.13.0"
+VERSION = "2.14.0"
 try:
     from build_info import BUILD
 except ImportError:
@@ -1445,6 +1445,11 @@ def diag_api():
     except Exception as e:
         rep["tests"]["Text recognition (scans)"] = "FAILED: " + repr(e)[:100]
     for f in _inbox_raw()[:30]:
+        try:
+            _png, _ = render_page(_inbox_path(f["name"]), 0, 400); pic = "picture ok"
+        except Exception as e:
+            pic = "PICTURE FAILED: " + (type(e).__name__ + ": " + str(e))[:120]
+        rep["tests"]["Picture of " + f["name"][:40]] = pic
         c = _read_cache.get((f["name"], f["mtime"], f["size"]))
         rep["files"].append({"name": f["name"], "state": "waiting" if c is None else ("ERROR: " + c["error"] if c.get("error") else "read: text=%s qr=%s ocr=%s source=%s" % (c.get("has_text"), c.get("qr"), c.get("ocr"), (c.get("found") or {}).get("source")))})
     return jsonify(rep)
@@ -1598,6 +1603,17 @@ def api_pages():
     except records.RecordError:
         return jsonify(pages=0)
     return jsonify(pages=page_count(p) if os.path.exists(p) else 0)
+
+
+@app.route("/api/pagetest")
+def api_pagetest():
+    """Says why a page picture failed, in words, so the screen can show it."""
+    try:
+        p = _inbox_path(request.args.get("file", ""))
+        png, _ = render_page(p, int(request.args.get("page", 0) or 0), 600)
+        return jsonify(ok=True, bytes=len(png))
+    except Exception as e:
+        return jsonify(ok=False, error=(type(e).__name__ + ": " + str(e))[:300])
 
 
 @app.route("/preview/inbox/<path:name>")

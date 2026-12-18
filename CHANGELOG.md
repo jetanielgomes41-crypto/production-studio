@@ -2,6 +2,13 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V2.14.0
+Layout checked on every tab, and a clear message when a page picture fails
+- A layout checker now opens every tab and sub tab at six screen sizes (1024x640 up to 2560x1440) and fails when anything wraps, is cut, overlaps, sticks out of the window or leaves a wide empty band. It also checks the page script. It runs before every release and in the build, so a problem stops the build.
+- Document forms use several columns on wide screens instead of one long column; the right panel and the form share the width better.
+- Settings numbering table fits the window; field labels no longer wrap above their inputs.
+- Inbox: if a page picture cannot be drawn, the screen now says why (and offers Open) instead of a broken picture icon; thumbnails that fail are hidden. Check reading also tests drawing the first page of every file in the Inbox.
+
 ## V2.13.0
 Inbox rebuilt the way Property Investor works
 - Three columns: the files as small cards with a thumbnail on the left, the document as a large page picture in the middle, the fields on the right.
