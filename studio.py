@@ -30,7 +30,7 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "2.7.0"
+VERSION = "2.8.0"
 try:
     from build_info import BUILD
 except ImportError:
@@ -1223,7 +1223,7 @@ def _suggest(found, s):
         party = known.get(pt) or known.get("PT" + pt) or known.get(pt.replace("PT", "", 1), "")
     return {"direction": direction, "party": party, "party_tax": pt, "date": found.get("doc_date", ""), "number": found.get("number", ""),
             "amount": found.get("total", ""), "currency": found.get("currency", ""), "vat": found.get("vat", ""),
-            "source": found.get("source", "manual"), "cancelled": bool(found.get("cancelled"))}
+            "atcud": found.get("atcud", ""), "source": found.get("source", "manual"), "cancelled": bool(found.get("cancelled"))}
 
 
 def _read_worker():
@@ -1257,10 +1257,27 @@ def _inbox_raw():
     return sorted(out, key=lambda x: x["mtime"])
 
 
+_sha_cache = {}
+
+
+def _file_sha(f):
+    k = (f["name"], f["mtime"], f["size"])
+    if k not in _sha_cache:
+        try:
+            with open(os.path.join(INBOX, f["name"]), "rb") as fh:
+                _sha_cache[k] = records.sha256(fh.read())
+        except OSError:
+            _sha_cache[k] = ""
+    return _sha_cache[k]
+
+
 def _inbox_list():
     s = get_settings()
     files, pending = _inbox_raw(), 0
+    filed = {r["sha256"]: r for r in records.list_records() if r.get("sha256")}
     for f in files:
+        r0 = filed.get(_file_sha(f))                 # the same file is already in the archive
+        f["filed"] = {"party": r0["party"], "date": r0["date"], "number": r0.get("number", "")} if r0 else None
         res = _read_cache.get((f["name"], f["mtime"], f["size"]))
         if res is None:
             pending += 1
@@ -1278,6 +1295,27 @@ def _inbox_list():
 def inbox_api():
     files, pending = _inbox_list()
     return jsonify(files=files, folder=INBOX, pending=pending, reading_now=_reading["now"])
+
+
+@app.route("/api/inbox/refresh", methods=["POST"])
+def inbox_refresh_api():
+    """Reads the files again that failed or gave nothing, and the whole list is rebuilt."""
+    for k in [k for k, v in _read_cache.items() if v.get("error") or not (v.get("qr") or v.get("has_text"))]:
+        _read_cache.pop(k, None)
+    files, pending = _inbox_list()
+    return jsonify(files=files, folder=INBOX, pending=pending, reading_now=_reading["now"])
+
+
+@app.route("/api/inbox/drafts", methods=["GET", "POST"])
+def inbox_drafts_api():
+    """What was typed in the inbox form stays on disk, so a restart does not lose it."""
+    if request.method == "GET":
+        names = {f["name"] for f in _inbox_raw()}
+        return jsonify({k: v for k, v in load("inbox_drafts.json", {}).items() if k in names})
+    d = request.get_json() or {}
+    with lock:
+        save("inbox_drafts.json", {str(k): v for k, v in (d.get("edit") or {}).items() if isinstance(v, dict) and v})
+    return jsonify(ok=True)
 
 
 @app.route("/api/inbox/upload", methods=["POST"])
@@ -1654,7 +1692,90 @@ def search_api():
     return jsonify(records.search(q=a.get("q", ""), typ=a.get("type", ""), party=a.get("party", ""), project=a.get("project", ""),
                                   category=a.get("category", ""), date_from=a.get("from", ""), date_to=a.get("to", ""),
                                   everyday=a.get("everyday") == "1", no_receipt=a.get("no_receipt") == "1",
-                                  currency=a.get("currency", "")))
+                                  currency=a.get("currency", ""), check=a.get("check", ""), sort=a.get("sort", "date"),
+                                  desc=a.get("desc", "1") != "0"))
+
+
+@app.route("/api/check-counts")
+def check_counts_api():
+    return jsonify(records.check_counts())
+
+
+def _write_export(data, name):
+    os.makedirs(EXPORTS, exist_ok=True)
+    path = os.path.join(EXPORTS, name)
+    with open(path, "wb") as fh:
+        fh.write(data)
+    return path
+
+
+@app.route("/api/records/excel", methods=["POST"])
+def records_excel_api():
+    d = request.get_json() or {}
+    f = d.get("filters") or {}
+    try:
+        data, name = records.list_excel(ids=d.get("ids") or None, q=f.get("q", ""), typ=f.get("type", ""), party=f.get("party", ""),
+                                        project=f.get("project", ""), category=f.get("category", ""), date_from=f.get("from", ""), date_to=f.get("to", ""),
+                                        everyday=bool(f.get("everyday")), no_receipt=bool(f.get("no_receipt")), currency=f.get("currency", ""),
+                                        check=f.get("check", ""))
+        return jsonify(file=name, path=_write_export(data, name), folder=EXPORTS)
+    except records.RecordError as e:
+        return _fail(e)
+
+
+@app.route("/api/accountant/zip", methods=["POST"])
+def accountant_zip_api():
+    """The ticked invoices as a zip for the accountant. With the accountant's list read (token) the list is the answer."""
+    import records as acclist
+    d = request.get_json() or {}
+    s = get_settings()
+    tok = d.get("token") or ""
+    reply = None
+    if tok:
+        extra_ids = set()
+        def reply(sent, names):
+            rq = acclist.REQ.get(tok) or {}
+            asked = {it.get("doc_id") for it in rq.get("items", []) if it.get("doc_id")}
+            by = {x["id"]: x for x in acclist._docs()}
+            extra = [by[i] for i in sent if i not in asked and i in by]
+            return acclist.request_reply(tok, sent, names, extra, lang=s.get("ui_lang", "en"), date_format=s.get("date_format", "DD/MM/YYYY"),
+                                         company=s.get("company_legal", ""))
+    with lock:
+        try:
+            r = records.accountant_zip(d.get("ids", []), reply, d.get("label", ""))
+        except (records.RecordError, ValueError) as e:
+            return _fail(e)
+    return jsonify(r)
+
+
+@app.route("/api/accountant/list", methods=["POST"])
+def accountant_list_api():
+    """Reads the accountant's list (an Excel, CSV or pasted lines) and looks for each invoice in the archive."""
+    import records as acclist
+    d = request.get_json() or {}
+    try:
+        data = base64.b64decode(str(d.get("file_b64") or "").split(",")[-1]) if d.get("file_b64") else b""
+        r = acclist.check_request(d.get("filename", ""), data, d.get("text", ""), d.get("cols") or None, d.get("sheets") or None)
+        return jsonify(r)
+    except ValueError as e:
+        return jsonify(error=str(e)), 400
+    except Exception as e:
+        return jsonify(error="That list could not be read: " + repr(e)[:120]), 400
+
+
+@app.route("/api/party/all")
+def party_all_api():
+    a = request.args
+    return jsonify(records.party_all(a.get("name", ""), a.get("tax", ""), a.get("kind", "")))
+
+
+@app.route("/api/party/zip", methods=["POST"])
+def party_zip_api():
+    d = request.get_json() or {}
+    try:
+        return jsonify(records.party_zip(d.get("name", ""), d.get("tax", ""), d.get("kind", "")))
+    except records.RecordError as e:
+        return _fail(e)
 
 
 # ---------- Invoice Archive extras (V2.4.0): categories, batch edit, check, suppliers, import of other programs' data

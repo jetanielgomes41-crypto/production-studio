@@ -2,6 +2,16 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V2.8.0
+Main: the Archive works like the one in Property Investor, adapted to projects and everyday expenses
+- Archive list: click a column title to sort. Check buttons with counts (No amount, No tax number, No number, No file, Not paid, Repeated, No project) show what still needs work. A Paid tick on every invoice. Show more loads the rest of long lists.
+- Excel: one clean spreadsheet of the list on screen (or only the ticked ones).
+- Zip for the accountant: tick invoices, one zip with the files by Income or Expenses and month, plus a list.
+- The accountant's list: read the Excel, CSV or pasted lines your accountant sent. The program finds each invoice (by ATCUD, number, tax number, amount, date and name), ticks it, and the zip returns the list with every line marked sent or missing.
+- Click a client or supplier name for everything of that one: invoices, documents made, totals, Zip of the files. Also in Inbox and Settings.
+- Inbox: chips group files by supplier (click to select the group), File all ready, files already in the archive are marked and can be discarded together, drafts are kept when you leave, Refresh.
+- New fields: ATCUD and Paid, also in the ticked batch edit.
+
 ## V2.7.0
 Main: full-window review in the Inbox, date format
 - Inbox: one click still shows the file. Double click a row (or Next and Previous inside it) opens the review in a full window: the form on the left, a large document on the right. Back to the list or Esc returns. After filing, the next file is shown.

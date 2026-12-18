@@ -231,15 +231,22 @@ def _clean(d, existing=None):
     if pid and not get_project(pid):
         raise RecordError("Project not found.")
     cat = canonical_category(d.get("category", "")) if direction == "expense" else ""
-    return {"direction": direction, "date": parse_date(d.get("date")), "party": party,
-            "number": str(d.get("number", "")).strip(), "amount": str(parse_amount(d.get("amount"))), "currency": cur,
-            "category": cat, "project_id": pid, "everyday": bool(d.get("everyday")) and not pid,
-            "description": str(d.get("description", "")).strip(), "vat": _vat(d.get("vat"), parse_amount(d.get("amount"))),
-            "party_tax": re.sub(r"[\s.\-]", "", str(d.get("party_tax", "") or "")).upper()[:20]}
+    out = {"direction": direction, "date": parse_date(d.get("date")), "party": party,
+           "number": str(d.get("number", "")).strip(), "amount": str(parse_amount(d.get("amount"))), "currency": cur,
+           "category": cat, "project_id": pid, "everyday": bool(d.get("everyday")) and not pid,
+           "description": str(d.get("description", "")).strip(), "vat": _vat(d.get("vat"), parse_amount(d.get("amount"))),
+           "party_tax": re.sub(r"[\s.\-]", "", str(d.get("party_tax", "") or "")).upper()[:20]}
+    if "paid" in d:                                   # paid (expense) or received (income); left alone when not sent
+        out["paid"] = bool(d.get("paid"))
+    if "atcud" in d:
+        out["atcud"] = re.sub(r"\s", "", str(d.get("atcud", "") or "")).upper()[:40]
+    return out
 
 
 def add_record(d, file_bytes=None, filename="", force=False, source="upload", ref=""):
     meta = _clean(d)
+    meta.setdefault("paid", False)
+    meta.setdefault("atcud", "")
     digest, ext, rel = "", "", ""
     recs = list_records()
     if file_bytes:
@@ -500,7 +507,7 @@ def batch_update(ids, fields):
     allowed = ("party", "category", "project_id", "direction", "currency", "date", "description")
     f = {k: v for k, v in (fields or {}).items() if k in allowed and str(v or "").strip() != ""}
     clear_project = bool((fields or {}).get("clear_project"))
-    if not f and not clear_project and not (fields or {}).get("everyday") in (True, False):
+    if not f and not clear_project and not (fields or {}).get("everyday") in (True, False) and not (fields or {}).get("paid") in (True, False):
         raise RecordError("Fill in at least one field to change.")
     if f.get("project_id") and not get_project(f["project_id"]):
         raise RecordError("Project not found.")
@@ -516,6 +523,8 @@ def batch_update(ids, fields):
             d["project_id"] = ""
         if "everyday" in (fields or {}) and (fields or {}).get("everyday") in (True, False):
             d["everyday"] = bool(fields["everyday"])
+        if (fields or {}).get("paid") in (True, False):
+            d["paid"] = bool(fields["paid"])
         update_record(rid, d)
         n += 1
     return n
@@ -617,8 +626,57 @@ def _haystack(*parts):
     return norm(" ".join(str(p or "") for p in parts))
 
 
+CHECKS = ("no_amount", "no_tax", "no_number", "no_file", "unpaid", "repeated", "unassigned")
+
+
+def _flags(rec, dupes):
+    """What is missing or doubtful on one invoice. 'repeated': the same party and number twice."""
+    f = []
+    try:
+        if float(rec.get("amount") or 0) == 0:
+            f.append("no_amount")
+    except ValueError:
+        f.append("no_amount")
+    if not rec.get("party_tax"):
+        f.append("no_tax")
+    if not str(rec.get("number") or "").strip():
+        f.append("no_number")
+    if not rec.get("file"):
+        f.append("no_file")
+    if not rec.get("paid"):
+        f.append("unpaid")
+    key = (norm(rec.get("party")), norm(rec.get("number")), rec.get("direction"))
+    if key[1] and dupes.get(key, 0) > 1:
+        f.append("repeated")
+    if rec.get("direction") == "expense" and not rec.get("project_id") and not rec.get("everyday"):
+        f.append("unassigned")
+    return f
+
+
+def _dupes(recs):
+    d = {}
+    for r in recs:
+        k = (norm(r.get("party")), norm(r.get("number")), r.get("direction"))
+        d[k] = d.get(k, 0) + 1
+    return d
+
+
+def check_counts():
+    recs = list_records()
+    dup = _dupes(recs)
+    out = {k: 0 for k in CHECKS}
+    for r in recs:
+        for k in _flags(r, dup):
+            out[k] += 1
+    out["all"] = len(recs)
+    return out
+
+
+SORTS = ("date", "party", "number", "category", "project", "amount", "paid", "type")
+
+
 def search(q="", typ="", party="", project="", category="", date_from="", date_to="", everyday=False,
-           no_receipt=False, currency="", limit=500):
+           no_receipt=False, currency="", limit=2000, check="", sort="date", desc=True, ids=None):
     """One list for invoices and generated documents. typ: '' (all), income, expense, invoices, documents, or a
     document code (PROP, CLSHT, ...). project: '' (any), 'none' (no project) or a project id."""
     labels = _cfg["labels"]
@@ -628,10 +686,13 @@ def search(q="", typ="", party="", project="", category="", date_from="", date_t
     want_inv = typ in ("", "income", "expense", "invoices")
     want_doc = typ in ("", "documents") or typ in labels
     if want_inv:
-        for r in list_records():
+        all_recs = list_records()
+        dup = _dupes(all_recs)
+        for r in all_recs:
             if typ in ("income", "expense") and r["direction"] != typ:
                 continue
-            out.append({"kind": "invoice", "id": r["id"], "direction": r["direction"], "date": r["date"],
+            out.append({"kind": "invoice", "flags": _flags(r, dup), "paid": bool(r.get("paid")), "party_tax": r.get("party_tax", ""),
+                        "atcud": r.get("atcud", ""), "vat": r.get("vat", ""), "id": r["id"], "direction": r["direction"], "date": r["date"],
                         "type": "Income" if r["direction"] == "income" else "Expense", "party": r["party"],
                         "number": r["number"], "amount": r["amount"], "currency": r["currency"],
                         "category": r.get("category", ""), "project_id": r.get("project_id", ""),
@@ -671,6 +732,10 @@ def search(q="", typ="", party="", project="", category="", date_from="", date_t
             continue
         if everyday and not it["everyday"]:
             continue
+        if ids is not None and it["id"] not in ids:
+            continue
+        if check and (it["kind"] != "invoice" or check not in it["flags"]):
+            continue
         if no_receipt and not (it["kind"] == "invoice" and it["direction"] == "expense" and not it["has_file"]):
             continue
         if words:
@@ -679,7 +744,13 @@ def search(q="", typ="", party="", project="", category="", date_from="", date_t
             if not all(w in h for w in words):
                 continue
         res.append(it)
-    res.sort(key=lambda x: (x["date"], x["id"]), reverse=True)
+    sort = sort if sort in SORTS else "date"
+    keyf = {"date": lambda x: (x["date"], x["id"]), "party": lambda x: (norm(x["party"]), x["date"]),
+            "number": lambda x: (norm(x["number"]), x["date"]), "category": lambda x: (norm(x["category"]), x["date"]),
+            "project": lambda x: (norm(x["project"]), x["date"]), "type": lambda x: (x["type"], x["date"]),
+            "paid": lambda x: (bool(x.get("paid")), x["date"]),
+            "amount": lambda x: (float(x["amount"]) if str(x["amount"]).replace(".", "", 1).isdigit() else -1, x["date"])}[sort]
+    res.sort(key=keyf, reverse=bool(desc))
     return res[:limit]
 
 
@@ -702,15 +773,51 @@ def _export_name(prefix):
     return os.path.join(_cfg["exports"], "%s_%s.zip" % (prefix, datetime.now().strftime("%Y%m%d-%H%M%S")))
 
 
+def style_sheet(ws, header_row=1, money_cols=(), widths=None):
+    """A clean document: no grid, a black header band, a thin line under each row, roomy rows, amounts to the right."""
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    ws.sheet_view.showGridLines = False
+    line = Side(style="thin", color="D9D9D9")
+    last = ws.max_row
+    ncol = ws.max_column
+    for c in range(1, ncol + 1):
+        h = ws.cell(header_row, c)
+        h.fill = PatternFill("solid", fgColor="000000")
+        h.font = Font(name="Calibri", size=10, bold=True, color="FFFFFF")
+        h.alignment = Alignment(vertical="center", horizontal="right" if c in money_cols else "left")
+    ws.row_dimensions[header_row].height = 24
+    for r in range(header_row + 1, last + 1):
+        ws.row_dimensions[r].height = 20
+        for c in range(1, ncol + 1):
+            cell = ws.cell(r, c)
+            cell.border = Border(bottom=line)
+            if cell.font is None or not cell.font.bold:
+                cell.font = Font(name="Calibri", size=10, color=cell.font.color.rgb if cell.font and cell.font.color and isinstance(cell.font.color.rgb, str) else "000000")
+            cell.alignment = Alignment(vertical="center", horizontal="right" if c in money_cols else "left")
+            if c in money_cols and isinstance(cell.value, (int, float)):
+                cell.number_format = "#,##0.00"
+    for c in range(1, ncol + 1):
+        letter = ws.cell(header_row, c).column_letter
+        if widths and c <= len(widths):
+            ws.column_dimensions[letter].width = widths[c - 1]
+        else:
+            mx = max((len(str(ws.cell(r, c).value or "")) for r in range(header_row, min(last, header_row + 60) + 1)), default=10)
+            ws.column_dimensions[letter].width = max(12, min(48, mx + 3))
+    ws.freeze_panes = ws.cell(header_row + 1, 1).coordinate
+    ws.page_setup.orientation = "landscape"
+    ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 0
+    ws.sheet_properties.pageSetUpPr = ws.sheet_properties.pageSetUpPr or __import__("openpyxl").worksheet.properties.PageSetupProperties()
+    ws.sheet_properties.pageSetUpPr.fitToPage = True
+    return ws
+
+
 def _sheet(wb, title, header, rows):
     ws = wb.create_sheet(title)
     ws.append(header)
     for r in rows:
         ws.append(r)
-    for i, h in enumerate(header, 1):
-        ws.column_dimensions[ws.cell(1, i).column_letter].width = max(12, min(48, len(str(h)) + 6))
-    ws.freeze_panes = "A2"
-    return ws
+    money = tuple(i for i, h in enumerate(header, 1) if str(h).lower() in ("amount", "total", "vat"))
+    return style_sheet(ws, 1, money_cols=money)
 
 
 def _wb_bytes(wb):
@@ -751,6 +858,116 @@ def accounting_export(date_from, date_to, direction="both"):
             _sheet(wb, "Check", ["Date", "Name", "Invoice number", "Problem"], problems)
         z.writestr("Index.xlsx", _wb_bytes(wb))
     return {"path": path, "file": os.path.basename(path), "count": len(recs), "problems": problems}
+
+
+# ---------------------------------------------------------------- lists, accountant zip, everything of one party (V2.8.0)
+LIST_HEAD = ["Date", "Type", "Name", "Tax number", "Number", "ATCUD", "Amount", "VAT", "Currency", "Category", "Project", "Paid", "Description"]
+
+
+def list_excel(ids=None, **filters):
+    """The invoices on screen (or the ticked ones) as one clean Excel list."""
+    from openpyxl import Workbook
+    items = [x for x in search(ids=set(ids) if ids else None, **filters) if x["kind"] == "invoice"]
+    if not items:
+        raise RecordError("There is nothing to export.")
+    items.sort(key=lambda x: (x["date"], x["party"]))
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Invoices"
+    ws.append(LIST_HEAD)
+    for x in items:
+        try:
+            amt = float(x["amount"])
+        except ValueError:
+            amt = None
+        d = datetime.strptime(x["date"], "%Y-%m-%d")
+        ws.append([d, x["type"], x["party"], x.get("party_tax", ""), x["number"], x.get("atcud", ""), amt,
+                   float(x["vat"]) if str(x.get("vat") or "").strip() else None, x["currency"], x["category"], x["project"],
+                   "Yes" if x.get("paid") else "No", x["description"]])
+    for r in range(2, ws.max_row + 1):
+        ws.cell(r, 1).number_format = "yyyy-mm-dd"
+    style_sheet(ws, 1, money_cols=(7, 8), widths=(12, 10, 32, 14, 18, 18, 12, 10, 9, 24, 24, 7, 36))
+    return _wb_bytes(wb), "Invoices_%s.xlsx" % datetime.now().strftime("%Y%m%d-%H%M")
+
+
+def accountant_zip(ids, reply_fn=None, label=""):
+    """The files of the chosen invoices by month (Income or Expenses / year-month) plus one list. With the accountant's
+    list open, that list is the answer (reply_fn builds it); otherwise it is the list of what was sent."""
+    ids = list(dict.fromkeys(ids or []))
+    recs = [r for r in (get_record(i) for i in ids) if r]
+    if not recs:
+        raise RecordError("Tick at least one invoice.")
+    recs.sort(key=lambda r: (r["direction"], r["date"], r["party"]))
+    path = _export_name("Accountant%s" % (("_" + clean_name(label, 30)) if label else ""))
+    names, nofile, sent = {}, [], []
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+        for r in recs:
+            bad = _verify(r)
+            if r["file"] and not bad:
+                arc = ("Income" if r["direction"] == "income" else "Expenses") + "/" + r["date"][:7] + "/" + os.path.basename(r["file"])
+                z.write(archive_path(r["file"]), arc)
+                names[r["id"]] = arc
+                sent.append(r["id"])
+            else:
+                nofile.append({"id": r["id"], "party": r["party"], "date": r["date"], "number": r["number"], "problem": bad or "no file"})
+        if reply_fn:
+            data, name = reply_fn(sent, names)
+        else:
+            from openpyxl import Workbook
+            wb = Workbook()
+            ws = wb.active
+            ws.title = "Sent"
+            ws.append(["Date", "Type", "Name", "Tax number", "Number", "ATCUD", "Amount", "Currency", "File in the zip"])
+            for r in recs:
+                ws.append([datetime.strptime(r["date"], "%Y-%m-%d"), "Income" if r["direction"] == "income" else "Expense", r["party"],
+                           r.get("party_tax", ""), r["number"], r.get("atcud", ""), float(r["amount"]), r["currency"], names.get(r["id"], "-")])
+            for i in range(2, ws.max_row + 1):
+                ws.cell(i, 1).number_format = "yyyy-mm-dd"
+            style_sheet(ws, 1, money_cols=(7,), widths=(12, 10, 32, 14, 18, 18, 12, 9, 50))
+            data, name = _wb_bytes(wb), "List.xlsx"
+        z.writestr(name, data)
+    return {"path": path, "file": os.path.basename(path), "count": len(sent), "no_file": nofile, "folder": os.path.dirname(path)}
+
+
+def party_all(name="", tax="", kind=""):
+    """Everything of one supplier or client: invoices, generated documents, totals, unpaid count."""
+    n = norm(name)
+    t = re.sub(r"[\s.\-]", "", str(tax or "")).upper()
+    def same(r):
+        rt = r.get("party_tax", "")
+        return (t and rt and (rt == t or rt.replace("PT", "", 1) == t.replace("PT", "", 1))) or (n and norm(r["party"]) == n)
+    recs = [r for r in list_records() if same(r) and (not kind or (kind == "client") == (r["direction"] == "income"))]
+    recs.sort(key=lambda r: r["date"], reverse=True)
+    projects = {p["id"]: p["title"] for p in list_projects()}
+    tot = {}
+    unpaid = 0
+    for r in recs:
+        c = tot.setdefault(r["currency"], {"income": 0.0, "expense": 0.0, "unpaid": 0.0})
+        c[r["direction"]] += float(r["amount"] or 0)
+        if not r.get("paid"):
+            c["unpaid"] += float(r["amount"] or 0)
+            unpaid += 1
+    docs = []
+    for d in _load("docs.json", []):
+        f = d.get("form") or {}
+        if n and norm(f.get("client") or d.get("label", "")) == n:
+            docs.append({"number": d["number"], "type": _cfg["labels"].get(d.get("code"), d.get("code", "")), "date": (d.get("saved") or "")[:10],
+                         "project": projects.get(d.get("project_id"), ""), "file": d.get("file", "")})
+    docs.sort(key=lambda x: x["date"], reverse=True)
+    return {"name": name, "tax": tax, "invoices": [dict(r, project=projects.get(r.get("project_id"), "")) for r in recs],
+            "documents": docs, "totals": [dict(currency=k, **{a: round(b, 2) for a, b in v.items()}) for k, v in tot.items()], "unpaid": unpaid}
+
+
+def party_zip(name="", tax="", kind=""):
+    data = party_all(name, tax, kind)
+    files = [r for r in data["invoices"] if r.get("file") and not _verify(r)]
+    if not files:
+        raise RecordError("There are no files to put in a zip.")
+    path = _export_name("All_of_" + clean_name(name or tax, 30))
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+        for r in files:
+            z.write(archive_path(r["file"]), ("Income" if r["direction"] == "income" else "Expenses") + "/" + os.path.basename(r["file"]))
+    return {"path": path, "file": os.path.basename(path), "count": len(files)}
 
 
 def project_export(pid, mode="internal", documents=True, income=True, expenses=True):
@@ -1172,3 +1389,564 @@ def vat_workpaper(date_from, date_to):
     path = _export_name("VAT_worksheet_%s_to_%s" % (d1, d2)).replace(".zip", ".xlsx")
     wb.save(path)
     return {"path": path, "file": os.path.basename(path), "count": len(recs)}
+
+
+# ---- the accountant's list reader (kept in this file so the update installer of older versions can carry it)
+import sys as _sys
+records = _sys.modules[__name__]
+"""The accountant's list of invoices asked for (ported from Property Investor V1.5).
+
+The accountant sends a list (Excel, a Google Sheet saved as Excel or CSV, a CSV, or lines pasted from an e-mail).
+The list is read whatever its layout, every invoice in it is looked up in the archive, the ones found are ticked and
+the ones missing are listed. The answer goes back as one clean Excel list inside the zip: sent or missing.
+"""
+import io
+import os
+import re
+import secrets
+import zipfile
+from datetime import date, datetime
+
+
+REQ = {}
+
+
+def plain(t):
+    return records.norm(t)
+
+
+def _amt(t):
+    try:
+        return float(records.parse_amount(t))
+    except Exception:
+        return None
+
+
+def _compact(t):
+    return re.sub(r"[^A-Z0-9]", "", str(t or "").upper())
+
+
+def _num(v):
+    try:
+        return abs(float(v))
+    except (TypeError, ValueError):
+        return None
+
+
+_REQ_HDR = (
+    ("atcud", ("atcud", "codigo unico", "cod unico", "codigo atcud", "unique code")),
+    ("nif", ("nif", "nipc", "contribuinte", "n contribuinte", "vat", "tax id", "tax number", "num contrib")),
+    ("date", ("data", "date", "emissao", "dt")),
+    ("amount", ("valor", "total", "montante", "amount", "importancia", "debito", "credito", "liquido", "a pagar")),
+    ("number", ("numero", "n doc", "n documento", "documento", "fatura", "factura", "invoice", "doc", "referencia", "ref", "n fatura", "no", "n")),
+    ("name", ("fornecedor", "entidade", "nome", "supplier", "cliente", "descricao", "designacao", "terceiro", "empresa", "vendor", "name", "emitente")),
+)
+STATUS_WORDS = ("estado", "status")
+# columns that look like a number or a name by their words but are not: the kind of document, the sector, the tax base
+REQ_SKIP = ("tipo", "type", "situacao", "setor", "sector", "base", "comunicacao", "iva", "vat amount", "serie", "series")
+REQ_KEYS = ("date", "nif", "number", "atcud", "name", "amount")
+# ATCUD: the series' validation code (8 or more letters and digits) a hyphen and the invoice's sequence number
+_ATCUD = re.compile(r"\b([A-Z0-9]{8,})-(\d+)\b")
+
+
+def _split_atcud(t, any_code=False):
+    """'FT 2026A1/1234 / JFB7X2KD-1234' gives ('FT 2026A1/1234', 'JFB7X2KD-1234'). A cell with only one of them gives
+    that one. The code needs a letter, unless the cell is from the ATCUD column (any_code)."""
+    t = (t or "").strip()
+    for m in _ATCUD.finditer(t.upper()):
+        if any_code or re.search(r"[A-Z]", m.group(1)):
+            rest = (t[:m.start()] + " " + t[m.end():]).strip(" /|;,-–")
+            return re.sub(r"\s+", " ", rest).strip(), m.group(0)
+    return t, ""
+
+
+def _req_name_nif(name, nif):
+    """e-Fatura writes the supplier as '504499777 - GALP ENERGIA SA' in one cell: the NIF and the name are split."""
+    m = re.match(r"^\s*(?:PT)?\s*(\d{9})\s*[-–:|]\s*(.+)$", name or "") or re.match(r"^(.+?)\s*[-–(|]\s*(?:PT)?\s*(\d{9})\)?\s*$", name or "")
+    if not m:
+        return name, nif
+    a, b = m.group(1), m.group(2)
+    num, nm = (a, b) if a.isdigit() else (b, a)
+    return nm.strip(), nif or num
+SENT_WORDS = ("enviada", "enviado", "sent", "tratada", "done before")
+GREEN, RED = "C6EFCE", "FFC7CE"
+
+
+def _req_cell_text(v):
+    if v is None:
+        return ""
+    if isinstance(v, datetime):
+        return v.date().isoformat()
+    if isinstance(v, date):
+        return v.isoformat()
+    if isinstance(v, float) and v.is_integer():
+        return str(int(v))
+    return str(v).strip()
+
+
+def _req_rows(name, data, text):
+    """Every sheet of the list as rows of cells: [([(sheet row number or None, [values], fill colour or '')], sheet name)]."""
+    import csv as _csv
+    ext = os.path.splitext(name or "")[1].lower()
+    if data and ext in (".xlsx", ".xlsm"):
+        from openpyxl import load_workbook
+        wb = load_workbook(io.BytesIO(data), data_only=True)
+        sheets = []
+        for ws in wb.worksheets:
+            if getattr(ws, "sheet_state", "visible") != "visible":
+                continue
+            out = []
+            for row in ws.iter_rows():
+                vals = [c.value for c in row]
+                fill = ""
+                for c in row:
+                    try:
+                        if c.fill is not None and c.fill.fill_type == "solid":
+                            rgb = c.fill.fgColor.rgb if c.fill.fgColor is not None and c.fill.fgColor.type == "rgb" else ""
+                            if isinstance(rgb, str) and len(rgb) >= 6 and rgb[-6:].upper() not in ("FFFFFF", "000000"):
+                                fill = rgb[-6:].upper()
+                                break
+                    except Exception:
+                        pass
+                out.append((row[0].row if row else None, vals, fill))
+            sheets.append((out, ws.title))
+        return sheets
+    if data and ext == ".xls":
+        try:
+            import xlrd
+        except ImportError:
+            raise ValueError("Old .xls lists are not supported here. Open it in Excel and save it as .xlsx or CSV.")
+        book = xlrd.open_workbook(file_contents=data)
+        sheets = []
+        for sh in book.sheets():
+            out = []
+            for r in range(sh.nrows):
+                vals = []
+                for c in range(sh.ncols):
+                    cell = sh.cell(r, c)
+                    if cell.ctype == xlrd.XL_CELL_DATE:
+                        try:
+                            vals.append(xlrd.xldate_as_datetime(cell.value, book.datemode))
+                            continue
+                        except Exception:
+                            pass
+                    vals.append(cell.value)
+                out.append((None, vals, ""))
+            sheets.append((out, sh.name))
+        return sheets
+    if data and ext in (".ods", ".numbers"):
+        raise ValueError("That format is not supported. Save the list as .xlsx or CSV.")
+    if data:
+        for enc in ("utf-8-sig", "cp1252", "latin-1"):
+            try:
+                text = data.decode(enc)
+                break
+            except UnicodeDecodeError:
+                continue
+    text = (text or "").replace("\r\n", "\n").replace("\r", "\n").strip()
+    if not text:
+        return []
+    lines = [ln for ln in text.split("\n")]
+    sample = "\n".join(lines[:20])
+    delim = max(("\t", ";", ",", "|"), key=lambda d: sample.count(d))
+    if sample.count(delim) == 0:
+        rows_ = [re.split(r"\s{2,}|\s+[-–]\s+", ln.strip()) for ln in lines]
+    else:
+        rows_ = list(_csv.reader(lines, delimiter=delim))
+    return [([(None, r, "") for r in rows_], "")]
+
+
+def _req_kind_of(v):
+    t = _req_cell_text(v)
+    if not t:
+        return ""
+    if isinstance(v, (datetime, date)) or re.fullmatch(r"\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{4}-\d{2}-\d{2}", t):
+        return "date"
+    if re.fullmatch(r"(PT)?\d{9}", t.replace(" ", "")):
+        return "nif"
+    if re.fullmatch(r"[A-Z0-9]{8,}-\d+", t.upper()) and re.search(r"[A-Za-z]", t):
+        return "atcud"
+    if isinstance(v, (int, float)) or re.fullmatch(r"-?[\d.\s]*\d[,.]\d{2}\s*€?|€?\s*-?[\d.\s]*\d[,.]\d{2}", t):
+        return "amount"
+    if re.search(r"\d", t) and (re.search(r"[/\-]", t) or re.search(r"[A-Za-z]", t)) and len(t) <= 40:
+        return "number"
+    if re.search(r"[A-Za-zÀ-ÿ]{3}", t):
+        return "name"
+    return ""
+
+
+def _req_date(v):
+    t = _req_cell_text(v)
+    m = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})", t[:10])
+    if m:
+        return t[:10]
+    m = re.fullmatch(r"(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})", t)
+    if m:
+        d_, mo, y = int(m.group(1)), int(m.group(2)), int(m.group(3))
+        y = y + 2000 if y < 100 else y
+        try:
+            return date(y, mo, d_).isoformat()
+        except ValueError:
+            return ""
+    return ""
+
+
+def read_request_list(name="", data=b"", text="", cols=None, want_sheets=None):
+    """Reads the accountant's list in any layout: finds the header row by its words (data, fornecedor, NIF, número,
+    valor and their English names) or, without one, guesses each column from its values."""
+    if not data and text and not re.search(r"[\t;|]", text[:3000]):
+        items = [x for x in (_req_free_line(ln) for ln in text.replace("\r", "").split("\n")) if x]
+        if not items:
+            raise ValueError("No invoices were found in that list.")
+        for it in items:
+            it["cells"] = [it.pop("_line")]
+        return {"items": items, "sheet": "", "columns": {"name": 0}, "header": [""], "header_row": None, "width": 1}
+    parsed = []
+    for rows_, sheet in _req_rows(name, data, text):
+        try:
+            parsed.append(_req_parse_sheet(rows_, sheet, cols))
+        except ValueError:
+            continue                           # an empty tab, or one with nothing that looks like an invoice
+    if not parsed:
+        raise ValueError("No invoices were found in that list.")
+    # a tab is a list of invoices when its header names what identifies one (number, ATCUD or NIF) and something more;
+    # all such tabs are read (lists split by month). A summary or notes tab is left out. With none, the fullest tab.
+    ident = lambda p: sum(1 for it in p["items"] if it["number"] or it["atcud"] or it["nif"])
+    good = [p for p in parsed if p["hdr_n"] >= 2 and any(k in p["hdr_keys"] for k in ("number", "atcud", "nif")) and ident(p)]
+    keep = good or [max(parsed, key=lambda p: (ident(p), len(p["items"])))]
+    if want_sheets:
+        chosen = [p for p in parsed if p["sheet"] in want_sheets]
+        keep = chosen or keep
+    items = []
+    for p in keep:
+        for it in p["items"]:
+            it["sheet"] = p["sheet"]
+            items.append(it)
+    main = max(keep, key=lambda p: len(p["items"]))
+    return {"items": items, "sheet": main["sheet"], "columns": main["columns"], "header": main["header"], "header_row": main["header_row"],
+            "width": main["width"],
+            "sheets": [{"name": p["sheet"], "count": len(p["items"]), "used": any(p is q for q in keep), "columns": p["columns"], "header_row": p["header_row"],
+                        "width": p["width"]} for p in parsed]}
+
+
+def _req_parse_sheet(rows_, sheet, cols=None):
+    """One tab of the list: its header row, which column is what, and its rows as items."""
+    rows_ = [r for r in rows_ if any(_req_cell_text(x) for x in r[1])]
+    if not rows_:
+        raise ValueError("No invoices were found in that list.")
+    width = max(len(r[1]) for r in rows_)
+    best_h, best_n, best_map = None, 0, {}
+    for i, (_, vals, _) in enumerate(rows_[:15]):
+        cmap, n = {}, 0
+        for ci, v in enumerate(vals):
+            t = plain(_req_cell_text(v)).replace(".", " ").replace("º", "").replace("°", "")
+            t = re.sub(r"\s+", " ", t).strip()
+            if not t or len(t) > 40:
+                continue
+            if any(w in t for w in STATUS_WORDS):
+                cmap.setdefault("status", ci)
+                continue
+            if "atcud" in t and ("fatura" in t or "factura" in t or "numero" in t or "n doc" in t):
+                cmap.setdefault("number", ci)                  # one column with both: split cell by cell
+                cmap.setdefault("atcud", ci)
+                n += 2
+                continue
+            if any(t == w or t.startswith(w + " ") for w in REQ_SKIP):
+                continue
+            for key, words in _REQ_HDR:
+                if key in cmap:
+                    continue
+                if any(t == w or t.startswith(w + " ") or (" " + w) in (" " + t) for w in words):
+                    cmap[key] = ci
+                    n += 1
+                    break
+        if n > best_n:
+            best_h, best_n, best_map = i, n, cmap
+    if best_n < 2:
+        best_h, best_map = None, {}
+    body = rows_[best_h + 1:] if best_h is not None else rows_
+    hdr_keys = set(best_map) if best_h is not None else set()   # named by the header, not guessed from the values
+    fixed = set()
+    if cols:                                   # the user said which column is what: that wins, "-1" means none
+        for k, v in cols.items():
+            if k in REQ_KEYS:
+                fixed.add(k)
+                best_map.pop(k, None)
+                if v not in (None, "", -1, "-1") and 0 <= int(v) < width:
+                    best_map[k] = int(v)
+    # columns the header did not name: guessed from their values
+    for ci in range(width):
+        if ci in best_map.values():
+            continue
+        kinds = {}
+        for _, vals, _ in body[:40]:
+            k = _req_kind_of(vals[ci]) if ci < len(vals) else ""
+            if k:
+                kinds[k] = kinds.get(k, 0) + 1
+        if kinds:
+            k = max(kinds, key=kinds.get)
+            if k not in best_map and k not in fixed and kinds[k] >= max(1, len(body[:40]) // 3):
+                best_map[k] = ci
+    items = []
+    for r, vals, fill in body:
+        g = lambda k: vals[best_map[k]] if k in best_map and best_map[k] < len(vals) else None
+        it = {"row": r, "date": _req_date(g("date")), "nif": re.sub(r"\D", "", _req_cell_text(g("nif")))[-9:],
+              "number": _req_cell_text(g("number")), "name": _req_cell_text(g("name")),
+              "amount": _amt(_req_cell_text(g("amount"))) if not isinstance(g("amount"), (int, float)) else abs(float(g("amount"))),
+              "status": plain(_req_cell_text(g("status"))), "fill": fill, "cells": [_req_cell_text(x) for x in vals], "atcud": ""}
+        num, a1 = _split_atcud(it["number"])
+        rest, a2 = _split_atcud(_req_cell_text(g("atcud")), True) if best_map.get("atcud") != best_map.get("number") else ("", "")
+        it["number"], it["atcud"] = (num if "number" in best_map else "") or ("" if a1 or a2 else rest), a1 or a2
+        it["name"], it["nif"] = _req_name_nif(it["name"], it["nif"])
+        it["nif"] = re.sub(r"\D", "", it["nif"])[-9:]
+        if it["amount"] is not None:
+            it["amount"] = abs(it["amount"])
+        if not (it["number"] or it["atcud"] or it["nif"] or it["name"] or it["amount"]):
+            continue
+        if "total" in plain(it["name"]) and not (it["number"] or it["nif"] or it["atcud"]):
+            continue
+        items.append(it)
+    if not items:
+        raise ValueError("No invoices were found in that list.")
+    header = [_req_cell_text(x) for x in rows_[best_h][1]] if best_h is not None else []
+    return {"items": items, "sheet": sheet, "columns": best_map, "header": header, "header_row": rows_[best_h][0] if best_h is not None else None, "width": width,
+            "hdr_n": best_n if best_h is not None else 0, "hdr_keys": sorted(hdr_keys)}
+
+
+def _req_free_line(ln):
+    """A line typed or pasted from an e-mail: 'Galp FT 2025/1234 60,00 14/03/2025'. Each part is found by its shape."""
+    t = ln.strip()
+    if not t:
+        return None
+    it = {"row": None, "date": "", "nif": "", "number": "", "name": "", "amount": None, "status": "", "fill": "", "_line": t, "atcud": ""}
+    t, it["atcud"] = _split_atcud(t)
+    t = re.sub(r"(?i)\batcud\b:?", " ", t)
+    m = re.search(r"\b(\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{4}-\d{2}-\d{2})\b", t)
+    if m:
+        it["date"] = _req_date(m.group(1))
+        t = t.replace(m.group(1), " ")
+    m = re.search(r"\b(?:PT)?(\d{9})\b", t)
+    if m:
+        it["nif"] = m.group(1)
+        t = t.replace(m.group(0), " ")
+    m = re.search(r"\b([A-Z]{1,5}\s?[A-Z0-9]{0,6}\s?\d{0,4}\s?[/-]\s?\d+|[A-Z]{1,4}\s?\d{3,})\b", t)
+    if m:
+        it["number"] = m.group(1).strip()
+        t = t.replace(m.group(1), " ")
+    ms = re.findall(r"(?<![\d/])(\d{1,3}(?:[ .]\d{3})*,\d{2}|\d+\.\d{2})(?![\d/])\s*€?", t)
+    if ms:
+        it["amount"] = _amt(ms[-1])
+        t = t.replace(ms[-1], " ")
+    it["name"] = re.sub(r"\s{2,}", " ", re.sub(r"[€;:,|\-]+", " ", t)).strip()
+    if not (it["number"] or it["nif"] or it["name"] or it["amount"] or it["atcud"]):
+        return None
+    return it
+
+
+def _fill_state(rgb):
+    if not rgb:
+        return ""
+    try:
+        r, g, b = int(rgb[0:2], 16), int(rgb[2:4], 16), int(rgb[4:6], 16)
+    except ValueError:
+        return ""
+    if g > r + 25 and g > b + 10:
+        return "done"
+    if r > g + 25 or (r > 180 and g > 150 and b < 140):
+        return "wanted"
+    return ""
+
+
+def _req_score(it, d):
+    sc = 0
+    la, da = _compact(it.get("atcud")), _compact(d.get("atcud"))
+    if la and da:
+        if la == da:
+            sc += 8                                    # the ATCUD is unique: this is the invoice
+        else:
+            sc -= 6
+    elif la and not it["number"] and d.get("number"):
+        seq = re.sub(r"\D", "", (it.get("atcud") or "").rsplit("-", 1)[-1])
+        if seq and re.sub(r"\D", "", str(d["number"])).endswith(seq):
+            sc += 3                                    # the ATCUD ends with the invoice's sequence number
+    cn, cd = _compact(it["number"]), _compact(d.get("number"))
+    if cn and cd and (cn == cd or (len(cn) >= 4 and (cd.endswith(cn) or cn.endswith(cd)))):
+        sc += 5
+    elif cn and cd:
+        dn, dd = re.sub(r"\D", "", cn), re.sub(r"\D", "", cd)
+        if len(dn) >= 3 and (dn == dd or dd.endswith(dn)):
+            sc += 3
+    nd = re.sub(r"\D", "", str(d.get("party_tax") or ""))[-9:]
+    if it["nif"] and nd:
+        sc += 3 if it["nif"] == nd else -6
+    amt = abs(d["amount"]) if d.get("amount") is not None else None
+    if it["amount"] is not None and amt is not None:
+        sc += 3 if abs(it["amount"] - amt) < 0.015 else -2
+    if it["date"] and d.get("doc_date"):
+        try:
+            gap = abs((date.fromisoformat(it["date"]) - date.fromisoformat(d["doc_date"][:10])).days)
+            sc += 2 if gap == 0 else 1 if gap <= 3 else -1 if gap > 40 else 0
+        except ValueError:
+            pass
+    if it["name"] and d.get("party_name"):
+        a = {w for w in plain(it["name"]).split() if len(w) >= 3 and w not in ("lda", "sa", "unipessoal", "com", "das", "dos")}
+        b = {w for w in plain(d["party_name"]).split() if len(w) >= 3}
+        if a & b:
+            sc += 2
+    return sc
+
+
+def _docs():
+    """The archive's invoices in the shape the matching expects."""
+    out = []
+    for r in records.list_records():
+        try:
+            amt = float(r.get("amount") or 0)
+        except ValueError:
+            amt = 0.0
+        out.append({"id": r["id"], "doc_date": r["date"], "party_name": r["party"], "party_tax": r.get("party_tax", ""),
+                    "number": r.get("number", ""), "atcud": r.get("atcud", ""), "amount": amt, "ref": r.get("currency", ""),
+                    "file": r.get("file", ""), "direction": r["direction"], "currency": r.get("currency", "")})
+    return out
+
+
+def check_request(name="", data=b"", text="", cols=None, sheets=None):
+    """Reads the list and looks for every invoice in it. Found ones are ticked in Faturas."""
+    import secrets
+    parsed = read_request_list(name, data, text, cols, sheets)
+    docs = _docs()
+    found, missing, skipped = [], [], {"sent": 0, "done": 0}
+    for i, it in enumerate(parsed["items"]):
+        it["i"] = i
+        if any(w in it["status"] for w in SENT_WORDS):
+            it["state"] = "sent_before"
+            skipped["sent"] += 1
+            continue
+        if not it["status"] and _fill_state(it["fill"]) == "done":
+            it["state"] = "done"
+            skipped["done"] += 1
+            continue
+        best, bs, tie = None, 0, False
+        for d in docs:
+            sc = _req_score(it, d)
+            if sc > bs:
+                best, bs, tie = d, sc, False
+            elif sc == bs and sc > 0:
+                tie = True
+        if best is not None and bs >= 5:
+            it["state"], it["doc_id"], it["sure"] = "found", best["id"], not tie and bs >= 6
+            found.append({"item": _req_pub(it), "doc": {k: best.get(k) for k in ("id", "doc_date", "party_name", "party_tax", "number", "atcud", "amount", "ref")}})
+        else:
+            it["state"] = "missing"
+            missing.append({"item": _req_pub(it)})
+    tok = secrets.token_hex(8)
+    REQ.clear()
+    REQ[tok] = dict(parsed, name=name or "Lista.xlsx", data=data, text=text)
+    return {"token": tok, "name": name or "", "sheet": parsed["sheet"], "total": len(parsed["items"]),
+            "sheets": [{k: x[k] for k in ("name", "count", "used")} for x in parsed.get("sheets") or []], "found": found, "missing": missing, "skipped": skipped,
+            "columns": sorted(k for k in parsed["columns"] if k in REQ_KEYS), "colmap": {k: v for k, v in parsed["columns"].items() if k in REQ_KEYS},
+            "header": parsed["header"] or [f"{_col_letter(i)}" for i in range(parsed["width"])], "width": parsed["width"],
+            "sample": [it["cells"] for it in parsed["items"][:3]]}
+
+
+def _col_letter(i):
+    s = ""
+    i += 1
+    while i:
+        i, r = divmod(i - 1, 26)
+        s = chr(65 + r) + s
+    return s
+
+
+def _req_pub(it):
+    return {k: it.get(k) for k in ("i", "row", "date", "nif", "number", "atcud", "name", "amount", "sure")}
+
+
+
+
+# ---------------------------------------------------------------- the answer and the zip
+_LABELS = {
+    "en": dict(title="Reply to the accountant's list", list="List: ", sent="Sent", missing="Missing", before="Done before", extra="Sent, not on the list",
+               n_sent="sent", n_missing="missing", n_before="done before", n_extra="not on the list",
+               head=["Status", "Date", "Party", "Tax no.", "Invoice no.", "ATCUD", "Amount", "File in the zip"], sheet="Sheet", tab="Reply", reply=" - reply "),
+    "pt": dict(title="Resposta à lista do contabilista", list="Lista: ", sent="Enviada", missing="Em falta", before="Já tratada antes", extra="Enviada, fora da lista",
+               n_sent="enviadas", n_missing="em falta", n_before="já tratadas antes", n_extra="fora da lista",
+               head=["Estado", "Data", "Entidade", "NIF", "Nº Fatura", "ATCUD", "Valor", "Ficheiro no zip"], sheet="Folha", tab="Resposta", reply=" - resposta "),
+    "fr": dict(title="Réponse à la liste du comptable", list="Liste : ", sent="Envoyée", missing="Manquante", before="Déjà traitée", extra="Envoyée, hors liste",
+               n_sent="envoyées", n_missing="manquantes", n_before="déjà traitées", n_extra="hors liste",
+               head=["Statut", "Date", "Tiers", "N° fiscal", "N° facture", "ATCUD", "Montant", "Fichier dans le zip"], sheet="Feuille", tab="Réponse", reply=" - réponse "),
+}
+_LABELS["es"] = dict(_LABELS["en"], title="Respuesta a la lista del contable", sent="Enviada", missing="Falta", before="Ya tratada", extra="Enviada, fuera de la lista",
+                     n_sent="enviadas", n_missing="faltan", n_before="ya tratadas", n_extra="fuera de la lista",
+                     head=["Estado", "Fecha", "Tercero", "NIF", "N.º factura", "ATCUD", "Importe", "Archivo en el zip"], sheet="Hoja", tab="Respuesta", reply=" - respuesta ")
+
+
+def request_reply(tok, sent_ids, names, extra=None, lang="en", date_format="DD/MM/YYYY", company=""):
+    """The answer to the accountant's list as one clean .xlsx: every invoice asked for with its state (sent, with the file
+    name in the zip; still missing; done before), the missing ones first, then the invoices sent that were not on the
+    list. Returns (bytes, file name)."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill
+    rq = REQ.get(tok)
+    if not rq:
+        raise ValueError("The list is no longer in memory. Read it again.")
+    L = _LABELS.get(lang) or _LABELS["en"]
+    sent_ids = set(sent_ids)
+    W = {"sent": (L["sent"], "E6F4EA", "00873C"), "missing": (L["missing"], "FDE7E7", "C00000"),
+         "before": (L["before"], "F2F2F2", "4D4D4D"), "extra": (L["extra"], "E6F4EA", "00873C")}
+
+    def state_of(it):
+        if it.get("state") in ("sent_before", "done"):
+            return "before"
+        return "sent" if it.get("state") == "found" and it.get("doc_id") in sent_ids else "missing"
+    by = {d["id"]: d for d in _docs()}
+    many = len({it.get("sheet") or "" for it in rq["items"]}) > 1
+    rows_ = []
+    for it in rq["items"]:
+        st = state_of(it)
+        d = by.get(it.get("doc_id")) or {}
+        rows_.append((st, [it.get("date") or d.get("doc_date", ""), it.get("name") or d.get("party_name") or "", it.get("nif") or d.get("party_tax") or "",
+                           it.get("number") or d.get("number") or "", it.get("atcud") or d.get("atcud") or "",
+                           it.get("amount") if it.get("amount") is not None else _num(d.get("amount")),
+                           (names.get(it.get("doc_id")) or "") if st == "sent" else "-", it.get("sheet") or ""]))
+    order = {"missing": 0, "sent": 1, "before": 2}
+    rows_.sort(key=lambda x: order[x[0]])
+    for d in extra or []:
+        rows_.append(("extra", [d.get("doc_date", ""), d.get("party_name") or "", d.get("party_tax") or "", d.get("number") or "",
+                                d.get("atcud") or "", _num(d.get("amount")), names.get(d["id"]) or "", ""]))
+    wb = Workbook()
+    ws = wb.active
+    ws.title = L["tab"]
+    n = {k: sum(1 for r in rows_ if r[0] == k) for k in W}
+    head = list(L["head"]) + ([L["sheet"]] if many else [])
+    ws["A1"] = L["title"]
+    ws["A1"].font = Font(name="Calibri", size=16, bold=True)
+    ws["A2"] = " | ".join(x for x in (company, (L["list"] + rq["name"]) if rq.get("name") else "", date.today().isoformat()) if x)
+    ws["A2"].font = Font(name="Calibri", size=9, color="4D4D4D")
+    summ = [("%d %s" % (n["sent"], L["n_sent"]), "00873C"), ("%d %s" % (n["missing"], L["n_missing"]), "C00000")]
+    if n["before"]:
+        summ.append(("%d %s" % (n["before"], L["n_before"]), "4D4D4D"))
+    if n["extra"]:
+        summ.append(("%d %s" % (n["extra"], L["n_extra"]), "00873C"))
+    for i, (txt, col) in enumerate(summ):
+        ws.cell(3, 1 + i * 2, txt).font = Font(name="Calibri", size=11, bold=True, color=col)
+    ws.append([])
+    ws.append(head)
+    hr = ws.max_row
+    dfmt = {"MM/DD/YYYY": "mm/dd/yyyy", "YYYY-MM-DD": "yyyy-mm-dd", "DD.MM.YYYY": "dd.mm.yyyy"}.get(date_format, "dd/mm/yyyy")
+    for st, v in rows_:
+        try:
+            dv = datetime.strptime(str(v[0])[:10], "%Y-%m-%d")
+        except ValueError:
+            dv = v[0]
+        lab, bg, fg = W[st]
+        ws.append([lab, dv] + v[1:7] + ([v[7]] if many else []))
+        r = ws.max_row
+        ws.cell(r, 1).fill = PatternFill("solid", fgColor=bg)
+        ws.cell(r, 1).font = Font(name="Calibri", size=10, bold=True, color=fg)
+        ws.cell(r, 2).number_format = dfmt
+    records.style_sheet(ws, hr, money_cols=(7,), widths=(22, 12, 34, 13, 20, 18, 12, 44, 16))
+    out_name = os.path.splitext(rq["name"] or "List")[0] + L["reply"] + date.today().isoformat() + ".xlsx"
+    bio = io.BytesIO()
+    wb.save(bio)
+    return bio.getvalue(), records.clean_name(out_name, 120)
