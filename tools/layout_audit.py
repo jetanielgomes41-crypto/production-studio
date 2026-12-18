@@ -132,14 +132,14 @@ def main():
                 pg.set_viewport_size({"width": w, "height": h}); pg.wait_for_timeout(400)
                 ng = len(pg.query_selector_all("#gnav button"))
                 for gi in range(ng):
-                    pg.query_selector_all("#gnav button")[gi].click(); pg.wait_for_timeout(700)
+                    pg.query_selector_all("#gnav button")[gi].evaluate("e=>e.click()"); pg.wait_for_timeout(700)
                     nsub = len(pg.query_selector_all("#sbar button"))
                     plan = [None] + list(range(nsub))
                     for si in plan:
                         if si is not None:
                             btns = pg.query_selector_all("#sbar button")
                             if si >= len(btns): break
-                            btns[si].click(); pg.wait_for_timeout(600)
+                            btns[si].evaluate("e=>e.click()"); pg.wait_for_timeout(600)
                         label = (pg.query_selector_all("#gnav button")[gi].inner_text().split("\n")[0]) + ("/" + pg.query_selector_all("#sbar button")[si].inner_text().strip() if si is not None and si < len(pg.query_selector_all("#sbar button")) else "")
                         # in the Inbox also look at a selected file and at the enlarged view
                         variants = [None]
