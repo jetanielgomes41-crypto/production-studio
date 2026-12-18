@@ -30,7 +30,7 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "2.10.0"
+VERSION = "2.11.0"
 try:
     from build_info import BUILD
 except ImportError:
@@ -1337,6 +1337,11 @@ def _read_worker():
                 res = readers.read_document(os.path.join(INBOX, name))
                 _read_cache[key] = {"found": res["found"], "has_text": res["has_text"], "qr": bool(res["qr"]), "ocr": bool(res.get("ocr"))}
                 try:
+                    k, sub = readers.classify_kind(res.get("text", ""), res["found"])
+                    _read_cache[key].update(kind=k, subtype=sub, snippet=(res.get("text") or "")[:300])
+                except Exception:
+                    pass
+                try:
                     sg = _suggest(res["found"], get_settings())
                     if sg["party_tax"] and not sg["party"]:
                         _lookup_name(sg["party_tax"], get_settings())
@@ -1389,6 +1394,10 @@ def _inbox_list():
             f["suggest"] = _suggest(res["found"], s)
             f["suggest"]["readable"] = bool(res["qr"] or res["has_text"] or res.get("ocr"))
             f["suggest"]["ocr"] = bool(res.get("ocr"))
+            f["suggest"]["kind"] = res.get("kind", "invoice")
+            f["suggest"]["subtype"] = res.get("subtype", "")
+            if f["suggest"]["kind"] != "invoice":              # no supplier is read from a transfer slip or a contract
+                f["suggest"]["party"] = f["suggest"]["party"] if f["suggest"]["party_tax"] else ""
             f["ready"] = bool(f["suggest"]["party"] and f["suggest"]["date"] and f["suggest"]["number"] and f["suggest"]["amount"] and f["suggest"]["currency"])
     if pending and not _reading["running"]:
         threading.Thread(target=_read_worker, daemon=True).start()
@@ -1530,6 +1539,46 @@ def inbox_file_it():
     with lock:
         try:
             return jsonify(_file_one(d, bool(d.get("force"))))
+        except records.RecordError as e:
+            return _fail(e)
+
+
+@app.route("/api/payment-candidates")
+def payment_candidates_api():
+    a = request.args
+    return jsonify(records.payment_candidates(a.get("amount", ""), a.get("party", ""), a.get("date", "")))
+
+
+@app.route("/api/inbox/payment", methods=["POST"])
+def inbox_payment():
+    """A payment proof from the inbox: kept with the invoice it settles, which is marked as paid."""
+    d = jbody()
+    with lock:
+        try:
+            p = _inbox_path(d.get("file"))
+            with open(p, "rb") as fh:
+                data = fh.read()
+            rec = records.attach_payment(str(d.get("record_id") or ""), data, os.path.basename(p), str(d.get("paid_date") or ""), d.get("mark_paid", True) is not False)
+            os.remove(p)
+            return jsonify(id=rec["id"], party=rec["party"], number=rec.get("number", ""))
+        except records.RecordError as e:
+            return _fail(e)
+
+
+@app.route("/api/inbox/projectdoc", methods=["POST"])
+def inbox_projectdoc():
+    """A quote, contract, release or other document from the inbox: stored in a project."""
+    d = jbody()
+    with lock:
+        try:
+            p = _inbox_path(d.get("file"))
+            with open(p, "rb") as fh:
+                data = fh.read()
+            title = re.sub(r"[\\/:*?\"<>|]", " ", str(d.get("title") or "")).strip()[:80]
+            ext = os.path.splitext(p)[1]
+            rec = records.add_project_file(str(d.get("project_id") or ""), data, (title + ext) if title else os.path.basename(p), d.get("note", ""))
+            os.remove(p)
+            return jsonify(id=rec["id"])
         except records.RecordError as e:
             return _fail(e)
 
@@ -1819,6 +1868,9 @@ def archive_open_api():
             f = {"file": (load("taxes.json", {}).get(d.get("id", ""), {}) or {}).get("receipt", "")}
         elif d.get("kind") == "file":
             f = next((x for x in records.list_files() if x["id"] == d.get("id")), None)
+        elif d.get("kind") == "payment":
+            r0 = records.get_record(d.get("id", ""))
+            f = {"file": (r0 or {}).get("payment_file", "")}
         else:
             f = records.get_record(d.get("id", ""))
         rel = f["file"] if f else ""

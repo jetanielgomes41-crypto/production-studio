@@ -604,6 +604,57 @@ def add_project_file(pid, file_bytes, filename, note=""):
     return rec
 
 
+def payment_candidates(amount="", party="", date_s="", limit=8):
+    """Invoices a payment proof could settle: the open ones first, the closest amount and name at the top."""
+    try:
+        amt = parse_amount(amount) if str(amount or "").strip() else None
+    except RecordError:
+        amt = None
+    pn = norm(party or "")
+    out = []
+    for r in list_records():
+        score = 0
+        if amt is not None and abs(Decimal(str(r.get("amount") or "0")) - amt) < Decimal("0.01"):
+            score += 4
+        rn = norm(r.get("party", ""))
+        if pn and rn and (pn in rn or rn in pn):
+            score += 3
+        if not r.get("paid"):
+            score += 2
+        if date_s and r.get("date") and r["date"] <= date_s:
+            score += 1
+        out.append((score, r))
+    out.sort(key=lambda x: (-x[0], x[1].get("date", "")), reverse=False)
+    return [{"id": r["id"], "party": r["party"], "number": r.get("number", ""), "amount": r["amount"], "currency": r["currency"], "date": r["date"],
+             "direction": r["direction"], "paid": bool(r.get("paid")), "score": sc} for sc, r in out[:limit] if sc >= 2]
+
+
+def attach_payment(rid, file_bytes, filename, paid_date="", mark_paid=True):
+    """Keeps a payment proof (bank transfer, receipt of payment) with the invoice it settles."""
+    recs = list_records()
+    rec = next((r for r in recs if r["id"] == rid), None)
+    if not rec:
+        raise RecordError("Invoice not found.")
+    check_upload(file_bytes, filename)
+    if len(file_bytes) > MAX_FILE:
+        raise RecordError("That file is larger than 40 MB.")
+    ext = os.path.splitext(filename or "")[1].lower()[:8]
+    folder = "Payments/" + clean_name(rec["party"])
+    name = _unique(folder, clean_name("%s_%s_%s" % (paid_date or rec["date"], rec.get("number") or "payment", rec["amount"]), 110) + ext)
+    os.makedirs(archive_path(folder), exist_ok=True)
+    with open(archive_path(folder + "/" + name), "wb") as f:
+        f.write(file_bytes)
+    if rec.get("payment_file"):
+        _remove_file(rec["payment_file"])
+    rec["payment_file"] = folder + "/" + name
+    if paid_date:
+        rec["paid_date"] = parse_date(paid_date)
+    if mark_paid:
+        rec["paid"] = True
+    _save("records.json", recs)
+    return rec
+
+
 def delete_project_file(fid):
     fl = _load("project_files.json", [])
     rec = next((f for f in fl if f["id"] == fid), None)
@@ -713,7 +764,7 @@ def search(q="", typ="", party="", project="", category="", date_from="", date_t
             if typ in ("income", "expense") and r["direction"] != typ:
                 continue
             out.append({"kind": "invoice", "flags": _flags(r, dup), "paid": bool(r.get("paid")), "party_tax": r.get("party_tax", ""),
-                        "atcud": r.get("atcud", ""), "vat": r.get("vat", ""), "id": r["id"], "direction": r["direction"], "date": r["date"],
+                        "atcud": r.get("atcud", ""), "has_payment": bool(r.get("payment_file")), "paid_date": r.get("paid_date", ""), "vat": r.get("vat", ""), "id": r["id"], "direction": r["direction"], "date": r["date"],
                         "type": "Income" if r["direction"] == "income" else "Expense", "party": r["party"],
                         "number": r["number"], "amount": r["amount"], "currency": r["currency"],
                         "category": r.get("category", ""), "project_id": r.get("project_id", ""),

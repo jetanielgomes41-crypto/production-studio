@@ -411,7 +411,7 @@ def read_document(path):
             date.fromisoformat(found["doc_date"])
         except ValueError:
             found.pop("doc_date")
-    return {"found": found, "sources": [r["source"] for r in sources], "has_text": bool(text.strip()), "qr": qrs, "pages": page_count, "ocr": ocr}
+    return {"found": found, "sources": [r["source"] for r in sources], "has_text": bool(text.strip()), "qr": qrs, "pages": page_count, "ocr": ocr, "text": text[:8000]}
 
 
 # ---------------------------------------------------------------- reading scans and photos (OCR)
@@ -474,3 +474,38 @@ def ocr_status():
         return "ok"
     except Exception:
         return "missing"
+
+
+# ---------------------------------------------------------------- what kind of document is it
+_PAY_WORDS = ("comprovativo de transferencia", "comprovativo de pagamento", "transferencia efetuada", "transferencia bancaria", "ordem de transferencia", "ordem de pagamento",
+              "payment confirmation", "transfer receipt", "proof of payment", "payment receipt", "bank transfer", "credit transfer", "virement", "ordre de virement", "avis de paiement",
+              "uberweisung", "zahlungsbestatigung", "mb way", "multibanco", "sepa credit", "beneficiario", "beneficiary", "ordenante")
+_QUOTE_WORDS = ("orcamento", "proposta comercial", "proposta de", "quotation", "quote", "devis", "estimate", "offre de prix", "proposal", "cotizacion", "presupuesto")
+_CONTRACT_WORDS = ("contrato", "contract", "contrat", "acordo", "agreement", "licenca", "license", "licence", "termo de", "autorizacao de uso", "cessao de direitos",
+                   "model release", "image release", "autorizacao de imagem", "release form", "call sheet", "folha de servico", "shotlist", "guiao", "script", "nda", "termos e condicoes")
+_INV_WORDS = ("fatura", "factura", "facture", "invoice", "rechnung", "recibo", "receipt", "nota de credito", "ticket")
+
+
+def classify_kind(text, found):
+    """('invoice' | 'payment' | 'project', subtype). A tax QR code or e-invoice data always means an invoice; otherwise the words decide."""
+    if (found or {}).get("source") in ("at_qr", "es_qr", "facturx", "swiss_qr"):
+        return "invoice", ""
+    t = _plain(text or "")[:6000]
+    pay = sum(1 for w in _PAY_WORDS if w in t)
+    inv = sum(1 for w in _INV_WORDS if w in t)
+    quote = sum(1 for w in _QUOTE_WORDS if w in t)
+    con = sum(1 for w in _CONTRACT_WORDS if w in t)
+    has_number = bool((found or {}).get("number"))
+    if pay >= 2 or (pay >= 1 and not has_number and inv == 0):
+        return "payment", ""
+    if con >= 1 and con >= quote and not (has_number and (found or {}).get("total")):
+        return "project", "contract"
+    if quote >= 1 and not (has_number and inv):
+        return "project", "quote"
+    return "invoice", ""
+
+
+def _plain(t):
+    """Lower case without accents, so words match however they are typed."""
+    import unicodedata
+    return "".join(c for c in unicodedata.normalize("NFKD", str(t or "").lower()) if not unicodedata.combining(c))

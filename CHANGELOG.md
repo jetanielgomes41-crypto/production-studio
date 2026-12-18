@@ -2,6 +2,15 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V2.11.0
+Main: the Inbox sorts documents by type
+- Each file in the Inbox gets a type, guessed from its content and changed with one click: Expense invoice, Income invoice, Payment proof, Project document.
+- Expense and income invoices work as before.
+- Payment proof (bank transfer, payment confirmation): the program suggests the invoice it settles by amount, name and date. One click keeps the proof with that invoice and marks the invoice as paid. The Archive row shows a Payment proof button.
+- Project document (quote, contract, release, anything else): choose the project and a title, and the file is stored in that project.
+- A step strip above the list shows how many files are waiting to be read, to check, ready or already filed. Click a step to see only those files.
+- File all ready and Select the complete ones only touch invoices.
+
 ## V2.10.0
 Main: new navigation and a tidier Archive
 - Five groups at the top: Projects, Documents (the seven document tabs), Invoices, Taxes, Settings. The tabs of the group you are in sit in a second row. Invoices holds Inbox, Archive, New invoice, Clients and suppliers, Categories and check, and the import. Settings holds Settings, Price list, Storage and Help.
