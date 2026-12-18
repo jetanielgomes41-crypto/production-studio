@@ -30,7 +30,7 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "2.16.1"
+VERSION = "2.16.2"
 try:
     from build_info import BUILD
 except ImportError:
@@ -356,6 +356,7 @@ def get_settings():
     s = dict(DEFAULT_SETTINGS)
     saved = load("settings.json", {})
     s.update(saved)
+    records.DATE_FMT = s.get("date_format") or "DD/MM/YYYY"
     num = json.loads(json.dumps(DEFAULT_NUMBERING))
     for code, v in (saved.get("numbering") or {}).items():
         if code in num:

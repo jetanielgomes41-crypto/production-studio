@@ -2,6 +2,13 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V2.16.2
+Main: the date format in Settings now applies to every date box
+- The date boxes in forms (Inbox, All invoices, edit, New invoice, taxes, exports, documents) used the browser's own date field, which ignores the setting. They are now normal fields that show and accept the format chosen in Settings (DD/MM/YYYY, DD.MM.YYYY, MM/DD/YYYY or YYYY-MM-DD). Changing the setting updates every box at once. A date that does not exist (31/02) is marked red.
+- Tax deadlines in Projects show in the chosen format. Excel lists for the accountant hold real dates shown in the chosen format.
+- Word documents and invoice PDFs keep the written date in the document language (for example 18 December 2026).
+- The layout checker now also fails when any date shows as yyyy-mm-dd, tests the date parser in all four formats, and runs for Portuguese, Swiss and international set ups.
+
 ## V2.16.1
 Main: pages draw even in a version built without the page drawing part
 - If the installed version has no page drawing part (the error "No module named pypdfium2"), scans and phone photos saved as PDF are now shown from the picture inside the PDF. Other PDFs show the browser's own PDF viewer under the message. Same in Archive > All invoices.

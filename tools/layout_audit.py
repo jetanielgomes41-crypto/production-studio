@@ -66,6 +66,11 @@ const cards = all(".card").filter(c => !c.closest("#pa_mdl"));
 const main = document.querySelector("main"); const mainR = main ? R(main) : null;
 if (cards.length && mainR && !document.body.classList.contains("ibfull")) { const right = Math.max(...cards.map(c => R(c).right)); const empty = mainR.right - right;
   if (empty > Math.max(220, mainR.width * 0.22)) out.push("unused width: " + Math.round(empty) + "px empty on the right of the page"); }
+for (const el of all("input[type=date]")) out.push("native date box ignores the date format: " + name(el));
+if (!window.__iso_ok) { const walker = document.createTreeWalker(document.querySelector("main") || document.body, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) { const m = n.textContent.match(/(^|[^\d-])\d{4}-\d{2}-\d{2}(?!\d)/); if (m && vis(n.parentElement) && !n.parentElement.closest("script,style,option,datalist,.hint2,.pagemsg,.fname")) out.push("date shown as yyyy-mm-dd: " + n.textContent.trim().slice(0, 50)); } }
+const nativeVal = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").get;
+for (const el of all("input")) if (/^\\d{4}-\\d{2}-\\d{2}$/.test(nativeVal.call(el) || "") && el.type !== "hidden") out.push("date field shows yyyy-mm-dd: " + name(el));
 return [...new Set(out)]; }"""
 
 
@@ -106,10 +111,10 @@ def main():
             try: urllib.request.urlopen(base + "/api/version"); break
             except Exception: time.sleep(0.3)
         reg = args[args.index("--region") + 1] if "--region" in args else "PT"
-        base_s = {"setup_done": True, "reg_country": reg, "company_legal": "Eiger Visuals", "date_format": "DD/MM/YYYY"}
-        if reg == "CH": base_s.update(issuer_region="CH", tax_id="CHE-123.456.789", swiss_iban="CH9300762011623852957", iban="CH9300762011623852957")
+        base_s = {"setup_done": True, "reg_country": reg, "company_legal": "Eiger Visuals", "date_format": "DD.MM.YYYY"}
+        if reg == "CH": base_s.update(issuer_region="CH", tax_id="CHE-123.456.789", swiss_iban="CH9300762011623852957", iban="CH9300762011623852957", creditor_pcode="1212", creditor_city="Lancy", creditor_street="Rue de Lausanne", creditor_country="CH")
         elif reg == "US": base_s.update(issuer_region="OTHER", tax_id="123456789", iban="GB29NWBK60161331926819")
-        else: base_s.update(issuer_region="EU", tax_id="PT509999999", iban="PT50000201231234567890154")
+        else: base_s.update(issuer_region="EU", tax_id="PT509999999", iban="PT50000201231234567890154", bills_swiss=True, swiss_iban="CH9300762011623852957", creditor_pcode="2040", creditor_city="Rio Maior")
         r0 = post("/api/settings", base_s)
         if r0.get("error"): print("settings refused:", r0["error"])
         for n, c in (("Restaurante Muito Grande Com Nome Muito Comprido Lda", "Lisboa"), ("Chez Rosa Sàrl", "Genève")):
@@ -164,6 +169,10 @@ def main():
                                 if r3: bad += 1; print("%s %s[fullscreen] -> %s" % (sname, label, "; ".join(r3[:7])))
                                 pg.evaluate("arClose()")
                             if var == "big": pg.evaluate("document.querySelector('#ib_big') && document.querySelector('#ib_big').click()"); pg.wait_for_timeout(300)
+            checks = [("DD/MM/YYYY", "05/03/2026", "2026-03-05"), ("MM/DD/YYYY", "05/03/2026", "2026-05-03"), ("DD.MM.YYYY", "5.3.26", "2026-03-05"), ("YYYY-MM-DD", "2026-03-05", "2026-03-05"), ("DD/MM/YYYY", "31/02/2026", None)]
+            for fmt, typed, want in checks:
+                got = pg.evaluate("([f,t])=>{const o=settings.date_format;settings.date_format=f;const r=parseD(t);settings.date_format=o;return r}", [fmt, typed])
+                if got != want: bad += 1; print("date parse %s %s -> %s (wanted %s)" % (fmt, typed, got, want))
             if errs: bad += 1; print("SCRIPT/HTTP ERRORS", sorted(set(errs))[:8])
         print("%d screens checked" % screens)
         print("OK, no layout problems" if not bad else "%d problem screens" % bad); return 1 if bad else 0

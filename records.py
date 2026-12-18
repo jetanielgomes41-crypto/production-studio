@@ -883,11 +883,29 @@ def style_sheet(ws, header_row=1, money_cols=(), widths=None):
     return ws
 
 
+DATE_FMT = "DD/MM/YYYY"          # set by the program from Settings > Date format
+_XFMT = {"DD/MM/YYYY": "dd/mm/yyyy", "DD.MM.YYYY": "dd.mm.yyyy", "MM/DD/YYYY": "mm/dd/yyyy", "YYYY-MM-DD": "yyyy-mm-dd"}
+
+
+def xl_date_format():
+    return _XFMT.get(DATE_FMT, "dd/mm/yyyy")
+
+
 def _sheet(wb, title, header, rows):
     ws = wb.create_sheet(title)
     ws.append(header)
+    datecols = [i for i, h in enumerate(header) if str(h).lower() == "date"]
     for r in rows:
+        r = list(r)
+        for i in datecols:
+            try:
+                r[i] = datetime.strptime(str(r[i]), "%Y-%m-%d")
+            except ValueError:
+                pass
         ws.append(r)
+    for i in datecols:
+        for row in range(2, ws.max_row + 1):
+            ws.cell(row, i + 1).number_format = xl_date_format()
     money = tuple(i for i, h in enumerate(header, 1) if str(h).lower() in ("amount", "total", "vat"))
     return style_sheet(ws, 1, money_cols=money)
 
@@ -957,7 +975,7 @@ def list_excel(ids=None, **filters):
                    float(x["vat"]) if str(x.get("vat") or "").strip() else None, x["currency"], x["category"], x["project"],
                    "Yes" if x.get("paid") else "No", x["description"]])
     for r in range(2, ws.max_row + 1):
-        ws.cell(r, 1).number_format = "yyyy-mm-dd"
+        ws.cell(r, 1).number_format = xl_date_format()
     style_sheet(ws, 1, money_cols=(7, 8), widths=(12, 10, 32, 14, 18, 18, 12, 10, 9, 24, 24, 7, 36))
     return _wb_bytes(wb), "Invoices_%s.xlsx" % datetime.now().strftime("%Y%m%d-%H%M")
 
@@ -994,7 +1012,7 @@ def accountant_zip(ids, reply_fn=None, label=""):
                 ws.append([datetime.strptime(r["date"], "%Y-%m-%d"), "Income" if r["direction"] == "income" else "Expense", r["party"],
                            r.get("party_tax", ""), r["number"], r.get("atcud", ""), float(r["amount"]), r["currency"], names.get(r["id"], "-")])
             for i in range(2, ws.max_row + 1):
-                ws.cell(i, 1).number_format = "yyyy-mm-dd"
+                ws.cell(i, 1).number_format = xl_date_format()
             style_sheet(ws, 1, money_cols=(7,), widths=(12, 10, 32, 14, 18, 18, 12, 9, 50))
             data, name = _wb_bytes(wb), "List.xlsx"
         z.writestr(name, data)

@@ -87,6 +87,7 @@ body.ibfull #ia_inbox{flex:1;min-height:0;display:flex;flex-direction:column}
 .arinfo .ig{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px 14px;margin:6px 0}.arinfo .ig div{min-width:0;overflow:hidden;text-overflow:ellipsis}.arinfo .ig label{margin:0}.arinfo h3{margin:0 0 2px;font-size:15px}
 .arinfo .ef{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px 12px}.arinfo .ef>div{min-width:0}.arinfo .fname{color:var(--glacier);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .arfs{display:none;position:fixed;inset:0;z-index:90;background:#000;flex-direction:column;gap:8px;padding:10px}.arfs.on{display:flex}.arfs .qpv{flex:1}.arfst{display:flex;align-items:center;gap:10px}
+.baddate{outline:2px solid var(--red)}
 .arpvh{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.arpvh b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .arsplit.pv td select{width:118px!important;min-width:0}.arsplit.pv td.act,.arsplit.pv th:last-child{display:none}.tidy tbody tr.cur{background:#1a0000;outline:1px solid var(--red)}.tidy tbody tr{cursor:pointer}
 .qpv{position:relative;display:flex;min-height:0;min-width:0;background:#050505;border:1px solid #2a2a2a;cursor:zoom-in}.qpv.zoomed{cursor:grab}
@@ -709,6 +710,34 @@ document.querySelectorAll("nav button").forEach(b => b.onclick = async () => {
 // ---------- invoice ----------
 const fmtD = iso => { if (!/^\d{4}-\d{2}-\d{2}/.test(iso || "")) return iso || ""; const y = iso.slice(0, 4), m = iso.slice(5, 7), d = iso.slice(8, 10), f = (settings && settings.date_format) || "DD/MM/YYYY";
   return f === "YYYY-MM-DD" ? y + "-" + m + "-" + d : f === "MM/DD/YYYY" ? m + "/" + d + "/" + y : f === "DD.MM.YYYY" ? d + "." + m + "." + y : d + "/" + m + "/" + y; };
+
+// ---------- date fields that follow Settings > Date format (the browser's own date box ignores it)
+const _typeD = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "type"), _valD = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+const DFMT = {"DD/MM/YYYY": "dd/mm/yyyy", "DD.MM.YYYY": "dd.mm.yyyy", "MM/DD/YYYY": "mm/dd/yyyy", "YYYY-MM-DD": "yyyy-mm-dd"};
+const dfCur = () => (settings && settings.date_format) || "DD/MM/YYYY";
+function parseD(txt) {
+  txt = (txt || "").trim(); if (!txt) return ""; let y, mo, d, m = txt.match(/^(\d{4})\D+(\d{1,2})\D+(\d{1,2})$/);
+  if (m) { y = +m[1]; mo = +m[2]; d = +m[3]; }
+  else { const p = txt.split(/\D+/).filter(Boolean); if (p.length !== 3 || p[0].length > 2 || p[1].length > 2 || p[2].length > 4) return null;
+    let a = +p[0], b = +p[1], c = +p[2]; if (p[2].length <= 2) c += 2000; const mdy = dfCur() === "MM/DD/YYYY"; d = mdy ? b : a; mo = mdy ? a : b; y = c; }
+  const t = new Date(y, mo - 1, d); if (t.getFullYear() !== y || t.getMonth() !== mo - 1 || t.getDate() !== d) return null;
+  return String(y).padStart(4, "0") + "-" + String(mo).padStart(2, "0") + "-" + String(d).padStart(2, "0");
+}
+function dateify(inp) {
+  if (inp._dt) return; inp._dt = true; const v0 = _valD.get.call(inp); _typeD.set.call(inp, "text");
+  inp._iso = /^\d{4}-\d{2}-\d{2}$/.test(v0) ? v0 : ""; inp.autocomplete = "off"; inp.maxLength = 10; inp.inputMode = "numeric"; inp.classList.add("dateinp");
+  const show = () => { _valD.set.call(inp, inp._iso ? fmtD(inp._iso) : (inp._bad || "")); inp.placeholder = DFMT[dfCur()]; inp.classList.toggle("baddate", !!inp._bad); };
+  Object.defineProperty(inp, "value", {configurable: true, get() { return inp._bad ? "" : inp._iso; },
+    set(v) { v = v == null ? "" : String(v); if (/^\d{4}-\d{2}-\d{2}/.test(v)) { inp._iso = v.slice(0, 10); inp._bad = ""; } else if (!v) { inp._iso = ""; inp._bad = ""; } else { const p = parseD(v); inp._iso = p || ""; inp._bad = p ? "" : v; } show(); }});
+  inp.addEventListener("input", () => { const t = _valD.get.call(inp), p = parseD(t); if (p === null) { inp._bad = t; inp._iso = ""; } else { inp._bad = ""; inp._iso = p; } inp.classList.toggle("baddate", !!inp._bad); }, true);
+  inp.addEventListener("blur", () => { if (!inp._bad) show(); });
+  inp._show = show; show();
+}
+Object.defineProperty(HTMLInputElement.prototype, "type", {configurable: true, get: _typeD.get, set(v) { if (String(v).toLowerCase() === "date") { _typeD.set.call(this, "text"); dateify(this); } else _typeD.set.call(this, v); }});
+function dateScan(root) { (root.querySelectorAll ? root.querySelectorAll('input[type="date"]') : []).forEach(dateify); if (root.matches && root.matches('input[type="date"]')) dateify(root); }
+function dateRefresh() { document.querySelectorAll("input.dateinp").forEach(i => i._show && i._show()); }
+new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => n.nodeType === 1 && dateScan(n)))).observe(document.body, {childList: true, subtree: true});
+dateScan(document);
 const today = () => iso(new Date());
 function addDays(d, n) { const x = new Date(d + "T12:00:00"); x.setDate(x.getDate() + n); return iso(x); }
 function nextNumber() { return J("/api/next/INV").then(r => r.number); }
@@ -906,7 +935,7 @@ $("pt_save").onclick = async () => {
   if (PLD.dirty) await savePrice();
   const r = await J("/api/settings", {tier_1: names[0], tier_2: names[1], tier_3: names[2]});
   if (r.error) { $("pt_msg").className = "msg err"; $("pt_msg").textContent = r.error; return; }
-  settings = r; $("pt_msg").className = "msg"; $("pt_msg").textContent = tr("Saved."); await loadPrice();
+  settings = r; dateRefresh(); $("pt_msg").className = "msg"; $("pt_msg").textContent = tr("Saved."); await loadPrice();
 };
 async function savePrice() {
   const r = await J("/api/pricelist/save", {lists: PLD.lists}); const m = $("pl_msg");
@@ -1029,7 +1058,7 @@ $("su_save").onclick = async () => {
   if (body.issuer_region === "CH") { body.other_invoicing = false; body.bills_swiss = true; body.creditor_country = "CH"; }
   const r = await J("/api/settings", body);
   if (r.error) { $("su_msg").className = "msg err"; $("su_msg").textContent = r.error; return; }
-  const old = settings.ui_lang; settings = r;
+  const old = settings.ui_lang; settings = r; dateRefresh();
   if (r.ui_lang !== old) await loadLang(r.ui_lang);
   $("su_msg").className = "msg"; $("su_msg").textContent = tr("Saved.");
   await loadSettings(); gate(); await resetForm();
@@ -1038,7 +1067,7 @@ $("su_save").onclick = async () => {
 
 let sform = null;
 async function loadSettings() {
-  settings = await J("/api/settings");
+  settings = await J("/api/settings"); dateRefresh();
   document.documentElement.style.setProperty("--red", "#" + String(settings.color_accent || "C8102E").replace("#", ""));
   window.LANGLIST = await J("/api/languages");
   $("s_form").innerHTML = ""; const card = document.createElement("div"); card.className = "card"; $("s_form").appendChild(card);
@@ -1049,7 +1078,7 @@ async function loadSettings() {
 }
 $("s_save").onclick = async () => {
   const body = sform.get(); const r = await J("/api/settings", body);
-  const old = settings.ui_lang; settings = r;
+  const old = settings.ui_lang; settings = r; dateRefresh();
   document.documentElement.style.setProperty("--red", "#" + String(settings.color_accent || "C8102E").replace("#", ""));
   $("s_msg").className = "msg"; $("s_msg").textContent = tr("Saved.");
   if (r.ui_lang !== old) await loadLang(r.ui_lang);
@@ -2476,7 +2505,7 @@ $("vi_go").onclick = async () => {
 async function loadDue() {
   const rows = await J("/api/taxes/upcoming");
   $("pj_due").style.display = rows.length ? "" : "none";
-  $("pj_due_rows").innerHTML = rows.map(r => '<div style="' + (r.overdue ? "color:var(--red);" : "") + 'margin-bottom:4px"><b>' + esc(r.due) + '</b>  ' + esc(tr(r.title)) + '  ' + esc(r.period) + '  <span class="hint">' + (r.overdue ? esc(tr("overdue")) : r.days + " " + esc(tr("days"))) + '</span></div>').join("");
+  $("pj_due_rows").innerHTML = rows.map(r => '<div style="' + (r.overdue ? "color:var(--red);" : "") + 'margin-bottom:4px"><b>' + esc(fmtD(r.due)) + '</b>  ' + esc(tr(r.title)) + '  ' + esc(r.period) + '  <span class="hint">' + (r.overdue ? esc(tr("overdue")) : r.days + " " + esc(tr("days"))) + '</span></div>').join("");
 }
 
 // --- suggested VAT treatment on the Invoice tab
@@ -2531,7 +2560,7 @@ window.addEventListener("drop", e => {
 });
 
 (async () => {
-  DT = await J("/api/doctypes"); settings = await J("/api/settings");
+  DT = await J("/api/doctypes"); settings = await J("/api/settings"); dateRefresh();
   window.LANGLIST = await J("/api/languages");
   clients = await J("/api/clients"); renderClients();
   $("cur_list").innerHTML = DT.currencies.map(c => `<option value="${c}">`).join("");
