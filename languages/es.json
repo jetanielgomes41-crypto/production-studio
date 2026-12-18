@@ -983,6 +983,10 @@
   "Move everything to Documents": "Mover todo a Documentos",
   "Everything is in your Documents folder:": "Todo está en su carpeta Documentos:",
   "Done. The program now works from the new folder. The old folder is still there: delete it yourself when you have checked.": "Hecho. El programa trabaja ahora desde la nueva carpeta. La carpeta antigua sigue ahí: bórrela usted tras comprobar.",
-  "Copy the archive, the inbox and the exports to Documents/Production Studio and switch to them? The old folders are not deleted.": "¿Copiar el archivo, la bandeja y las exportaciones a Documentos/Production Studio y pasar a usarlos? Las carpetas antiguas no se borran."
+  "Copy the archive, the inbox and the exports to Documents/Production Studio and switch to them? The old folders are not deleted.": "¿Copiar el archivo, la bandeja y las exportaciones a Documentos/Production Studio y pasar a usarlos? Las carpetas antiguas no se borran.",
+  "Some files are scans or photos and this version cannot read them yet. Install the latest full version, or type the values.": "Algunos archivos son escaneos o fotos que esta versión aún no puede leer. Instale la última versión completa, o escriba los valores.",
+  "Not readable": "Ilegible",
+  "The amount is too large.": "El importe es demasiado grande.",
+  "For safety, the program does not start this kind of file. Open its folder and decide yourself.": "Por seguridad, el programa no inicia este tipo de archivo. Abra su carpeta y decida usted."
  }
 }

@@ -2,6 +2,14 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V2.9.1
+Main: the Inbox reads scans and photos, fills more by itself, and a round of bug fixes
+- Scans and photos (JPG, PNG, iPhone HEIC, scanned PDFs) are now read with built-in text recognition, like in Property Investor. This needs the full download of this version (Windows or Mac): the update zip cannot add it. Until then the Inbox says which files are scans it cannot read.
+- Invoices that are plain text without a QR code now fill the tax number (the first number that is not yours) and the company name (from the saved suppliers and clients, from the name printed at the top, or from the EU VAT service for a tax number nobody has seen before). Everything stays editable.
+- Fixed: an enormous amount, or an empty or odd request, no longer causes an internal error; the program answers with a clear message.
+- Files that are not documents (for example .exe) cannot be filed as an invoice, a file named .pdf that is not a PDF is refused, and the Open button never starts a program file.
+- Fixed: a very long supplier name is shortened to 150 characters.
+
 ## V2.9.0
 Main: the archive, the inbox and the exports live in Documents
 - Windows: on the first start after this update, the archive, the Inbox and the Exports are copied to Documents\Production Studio (Archive, Inbox, Exports). The sizes are checked, then the program switches. The old folders in AppData are not deleted, so you can check first. You never need to open AppData again.

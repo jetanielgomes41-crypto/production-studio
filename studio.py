@@ -30,7 +30,7 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "2.9.0"
+VERSION = "2.9.1"
 try:
     from build_info import BUILD
 except ImportError:
@@ -94,9 +94,26 @@ def logo_path():
     return user if os.path.exists(user) else os.path.join(RES_DIR, "static", "logo.png")
 
 
+def jbody():
+    """The JSON body as a dict, whatever was sent (nothing, a list, text)."""
+    d = request.get_json(silent=True)
+    return d if isinstance(d, dict) else {}
+
+
 app = Flask(__name__, template_folder=os.path.join(RES_DIR, "templates"), static_folder=os.path.join(RES_DIR, "static"))
 lock = threading.Lock()
 app.json.sort_keys = False
+
+
+@app.errorhandler(Exception)
+def _any_error(e):
+    """A bug must never show a blank page or raw HTML: the interface gets a short message it can display."""
+    from werkzeug.exceptions import HTTPException
+    if isinstance(e, HTTPException):
+        return e
+    import traceback
+    traceback.print_exc()
+    return jsonify(error="Something went wrong: " + repr(e)[:140]), 500
 if update_allowed() and os.path.isdir(os.path.join(UPDATE_DIR, "templates")):
     from jinja2 import ChoiceLoader, FileSystemLoader
     app.jinja_loader = ChoiceLoader([FileSystemLoader(os.path.join(UPDATE_DIR, "templates")), app.jinja_loader])
@@ -446,7 +463,7 @@ def invoice_mode_api():
 
 @app.route("/api/openurl", methods=["POST"])
 def openurl_api():
-    url = (request.get_json() or {}).get("url", "")
+    url = (jbody()).get("url", "")
     if not url.startswith("https://www.google.com/maps/"):
         return jsonify(error="Only Google Maps links can be opened from here."), 400
     webbrowser.open(url)
@@ -457,7 +474,7 @@ def openurl_api():
 def settings_api():
     with lock:
         if request.method == "POST":
-            body = request.get_json()
+            body = jbody()
             s = get_settings()
             for k, v in body.items():
                 if k == "numbering":
@@ -498,7 +515,7 @@ def settings_api():
 
 @app.route("/api/logo", methods=["POST"])
 def logo_api():
-    d = request.get_json() or {}
+    d = jbody()
     try:
         raw = base64.b64decode(d["data"])
     except Exception:
@@ -560,7 +577,7 @@ def clients_api():
     with lock:
         clients = load("clients.json", [])
         if request.method == "POST":
-            c = request.get_json()
+            c = jbody()
             for k in ("name", "city", "country"):
                 if not str(c.get(k, "")).strip():
                     return jsonify(error=f"Client field '{k}' is required."), 400
@@ -708,7 +725,7 @@ def extract_invoice(text):
 @app.route("/api/extract-pdf", methods=["POST"])
 def extract_pdf_api():
     try:
-        raw = base64.b64decode((request.get_json() or {})["data"])
+        raw = base64.b64decode((jbody())["data"])
         from pypdf import PdfReader
         r = PdfReader(io.BytesIO(raw))
         if r.is_encrypted and not r.decrypt(""):
@@ -751,7 +768,7 @@ def invoices_api():
 
 @app.route("/api/invoice", methods=["POST"])
 def invoice_create():
-    d = request.get_json()
+    d = jbody()
     with lock:
         s = get_settings()
         invoice_pdf.LOGO = logo_path()
@@ -994,7 +1011,7 @@ def pricelist_api():
 
 @app.route("/api/pricelist/save", methods=["POST"])
 def pricelist_save():
-    lists = (request.get_json() or {}).get("lists")
+    lists = (jbody()).get("lists")
     if not isinstance(lists, dict):
         return jsonify(error="Nothing to save."), 400
     clean = {}
@@ -1020,7 +1037,7 @@ def docs_history_api():
 def doc_create(code):
     if code not in SCHEMAS:
         return jsonify(error="Unknown document type."), 404
-    d = request.get_json() or {}
+    d = jbody()
     with lock:
         s = get_settings()
         number = (d.get("number") or "").strip() or ref_for(code, s)
@@ -1065,7 +1082,7 @@ def doc_create(code):
 
 @app.route("/api/open", methods=["POST"])
 def open_api():
-    body = request.get_json() or {}
+    body = jbody()
     name = body.get("file")
     base = {"documents": DOCS, "pricelist": PRICE, "languages": USER_LANGS, "fonts": USER_FONTS, "archive": records._cfg["archive"], "exports": EXPORTS, "inbox": INBOX}.get(body.get("dir"), OUT)
     target = os.path.join(base, os.path.basename(name)) if name else base
@@ -1101,7 +1118,12 @@ def _b64(d, key="file_b64"):
         raise records.RecordError("The file could not be read.")
 
 
+RUNNABLE = (".exe", ".bat", ".cmd", ".com", ".msi", ".ps1", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".scr", ".lnk", ".jar", ".sh", ".command", ".app", ".pif", ".reg", ".hta", ".cpl")
+
+
 def _open_path(target):
+    if os.path.isfile(target) and os.path.splitext(target)[1].lower() in RUNNABLE:
+        return jsonify(error="For safety, the program does not start this kind of file. Open its folder and decide yourself."), 400
     try:
         if os.name == "nt":
             os.startfile(target)
@@ -1147,7 +1169,7 @@ def projects_api():
 def project_save_api():
     with lock:
         try:
-            return jsonify(records.save_project(request.get_json() or {}))
+            return jsonify(records.save_project(jbody()))
         except records.RecordError as e:
             return _fail(e)
 
@@ -1170,7 +1192,7 @@ def project_delete_api(pid):
 
 @app.route("/api/project/<pid>/file", methods=["POST"])
 def project_file_api(pid):
-    d = request.get_json() or {}
+    d = jbody()
     with lock:
         try:
             return jsonify(records.add_project_file(pid, _b64(d), d.get("filename", ""), d.get("note", "")))
@@ -1180,7 +1202,7 @@ def project_file_api(pid):
 
 @app.route("/api/project/<pid>/export", methods=["POST"])
 def project_export_api(pid):
-    d = request.get_json() or {}
+    d = jbody()
     with lock:
         try:
             return jsonify(records.project_export(pid, d.get("mode", "internal"), documents=d.get("documents", True),
@@ -1201,7 +1223,7 @@ def project_file_delete_api(fid):
 
 @app.route("/api/doclink", methods=["POST"])
 def doc_link_api():
-    d = request.get_json() or {}
+    d = jbody()
     with lock:
         try:
             records.link_document(d.get("number", ""), d.get("project_id", ""))
@@ -1226,10 +1248,34 @@ def _digits(v):
     return re.sub(r"\D", "", str(v or ""))
 
 
+_COMPANY = re.compile(r"\b(lda|limitada|unipessoal|s\.?\s?a\.?|sociedade|s[àa]rl|gmbh|ag|sas|sarl|s\.?l\.?|ltd|inc|llc|b\.?v\.?|e\.?i\.?|snc)\b\.?", re.I)
+_NOT_NAME = re.compile(r"fatura|factura|facture|invoice|recibo|receipt|rechnung|original|duplicado|nif|nipc|vat|tva|data|date|total|p[áa]gina|page|www\.|@|tel|\d{4}", re.I)
+_name_cache = {}
+
+
+def _name_from_header(lines):
+    """The company name printed at the top of an invoice: a line with a company ending, else the first plain line."""
+    cands = [re.sub(r"\s+", " ", l).strip(" -|,;:") for l in (lines or [])[:6]]
+    for l in cands:
+        if 3 < len(l) <= 60 and _COMPANY.search(l) and not re.search(r"\d{5,}", l):
+            return l
+    for l in cands:
+        if 3 < len(l) <= 40 and not _NOT_NAME.search(l) and re.search(r"[A-Za-zÀ-ÿ]{3}", l):
+            return l
+    return ""
+
+
 def _suggest(found, s):
     """Turns what the reader found into form values. The user always checks and can change everything."""
     mine = _digits(s.get("tax_id"))
     issuer, buyer = found.get("issuer_tax", ""), found.get("buyer_tax", "")
+    cands = [c for c in (found.get("tax_candidates") or []) if c]
+    if not issuer and cands:                          # a plain text invoice: our number first means we issued it, the other number is the client
+        others = [c for c in cands if not (mine and _digits(c) == mine)]
+        if mine and _digits(cands[0]) == mine:
+            issuer, buyer = cands[0], (others[0] if others else "")
+        else:
+            issuer = others[0] if others else ""
     direction, party, ptax = "expense", found.get("party_name", ""), ""
     if mine and _digits(issuer) == mine:
         direction, ptax = "income", buyer
@@ -1240,15 +1286,41 @@ def _suggest(found, s):
     for x in records.list_suppliers():
         if x.get("tax"):
             known[x["tax"]] = x["name"]
+    for c in load("clients.json", []):
+        for k in (c.get("uid"), c.get("vat")):
+            if k:
+                known.setdefault(re.sub(r"\s", "", str(k)).upper(), c.get("name", ""))
     for r in records.list_records():
         if r.get("party_tax"):
             known[r["party_tax"]] = r["party"]
     pt = re.sub(r"\s", "", str(ptax or "")).upper()
     if pt and not party:
-        party = known.get(pt) or known.get("PT" + pt) or known.get(pt.replace("PT", "", 1), "")
+        party = known.get(pt) or known.get("PT" + pt) or known.get(pt.replace("PT", "", 1), "") or _name_cache.get(pt, "")
+    if not party and direction == "expense" and not pt:
+        party = _name_from_header(found.get("header_lines"))
+    elif not party and direction == "expense":
+        hn = _name_from_header(found.get("header_lines"))
+        party = hn if hn and _COMPANY.search(hn) else ""
     return {"direction": direction, "party": party, "party_tax": pt, "date": found.get("doc_date", ""), "number": found.get("number", ""),
             "amount": found.get("total", ""), "currency": found.get("currency", ""), "vat": found.get("vat", ""),
             "atcud": found.get("atcud", ""), "source": found.get("source", "manual"), "cancelled": bool(found.get("cancelled"))}
+
+
+def _lookup_name(pt, s):
+    """For a tax number nobody has seen yet: ask the EU VAT service once, quietly, so the name fills in by itself."""
+    if not pt or pt in _name_cache or len(_digits(pt)) < 8:
+        return
+    m = re.fullmatch(r"([A-Z]{2})?([A-Z0-9]{8,12})", pt)
+    if not m or (m.group(1) and m.group(1) not in records.EU27 and m.group(1) != "EL"):
+        _name_cache[pt] = ""
+        return
+    r = records.vies_check(m.group(1) or (s.get("reg_country") or "PT"), m.group(2), timeout=6, log=False)
+    name = (r.get("name") or "").strip() if r.get("ok") and r.get("valid") else ""
+    if name and name.isupper():
+        name = name.title().replace(" Lda", " Lda").replace(" Sa", " SA")
+    _name_cache[pt] = name if r.get("ok") else _name_cache.get(pt, "")
+    if not r.get("ok"):
+        _name_cache.pop(pt, None)                   # offline: try again next time
 
 
 def _read_worker():
@@ -1263,7 +1335,13 @@ def _read_worker():
             try:
                 import readers
                 res = readers.read_document(os.path.join(INBOX, name))
-                _read_cache[key] = {"found": res["found"], "has_text": res["has_text"], "qr": bool(res["qr"])}
+                _read_cache[key] = {"found": res["found"], "has_text": res["has_text"], "qr": bool(res["qr"]), "ocr": bool(res.get("ocr"))}
+                try:
+                    sg = _suggest(res["found"], get_settings())
+                    if sg["party_tax"] and not sg["party"]:
+                        _lookup_name(sg["party_tax"], get_settings())
+                except Exception:
+                    pass
             except Exception as e:
                 _read_cache[key] = {"found": {"source": "manual"}, "error": repr(e)[:100], "has_text": False, "qr": False}
     finally:
@@ -1309,7 +1387,8 @@ def _inbox_list():
             f["suggest"] = None
         else:
             f["suggest"] = _suggest(res["found"], s)
-            f["suggest"]["readable"] = bool(res["qr"] or res["has_text"])
+            f["suggest"]["readable"] = bool(res["qr"] or res["has_text"] or res.get("ocr"))
+            f["suggest"]["ocr"] = bool(res.get("ocr"))
             f["ready"] = bool(f["suggest"]["party"] and f["suggest"]["date"] and f["suggest"]["number"] and f["suggest"]["amount"] and f["suggest"]["currency"])
     if pending and not _reading["running"]:
         threading.Thread(target=_read_worker, daemon=True).start()
@@ -1319,7 +1398,7 @@ def _inbox_list():
 @app.route("/api/inbox")
 def inbox_api():
     files, pending = _inbox_list()
-    return jsonify(files=files, folder=INBOX, pending=pending, reading_now=_reading["now"])
+    return jsonify(files=files, folder=INBOX, pending=pending, reading_now=_reading["now"], ocr=__import__("readers").ocr_status())
 
 
 @app.route("/api/inbox/refresh", methods=["POST"])
@@ -1328,7 +1407,7 @@ def inbox_refresh_api():
     for k in [k for k, v in _read_cache.items() if v.get("error") or not (v.get("qr") or v.get("has_text"))]:
         _read_cache.pop(k, None)
     files, pending = _inbox_list()
-    return jsonify(files=files, folder=INBOX, pending=pending, reading_now=_reading["now"])
+    return jsonify(files=files, folder=INBOX, pending=pending, reading_now=_reading["now"], ocr=__import__("readers").ocr_status())
 
 
 @app.route("/api/inbox/drafts", methods=["GET", "POST"])
@@ -1337,7 +1416,7 @@ def inbox_drafts_api():
     if request.method == "GET":
         names = {f["name"] for f in _inbox_raw()}
         return jsonify({k: v for k, v in load("inbox_drafts.json", {}).items() if k in names})
-    d = request.get_json() or {}
+    d = jbody()
     with lock:
         save("inbox_drafts.json", {str(k): v for k, v in (d.get("edit") or {}).items() if isinstance(v, dict) and v})
     return jsonify(ok=True)
@@ -1345,7 +1424,7 @@ def inbox_drafts_api():
 
 @app.route("/api/inbox/upload", methods=["POST"])
 def inbox_upload():
-    d = request.get_json() or {}
+    d = jbody()
     os.makedirs(INBOX, exist_ok=True)
     saved, skipped = [], []
     with lock:
@@ -1407,7 +1486,7 @@ def _file_one(d, force=False):
 
 @app.route("/api/inbox/file", methods=["POST"])
 def inbox_file_it():
-    d = request.get_json() or {}
+    d = jbody()
     with lock:
         try:
             return jsonify(_file_one(d, bool(d.get("force"))))
@@ -1418,10 +1497,12 @@ def inbox_file_it():
 @app.route("/api/inbox/file-many", methods=["POST"])
 def inbox_file_many():
     """Files several inbox files in one go. A duplicate or an error is reported per file and the file stays in the inbox."""
-    d = request.get_json() or {}
+    d = jbody()
     done, failed = [], []
     with lock:
-        for item in d.get("items", []):
+        for item in (d.get("items") if isinstance(d.get("items"), list) else []):
+            if not isinstance(item, dict):
+                continue
             try:
                 _file_one(dict(item, project_id=item.get("project_id", d.get("project_id", "")), everyday=item.get("everyday", d.get("everyday", False)),
                                category=item.get("category") or d.get("category", "")))
@@ -1434,7 +1515,7 @@ def inbox_file_many():
 
 @app.route("/api/inbox/discard", methods=["POST"])
 def inbox_discard():
-    d = request.get_json() or {}
+    d = jbody()
     with lock:
         try:
             p = _inbox_path(d.get("file"))
@@ -1555,7 +1636,7 @@ def import_pick():
 
 @app.route("/api/import/scan", methods=["POST"])
 def import_scan():
-    root = str((request.get_json() or {}).get("path", "")).strip().strip('"')
+    root = str((jbody()).get("path", "")).strip().strip('"')
     if not root or not os.path.isdir(root):
         return jsonify(error="That folder was not found."), 400
     job = {"status": "scanning", "root": root, "total": 0, "done": 0, "now": "", "projects": []}
@@ -1580,7 +1661,7 @@ def _inside(root, rel):
 
 @app.route("/api/import/run", methods=["POST"])
 def import_run():
-    d = request.get_json() or {}
+    d = jbody()
     job = IMP["job"]
     if not job or job.get("status") != "done":
         return jsonify(error="Scan a folder first."), 400
@@ -1652,7 +1733,7 @@ def import_run():
 
 @app.route("/api/records", methods=["POST"])
 def record_add_api():
-    d = request.get_json() or {}
+    d = jbody()
     with lock:
         try:
             return jsonify(records.add_record(d, _b64(d), d.get("filename", ""), force=bool(d.get("force"))))
@@ -1668,7 +1749,7 @@ def record_get_api(rid):
 
 @app.route("/api/record/<rid>", methods=["POST"])
 def record_update_api(rid):
-    d = request.get_json() or {}
+    d = jbody()
     with lock:
         try:
             return jsonify(records.update_record(rid, d, _b64(d), d.get("filename", "")))
@@ -1688,7 +1769,7 @@ def record_delete_api(rid):
 
 @app.route("/api/archive/open", methods=["POST"])
 def archive_open_api():
-    d = request.get_json() or {}
+    d = jbody()
     rel = ""
     if d.get("kind") == "document":
         h = next((x for x in load("docs.json", []) if x["number"] == d.get("id")), None)
@@ -1736,7 +1817,7 @@ def _write_export(data, name):
 
 @app.route("/api/records/excel", methods=["POST"])
 def records_excel_api():
-    d = request.get_json() or {}
+    d = jbody()
     f = d.get("filters") or {}
     try:
         data, name = records.list_excel(ids=d.get("ids") or None, q=f.get("q", ""), typ=f.get("type", ""), party=f.get("party", ""),
@@ -1752,12 +1833,11 @@ def records_excel_api():
 def accountant_zip_api():
     """The ticked invoices as a zip for the accountant. With the accountant's list read (token) the list is the answer."""
     import records as acclist
-    d = request.get_json() or {}
+    d = jbody()
     s = get_settings()
     tok = d.get("token") or ""
     reply = None
     if tok:
-        extra_ids = set()
         def reply(sent, names):
             rq = acclist.REQ.get(tok) or {}
             asked = {it.get("doc_id") for it in rq.get("items", []) if it.get("doc_id")}
@@ -1777,7 +1857,7 @@ def accountant_zip_api():
 def accountant_list_api():
     """Reads the accountant's list (an Excel, CSV or pasted lines) and looks for each invoice in the archive."""
     import records as acclist
-    d = request.get_json() or {}
+    d = jbody()
     try:
         data = base64.b64decode(str(d.get("file_b64") or "").split(",")[-1]) if d.get("file_b64") else b""
         r = acclist.check_request(d.get("filename", ""), data, d.get("text", ""), d.get("cols") or None, d.get("sheets") or None)
@@ -1796,7 +1876,7 @@ def party_all_api():
 
 @app.route("/api/party/zip", methods=["POST"])
 def party_zip_api():
-    d = request.get_json() or {}
+    d = jbody()
     try:
         return jsonify(records.party_zip(d.get("name", ""), d.get("tax", ""), d.get("kind", "")))
     except records.RecordError as e:
@@ -1808,7 +1888,7 @@ def party_zip_api():
 def categories_api():
     if request.method == "GET":
         return jsonify(records.category_counts())
-    d = request.get_json() or {}
+    d = jbody()
     with lock:
         try:
             n = records.category_edit(d.get("action"), d.get("name", ""), d.get("new", ""))
@@ -1819,7 +1899,7 @@ def categories_api():
 
 @app.route("/api/records/batch", methods=["POST"])
 def records_batch_api():
-    d = request.get_json() or {}
+    d = jbody()
     with lock:
         try:
             return jsonify(changed=records.batch_update(d.get("ids", []), d.get("fields", {})))
@@ -1863,7 +1943,7 @@ def parties_api():
 def supplier_save_api():
     with lock:
         try:
-            return jsonify(records.save_supplier(request.get_json() or {}))
+            return jsonify(records.save_supplier(jbody()))
         except records.RecordError as e:
             return _fail(e)
 
@@ -2195,7 +2275,7 @@ def _mark_existing(rows):
 @app.route("/api/parties/import/parse", methods=["POST"])
 def parties_import_parse():
     """Reads a dropped file in memory. Nothing is written to disk by this step."""
-    d = request.get_json() or {}
+    d = jbody()
     try:
         data = base64.b64decode(str(d.get("file_b64") or "").split(",")[-1])
     except Exception:
@@ -2221,7 +2301,7 @@ def parties_import_parse():
 
 @app.route("/api/parties/import/apply", methods=["POST"])
 def parties_import_apply():
-    d = request.get_json() or {}
+    d = jbody()
     s = get_settings()
     nc = ns = 0
     with lock:
@@ -2275,7 +2355,7 @@ def _ia_read(db):
 
 @app.route("/api/iaimport/scan", methods=["POST"])
 def iaimport_scan():
-    lib, db = _ia_find(str((request.get_json() or {}).get("path", "")).strip().strip('"'))
+    lib, db = _ia_find(str((jbody()).get("path", "")).strip().strip('"'))
     if not db:
         return jsonify(error="No archive.db was found there. Choose the folder of your Invoice Archive library (the one that contains the folder _archive)."), 400
     try:
@@ -2374,7 +2454,7 @@ def iaimport_run():
     job = IAI["job"]
     if not job or job.get("status") not in ("ready", "done"):
         return jsonify(error="Scan a library first."), 400
-    cid = (request.get_json() or {}).get("company_id")
+    cid = (jbody()).get("company_id")
     threading.Thread(target=_ia_run, args=(job, cid), daemon=True).start()
     return jsonify(ok=True)
 
@@ -2554,7 +2634,7 @@ def _sto_move(job, src, dst, copy_files):
 
 @app.route("/api/storage/set", methods=["POST"])
 def storage_set():
-    d = request.get_json() or {}
+    d = jbody()
     new = str(d.get("path", "")).strip().strip('"')
     mode = d.get("mode", "move")
     cur = records._cfg["archive"]
@@ -2596,7 +2676,7 @@ def storage_status():
 
 @app.route("/api/party/rename", methods=["POST"])
 def party_rename_api():
-    d = request.get_json() or {}
+    d = jbody()
     with lock:
         try:
             n = records.rename_party(d.get("kind", "client"), d.get("old", ""), d.get("new", ""))
@@ -2607,7 +2687,7 @@ def party_rename_api():
 
 @app.route("/api/export/accounting", methods=["POST"])
 def export_accounting_api():
-    d = request.get_json() or {}
+    d = jbody()
     with lock:
         try:
             return jsonify(records.accounting_export(d.get("from", ""), d.get("to", ""), d.get("direction", "both")))
@@ -2636,7 +2716,7 @@ def vat_suggest_api():
 
 @app.route("/api/vies", methods=["POST"])
 def vies_api():
-    d = request.get_json() or {}
+    d = jbody()
     r = records.vies_check(d.get("country", ""), d.get("number", ""))
     return (jsonify(r), 200) if r.get("ok") else (jsonify(r), 502)
 
@@ -2666,7 +2746,7 @@ def taxes_upcoming_api():
 
 @app.route("/api/taxes/item", methods=["POST"])
 def taxes_item_api():
-    d = request.get_json() or {}
+    d = jbody()
     with lock:
         try:
             return jsonify(records.tax_update(d.get("key", ""), d))
@@ -2676,7 +2756,7 @@ def taxes_item_api():
 
 @app.route("/api/taxes/receipt", methods=["POST"])
 def taxes_receipt_api():
-    d = request.get_json() or {}
+    d = jbody()
     with lock:
         try:
             return jsonify(records.tax_receipt(d.get("key", ""), _b64(d), d.get("filename", "")))
@@ -2687,7 +2767,7 @@ def taxes_receipt_api():
 @app.route("/api/taxes/receipt/remove", methods=["POST"])
 def taxes_receipt_remove_api():
     with lock:
-        records.tax_receipt_remove((request.get_json() or {}).get("key", ""))
+        records.tax_receipt_remove((jbody()).get("key", ""))
     return jsonify(ok=True)
 
 
@@ -2695,7 +2775,7 @@ def taxes_receipt_remove_api():
 def taxes_custom_api():
     with lock:
         try:
-            return jsonify(records.tax_custom_save(request.get_json() or {}))
+            return jsonify(records.tax_custom_save(jbody()))
         except records.RecordError as e:
             return _fail(e)
 
@@ -2709,7 +2789,7 @@ def taxes_custom_delete_api(cid):
 
 @app.route("/api/taxes/workpaper", methods=["POST"])
 def taxes_workpaper_api():
-    d = request.get_json() or {}
+    d = jbody()
     with lock:
         try:
             return jsonify(records.vat_workpaper(d.get("from", ""), d.get("to", "")))

@@ -12,3 +12,4 @@ segno
 pypdfium2
 zxing-cpp
 pillow
+xlrd

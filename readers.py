@@ -388,6 +388,11 @@ def read_document(path):
             if r:
                 sources.append(r)
                 break
+    ocr = False
+    if len(text.strip()) < 40 and images:            # a scan or a photo: the page is a picture, read the words in it
+        t2 = ocr_text(images[:2])
+        if t2.strip():
+            text, ocr = t2, True
     if text.strip():
         sources.append(parse_text(text))
     order = {"at_qr": 0, "es_qr": 0, "facturx": 1, "swiss_qr": 2, "epc_qr": 3, "text": 4}
@@ -406,4 +411,66 @@ def read_document(path):
             date.fromisoformat(found["doc_date"])
         except ValueError:
             found.pop("doc_date")
-    return {"found": found, "sources": [r["source"] for r in sources], "has_text": bool(text.strip()), "qr": qrs, "pages": page_count}
+    return {"found": found, "sources": [r["source"] for r in sources], "has_text": bool(text.strip()), "qr": qrs, "pages": page_count, "ocr": ocr}
+
+
+# ---------------------------------------------------------------- reading scans and photos (OCR)
+_OCR = {"engine": None, "failed": False}
+_OCR_LOCK = threading.Lock()
+
+try:                                   # iPhone photos (HEIC) open like any other picture
+    from pillow_heif import register_heif_opener
+    register_heif_opener()
+    HEIC_OK = True
+except Exception:
+    HEIC_OK = False
+
+
+def ocr_text(images):
+    """The words on scanned pages, read by the text recognition built into the program. '' when it is not available."""
+    if _OCR["failed"]:
+        return ""
+    try:
+        import numpy as np
+        with _OCR_LOCK:
+            if _OCR["engine"] is None:
+                from rapidocr_onnxruntime import RapidOCR
+                _OCR["engine"] = RapidOCR()
+            out = []
+            for im in images:
+                im = im.convert("RGB")
+                k = 1800 / max(im.size)
+                if k < 1:
+                    im = im.resize((int(im.size[0] * k), int(im.size[1] * k)))
+                out.append("\n".join(_ocr_lines(_OCR["engine"](np.array(im)))))
+            return "\n".join(out)
+    except Exception as e:
+        print("OCR not available:", repr(e), flush=True)
+        _OCR["failed"] = True
+        return ""
+
+
+def _ocr_lines(res):
+    """The recognised lines, whatever shape the engine version returns: (boxes, time) or an object with txts."""
+    if isinstance(res, tuple):
+        res = res[0]
+    if hasattr(res, "txts"):
+        return [str(x) for x in (res.txts or [])]
+    out = []
+    for r in res or []:
+        if isinstance(r, (list, tuple)) and len(r) > 1:
+            out.append(str(r[1][0] if isinstance(r[1], (list, tuple)) else r[1]))
+    return out
+
+
+def ocr_status():
+    """'ok' when scans can be read on this computer, 'failed' when the engine broke, 'missing' when it is not in this build."""
+    if _OCR["engine"] is not None:
+        return "ok"
+    if _OCR["failed"]:
+        return "failed"
+    try:
+        import rapidocr_onnxruntime  # noqa: F401
+        return "ok"
+    except Exception:
+        return "missing"

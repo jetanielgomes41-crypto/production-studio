@@ -74,8 +74,12 @@ def parse_amount(value):
         d = Decimal(s)
     except InvalidOperation:
         raise RecordError("The amount is not a valid number.")
+    if not d.is_finite():
+        raise RecordError("The amount is not a valid number.")
     if d < 0:
         raise RecordError("The amount cannot be negative.")
+    if d >= Decimal("1000000000000"):
+        raise RecordError("The amount is too large.")
     return d.quantize(Decimal("0.01"))
 
 
@@ -221,7 +225,7 @@ def _clean(d, existing=None):
     direction = d.get("direction")
     if direction not in ("income", "expense"):
         raise RecordError("Choose income or expense.")
-    party = str(d.get("party", "")).strip()
+    party = re.sub(r"\s+", " ", str(d.get("party", ""))).strip()[:150]
     if not party:
         raise RecordError("Enter the client." if direction == "income" else "Enter the supplier.")
     cur = str(d.get("currency", "")).strip().upper()
@@ -243,8 +247,24 @@ def _clean(d, existing=None):
     return out
 
 
+ALLOWED_EXT = {".pdf", ".jpg", ".jpeg", ".png", ".heic", ".heif", ".webp", ".tif", ".tiff", ".xlsx", ".xls", ".csv", ".docx", ".doc", ".txt", ".xml", ".zip", ".odt", ".ods"}
+_MAGIC = {".pdf": (b"%PDF",), ".png": (b"\x89PNG",), ".jpg": (b"\xff\xd8",), ".jpeg": (b"\xff\xd8",)}
+
+
+def check_upload(file_bytes, filename):
+    """A file kept in the archive must be a document type: the Open button would otherwise start whatever it is."""
+    ext = os.path.splitext(filename or "")[1].lower()
+    if ext not in ALLOWED_EXT:
+        raise RecordError("This kind of file cannot be filed (%s). Use PDF, a picture or an office document." % (ext or "no extension"))
+    magic = _MAGIC.get(ext)
+    if magic and not file_bytes.lstrip(b"\xef\xbb\xbf \r\n\t")[:8].startswith(magic):
+        raise RecordError("This file is not really a %s file. Check that it is not damaged." % ext[1:].upper())
+
+
 def add_record(d, file_bytes=None, filename="", force=False, source="upload", ref=""):
     meta = _clean(d)
+    if file_bytes:
+        check_upload(file_bytes, filename)
     meta.setdefault("paid", False)
     meta.setdefault("atcud", "")
     digest, ext, rel = "", "", ""
@@ -280,6 +300,7 @@ def update_record(rid, d, file_bytes=None, filename=""):
         raise RecordError("Invoice not found.")
     meta = _clean(d)
     if file_bytes:
+        check_upload(file_bytes, filename)
         if len(file_bytes) > MAX_FILE:
             raise RecordError("That file is larger than 40 MB.")
         if rec["file"]:
@@ -1166,7 +1187,7 @@ def vat_suggest(profile, client_country, business):
     return {"treatment": "non_eu_b2c", "why": "Private client outside the EU. The rule depends on the service. Confirm with your accountant."}
 
 
-def vies_check(country, number, timeout=8):
+def vies_check(country, number, timeout=8, log=True):
     """Asks the EU VAT number service (VIES). Never raises. The answer is stored with its date as proof of the check."""
     import re as _re
     cc = str(country or "").upper()
@@ -1185,9 +1206,10 @@ def vies_check(country, number, timeout=8):
     if valid is None:
         return {"ok": False, "error": "The VAT number service gave an answer that could not be read."}
     rec = {"country": cc, "number": num, "valid": bool(valid), "name": str(d.get("name", "") or ""), "date": date.today().isoformat()}
-    log = _load("vies.json", [])
-    log.insert(0, rec)
-    _save("vies.json", log[:500])
+    if log:
+        hist = _load("vies.json", [])
+        hist.insert(0, rec)
+        _save("vies.json", hist[:500])
     return dict(rec, ok=True)
 
 

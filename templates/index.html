@@ -1779,7 +1779,7 @@ $("pi_all").onclick = () => { PIMP.forEach(r => r.include = !r.exists); piDraw()
 $("pi_cancel").onclick = () => { PIMP = []; $("pi_plan").innerHTML = ""; $("pi_go_row").style.display = "none"; $("pi_msg").textContent = ""; };
 $("pi_go").onclick = async () => { const r = await J("/api/parties/import/apply", {rows: PIMP}); $("pi_cancel").onclick(); $("pi_msg").textContent = r.clients + " " + tr("clients and") + " " + r.suppliers + " " + tr("suppliers saved."); await loadMeta(); loadParties(); J("/api/clients").then(c => { clients = c; if (typeof renderClients === "function") renderClients(); }); };
 // --- inbox with automatic reading (V2.2.0)
-let INB = {files: [], sel: "", edit: {}, tick: new Set(), shown: {}};
+let INB = {files: [], sel: "", edit: {}, tick: new Set(), shown: {}, ocr: "ok"};
 const kb = n => n > 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
 const SRC = {at_qr: "Portuguese tax QR code", es_qr: "Spanish tax QR code", facturx: "Electronic invoice data in the PDF", swiss_qr: "Swiss QR-bill", epc_qr: "SEPA payment QR code", text: "Text of the PDF (check it)", manual: "Not read: fill in by hand"};
 function ibVals(f) {
@@ -1797,7 +1797,7 @@ function ibDrawRows() {
     row.innerHTML = '<td></td><td>' + esc(f.name) + '<div class="hint">' + kb(f.size) + '</div></td><td>' + esc(tr(v.direction === "income" ? "Income" : "Expense")) + '</td><td>' + esc(v.party) + '</td><td>' + esc(fmtD(v.date)) + '</td><td>' + esc(v.number) + '</td><td class="r">' + (v.amount ? esc(v.currency + " " + v.amount) : "") + '</td><td></td>';
     const cb = el("input"); cb.type = "checkbox"; cb.style.width = "auto"; cb.checked = INB.tick.has(f.name); cb.onclick = e => e.stopPropagation(); cb.onchange = () => { cb.checked ? INB.tick.add(f.name) : INB.tick.delete(f.name); ibBar(); };
     row.children[0].appendChild(cb);
-    row.children[7].innerHTML = f.filed ? '<span style="color:var(--red)">' + esc(tr("Already filed")) + '</span>' : !f.suggest ? '<span class="hint">' + esc(tr("Reading...")) + '</span>' : ibDone(v) ? '<span style="color:#00B050">' + esc(tr("Complete")) + '</span>' : '<span style="color:#e0a000">' + esc(tr("Check")) + '</span>';
+    row.children[7].innerHTML = f.filed ? '<span style="color:var(--red)">' + esc(tr("Already filed")) + '</span>' : !f.suggest ? '<span class="hint">' + esc(tr("Reading...")) + '</span>' : ibDone(v) ? '<span style="color:#00B050">' + esc(tr("Complete")) + '</span>' : f.suggest && !f.suggest.readable ? '<span style="color:var(--red)">' + esc(tr("Not readable")) + '</span>' : '<span style="color:#e0a000">' + esc(tr("Check")) + '</span>';
     row.onclick = () => ibSelect(f.name); row.ondblclick = e => { if (e.target.closest('input,button')) return; ibSelect(f.name); ibFocus(true); };
     $("ib_rows").appendChild(row);
   });
@@ -1845,8 +1845,8 @@ document.addEventListener("input", e => { if (e.target && e.target.id && (IBMAP[
 function ibBadge() { $("ib_badge").textContent = INB.files.length ? "(" + INB.files.length + ")" : ""; }
 async function loadInbox(pickNext, refresh) {
   if (!ibDraftsLoaded) { ibDraftsLoaded = true; try { const d = await J("/api/inbox/drafts"); Object.keys(d).forEach(k => { INB.edit[k] = Object.assign({}, d[k], INB.edit[k] || {}); }); } catch (e) {} }
-  const r = await J(refresh ? "/api/inbox/refresh" : "/api/inbox", refresh ? {} : undefined); INB.files = r.files; ibBadge();
-  $("ib_read").textContent = r.pending ? tr("Reading") + " " + r.pending + "..." : "";
+  const r = await J(refresh ? "/api/inbox/refresh" : "/api/inbox", refresh ? {} : undefined); INB.files = r.files; INB.ocr = r.ocr || "ok"; ibBadge();
+  $("ib_read").textContent = r.pending ? tr("Reading") + " " + r.pending + "..." : (INB.ocr !== "ok" && r.files.some(f => f.suggest && !f.suggest.readable) ? tr("Some files are scans or photos and this version cannot read them yet. Install the latest full version, or type the values.") : "");
   ibCatFill(); const keepP = $("ib_project").value; $("ib_project").innerHTML = projOptions(tr("No project")); $("ib_project").value = keepP; $("ib_fproject").innerHTML = projOptions(tr("No project"));
   if (INB.sel && !INB.files.some(f => f.name === INB.sel)) INB.sel = "";
   const f = ibCurrent();
