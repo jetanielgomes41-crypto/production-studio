@@ -1030,6 +1030,7 @@
   "Whole page": "Página completa",
   "Nothing to identify.": "Nada que identificar.",
   "Drop files anywhere on the window. What the program can read is filled in; the rest shows here.": "Suelte archivos en cualquier parte de la ventana. Lo que el programa sabe leer se rellena; el resto aparece aquí.",
-  "This page could not be drawn.": "No se pudo dibujar esta página."
+  "This page could not be drawn.": "No se pudo dibujar esta página.",
+  "No file is attached to this line.": "Esta línea no tiene archivo adjunto."
  }
 }

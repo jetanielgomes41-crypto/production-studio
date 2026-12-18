@@ -133,17 +133,23 @@ def main():
                         # in the Inbox also look at a selected file and at the enlarged view
                         variants = [None]
                         if "Inbox" in label: variants += ["sel", "big"]
+                        if "All invoices" in label: variants += ["row"]
                         for var in variants:
+                            if var == "row":
+                                if not pg.evaluate("document.querySelectorAll('#sr_rows tr').length"): continue
+                                pg.evaluate("document.querySelector('#sr_rows tr td:nth-child(2)').click()"); pg.wait_for_timeout(1800)
                             if var in ("sel", "big"):
                                 pg.evaluate("document.querySelector('#ia_inbox.big') && document.querySelector('#ib_big').click()")
                                 pg.wait_for_timeout(300)
                                 n = pg.evaluate("document.querySelectorAll('#ib_rows .qth').length")
                                 if not n: continue
                                 pg.evaluate("document.querySelectorAll('#ib_rows .qth')[%d].click()" % min(1, n - 1)); pg.wait_for_timeout(900)
-                                if var == "big": pg.evaluate("document.querySelector('#ib_big').click()"); pg.wait_for_timeout(500)
+                                if var == "row": pg.evaluate("arClose()")
+                            if var == "big": pg.evaluate("document.querySelector('#ib_big').click()"); pg.wait_for_timeout(500)
                             r = pg.evaluate(CHECK_JS); screens += 1
                             if shots: pg.screenshot(path=os.path.join(shots, "%s_%s_%s.png" % (sname.split("-")[1], re.sub(r"\W+", "_", label), var or "base")))
                             if r: bad += 1; print("%s %s%s -> %s" % (sname, label, ("[" + var + "]") if var else "", "; ".join(r[:7])))
+                            if var == "row": pg.evaluate("arClose()")
                             if var == "big": pg.evaluate("document.querySelector('#ib_big') && document.querySelector('#ib_big').click()"); pg.wait_for_timeout(300)
             if errs: bad += 1; print("SCRIPT/HTTP ERRORS", sorted(set(errs))[:8])
         print("%d screens checked" % screens)

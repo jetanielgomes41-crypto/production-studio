@@ -30,7 +30,7 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "2.14.0"
+VERSION = "2.15.0"
 try:
     from build_info import BUILD
 except ImportError:
@@ -1977,9 +1977,8 @@ def record_delete_api(rid):
     return jsonify(ok=True)
 
 
-@app.route("/api/archive/open", methods=["POST"])
-def archive_open_api():
-    d = jbody()
+def _archive_target(d):
+    """The file on disk behind an Archive line (invoice, document, tax receipt, uploaded file, payment proof)."""
     rel = ""
     if d.get("kind") == "document":
         h = next((x for x in load("docs.json", []) if x["number"] == d.get("id")), None)
@@ -1998,11 +1997,54 @@ def archive_open_api():
         target = records.archive_path(rel) if rel else ""
         if target and not os.path.abspath(target).startswith(os.path.abspath(records._cfg["archive"])):
             target = ""
+    return target
+
+
+@app.route("/api/archive/open", methods=["POST"])
+def archive_open_api():
+    d = jbody()
+    target = _archive_target(d)
     if d.get("folder") and target:
         target = os.path.dirname(target)
     if not target or not os.path.exists(target):
         return jsonify(error="File not found."), 404
     return _open_path(target)
+
+
+@app.route("/api/archive/pages")
+def archive_pages_api():
+    t = _archive_target(request.args)
+    return jsonify(pages=page_count(t) if t and os.path.exists(t) else 0)
+
+
+@app.route("/api/archive/pagetest")
+def archive_pagetest_api():
+    try:
+        t = _archive_target(request.args)
+        if not t or not os.path.exists(t):
+            return jsonify(ok=False, error="File not found.")
+        png, _ = render_page(t, int(request.args.get("page", 0) or 0), 600)
+        return jsonify(ok=True, bytes=len(png))
+    except Exception as e:
+        return jsonify(ok=False, error=(type(e).__name__ + ": " + str(e))[:300])
+
+
+@app.route("/preview/archive")
+def preview_archive():
+    t = _archive_target(request.args)
+    if not t or not os.path.exists(t):
+        return "", 404
+    page = int(request.args.get("page", 0) or 0)
+    last = None
+    for _i in range(3):
+        try:
+            png, _ = render_page(t, page, 2200 if request.args.get("hd") else 1300)
+            r = Response(png, mimetype="image/png"); r.headers["Cache-Control"] = "max-age=300"
+            return r
+        except Exception as e:
+            last = e; time.sleep(0.3)
+    print("archive preview failed:", os.path.basename(t), page, repr(last), flush=True)
+    return "", 404
 
 
 @app.route("/api/search")

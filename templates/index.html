@@ -81,6 +81,10 @@ body.ibfull #ia_inbox{flex:1;min-height:0;display:flex;flex-direction:column}
 .qth .qck{margin:0;width:16px;height:16px;accent-color:var(--red);cursor:pointer}
 .qth .qtx{min-width:0}.qth .ql{font-size:12.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.qth .q2{font-size:11.5px;color:var(--glacier);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.qth .qfnm{font-size:10.5px;color:#777;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .qth.cur{border-color:#fff}.qth.sel{background:#1a0000;border-color:var(--red)}.qth.ready .ql{color:#00B050}.qth.wait{opacity:.55}.qth.done{opacity:.45}.qth.bad .ql{color:#e0a000}
+.arsplit.pv{display:grid;grid-template-columns:minmax(0,1fr) minmax(400px,42%);gap:16px;align-items:start}.arsplit.pv #ar_list th:nth-child(8),.arsplit.pv #sr_rows td:nth-child(8){display:none}
+.arpv{display:none;flex-direction:column;gap:8px;position:sticky;top:8px;height:calc(100vh / var(--z, 1) - 150px);min-height:460px}.arsplit.pv .arpv{display:flex}
+.arpvh{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.arpvh b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.arpv .qpv{flex:1}
+.arsplit.pv td select{width:118px!important;min-width:0}.arsplit.pv td.act,.arsplit.pv th:last-child{display:none}.tidy tbody tr.cur{background:#1a0000;outline:1px solid var(--red)}.tidy tbody tr{cursor:pointer}
 .qpv{position:relative;display:flex;min-height:0;min-width:0;background:#050505;border:1px solid #2a2a2a;cursor:zoom-in}.qpv.zoomed{cursor:grab}
 .qpv .pages{width:100%;height:100%;overflow:auto;padding:12px;display:flex;flex-direction:column;align-items:center;gap:12px}
 .qpv .pages img{max-width:100%;max-height:100%;width:auto;flex:none;object-fit:contain;background:#fff;box-shadow:0 4px 18px rgba(0,0,0,.6)}
@@ -314,10 +318,10 @@ header{gap:14px;padding:10px 28px}
     <div class="row c2"><div><label data-t>List file</label><input type="file" id="al_file" accept=".xlsx,.xlsm,.csv,.txt,.tsv"></div><div><label data-t>or paste the lines</label><textarea id="al_text" rows="2"></textarea></div></div>
     <div class="actions"><button class="btn" id="al_read" data-t>Read the list</button><button class="ghost" id="al_close" data-t>Close the list</button><span class="msg" id="al_msg"></span></div>
     <div id="al_res"></div>
-   </div><div class="card" id="ar_list"><div class="chips" id="ar_chips"></div>
+   </div><div class="arsplit" id="ar_split"><div style="min-width:0"><div class="card" id="ar_list"><div class="chips" id="ar_chips"></div>
     <div class="actions" style="margin-bottom:10px"><button class="ghost" id="ar_excel" data-t>Excel</button><button class="ghost" id="ar_zip" data-t>Zip for the accountant</button><button class="ghost" id="ar_alist" data-t>Accountant's list</button><label class="chk"><input type="checkbox" id="ar_only"><span data-t>Only the ticked</span></label><span class="msg" id="ar_xmsg"></span><button class="ghost" id="ar_xopen" style="display:none" data-t>Show exports folder</button></div>
     <div style="overflow-x:auto"><table class="tidy"><thead><tr><th><input type="checkbox" id="sr_all" style="width:auto"></th><th class="sortable" data-s="date" data-t>Date</th><th class="sortable" data-s="type" data-t>Type</th><th class="sortable" data-s="party" data-t>Name</th><th class="sortable" data-s="number" data-t>Number</th><th class="r sortable" data-s="amount" data-t>Amount</th><th class="paid sortable" data-s="paid" data-t>Paid</th><th class="sortable" data-s="project" data-t>Project</th><th></th></tr></thead><tbody id="sr_rows"></tbody></table></div>
-    <div class="actions" style="margin-top:10px"><button class="ghost" id="ar_more" style="display:none" data-t>Show more</button></div></div>
+    <div class="actions" style="margin-top:10px"><button class="ghost" id="ar_more" style="display:none" data-t>Show more</button></div></div></div><div class="arpv" id="ar_pv"><div class="arpvh"><b id="ar_pvt"></b><span class="actions" id="ar_pva"></span></div><div class="qpv" id="ar_pvw"></div></div></div>
  <details class="card" id="ax_det"><summary style="cursor:pointer;font-weight:700" data-t>Export for the accounting firm</summary>
     <p class="hint" data-t>Only invoices: income and expenses, in folders by month, with an Excel list.</p>
     <div class="row" style="grid-template-columns:1fr 1fr 1fr"><div><label data-t>From</label><input type="date" id="ax_from"></div><div><label data-t>To</label><input type="date" id="ax_to"></div><div><label data-t>Include</label><select id="ax_dir"><option value="both" data-t>Both</option><option value="income" data-t>Income</option><option value="expense" data-t>Expenses</option></select></div></div>
@@ -1587,9 +1591,41 @@ function drawItems(tbody, items, o) {
       if (it.kind === "file") pc.textContent = it.project;
       else { const sel = el("select"); sel.innerHTML = projOptions(tr("No project")); sel.value = it.project_id; sel.style.width = "150px"; sel.onchange = async () => { await setProject(it, sel.value); }; pc.appendChild(sel); }
     }
+    if (o.select) tr_.onclick = e => { if (e.target.closest("input,select,button,a,textarea")) return; arSelect(it, tr_); };
     tbody.appendChild(tr_);
   });
 }
+
+
+// --- archive preview (large page, like the Inbox)
+let ARSEL = null;
+function arSelect(it, row) {
+  ARSEL = {it, row}; $("ar_split").classList.add("pv");
+  document.querySelectorAll("#sr_rows tr.cur").forEach(r => r.classList.remove("cur")); row.classList.add("cur");
+  $("ar_pvt").textContent = [fmtD(it.date), it.party, it.number].filter(Boolean).join("  |  ");
+  const a = $("ar_pva"); a.innerHTML = ""; const mk = (t, fn) => { const b = el("button", "ghost", esc(tr(t))); b.onclick = fn; a.appendChild(b); };
+  if (it.has_file) { mk("Open", () => openItem(it)); mk("Folder", () => openItem(it, true)); }
+  const rb = t => [...row.querySelectorAll(".act button")].find(b => b.textContent === tr(t));
+  if (it.kind === "invoice") { mk("Edit", () => editRecord(it.id)); mk("Delete", () => { const b = rb("Delete"); if (b) b.click(); }); }
+  mk("Close", arClose);
+  const box = $("ar_pvw"), key = it.kind + "|" + it.id + "|" + (it.has_file ? 1 : 0);
+  if (box.dataset.key === key) return; box.dataset.key = key;
+  if (!it.has_file) { box.innerHTML = '<div class="pagemsg" style="margin:auto">' + esc(tr("No file is attached to this line.")) + '</div>'; return; }
+  box.innerHTML = '<div class="pages"></div>'; ibZoomBind("ar_pvw");
+  const q = "kind=" + encodeURIComponent(it.kind) + "&id=" + encodeURIComponent(it.id);
+  J("/api/archive/pages?" + q).then(r => {
+    if (box.dataset.key !== key) return; const n = (r && r.pages) || 1, pg = box.querySelector(".pages");
+    pg.innerHTML = Array.from({length: Math.min(n, 12)}, (_, k) => '<img data-src="/preview/archive?' + q + '&page=' + k + '" onerror="pageRetry(this)">').join("");
+    pg.querySelectorAll("img").forEach(im => { im.src = im.dataset.src; });
+  }).catch(() => {});
+}
+function arClose() { ARSEL = null; $("ar_split").classList.remove("pv"); $("ar_pvw").dataset.key = ""; $("ar_pvw").innerHTML = ""; document.querySelectorAll("tr.cur").forEach(r => r.classList.remove("cur")); }
+document.addEventListener("keydown", e => {
+  if (!ARSEL || $("ia_arch").style.display === "none" || e.target.closest("input,select,textarea")) return;
+  if (e.key === "Escape") { arClose(); return; }
+  if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+  const r = e.key === "ArrowDown" ? ARSEL.row.nextElementSibling : ARSEL.row.previousElementSibling; if (r && r.onclick) { e.preventDefault(); r.click(); r.scrollIntoView({block: "nearest"}); }
+});
 
 // --- archive form
 function clearArchiveForm() {
@@ -1931,8 +1967,8 @@ function ibFillForm(f, v, soft) {
   $("ib_lookup").style.display = v.party_tax && !v.party ? "" : "none";
 }
 let ibZ = 1;
-function ibZoom(z, cx, cy) {
-  const box = $("ib_pvw"), sc = box.querySelector(".pages"); if (!sc) return;
+function ibZoom(z, cx, cy, bid) {
+  const box = $(bid || "ib_pvw"), sc = box.querySelector(".pages"); if (!sc) return;
   const cur = ibZ; z = Math.max(1, Math.min(8, z));
   const base = Math.max(200, box.clientHeight - 24), r = sc.getBoundingClientRect(), x = cx === undefined ? r.width / 2 : cx - r.left, y = cy === undefined ? r.height / 2 : cy - r.top;
   const px = (sc.scrollLeft + x) / cur, py = (sc.scrollTop + y) / cur;
@@ -1943,12 +1979,12 @@ function ibZoom(z, cx, cy) {
   sc.style.alignItems = z === 1 ? "" : "safe center"; ibZ = z; sc.scrollLeft = px * z - x; sc.scrollTop = py * z - y;
   box.classList.toggle("zoomed", z > 1); const pct = box.querySelector(".qzpct"); if (pct) pct.textContent = Math.round(z * 100) + "%";
 }
-function ibZoomBind() {
-  const box = $("ib_pvw"); ibZ = 1;
+function ibZoomBind(bid) {
+  bid = bid || "ib_pvw"; const box = $(bid); ibZ = 1;
   box.insertAdjacentHTML("beforeend", '<div class="qzbar"><button class="qzm" title="-">&minus;</button><span class="qzpct">100%</span><button class="qzp" title="+">+</button><button class="qzf">' + esc(tr("Whole page")) + '</button></div>');
-  box.querySelector(".qzm").onclick = e => { e.stopPropagation(); ibZoom(ibZ / 1.25); }; box.querySelector(".qzp").onclick = e => { e.stopPropagation(); ibZoom(ibZ * 1.25); }; box.querySelector(".qzf").onclick = e => { e.stopPropagation(); ibZoom(1); };
-  box.ondblclick = e => { if (e.target.closest(".qzbar")) return; ibZoom(ibZ > 1 ? 1 : 2.5, e.clientX, e.clientY); };
-  box.onwheel = e => { if (!e.ctrlKey) return; e.preventDefault(); ibZoom(ibZ * Math.exp(-Math.max(-150, Math.min(150, e.deltaY)) * (Math.abs(e.deltaY) >= 50 ? 0.002 : 0.01)), e.clientX, e.clientY); };
+  box.querySelector(".qzm").onclick = e => { e.stopPropagation(); ibZoom(ibZ / 1.25, undefined, undefined, bid); }; box.querySelector(".qzp").onclick = e => { e.stopPropagation(); ibZoom(ibZ * 1.25, undefined, undefined, bid); }; box.querySelector(".qzf").onclick = e => { e.stopPropagation(); ibZoom(1, undefined, undefined, bid); };
+  box.ondblclick = e => { if (e.target.closest(".qzbar")) return; ibZoom(ibZ > 1 ? 1 : 2.5, e.clientX, e.clientY, bid); };
+  box.onwheel = e => { if (!e.ctrlKey) return; e.preventDefault(); ibZoom(ibZ * Math.exp(-Math.max(-150, Math.min(150, e.deltaY)) * (Math.abs(e.deltaY) >= 50 ? 0.002 : 0.01)), e.clientX, e.clientY, bid); };
   let drag = null;
   box.onpointerdown = e => { if (ibZ <= 1 || e.button !== 0 || e.target.closest(".qzbar")) return; const sc = box.querySelector(".pages"); drag = {x: e.clientX, y: e.clientY, l: sc.scrollLeft, t: sc.scrollTop}; box.setPointerCapture(e.pointerId); };
   box.onpointermove = e => { if (!drag) return; const sc = box.querySelector(".pages"); sc.scrollLeft = drag.l - (e.clientX - drag.x); sc.scrollTop = drag.t - (e.clientY - drag.y); };
@@ -1956,9 +1992,12 @@ function ibZoomBind() {
 }
 function pageRetry(im) { const n = +(im.dataset.tries || 0); if (!im.isConnected) return;
   if (n >= 3) { im.classList.add("pageFail"); if (im.dataset.shown) return; im.dataset.shown = "1";
-    const u = new URL(im.dataset.src, location.href), q = "file=" + encodeURIComponent(decodeURIComponent(u.pathname.replace("/preview/inbox/", ""))) + "&page=" + (u.searchParams.get("page") || 0);
-    J("/api/pagetest?" + q).then(r => { const d = document.createElement("div"); d.className = "pagemsg";
-      d.innerHTML = esc(tr("This page could not be drawn.")) + (r && r.error ? '<br><small>' + esc(r.error) + '</small>' : "") + '<br><button class="ghost" onclick="openFile(' + esc(JSON.stringify(decodeURIComponent(u.pathname.replace("/preview/inbox/", "")))) + ',\'inbox\')">' + esc(tr("Open")) + '</button>';
+    const u = new URL(im.dataset.src, location.href), arch = u.pathname === "/preview/archive";
+    const nm = arch ? "" : decodeURIComponent(u.pathname.replace("/preview/inbox/", ""));
+    const test = arch ? "/api/archive/pagetest?" + u.searchParams.toString() : "/api/pagetest?file=" + encodeURIComponent(nm) + "&page=" + (u.searchParams.get("page") || 0);
+    const opener = arch ? "openItem({kind:" + JSON.stringify(u.searchParams.get("kind")) + ",id:" + JSON.stringify(u.searchParams.get("id")) + "})" : "openFile(" + JSON.stringify(nm) + ",'inbox')";
+    J(test).then(r => { const d = document.createElement("div"); d.className = "pagemsg";
+      d.innerHTML = esc(tr("This page could not be drawn.")) + (r && r.error ? '<br><small>' + esc(r.error) + '</small>' : "") + '<br><button class="ghost" onclick="' + esc(opener) + '">' + esc(tr("Open")) + '</button>';
       if (im.isConnected) im.replaceWith(d); }).catch(() => {}); return; }
   im.dataset.tries = n + 1; setTimeout(() => { if (im.isConnected) im.src = im.dataset.src + "&r=" + Date.now(); }, 400 * (n + 1)); }
 async function ibShowPages(f) {
@@ -2201,7 +2240,10 @@ function arDraw() {
     if (inv) btn("Delete", async () => { if (!confirm(tr("Delete this invoice from the list? The file is kept in the _Removed folder."))) return; await J("/api/record/" + it.id, null, "DELETE"); runSearch(true); loadProjects(); });
     if (it.kind === "file") btn("Delete", async () => { if (!confirm(tr("Delete this file from the list? The file is kept in the _Removed folder."))) return; await J("/api/projectfile/" + it.id, null, "DELETE"); runSearch(true); loadProjects(); });
     last.appendChild(act); tbody.appendChild(r);
+    r.onclick = e => { if (e.target.closest("input,select,button,a,textarea")) return; arSelect(it, r); };
+    if (ARSEL && ARSEL.it.id === it.id && ARSEL.it.kind === it.kind) { ARSEL.row = r; r.classList.add("cur"); }
   });
+  if (ARSEL && !items.some(i => i.id === ARSEL.it.id && i.kind === ARSEL.it.kind)) arClose();
   const rest = items.length - AR.shown; $("ar_more").style.display = rest > 0 ? "" : "none"; $("ar_more").textContent = tr("Show more") + " (" + rest + ")";
   $("ar_zip").textContent = tr(AR.list ? "Zip answering the list" : "Zip for the accountant");
 }

@@ -2,6 +2,12 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V2.15.0
+Archive > All invoices with a large page preview
+- Click a line and the document opens as a large page next to the list (zoom, drag, double click, Whole page), the same way as in the Inbox. Up and down arrow keys move to the next line, Escape closes it.
+- Open, Folder, Edit, Delete and Close sit above the preview. Lines without a file say so. Files that cannot be drawn (for example Word documents) show the reason and an Open button.
+- The layout checker also tests this view.
+
 ## V2.14.0
 Layout checked on every tab, and a clear message when a page picture fails
 - A layout checker now opens every tab and sub tab at six screen sizes (1024x640 up to 2560x1440) and fails when anything wraps, is cut, overlaps, sticks out of the window or leaves a wide empty band. It also checks the page script. It runs before every release and in the build, so a problem stops the build.
