@@ -2,6 +2,11 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V2.16.1
+Main: pages draw even in a version built without the page drawing part
+- If the installed version has no page drawing part (the error "No module named pypdfium2"), scans and phone photos saved as PDF are now shown from the picture inside the PDF. Other PDFs show the browser's own PDF viewer under the message. Same in Archive > All invoices.
+- The full version (Releases page) has the page drawing part and OCR; an update zip cannot add them.
+
 ## V2.16.0
 Main: Archive works like Property Investor's Arquivo
 - All invoices: list on the left, on the right the large page preview with the details of the invoice under it. Edit changes the invoice right there (no jump to the top form). Full screen opens the page over the whole window; Previous, Next and the left and right arrow keys move through the list.

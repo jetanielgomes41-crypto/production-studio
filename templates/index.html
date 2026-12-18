@@ -92,7 +92,7 @@ body.ibfull #ia_inbox{flex:1;min-height:0;display:flex;flex-direction:column}
 .qpv{position:relative;display:flex;min-height:0;min-width:0;background:#050505;border:1px solid #2a2a2a;cursor:zoom-in}.qpv.zoomed{cursor:grab}
 .qpv .pages{width:100%;height:100%;overflow:auto;padding:12px;display:flex;flex-direction:column;align-items:center;gap:12px}
 .qpv .pages img{max-width:100%;max-height:100%;width:auto;flex:none;object-fit:contain;background:#fff;box-shadow:0 4px 18px rgba(0,0,0,.6)}
-.qpv .pages img.pagemsg{padding:24px;color:var(--glacier);border:1px dashed var(--shadow);text-align:center;margin:10px}.pagemsg small{color:var(--red)}.pageFail{display:none}.qpv.zoomed .pages img{user-select:none;-webkit-user-drag:none}
+.qpv .pages img.pagemsg iframe{display:block;width:100%;height:calc(100vh / var(--z, 1) - 300px);min-height:360px;margin-top:12px;border:0;background:#fff}.pagemsg{padding:24px;color:var(--glacier);border:1px dashed var(--shadow);text-align:center;margin:10px}.pagemsg small{color:var(--red)}.pageFail{display:none}.qpv.zoomed .pages img{user-select:none;-webkit-user-drag:none}
 .qzbar{position:absolute;top:8px;right:18px;display:flex;align-items:center;gap:4px;background:rgba(0,0,0,.8);border:1px solid #333;padding:3px 6px;z-index:3;cursor:default}
 .qzbar button{background:none;border:0;color:#fff;font-size:15px;padding:2px 8px;cursor:pointer}.qzbar button:hover{color:var(--red)}.qzbar span{color:var(--glacier);font-size:12px;min-width:40px;text-align:center}
 #ib_side{min-height:0;min-width:0;overflow:auto;padding-right:4px;display:flex;flex-direction:column;visibility:hidden}#ia_inbox.ibwork #ib_side{visibility:visible}
@@ -2046,8 +2046,9 @@ function pageRetry(im) { const n = +(im.dataset.tries || 0); if (!im.isConnected
     const nm = arch ? "" : decodeURIComponent(u.pathname.replace("/preview/inbox/", ""));
     const test = arch ? "/api/archive/pagetest?" + u.searchParams.toString() : "/api/pagetest?file=" + encodeURIComponent(nm) + "&page=" + (u.searchParams.get("page") || 0);
     const opener = arch ? "openItem({kind:" + JSON.stringify(u.searchParams.get("kind")) + ",id:" + JSON.stringify(u.searchParams.get("id")) + "})" : "openFile(" + JSON.stringify(nm) + ",'inbox')";
+    const raw = arch ? "/archive-file?" + u.searchParams.toString() : "/inbox-file/" + encodeURIComponent(nm), isPdf = arch || /\.pdf$/i.test(nm);
     J(test).then(r => { const d = document.createElement("div"); d.className = "pagemsg";
-      d.innerHTML = esc(tr("This page could not be drawn.")) + (r && r.error ? '<br><small>' + esc(r.error) + '</small>' : "") + '<br><button class="ghost" onclick="' + esc(opener) + '">' + esc(tr("Open")) + '</button>';
+      d.innerHTML = esc(tr("This page could not be drawn.")) + (r && r.error ? '<br><small>' + esc(r.error) + '</small>' : "") + '<br><button class="ghost" onclick="' + esc(opener) + '">' + esc(tr("Open")) + '</button>' + (isPdf ? '<iframe src="' + esc(raw) + '"></iframe>' : "");
       if (im.isConnected) im.replaceWith(d); }).catch(() => {}); return; }
   im.dataset.tries = n + 1; setTimeout(() => { if (im.isConnected) im.src = im.dataset.src + "&r=" + Date.now(); }, 400 * (n + 1)); }
 async function ibShowPages(f) {

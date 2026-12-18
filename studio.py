@@ -30,7 +30,7 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "2.16.0"
+VERSION = "2.16.1"
 try:
     from build_info import BUILD
 except ImportError:
@@ -1521,6 +1521,14 @@ def manual_file(code):
     return "The manual file is missing from this installation.", 404
 
 
+@app.route("/archive-file")
+def archive_file():
+    t = _archive_target(request.args)
+    if not t or not os.path.exists(t):
+        return "", 404
+    return send_file(t, conditional=True)
+
+
 @app.route("/inbox-file/<path:name>")
 def inbox_file(name):
     try:
@@ -1556,18 +1564,32 @@ def render_page(path, page, width=1300):
     data = _read_all(path)
     n = 1
     if path.lower().endswith(".pdf"):
-        import pypdfium2 as pdfium
-        with readers.PDF_LOCK:
-            pdf = pdfium.PdfDocument(data)
+        try:
+            import pypdfium2 as pdfium
+            with readers.PDF_LOCK:
+                pdf = pdfium.PdfDocument(data)
+                try:
+                    n = len(pdf)
+                    pg = pdf[min(max(page, 0), n - 1)]
+                    w = pg.get_width()
+                    bm = pg.render(scale=width / w if w else 1.5)
+                    img = bm.to_pil().copy()
+                    bm.close(); pg.close()
+                finally:
+                    pdf.close()
+        except Exception as first:
+            # This build has no page drawing part (older full version): scans and phone photos saved as PDF hold the picture itself
             try:
-                n = len(pdf)
-                pg = pdf[min(max(page, 0), n - 1)]
-                w = pg.get_width()
-                bm = pg.render(scale=width / w if w else 1.5)
-                img = bm.to_pil().copy()
-                bm.close(); pg.close()
-            finally:
-                pdf.close()
+                import pypdf
+                from PIL import Image
+                rd = pypdf.PdfReader(io.BytesIO(data)); n = len(rd.pages)
+                ims = rd.pages[min(max(page, 0), n - 1)].images
+                if not ims:
+                    raise first
+                img = Image.open(io.BytesIO(ims[0].data)); img.load()
+                img = img.convert("RGB"); img.thumbnail((width * 2, width * 3))
+            except Exception:
+                raise first
     else:
         from PIL import Image, ImageOps
         img = ImageOps.exif_transpose(Image.open(io.BytesIO(data))).convert("RGB")
@@ -1593,7 +1615,11 @@ def page_count(path):
             finally:
                 pdf.close()
     except Exception:
-        return 1
+        try:
+            import io, pypdf
+            return max(1, len(pypdf.PdfReader(io.BytesIO(_read_all(path))).pages))
+        except Exception:
+            return 1
 
 
 @app.route("/api/pages")

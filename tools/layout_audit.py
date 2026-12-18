@@ -105,7 +105,13 @@ def main():
         for _ in range(40):
             try: urllib.request.urlopen(base + "/api/version"); break
             except Exception: time.sleep(0.3)
-        post("/api/settings", {"setup_done": True, "reg_country": "PT", "issuer_region": "EU", "tax_id": "PT509999999", "company_legal": "Eiger Visuals Lda", "iban": "PT50000201231234567890154", "date_format": "DD/MM/YYYY"})
+        reg = args[args.index("--region") + 1] if "--region" in args else "PT"
+        base_s = {"setup_done": True, "reg_country": reg, "company_legal": "Eiger Visuals", "date_format": "DD/MM/YYYY"}
+        if reg == "CH": base_s.update(issuer_region="CH", tax_id="CHE-123.456.789", swiss_iban="CH9300762011623852957", iban="CH9300762011623852957")
+        elif reg == "US": base_s.update(issuer_region="OTHER", tax_id="123456789", iban="GB29NWBK60161331926819")
+        else: base_s.update(issuer_region="EU", tax_id="PT509999999", iban="PT50000201231234567890154")
+        r0 = post("/api/settings", base_s)
+        if r0.get("error"): print("settings refused:", r0["error"])
         for n, c in (("Restaurante Muito Grande Com Nome Muito Comprido Lda", "Lisboa"), ("Chez Rosa Sàrl", "Genève")):
             post("/api/clients", {"name": n, "uid": "509999999", "city": c, "country": "PT", "lang": "en", "street": "Rua", "pcode": "1", "house_num": "1"})
         post("/api/project", {"title": "Hotel film with a rather long project title", "client": "Chez Rosa Sàrl", "status": "Open"})
