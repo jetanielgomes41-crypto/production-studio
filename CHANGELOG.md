@@ -3,12 +3,14 @@
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
 ## V2.15.0
+Main: Archive All invoices with a large page preview
 Archive > All invoices with a large page preview
 - Click a line and the document opens as a large page next to the list (zoom, drag, double click, Whole page), the same way as in the Inbox. Up and down arrow keys move to the next line, Escape closes it.
 - Open, Folder, Edit, Delete and Close sit above the preview. Lines without a file say so. Files that cannot be drawn (for example Word documents) show the reason and an Open button.
 - The layout checker also tests this view.
 
 ## V2.14.0
+Main: Layout checked on every tab, clear message when a page picture fails
 Layout checked on every tab, and a clear message when a page picture fails
 - A layout checker now opens every tab and sub tab at six screen sizes (1024x640 up to 2560x1440) and fails when anything wraps, is cut, overlaps, sticks out of the window or leaves a wide empty band. It also checks the page script. It runs before every release and in the build, so a problem stops the build.
 - Document forms use several columns on wide screens instead of one long column; the right panel and the form share the width better.
@@ -16,6 +18,7 @@ Layout checked on every tab, and a clear message when a page picture fails
 - Inbox: if a page picture cannot be drawn, the screen now says why (and offers Open) instead of a broken picture icon; thumbnails that fail are hidden. Check reading also tests drawing the first page of every file in the Inbox.
 
 ## V2.13.0
+Main: Inbox with thumbnail cards and a large page preview
 Inbox rebuilt the way Property Investor works
 - Three columns: the files as small cards with a thumbnail on the left, the document as a large page picture in the middle, the fields on the right.
 - Pages are drawn by the program as pictures, so the preview is the same in every window and as large as the space allows. Plus and minus, Whole page, double click or Ctrl and wheel to zoom, drag to move when zoomed.

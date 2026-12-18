@@ -26,8 +26,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: gh release create "staging-run${{ github.run_id }}" --prerelease --title "staging (temporary, deleted after the build)" --notes "temporary build files" --target "${{ github.sha }}"
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check the layout of every tab and the page script (a problem stops the build)
+        run: |
+          python -m pip install --only-binary lxml -r requirements.txt pywebview playwright reportlab
+          python -m playwright install --with-deps chromium
+          python tools/layout_audit.py
   windows:
-    needs: prepare
+    needs: [prepare, check]
     runs-on: windows-latest
     defaults:
       run:
@@ -41,8 +53,6 @@ jobs:
         run: echo "VER=$(grep -E '^VERSION = ' studio.py | sed -E 's/VERSION = "(.*)"/\1/')" >> "$GITHUB_ENV"
       - name: Install
         run: python -m pip install --upgrade pip && python -m pip install --only-binary lxml -r requirements.txt pywebview
-      - name: Check the layout of every tab and the page script (a problem stops the build)
-        run: python -m pip install playwright reportlab && python -m playwright install chromium && python tools/layout_audit.py
       - name: Install the optional readers (scans and iPhone photos)
         continue-on-error: true
         run: python -m pip install rapidocr_onnxruntime pillow-heif
@@ -70,7 +80,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: gh release upload "staging-run${{ github.run_id }}" ProductionStudio-V*-Windows.zip --clobber
   mac:
-    needs: prepare
+    needs: [prepare, check]
     runs-on: macos-latest
     defaults:
       run:
@@ -102,7 +112,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: gh release upload "staging-run${{ github.run_id }}" ProductionStudio-V*-Mac.zip --clobber
   publish:
-    needs: [prepare, windows, mac]
+    needs: [prepare, check, windows, mac]
     if: ${{ always() && needs.windows.result == 'success' && needs.mac.result == 'success' }}
     runs-on: ubuntu-latest
     steps:

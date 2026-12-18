@@ -78,8 +78,8 @@ def main():
     # 1. the page script must parse
     if shutil.which("node"):
         src = open(os.path.join(HERE, "templates", "index.html"), encoding="utf-8").read()
-        open("/tmp/_page_check.js", "w", encoding="utf-8").write("\n".join(re.findall(r"<script>(.*?)</script>", src, re.S)))
-        r = subprocess.run(["node", "--check", "/tmp/_page_check.js"], capture_output=True, text=True)
+        _pc = os.path.join(tempfile.gettempdir(), "_page_check.js"); open(_pc, "w", encoding="utf-8").write("\n".join(re.findall(r"<script>(.*?)</script>", src, re.S)))
+        r = subprocess.run(["node", "--check", _pc], capture_output=True, text=True)
         if r.returncode: print("PAGE SCRIPT SYNTAX ERROR\n" + r.stderr[:600]); return 1
         print("page script OK")
     tmp = tempfile.mkdtemp(prefix="layout_")
@@ -136,8 +136,8 @@ def main():
                         if "All invoices" in label: variants += ["row"]
                         for var in variants:
                             if var == "row":
-                                if not pg.evaluate("document.querySelectorAll('#sr_rows tr').length"): continue
-                                pg.evaluate("document.querySelector('#sr_rows tr td:nth-child(2)').click()"); pg.wait_for_timeout(1800)
+                                if not pg.evaluate("document.querySelectorAll('#sr_rows tr .act').length"): continue
+                                pg.evaluate("document.querySelector('#sr_rows tr .act').closest('tr').children[1].click()"); pg.wait_for_timeout(1800)
                             if var in ("sel", "big"):
                                 pg.evaluate("document.querySelector('#ia_inbox.big') && document.querySelector('#ib_big').click()")
                                 pg.wait_for_timeout(300)
