@@ -1016,6 +1016,15 @@
   "Waiting to read": "Esperando lectura",
   "To check": "Por revisar",
   "Ready": "Listo",
-  "Drop invoices, payment proofs and other documents (PDF or scans) anywhere on this window, or save them from your scanner app into the inbox folder. The program reads each one, guesses what it is and fills in what it finds. Check it, then file.": "Suelte facturas, comprobantes de pago y otros documentos (PDF o escaneos) en cualquier parte de esta ventana, o guárdelos desde su escáner en la carpeta de la bandeja. El programa lee cada uno, adivina qué es y rellena lo que encuentra. Revise y archive."
+  "Drop invoices, payment proofs and other documents (PDF or scans) anywhere on this window, or save them from your scanner app into the inbox folder. The program reads each one, guesses what it is and fills in what it finds. Check it, then file.": "Suelte facturas, comprobantes de pago y otros documentos (PDF o escaneos) en cualquier parte de esta ventana, o guárdelos desde su escáner en la carpeta de la bandeja. El programa lee cada uno, adivina qué es y rellena lo que encuentra. Revise y archive.",
+  "Discard selected": "Descartar la selección",
+  "Enlarge": "Ampliar",
+  "Shrink": "Reducir",
+  "Invoice chosen": "Factura elegida",
+  "Choose the invoice on the right": "Elija la factura a la derecha",
+  "Apply this to all the ticked files?": "¿Aplicar a todos los archivos marcados?",
+  "Move the selected files out of the inbox? They are kept in the _Removed folder.": "¿Sacar los archivos seleccionados de la bandeja? Se guardan en la carpeta _Removed.",
+  "Drop files anywhere on this window, or save them in the inbox folder.": "Suelte los archivos en cualquier parte de esta ventana, o guárdelos en la carpeta de la bandeja.",
+  "Click a line to see the file. Type in the line to correct it. Double click to enlarge.": "Haga clic en una línea para ver el archivo. Escriba en la línea para corregir. Doble clic para ampliar."
  }
 }

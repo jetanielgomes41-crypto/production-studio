@@ -2,6 +2,15 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V2.12.0
+Layout of the whole program, Inbox rebuilt
+- The Invoices group is now called Archive. Inside it: Inbox, All invoices, New invoice, Clients and suppliers, Categories and check, Import.
+- The Inbox is a full screen work area like in Property Investor: the file list fills the width, each line can be corrected directly (type, supplier, date, amount, project), the file and its fields sit on the right, and a bar at the bottom files, discards or applies changes to everything ticked.
+- Complete lines are ticked by themselves. Payment proofs find their invoice by themselves.
+- Enlarge (or double click) shows the file big with the fields beside it. Escape goes back.
+- Document forms use two or three columns on wide screens instead of one long column.
+- The pages use the full width of the screen. Fewer empty areas.
+
 ## V2.11.1
 Inbox layout
 - The Inbox is now one working screen: the file list on the left, and on the right the document type, the fields and the preview side by side. No more scrolling down to reach the fields.

@@ -1016,6 +1016,15 @@
   "Waiting to read": "A aguardar leitura",
   "To check": "A verificar",
   "Ready": "Pronto",
-  "Drop invoices, payment proofs and other documents (PDF or scans) anywhere on this window, or save them from your scanner app into the inbox folder. The program reads each one, guesses what it is and fills in what it finds. Check it, then file.": "Largue faturas, comprovativos de pagamento e outros documentos (PDF ou digitalizações) em qualquer ponto desta janela, ou guarde-os do seu scanner na pasta da caixa de entrada. O programa lê cada um, adivinha o que é e preenche o que encontra. Verifique e depois arquive."
+  "Drop invoices, payment proofs and other documents (PDF or scans) anywhere on this window, or save them from your scanner app into the inbox folder. The program reads each one, guesses what it is and fills in what it finds. Check it, then file.": "Largue faturas, comprovativos de pagamento e outros documentos (PDF ou digitalizações) em qualquer ponto desta janela, ou guarde-os do seu scanner na pasta da caixa de entrada. O programa lê cada um, adivinha o que é e preenche o que encontra. Verifique e depois arquive.",
+  "Discard selected": "Descartar a seleção",
+  "Enlarge": "Ampliar",
+  "Shrink": "Reduzir",
+  "Invoice chosen": "Fatura escolhida",
+  "Choose the invoice on the right": "Escolha a fatura à direita",
+  "Apply this to all the ticked files?": "Aplicar a todos os ficheiros marcados?",
+  "Move the selected files out of the inbox? They are kept in the _Removed folder.": "Tirar os ficheiros selecionados da caixa de entrada? Ficam guardados na pasta _Removed.",
+  "Drop files anywhere on this window, or save them in the inbox folder.": "Largue os ficheiros em qualquer parte desta janela, ou guarde-os na pasta da caixa de entrada.",
+  "Click a line to see the file. Type in the line to correct it. Double click to enlarge.": "Clique numa linha para ver o ficheiro. Escreva na linha para corrigir. Duplo clique para ampliar."
  }
 }

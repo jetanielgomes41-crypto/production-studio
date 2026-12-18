@@ -16,12 +16,12 @@ h1{font:20px "Arial Black",Arial,sans-serif;margin:0;letter-spacing:.5px}
 nav{margin-left:auto;display:flex;gap:2px 6px;flex-wrap:wrap;justify-content:flex-end}
 nav button{background:none;border:0;color:var(--glacier);font:700 13px "Trebuchet MS",Arial,sans-serif;padding:8px 9px;cursor:pointer;border-bottom:2px solid transparent}
 nav button.on{color:var(--white);border-bottom-color:var(--red)}
-main{padding:22px 28px;max-width:2200px;margin:auto}
+main{padding:16px 22px;max-width:none;margin:0}
 .cols{columns:2 540px;column-gap:20px}.cols>*{break-inside:avoid}.cols .span{column-span:all}
 .split{display:grid;grid-template-columns:minmax(0,1fr) minmax(360px,430px);gap:20px;align-items:start}.split .side{position:sticky;top:12px}.split .side .row{grid-template-columns:1fr}
 @media(max-width:1150px){.split{grid-template-columns:1fr}.cols{columns:1}}
 .tab{display:none}.tab.on{display:block}
-.grid{display:grid;grid-template-columns:minmax(520px,640px) 1fr;gap:24px;align-items:start}
+.grid{display:grid;grid-template-columns:minmax(520px,44%) minmax(0,1fr);gap:22px;align-items:start}
 .card{background:var(--panel);border:1px solid var(--shadow);padding:16px 18px;margin-bottom:16px}
 h2{font:700 15px "Trebuchet MS",Arial,sans-serif;margin:0 0 12px;color:var(--white);display:flex;align-items:center;gap:8px}
 h2:before{content:"";width:8px;height:8px;background:var(--red);border-radius:50%}
@@ -65,22 +65,45 @@ a{color:var(--white)}
 button:disabled{opacity:.35;cursor:default}
 button,a.btn,a.ghost{white-space:nowrap}
 #ib_prev{width:100%;height:420px;border:1px solid var(--shadow);background:#222;margin-bottom:10px}
-.ib_fvbar{display:none;margin-bottom:10px}
-#ia_inbox.ibwork .ib_fvbar{display:flex;align-items:center;grid-column:1/-1;margin-bottom:8px}
-#ia_inbox.ibwork #ib_intro .hint{display:none}
-#ia_inbox.ibwork #ib_intro{padding:12px 16px}#ia_inbox.ibwork #ib_intro h2{margin-bottom:8px}
-#ia_inbox.ibwork #ib_grid{grid-template-columns:minmax(430px,530px) minmax(0,1fr)!important;align-items:start}
-#ia_inbox.ibwork #ib_left .tidy th,#ia_inbox.ibwork #ib_left .tidy td{padding-left:6px;padding-right:6px}
-#ia_inbox.ibwork #ib_left th:nth-child(3),#ia_inbox.ibwork #ib_left td:nth-child(3){display:none}
-#ia_inbox.ibwork #ib_form .ib_act{position:sticky;bottom:0;background:var(--panel);padding:12px 0;border-top:1px solid var(--shadow);z-index:2}
-#ia_inbox.ibwork #ib_left table th:nth-child(5),#ia_inbox.ibwork #ib_left td:nth-child(5),#ia_inbox.ibwork #ib_left th:nth-child(6),#ia_inbox.ibwork #ib_left td:nth-child(6){display:none}
-#ia_inbox.ibwork #ib_left td:nth-child(4){max-width:95px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#ia_inbox.ibwork #ib_side{display:grid!important;grid-template-columns:minmax(320px,1fr) minmax(300px,1.1fr);gap:0 18px;align-items:start}
-#ia_inbox.ibwork #ib_kindrow{grid-column:1/-1;margin-bottom:12px}
-#ia_inbox.ibwork #ib_form{grid-column:1;grid-row:3}
-#ia_inbox.ibwork #ib_pvw{grid-column:2;grid-row:3;position:sticky;top:8px}
-#ia_inbox.ibwork #ib_prev{height:calc(100vh / var(--z, 1) - 250px);min-height:460px;margin:0}
-@media (max-width:1250px){ #ia_inbox.ibwork #ib_grid{grid-template-columns:1fr!important} #ia_inbox.ibwork #ib_side{grid-template-columns:1fr} #ia_inbox.ibwork #ib_form,#ia_inbox.ibwork #ib_pvw{grid-column:1;grid-row:auto;position:static}}
+body.ibfull{height:calc(100vh / var(--z, 1));display:flex;flex-direction:column;overflow:hidden}
+body.ibfull main{flex:1;min-height:0;padding:0;max-width:none;margin:0;width:100%;display:flex;flex-direction:column}
+body.ibfull #tab-inbox{flex:1;min-height:0;display:flex;flex-direction:column}
+body.ibfull #ia_inbox{flex:1;min-height:0;display:flex;flex-direction:column}
+.ibtop{display:flex;align-items:center;gap:10px;padding:10px 18px;border-bottom:1px solid #222;flex-wrap:wrap}
+.grow{flex:1}
+.ibstrip{padding:10px 18px 0}.ibstrip .steps{margin-bottom:8px}.ibstrip .chips{margin:0 0 8px}
+.ibmain{flex:1;min-height:0;display:flex;border-top:1px solid #222}
+.ibrows{flex:1;min-width:0;overflow:auto}
+table.ibt{width:100%;border-collapse:collapse;table-layout:fixed}
+.ibt th{position:sticky;top:0;background:#0a0a0a;z-index:3;text-align:left;font-size:12px;color:var(--glacier);padding:8px 8px;border-bottom:1px solid #333;font-weight:700}
+.ibt td{padding:6px 8px;border-bottom:1px solid #1c1c1c;vertical-align:middle;overflow:hidden}
+.ibt th.c1{width:38px}.ibt th.c2{width:158px}.ibt th.c3{width:130px}.ibt th.c4{width:140px}.ibt th.c5{width:104px}.ibt th.c6{width:96px}.ibt th.cf{width:17%}
+.ibt input,.ibt select{padding:5px 7px;font-size:13px;min-width:0}
+.ibt input.warn{border-color:#c00000}
+.ibt td.nm{font-size:13px}.ibt td.nm div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ibt tr{cursor:pointer}.ibt tr.on td{background:#1a0000}.ibt tr.on td:first-child{box-shadow:inset 3px 0 0 var(--red)}.ibt tr.done td{opacity:.5}
+.ibt td.r input{text-align:right}
+#ib_side{flex:0 0 460px;border-left:1px solid #333;display:flex;flex-direction:column;min-height:0;background:var(--panel)}
+.fgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:0 20px;align-items:start}
+.fgrid>*:not(.fld){grid-column:1/-1}.fgrid>.fld.wide{grid-column:1/-1}
+.ib_fvbar{display:flex;align-items:center;gap:8px;padding:8px 14px;border-bottom:1px solid #222}
+#ib_pvw{flex:1 1 30%;min-height:150px;display:flex;flex-direction:column;background:#050505;padding:8px 14px 0}
+#ib_prev{flex:1;width:100%;border:1px solid var(--shadow);background:#222;margin:0 0 8px;min-height:0}
+#ib_info{flex:1 1 70%;min-height:260px;overflow:auto;padding:12px 16px 0;border-top:1px solid #333}
+#ib_info .ib_act{position:sticky;bottom:0;background:var(--panel);padding:10px 0;border-top:1px solid var(--shadow);z-index:2}
+#ia_inbox.ibwork .cn{display:none}
+#ia_inbox.big .ibrows{display:none}
+#ia_inbox.big #ib_side{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 500px;grid-template-rows:auto minmax(0,1fr)}
+#ia_inbox.big .ib_fvbar{grid-column:1/-1}
+#ia_inbox.big #ib_pvw{grid-column:1;grid-row:2;min-height:0}
+#ia_inbox.big #ib_info{grid-column:2;grid-row:2;border-top:0;border-left:1px solid #333}
+.ibfile{display:flex;align-items:center;gap:10px;padding:10px 18px;border-top:2px solid var(--red);background:#000;flex-wrap:wrap}
+.ibfile .ibr b{font-size:22px}
+.ibbulk{display:none;align-items:center;gap:8px;flex-wrap:wrap;order:-1;flex-basis:100%}.ibfile.bulk .ibbulk{display:flex}
+#ib_refresh,#ib_folder{display:none}
+.kinds button{padding:6px 9px;font-size:12px}#ib_info .row{margin-bottom:8px}#ib_info input,#ib_info select{padding:6px 8px}
+.ibbulk input,.ibbulk select{width:170px;padding:6px 8px;font-size:13px}.ibbulk input#ib_every{width:auto}
+@media (max-width:1100px){.ibmain{flex-direction:column}#ib_side{flex:1 1 60%;border-left:0;border-top:1px solid #333}.ibrows{flex:1 1 40%}}
 #ib_rows tr{user-select:none}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
 .chip{background:none;color:var(--white);border:1px solid var(--shadow);font:700 12px "Trebuchet MS",Arial,sans-serif;padding:5px 10px;cursor:pointer;white-space:nowrap}
@@ -212,26 +235,18 @@ header{gap:14px;padding:10px 28px}
 <section id="tab-inbox" class="tab">
  <div class="subnav" style="display:flex;gap:8px;margin-bottom:16px"><button class="ghost on" id="ia_b_inbox" data-t>Inbox</button><button class="ghost" id="ia_b_arch" data-t>Archive</button><button class="ghost" id="ia_b_cats" data-t>Categories and check</button><button class="ghost" id="ia_b_imp" data-t>Import from Invoice Archive</button></div>
  <div id="ia_inbox">
- <div class="card" id="ib_intro"><h2 data-t>Inbox</h2>
-  <p class="hint"><span data-t>Drop invoices, payment proofs and other documents (PDF or scans) anywhere on this window, or save them from your scanner app into the inbox folder. The program reads each one, guesses what it is and fills in what it finds. Check it, then file.</span> <b id="ib_read" style="color:var(--red)"></b></p>
-  <div class="actions"><button class="btn" id="ib_add" data-t>Add files</button><input type="file" id="ib_pick" multiple accept=".pdf,.jpg,.jpeg,.png,.heic,.webp,.tif,.tiff" style="display:none"><button class="ghost" id="ib_tick" data-t>Select the complete ones</button><button class="btn" id="ib_fileready" data-t>File all ready</button><button class="ghost" id="ib_dropfiled" style="display:none" data-t>Discard the ones already filed</button><button class="ghost" id="ib_diag" data-t>Check reading</button><button class="ghost" id="ib_refresh" data-t>Refresh</button><button class="ghost" id="ib_folder" data-t>Open inbox folder</button><span class="msg" id="ib_msg"></span></div>
- </div>
- <div class="grid" id="ib_grid" style="grid-template-columns:minmax(520px,1.15fr) minmax(420px,1fr)">
-  <div id="ib_left">
-   <div class="card selbar" id="ib_bar" style="display:none">
-    <div class="actions" style="justify-content:space-between"><b><span id="ib_nsel">0</span> <span data-t>files selected</span></b><button class="ghost" id="ib_none" data-t>Select none</button></div>
-    <div class="row c3"><div><label data-t>Client or supplier (type to search)</label><input id="ib_bparty" list="dl_all" autocomplete="off"></div><div><label data-t>Category for expenses</label><input id="ib_cat" list="dl_cats" autocomplete="off"></div><div><label data-t>Project (optional)</label><select id="ib_project"></select></div></div>
-    <div class="row c3"><label class="chk"><input type="checkbox" id="ib_every"><span data-t>Everyday cost (not part of a production)</span></label><div><label data-t>Paid</label><select id="ib_bpaid"><option value="" data-t>Keep as it is</option><option value="1" data-t>Yes</option><option value="0" data-t>No</option></select></div><div></div></div>
-    <div class="actions"><button class="btn" id="ib_file_many" data-t>File the selected</button><button class="ghost" id="ib_bapply" data-t>Apply without filing</button><span class="msg" id="ib_bmsg"></span><span class="msg" id="ib_msg2"></span></div>
-   </div>
-   <div class="card"><div class="steps" id="ib_steps"></div><div class="chips" id="ib_groups"></div><div style="overflow-x:auto"><table class="tidy"><thead><tr><th><input type="checkbox" id="ib_all" style="width:auto"></th><th data-t>File</th><th data-t>Type</th><th data-t>Supplier / client</th><th data-t>Date</th><th data-t>Number</th><th class="r" data-t>Amount</th><th></th></tr></thead><tbody id="ib_rows"></tbody></table></div></div>
-   
-  </div>
-  <div>
-   <div class="card" id="ib_side" style="display:none"><div class="actions ib_fvbar"><button class="ghost" id="ib_back" data-t>Back to the list</button><button class="ghost" id="ib_prevf" data-t>Previous</button><button class="ghost" id="ib_nextf" data-t>Next</button><span class="hint" id="ib_pos"></span></div>
+ <div class="ibtop"><button class="btn" id="ib_add" data-t>Add files</button><input type="file" id="ib_pick" multiple accept=".pdf,.jpg,.jpeg,.png,.heic,.webp,.tif,.tiff" style="display:none">
+  <span class="hint" style="margin:0"><span data-t>Drop files anywhere on this window, or save them in the inbox folder.</span> <b id="ib_read" style="color:var(--red)"></b></span><span class="msg" id="ib_msg"></span><span class="grow"></span>
+  <button class="ghost" id="ib_tick" data-t>Select the complete ones</button><button class="ghost" id="ib_dropfiled" style="display:none" data-t>Discard the ones already filed</button><button class="ghost" id="ib_diag" data-t>Check reading</button><button class="ghost" id="ib_refresh" data-t>Refresh</button><button class="ghost" id="ib_folder" data-t>Open inbox folder</button></div>
+ <div class="ibstrip"><div class="steps" id="ib_steps"></div><div class="chips" id="ib_groups"></div></div>
+ <div class="ibmain">
+  <div class="ibrows" id="ib_left"><table class="ibt"><thead><tr><th class="c1"><input type="checkbox" id="ib_all" style="width:auto"></th><th class="cf" data-t>File</th><th class="c2" data-t>Type</th><th class="cp" data-t>Supplier / client</th><th class="c3 cn" data-t>Number</th><th class="c4" data-t>Date</th><th class="c5 r" data-t>Amount</th><th class="c6"></th></tr></thead><tbody id="ib_rows"></tbody></table>
+   <p class="hint" style="padding:10px 12px" data-t>Click a line to see the file. Type in the line to correct it. Double click to enlarge.</p></div>
+  <div id="ib_side" style="display:none">
+   <div class="ib_fvbar"><button class="ghost" id="ib_back" data-t>Back to the list</button><button class="ghost" id="ib_prevf" data-t>Previous</button><button class="ghost" id="ib_nextf" data-t>Next</button><span class="hint" id="ib_pos"></span><span class="grow"></span><button class="ghost" id="ib_big" data-t>Enlarge</button></div>
+   <div id="ib_pvw"><div class="hint" id="ib_prev_name"></div><iframe id="ib_prev" title="Preview"></iframe></div>
+   <div id="ib_info">
     <div id="ib_kindrow"><label data-t>What is this document?</label><div class="kinds" id="ib_kinds"></div></div>
-    <div id="ib_pvw"><div class="hint" id="ib_prev_name"></div>
-    <iframe id="ib_prev" title="Preview"></iframe></div>
     <div id="ib_form">
     
     <div id="ib_f_inv">
@@ -260,6 +275,12 @@ header{gap:14px;padding:10px 28px}
     </div>
    </div>
   </div>
+ </div>
+ <div class="ibfile" id="ib_bar" style="display:none">
+  <span class="ibr"><b id="ib_nready">0</b> / <span id="ib_ntot">0</span> <span data-t>ready</span></span>
+  <span class="ibbulk"><b id="ib_nsel">0</b> <span data-t>files selected</span><input id="ib_bparty" list="dl_all" autocomplete="off" data-ph="Client or supplier (type to search)"><input id="ib_cat" list="dl_cats" autocomplete="off" data-ph="Category for expenses"><select id="ib_project"></select><select id="ib_bpaid"><option value="" data-t>Keep as it is</option><option value="1" data-t>Paid</option><option value="0" data-t>Not paid</option></select><label class="chk"><input type="checkbox" id="ib_every"><span data-t>Everyday cost (not part of a production)</span></label><button class="ghost" id="ib_bapply" data-t>Apply without filing</button><button class="ghost" id="ib_none" data-t>Select none</button></span>
+  <span class="grow"></span><span class="msg" id="ib_bmsg"></span><span class="msg" id="ib_msg2"></span>
+  <button class="ghost" id="ib_discard_many" data-t>Discard selected</button><button class="btn" id="ib_file_many" data-t>File the selected</button><button class="ghost" id="ib_fileready" data-t>File all ready</button>
  </div>
  </div>
  <div id="ia_arch" style="display:none">
@@ -1231,7 +1252,7 @@ function resetField(f, o) {
 }
 
 function renderForm(fields) {
-  const root = el("div"), map = {};
+  const root = el("div", "fgrid"), map = {};
   const refresh = () => {
     const heads = []; let cur = null;
     [...root.children].forEach(ch => { if (ch._head) { cur = {h: ch._head, items: []}; heads.push(cur); } else if (cur) cur.items.push(ch); });
@@ -1264,7 +1285,7 @@ function renderForm(fields) {
     else if (f.t === "tree") o = renderTree(f);
     else if (f.t === "picker") o = renderPicker(f, map);
     else if (f.t === "source") {
-      const wrap = el("div", "fld"), inp = el("input"), dl = el("datalist"); inp.autocomplete = "off"; inp.placeholder = tr("Leave empty for a brand new document, or type a project, client or number");
+      const wrap = el("div", "fld wide"), inp = el("input"), dl = el("datalist"); inp.autocomplete = "off"; inp.placeholder = tr("Leave empty for a brand new document, or type a project, client or number");
       const dlid = "src_dl_" + Math.random().toString(36).slice(2, 8); dl.id = dlid; inp.setAttribute("list", dlid);
       const active = () => PROJECTS.filter(p => p.status === "Open");
       const lastDoc = pid => DOCS.find(d => d.project_id === pid && d.form);       // newest first
@@ -1287,7 +1308,7 @@ function renderForm(fields) {
       wrap.append(el("label", "", esc(tr(f.label))), inp, dl); o = {el: wrap};
     } else {
       const wrap = el("div", "fld"); let inp;
-      if (f.t === "area") { inp = el("textarea"); inp.rows = f.rows || 4; }
+      if (f.t === "area") { inp = el("textarea"); inp.rows = f.rows || 4; wrap.classList.add("wide"); }
       else if (f.t === "select") inp = el("select", "", f.opts.map(x => `<option value="${esc(x)}">${esc(optLabel(x))}</option>`).join(""));
       else if (f.t === "check") { inp = el("input"); inp.type = "checkbox"; }
       else if (f.t === "date") { inp = el("input"); inp.type = "date"; }
@@ -1823,14 +1844,15 @@ $("pi_all").onclick = () => { PIMP.forEach(r => r.include = !r.exists); piDraw()
 $("pi_cancel").onclick = () => { PIMP = []; $("pi_plan").innerHTML = ""; $("pi_go_row").style.display = "none"; $("pi_msg").textContent = ""; };
 $("pi_go").onclick = async () => { const r = await J("/api/parties/import/apply", {rows: PIMP}); $("pi_cancel").onclick(); $("pi_msg").textContent = r.clients + " " + tr("clients and") + " " + r.suppliers + " " + tr("suppliers saved."); await loadMeta(); loadParties(); J("/api/clients").then(c => { clients = c; if (typeof renderClients === "function") renderClients(); }); };
 // --- inbox with automatic reading (V2.2.0)
-let INB = {files: [], sel: "", edit: {}, tick: new Set(), shown: {}, ocr: "ok"};
+let INB = {files: [], sel: "", edit: {}, tick: new Set(), auto: new Set(), shown: {}, ocr: "ok", pf: {}};
 const kb = n => n > 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
 const SRC = {at_qr: "Portuguese tax QR code", es_qr: "Spanish tax QR code", facturx: "Electronic invoice data in the PDF", swiss_qr: "Swiss QR-bill", epc_qr: "SEPA payment QR code", text: "Text of the PDF (check it)", manual: "Not read: fill in by hand"};
 function ibVals(f) {
   const s = f.suggest || {}, e = INB.edit[f.name] || {}, g = (k, d) => e[k] !== undefined ? e[k] : (s[k] !== undefined && s[k] !== "" ? s[k] : d);
   return {direction: g("direction", "expense"), party: g("party", ""), party_tax: g("party_tax", "") || taxOf(g("party", "")), date: g("date", ""), number: g("number", ""), amount: g("amount", ""), currency: g("currency", settings.default_currency || "EUR"),
     vat: g("vat", ""), category: g("category", ""), description: g("description", ""), project_id: g("project_id", ""), atcud: g("atcud", ""), paid: !!g("paid", false),
-    kind: g("kind", (s.kind || "invoice")), record_id: g("record_id", ""), paid_date: g("paid_date", ""), title: g("title", ""), note: g("note", "")};
+    kind: g("kind", (s.kind || "invoice")), record_id: g("record_id", ""), paid_date: g("paid_date", s.kind === "payment" ? (s.date || "") : ""), pamount: g("pamount", s.amount || ""), inv_label: g("inv_label", ""),
+    title: g("title", s.subtype ? tr(s.subtype === "quote" ? "Quote" : "Contract") + (s.party ? " " + s.party : "") : f.name.replace(/\.[^.]+$/, "")), note: g("note", "")};
 }
 const ibDone = v => v.kind === "payment" ? !!(v.record_id && v.paid_date) : v.kind === "project" ? !!v.project_id : !!(v.party && v.date && v.number && v.amount && v.currency);
 const KIND_NAMES = {expense: "Expense invoice", income: "Income invoice", payment: "Payment proof", project: "Project document"};
@@ -1844,19 +1866,61 @@ function ibSteps() {
   $("ib_steps").innerHTML = ""; $("ib_steps").style.display = INB.files.length ? "" : "none";
   defs.forEach(([k, label, n, cls]) => { const b = el("button", (INB.step === k || (!INB.step && k === "all") ? "on " : "") + (cls || "")); b.innerHTML = '<b>' + n + '</b>' + esc(tr(label)); b.onclick = () => { INB.step = k === "all" ? "" : k; ibDrawRows(); }; $("ib_steps").appendChild(b); });
 }
+function ibStatus(f, v) {
+  return f.filed ? '<span style="color:var(--red)">' + esc(tr("Already filed")) + '</span>' : !f.suggest ? '<span class="hint">' + esc(tr("Reading...")) + '</span>' : ibDone(v) ? '<span style="color:#00B050">' + esc(tr("Complete")) + '</span>' : f.suggest && !f.suggest.readable ? '<span style="color:var(--red)">' + esc(tr("Not readable")) + '</span>' : '<span style="color:#e0a000">' + esc(tr("Check")) + '</span>';
+}
+function ibSet(f, key, val, tr_) {
+  (INB.edit[f.name] = INB.edit[f.name] || {})[key] = val; ibDraftSave(); ibRowUpdate(f, tr_);
+}
+function ibRowUpdate(f, tr_) {
+  const v = ibVals(f), k = kindOf(v);
+  if (tr_) { const c = tr_.querySelector(".c6"); if (c) c.innerHTML = ibStatus(f, v);
+    [["party", v.kind === "invoice" ? !v.party : v.kind === "payment" ? !v.record_id : !v.project_id], ["number", v.kind === "invoice" && !v.number], ["date", (v.kind === "invoice" && !v.date) || (v.kind === "payment" && !v.paid_date)], ["amount", v.kind !== "project" && !(v.kind === "payment" ? v.pamount : v.amount)]].forEach(([n, bad]) => { const e = tr_.querySelector(".i_" + n); if (e) e.classList.toggle("warn", !!bad && !!f.suggest); }); }
+  if (!f.filed && ibDone(v) && !INB.auto.has(f.name)) { INB.auto.add(f.name); INB.tick.add(f.name); if (tr_) { const cb = tr_.querySelector("input.ck"); if (cb) cb.checked = true; } }
+  if (f.name === INB.sel) ibFillForm(f, v, true);
+  ibBar(); ibSteps();
+}
+function ibKindSet(f, k) {
+  const e = INB.edit[f.name] = INB.edit[f.name] || {};
+  if (k === "expense" || k === "income") { e.kind = "invoice"; e.direction = k; } else e.kind = k;
+  ibDraftSave();
+}
 function ibDrawRows() {
+  const act = document.activeElement;
+  if (act && act.closest && act.closest("#ib_rows")) { INB.redraw = true; ibBar(); ibSteps(); return; }
+  INB.redraw = false;
   const shownFiles = INB.files.filter(f => !INB.step || ibState(f) === INB.step);
-  $("ib_rows").innerHTML = shownFiles.length ? "" : '<tr><td colspan="8" class="hint">' + esc(tr("The inbox is empty. New files appear here by themselves.")) + '</td></tr>';
+  const body = $("ib_rows"), top = body.parentNode.parentNode.scrollTop; body.innerHTML = "";
+  if (!shownFiles.length) { body.innerHTML = '<tr><td colspan="8" class="hint" style="padding:30px;text-align:center">' + esc(tr("The inbox is empty. New files appear here by themselves.")) + '</td></tr>'; }
   shownFiles.forEach(f => {
-    const v = ibVals(f), row = el("tr"); row.style.cursor = "pointer"; if (f.name === INB.sel) row.style.background = "#1a0000";
-    row.innerHTML = '<td></td><td>' + esc(f.name) + '<div class="hint">' + kb(f.size) + '</div></td><td>' + esc(tr(KIND_NAMES[kindOf(v)])) + '</td><td>' + esc(v.kind === "project" ? (v.title || "") : v.party) + '</td><td>' + esc(fmtD(v.date)) + '</td><td>' + esc(v.number) + '</td><td class="r">' + (v.amount ? esc(v.currency + " " + v.amount) : "") + '</td><td></td>';
-    const cb = el("input"); cb.type = "checkbox"; cb.style.width = "auto"; cb.checked = INB.tick.has(f.name); cb.onclick = e => e.stopPropagation(); cb.onchange = () => { cb.checked ? INB.tick.add(f.name) : INB.tick.delete(f.name); ibBar(); };
-    row.children[0].appendChild(cb);
-    row.children[7].innerHTML = f.filed ? '<span style="color:var(--red)">' + esc(tr("Already filed")) + '</span>' : !f.suggest ? '<span class="hint">' + esc(tr("Reading...")) + '</span>' : ibDone(v) ? '<span style="color:#00B050">' + esc(tr("Complete")) + '</span>' : f.suggest && !f.suggest.readable ? '<span style="color:var(--red)">' + esc(tr("Not readable")) + '</span>' : '<span style="color:#e0a000">' + esc(tr("Check")) + '</span>';
-    row.onclick = () => ibSelect(f.name); row.ondblclick = e => { if (e.target.closest('input,button')) return; ibSelect(f.name); ibFocus(true); };
-    $("ib_rows").appendChild(row);
+    const v = ibVals(f), k = kindOf(v), row = el("tr"); row.dataset.n = f.name; if (f.name === INB.sel) row.className = "on"; if (f.filed) row.classList.add("done");
+    const td = (cls, node) => { const c = el("td", cls); if (node !== undefined) { typeof node === "string" ? c.innerHTML = node : c.appendChild(node); } row.appendChild(c); return c; };
+    const cb = el("input", "ck"); cb.type = "checkbox"; cb.style.width = "auto"; cb.checked = INB.tick.has(f.name); cb.onclick = e => e.stopPropagation(); cb.onchange = () => { cb.checked ? INB.tick.add(f.name) : INB.tick.delete(f.name); INB.auto.add(f.name); ibBar(); };
+    td("c1", cb); td("nm", '<div>' + esc(f.name) + '</div><div class="hint">' + kb(f.size) + '</div>');
+    const ks = el("select"); [["expense", "Expense invoice"], ["income", "Income invoice"], ["payment", "Payment proof"], ["project", "Project document"]].forEach(([id, label]) => { const o = el("option"); o.value = id; o.textContent = tr(label); ks.appendChild(o); }); ks.value = k;
+    ks.onchange = () => { const list = INB.tick.has(f.name) && INB.tick.size > 1 && confirm(tr("Apply this to all the ticked files?") + " (" + INB.tick.size + ")") ? INB.files.filter(x => INB.tick.has(x.name)) : [f];
+      list.forEach(x => ibKindSet(x, ks.value)); ks.blur(); INB.sel = f.name; ibSelect(f.name, true); };
+    td("c2", ks);
+    const inp = (cls, val, type, key, extra) => { const i = el("input", "i_" + cls + (extra || "")); if (type) i.type = type; i.value = val || ""; i.oninput = () => ibSet(f, key, i.value, row); return i; };
+    if (v.kind === "invoice") {
+      const pi = inp("party", v.party, "", "party"); pi.setAttribute("list", "dl_all"); pi.autocomplete = "off"; pi.title = v.party_tax || ""; td("cp", pi);
+      td("cn", inp("number", v.number, "", "number")); td("c4", inp("date", v.date, "date", "date")); const am = inp("amount", v.amount, "", "amount"); am.inputMode = "decimal"; am.title = v.currency; am.placeholder = v.currency; td("c5 r", am);
+    } else if (v.kind === "payment") {
+      td("cp", '<span class="hint">' + esc(v.record_id ? (v.inv_label || tr("Invoice chosen")) : tr("Choose the invoice on the right")) + '</span>'); td("cn", ""); td("c4", inp("date", v.paid_date, "date", "paid_date"));
+      const am = inp("amount", v.pamount, "", "pamount"); am.inputMode = "decimal"; td("c5 r", am);
+    } else {
+      const ps = el("select", "i_party"); ps.innerHTML = projOptions(tr("Choose a project")); ps.value = v.project_id || ""; ps.onchange = () => ibSet(f, "project_id", ps.value, row); td("cp", ps);
+      td("cn", inp("number", v.title, "", "title")); td("c4", ""); td("c5", "");
+    }
+    td("c6", ibStatus(f, v));
+    row.onclick = e => { if (e.target.closest("input,select,button")) return; ibSelect(f.name, true); };
+    row.ondblclick = e => { if (e.target.closest("input,select,button")) return; ibSelect(f.name, true); ibFocus(true); };
+    row.addEventListener("focusin", () => { if (INB.sel !== f.name) ibSelect(f.name, true, true); });
+    body.appendChild(row);
+    if (f.suggest && !f.filed && ibDone(v) && !INB.auto.has(f.name)) { INB.auto.add(f.name); INB.tick.add(f.name); cb.checked = true; }
+    ibRowUpdate(f, row);
   });
-  ibBar(); ibGroups(); ibSteps();
+  body.parentNode.parentNode.scrollTop = top; ibBar(); ibGroups(); ibSteps();
 }
 function ibKey(f) { const v = ibVals(f); const t = String(v.party_tax || "").replace(/^PT/, ""); return t ? "T" + t : (v.party ? "N" + v.party.trim().toLowerCase() : ""); }
 function ibGroups() {
@@ -1871,41 +1935,50 @@ function ibGroups() {
   $("ib_dropfiled").style.display = nf ? "" : "none"; $("ib_dropfiled").textContent = tr("Discard the ones already filed") + " (" + nf + ")";
   $("ib_fileready").disabled = !nr; $("ib_fileready").textContent = tr("File all ready") + (nr ? " (" + nr + ")" : "");
 }
-function ibSelect(name, keepPreview) {
+function ibFillForm(f, v, soft) {
+  const act = document.activeElement, put = (id, val) => { const e = $(id); if (e && e !== act) e.value = val; };
+  put("ib_dir", v.direction); put("ib_date", v.date); put("ib_party", v.party); put("ib_tax", v.party_tax); put("ib_number", v.number); put("ib_amount", v.amount);
+  put("ib_atcud", v.atcud); if ($("ib_paid") !== act) $("ib_paid").checked = v.paid;
+  put("ib_cur", v.currency); put("ib_vat", v.vat); put("ib_fcat", v.category); put("ib_desc", v.description);
+  if (!soft) put("ib_fproject", v.project_id || $("ib_project").value);
+  $("ib_party_l").textContent = tr(v.direction === "income" ? "Client" : "Supplier");
+  $("ib_lookup").style.display = v.party_tax && !v.party ? "" : "none";
+}
+function ibSelect(name, keepPreview, noRows) {
   INB.sel = name || ""; const f = ibCurrent(); if (f && f.suggest) INB.shown[f.name] = true; $("ib_side").style.display = f ? "" : "none"; $("ia_inbox").classList.toggle("ibwork", !!f);
-  if (!f) { $("ib_prev").removeAttribute("src"); ibFocus(false); ibDrawRows(); return; }
+  if (!f) { $("ib_prev").removeAttribute("src"); $("ia_inbox").classList.remove("big"); ibDrawRows(); return; }
   const v = ibVals(f);
   if (!keepPreview || !$("ib_prev").src.endsWith(encodeURIComponent(f.name))) $("ib_prev").src = "/inbox-file/" + encodeURIComponent(f.name); $("ib_prev_name").textContent = f.name;
-  $("ib_dir").value = v.direction; $("ib_date").value = v.date; $("ib_party").value = v.party; $("ib_tax").value = v.party_tax; $("ib_number").value = v.number; $("ib_amount").value = v.amount;
-  $("ib_atcud").value = v.atcud; $("ib_paid").checked = v.paid; $("ib_filed").textContent = f.filed ? tr("This file is already in the archive:") + " " + f.filed.party + ", " + fmtD(f.filed.date) : "";
-  $("ib_cur").value = v.currency; $("ib_vat").value = v.vat; $("ib_fcat").value = v.category; $("ib_fproject").value = v.project_id || $("ib_project").value; $("ib_desc").value = v.description;
-  $("ib_party_l").textContent = tr(v.direction === "income" ? "Client" : "Supplier");
+  ibFillForm(f, v);
+  $("ib_dir").parentNode.style.display = "none";
+  $("ib_filed").textContent = f.filed ? tr("This file is already in the archive:") + " " + f.filed.party + ", " + fmtD(f.filed.date) : "";
   $("ib_src").textContent = f.suggest ? tr(SRC[f.suggest.source] || SRC.manual) + (f.suggest.cancelled ? "  |  " + tr("This document is marked as cancelled.") : "") : tr("Reading...");
-  $("ib_lookup").style.display = v.party_tax && !v.party ? "" : "none";
-  ibKindUI(f, v);
-  ibDrawRows();
+  ibKindUI(f, v); ibPos();
+  if (noRows) $("ib_rows").querySelectorAll("tr").forEach(r => r.classList.toggle("on", r.dataset.n === f.name)); else ibDrawRows();
 }
 function ibKindUI(f, v) {
   $("ib_kinds").innerHTML = ""; [["expense", "Expense invoice"], ["income", "Income invoice"], ["payment", "Payment proof"], ["project", "Project document"]].forEach(([k, label]) => {
-    const b = el("button", kindOf(v) === k ? "on" : ""); b.textContent = tr(label); b.onclick = () => { const e = INB.edit[f.name] = INB.edit[f.name] || {};
-      if (k === "expense" || k === "income") { e.kind = "invoice"; e.direction = k; } else e.kind = k; ibDraftSave(); ibSelect(f.name, true); }; $("ib_kinds").appendChild(b); });
+    const b = el("button", kindOf(v) === k ? "on" : ""); b.textContent = tr(label); b.onclick = () => { ibKindSet(f, k); ibSelect(f.name, true); }; $("ib_kinds").appendChild(b); });
   $("ib_f_inv").style.display = v.kind === "invoice" ? "" : "none"; $("ib_f_pay").style.display = v.kind === "payment" ? "" : "none"; $("ib_f_prj").style.display = v.kind === "project" ? "" : "none";
   $("ib_file_one").style.display = v.kind === "invoice" ? "" : "none"; $("ib_pay_go").style.display = v.kind === "payment" ? "" : "none"; $("ib_pj_go").style.display = v.kind === "project" ? "" : "none";
   if (v.kind === "payment") ibPayFill(f, v);
   if (v.kind === "project") { $("ib_pjproject").innerHTML = projOptions(tr("Choose a project")); $("ib_pjproject").value = v.project_id || ""; $("ib_pjtitle").value = v.title || (f.suggest && f.suggest.subtype ? tr(f.suggest.subtype === "quote" ? "Quote" : "Contract") + " " + (v.party || "") : f.name.replace(/\.[^.]+$/, "")); }
 }
 async function ibPayFill(f, v) {
-  $("ib_pdate").value = v.paid_date || (f.suggest && f.suggest.date) || ""; $("ib_pamount").value = INB.edit[f.name] && INB.edit[f.name].pamount !== undefined ? INB.edit[f.name].pamount : (f.suggest && f.suggest.amount) || "";
-  const list = await J("/api/payment-candidates?amount=" + encodeURIComponent($("ib_pamount").value) + "&party=" + encodeURIComponent(v.party || "") + "&date=" + encodeURIComponent($("ib_pdate").value));
-  $("ib_pinv").innerHTML = '<option value="">' + esc(tr("Choose the invoice")) + '</option>' + list.map(r => '<option value="' + r.id + '">' + esc(fmtD(r.date) + "  " + r.party + "  " + (r.number || "") + "  " + r.currency + " " + r.amount + (r.paid ? "  (" + tr("paid") + ")" : "")) + '</option>').join("");
-  const cur = v.record_id || (list.length && list[0].score >= 6 ? list[0].id : ""); $("ib_pinv").value = cur; if (cur && !v.record_id) { (INB.edit[f.name] = INB.edit[f.name] || {}).record_id = cur; ibDrawRows(); }
+  const mine = () => f.name === INB.sel, E = INB.edit[f.name] || {};
+  const amt = E.pamount !== undefined ? E.pamount : (mine() && $("ib_pamount").value) || (f.suggest && f.suggest.amount) || "", pd = v.paid_date || (f.suggest && f.suggest.date) || "";
+  if (mine()) { $("ib_pdate").value = pd; $("ib_pamount").value = amt; }
+  const list = await J("/api/payment-candidates?amount=" + encodeURIComponent(amt) + "&party=" + encodeURIComponent(v.party || "") + "&date=" + encodeURIComponent(pd));
+  const cur = v.record_id || (list.length && list[0].score >= 6 ? list[0].id : "");
+  if (mine()) { $("ib_pinv").innerHTML = '<option value="">' + esc(tr("Choose the invoice")) + '</option>' + list.map(r => '<option value="' + r.id + '">' + esc(fmtD(r.date) + "  " + r.party + "  " + (r.number || "") + "  " + r.currency + " " + r.amount + (r.paid ? "  (" + tr("paid") + ")" : "")) + '</option>').join(""); $("ib_pinv").value = cur; }
+  if (cur && !v.record_id) { const hit = list.find(r => String(r.id) === String(cur)), e = INB.edit[f.name] = INB.edit[f.name] || {}; e.record_id = cur; e.inv_label = hit ? hit.party + " " + (hit.number || "") : ""; ibDraftSave(); ibDrawRows(); }
 }
 
-function ibFocus(on) { ibPos(); }
+function ibFocus(on) { $("ia_inbox").classList.toggle("big", !!on); $("ib_big").textContent = tr(on ? "Shrink" : "Enlarge"); ibPos(); }
 function ibPos() { const i = INB.files.findIndex(f => f.name === INB.sel); $("ib_pos").textContent = i >= 0 ? (i + 1) + " / " + INB.files.length : ""; }
 function ibStep(d) { const i = INB.files.findIndex(f => f.name === INB.sel), n = INB.files[i + d]; if (n) { ibSelect(n.name); ibPos(); } }
-$("ib_back").onclick = () => ibSelect(""); $("ib_prevf").onclick = () => ibStep(-1); $("ib_nextf").onclick = () => ibStep(1);
-document.addEventListener("keydown", e => { if (e.key === "Escape" && $("ia_inbox").classList.contains("ibwork")) ibSelect(""); });
+$("ib_back").onclick = () => $("ia_inbox").classList.contains("big") ? ibFocus(false) : ibSelect(""); $("ib_big").onclick = () => ibFocus(!$("ia_inbox").classList.contains("big")); $("ib_prevf").onclick = () => ibStep(-1); $("ib_nextf").onclick = () => ibStep(1);
+document.addEventListener("keydown", e => { if (e.key === "Escape" && $("ia_inbox").classList.contains("ibwork")) { if ($("ia_inbox").classList.contains("big")) ibFocus(false); else ibSelect(""); } });
 const IBMAP = {ib_atcud: "atcud", ib_dir: "direction", ib_date: "date", ib_party: "party", ib_tax: "party_tax", ib_number: "number", ib_amount: "amount", ib_cur: "currency", ib_vat: "vat", ib_fcat: "category", ib_fproject: "project_id", ib_desc: "description"};
 Object.keys(IBMAP).forEach(id => { $(id).addEventListener("input", () => { const f = ibCurrent(); if (!f) return; (INB.edit[f.name] = INB.edit[f.name] || {})[IBMAP[id]] = id === "ib_cur" ? $(id).value.toUpperCase() : $(id).value;
   if (id === "ib_dir") $("ib_party_l").textContent = tr($(id).value === "income" ? "Client" : "Supplier"); ibDrawRows(); }); });
@@ -1925,7 +1998,10 @@ async function loadInbox(pickNext, refresh) {
   if (f && f.suggest && !INB.shown[f.name] && !INB.edit[f.name]) { INB.shown[f.name] = true; ibSelect(INB.sel, true); } else ibDrawRows();
   if (!INB.sel && INB.files.length && pickNext !== false) ibSelect(INB.files[0].name);
   if (!INB.files.length) ibSelect("");
+  INB.files.forEach(f => { const v = ibVals(f); if (f.suggest && v.kind === "payment" && !v.record_id && !INB.pf[f.name]) { INB.pf[f.name] = 1; ibPayFill(f, v).catch(() => {}); } });
 }
+function ibFit() { const on = $("tab-inbox").classList.contains("on") && $("ia_inbox").style.display !== "none"; document.body.classList.toggle("ibfull", on); }
+setInterval(ibFit, 300); window.addEventListener("resize", ibFit);
 $("ib_refresh").onclick = () => loadInbox(undefined, true);
 $("ib_folder").onclick = () => openFile(null, "inbox");
 $("ib_add").onclick = () => $("ib_pick").click();
@@ -1963,7 +2039,7 @@ $("ib_file_one").onclick = async () => {
 };
 $("ib_pdate").onchange = () => { const f = ibCurrent(); if (f) { (INB.edit[f.name] = INB.edit[f.name] || {}).paid_date = $("ib_pdate").value; ibDraftSave(); ibDrawRows(); } };
 $("ib_pamount").onchange = () => { const f = ibCurrent(); if (f) { (INB.edit[f.name] = INB.edit[f.name] || {}).pamount = $("ib_pamount").value; ibPayFill(f, ibVals(f)); } };
-$("ib_pinv").onchange = () => { const f = ibCurrent(); if (f) { (INB.edit[f.name] = INB.edit[f.name] || {}).record_id = $("ib_pinv").value; ibDraftSave(); ibDrawRows(); } };
+$("ib_pinv").onchange = () => { const f = ibCurrent(); if (f) { const e = INB.edit[f.name] = INB.edit[f.name] || {}; e.record_id = $("ib_pinv").value; const o = $("ib_pinv").selectedOptions[0]; e.inv_label = o && o.value ? o.textContent.replace(/^\S+\s+/, "").replace(/\s+\S+ [\d.,]+.*$/, "") : ""; ibDraftSave(); ibDrawRows(); } };
 $("ib_pjproject").onchange = () => { const f = ibCurrent(); if (f) { (INB.edit[f.name] = INB.edit[f.name] || {}).project_id = $("ib_pjproject").value; ibDraftSave(); ibDrawRows(); } };
 $("ib_pjtitle").oninput = () => { const f = ibCurrent(); if (f) (INB.edit[f.name] = INB.edit[f.name] || {}).title = $("ib_pjtitle").value; };
 $("ib_pjnote").oninput = () => { const f = ibCurrent(); if (f) (INB.edit[f.name] = INB.edit[f.name] || {}).note = $("ib_pjnote").value; };
@@ -1981,22 +2057,39 @@ $("ib_discard").onclick = async () => {
   const f = ibCurrent(); if (!f || !confirm(tr("Move this file out of the inbox? It is kept in the _Removed folder."))) return;
   await J("/api/inbox/discard", {file: f.name}); await ibAfter([f.name], []);
 };
-function ibBar() { const n = INB.tick.size; $("ib_bar").style.display = n ? "" : "none"; $("ib_nsel").textContent = n; $("ib_all").checked = n > 0 && n === INB.files.length; }
-$("ib_tick").onclick = () => { INB.tick = new Set(INB.files.filter(f => ibVals(f).kind === "invoice" && ibDone(ibVals(f))).map(f => f.name)); ibDrawRows(); };
+function ibBar() {
+  const n = INB.tick.size, tot = INB.files.length;
+  $("ib_bar").style.display = tot ? "" : "none"; $("ib_bar").classList.toggle("bulk", n > 0); $("ib_nsel").textContent = n; $("ib_ntot").textContent = tot;
+  $("ib_nready").textContent = INB.files.filter(f => !f.filed && ibDone(ibVals(f))).length; $("ib_all").checked = n > 0 && n === tot;
+  $("ib_file_many").disabled = !n; $("ib_discard_many").disabled = !n; $("ib_file_many").textContent = tr("File the selected") + (n ? " (" + n + ")" : "");
+}
+$("ib_tick").onclick = () => { INB.tick = new Set(INB.files.filter(f => !f.filed && ibDone(ibVals(f))).map(f => f.name)); ibDrawRows(); };
 $("ib_all").onchange = () => { INB.tick = $("ib_all").checked ? new Set(INB.files.map(f => f.name)) : new Set(); ibDrawRows(); };
 $("ib_none").onclick = () => { INB.tick = new Set(); ibDrawRows(); };
 function ibApplyBar() { const nm = $("ib_bparty").value.trim(), cat = $("ib_cat").value.trim(), pj = $("ib_project").value;
   INB.files.filter(f => INB.tick.has(f.name)).forEach(f => { const e = INB.edit[f.name] = INB.edit[f.name] || {}; if (nm) e.party = nm; if (cat) e.category = cat; if (pj) e.project_id = pj; if ($("ib_bpaid").value) e.paid = $("ib_bpaid").value === "1"; }); ibDraftSave(); }
 $("ib_file_many").onclick = async () => {
-  ibApplyBar(); const sel = INB.files.filter(f => INB.tick.has(f.name) && ibVals(f).kind === "invoice"); if (!sel.length) { $("ib_msg2").className = "msg err"; $("ib_msg2").textContent = tr("Select the files to file first."); return; }
-  const bad = sel.filter(f => !ibDone(ibVals(f))); if (bad.length) { $("ib_msg2").className = "msg err"; $("ib_msg2").textContent = tr("Some ticked files are incomplete:") + " " + bad.map(f => f.name).join(", "); return; }
+  ibApplyBar(); const msg = (c, t) => { $("ib_msg2").className = "msg" + (c ? " err" : ""); $("ib_msg2").textContent = t; };
+  const sel = INB.files.filter(f => INB.tick.has(f.name) && !f.filed); if (!sel.length) { msg(1, tr("Select the files to file first.")); return; }
+  const bad = sel.filter(f => !ibDone(ibVals(f))); if (bad.length) { msg(1, tr("Some ticked files are incomplete:") + " " + bad.map(f => f.name).join(", ")); return; }
   const pid = $("ib_project").value; if (pid && !confirmProject(pid)) return;
-  const items = sel.map(f => { const it = ibItem(f); if (!it.project_id) it.project_id = pid; return it; });
-  const r = await J("/api/inbox/file-many", {items, category: $("ib_cat").value, everyday: $("ib_every").checked});
-  if (r.error) { $("ib_msg2").className = "msg err"; $("ib_msg2").textContent = r.error; return; }
-  $("ib_msg2").className = r.failed.length ? "msg err" : "msg";
-  $("ib_msg2").textContent = r.done.length + " " + tr("filed") + (r.failed.length ? "  |  " + r.failed.map(x => x.file + ": " + tr(x.error)).join("  |  ") : "");
-  await ibAfter(r.done, r.failed);
+  const done = [], failed = [];
+  const inv = sel.filter(f => ibVals(f).kind === "invoice");
+  if (inv.length) {
+    const items = inv.map(f => { const it = ibItem(f); if (!it.project_id) it.project_id = pid; return it; });
+    const r = await J("/api/inbox/file-many", {items, category: $("ib_cat").value, everyday: $("ib_every").checked});
+    if (r.error) { msg(1, r.error); return; } done.push(...r.done); failed.push(...r.failed);
+  }
+  for (const f of sel) { const v = ibVals(f);
+    if (v.kind === "payment") { const r = await J("/api/inbox/payment", {file: f.name, record_id: v.record_id, paid_date: v.paid_date, mark_paid: true}); r.error ? failed.push({file: f.name, error: r.error}) : done.push(f.name); }
+    if (v.kind === "project") { const r = await J("/api/inbox/projectdoc", {file: f.name, project_id: v.project_id, title: v.title, note: v.note}); r.error ? failed.push({file: f.name, error: r.error}) : done.push(f.name); } }
+  msg(failed.length, done.length + " " + tr("filed") + (failed.length ? "  |  " + failed.map(x => x.file + ": " + tr(x.error)).join("  |  ") : ""));
+  await ibAfter(done, failed);
+};
+$("ib_discard_many").onclick = async () => {
+  const sel = INB.files.filter(f => INB.tick.has(f.name)); if (!sel.length || !confirm(tr("Move the selected files out of the inbox? They are kept in the _Removed folder.") + " (" + sel.length + ")")) return;
+  for (const f of sel) await J("/api/inbox/discard", {file: f.name});
+  await ibAfter(sel.map(f => f.name), []);
 };
 
 $("ib_diag").onclick = async () => {
@@ -2097,7 +2190,7 @@ $("ar_date").value = iso(new Date());
 const GROUPS = [
   {id: "projects", label: "Projects", subs: [], go: {tab: "projects"}},
   {id: "docs", label: "Documents", subs: [["Proposal", {tab: "doc", type: "PROP"}], ["Call sheet", {tab: "doc", type: "CLSHT"}], ["Shotlist", {tab: "doc", type: "SHTLST"}], ["Report", {tab: "doc", type: "PRPT"}], ["Release", {tab: "doc", type: "RLS"}], ["Agreement", {tab: "doc", type: "LSA"}], ["Audio", {tab: "doc", type: "AUD"}]]},
-  {id: "money", label: "Invoices", badge: true, subs: [["Inbox", {tab: "inbox", view: "inbox"}, true], ["Archive", {tab: "inbox", view: "arch"}], ["New invoice", {tab: "new"}], ["Clients and suppliers", {tab: "settings", view: "clients"}], ["Categories and check", {tab: "inbox", view: "cats"}], ["Import from Invoice Archive", {tab: "inbox", view: "imp"}]]},
+  {id: "money", label: "Archive", badge: true, subs: [["Inbox", {tab: "inbox", view: "inbox"}, true], ["All invoices", {tab: "inbox", view: "arch"}], ["New invoice", {tab: "new"}], ["Clients and suppliers", {tab: "settings", view: "clients"}], ["Categories and check", {tab: "inbox", view: "cats"}], ["Import from Invoice Archive", {tab: "inbox", view: "imp"}]]},
   {id: "taxes", label: "Taxes", subs: [], go: {tab: "taxes"}},
   {id: "settings", label: "Settings", subs: [["Settings", {tab: "settings", view: "main"}], ["Price list", {tab: "settings", view: "price"}], ["Storage", {tab: "settings", view: "storage"}], ["Help", {tab: "settings", view: "help"}]]}
 ];

@@ -1016,6 +1016,15 @@
   "Waiting to read": "À lire",
   "To check": "À vérifier",
   "Ready": "Prêt",
-  "Drop invoices, payment proofs and other documents (PDF or scans) anywhere on this window, or save them from your scanner app into the inbox folder. The program reads each one, guesses what it is and fills in what it finds. Check it, then file.": "Déposez factures, preuves de paiement et autres documents (PDF ou scans) n'importe où dans cette fenêtre, ou enregistrez-les depuis votre scanner dans le dossier de la boîte de réception. Le programme lit chacun, devine ce que c'est et remplit ce qu'il trouve. Vérifiez, puis classez."
+  "Drop invoices, payment proofs and other documents (PDF or scans) anywhere on this window, or save them from your scanner app into the inbox folder. The program reads each one, guesses what it is and fills in what it finds. Check it, then file.": "Déposez factures, preuves de paiement et autres documents (PDF ou scans) n'importe où dans cette fenêtre, ou enregistrez-les depuis votre scanner dans le dossier de la boîte de réception. Le programme lit chacun, devine ce que c'est et remplit ce qu'il trouve. Vérifiez, puis classez.",
+  "Discard selected": "Écarter la sélection",
+  "Enlarge": "Agrandir",
+  "Shrink": "Réduire",
+  "Invoice chosen": "Facture choisie",
+  "Choose the invoice on the right": "Choisissez la facture à droite",
+  "Apply this to all the ticked files?": "Appliquer à tous les fichiers cochés ?",
+  "Move the selected files out of the inbox? They are kept in the _Removed folder.": "Sortir les fichiers sélectionnés de la boîte d'entrée ? Ils sont conservés dans le dossier _Removed.",
+  "Drop files anywhere on this window, or save them in the inbox folder.": "Déposez les fichiers n'importe où dans cette fenêtre, ou enregistrez-les dans le dossier de la boîte d'entrée.",
+  "Click a line to see the file. Type in the line to correct it. Double click to enlarge.": "Cliquez sur une ligne pour voir le fichier. Tapez dans la ligne pour corriger. Double-clic pour agrandir."
  }
 }
