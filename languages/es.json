@@ -1025,6 +1025,10 @@
   "Apply this to all the ticked files?": "¿Aplicar a todos los archivos marcados?",
   "Move the selected files out of the inbox? They are kept in the _Removed folder.": "¿Sacar los archivos seleccionados de la bandeja? Se guardan en la carpeta _Removed.",
   "Drop files anywhere on this window, or save them in the inbox folder.": "Suelte los archivos en cualquier parte de esta ventana, o guárdelos en la carpeta de la bandeja.",
-  "Click a line to see the file. Type in the line to correct it. Double click to enlarge.": "Haga clic en una línea para ver el archivo. Escriba en la línea para corregir. Doble clic para ampliar."
+  "Click a line to see the file. Type in the line to correct it. Double click to enlarge.": "Haga clic en una línea para ver el archivo. Escriba en la línea para corregir. Doble clic para ampliar.",
+  "Select all": "Seleccionar todo",
+  "Whole page": "Página completa",
+  "Nothing to identify.": "Nada que identificar.",
+  "Drop files anywhere on the window. What the program can read is filled in; the rest shows here.": "Suelte archivos en cualquier parte de la ventana. Lo que el programa sabe leer se rellena; el resto aparece aquí."
  }
 }

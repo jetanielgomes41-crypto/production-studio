@@ -64,46 +64,44 @@ a{color:var(--white)}
 .treepre{background:#000;border:1px solid var(--shadow);color:#39ff14;font:13px 'Courier New',monospace;padding:10px;margin:0 0 8px;white-space:pre}
 button:disabled{opacity:.35;cursor:default}
 button,a.btn,a.ghost{white-space:nowrap}
-#ib_prev{width:100%;height:420px;border:1px solid var(--shadow);background:#222;margin-bottom:10px}
 body.ibfull{height:calc(100vh / var(--z, 1));display:flex;flex-direction:column;overflow:hidden}
 body.ibfull main{flex:1;min-height:0;padding:0;max-width:none;margin:0;width:100%;display:flex;flex-direction:column}
 body.ibfull #tab-inbox{flex:1;min-height:0;display:flex;flex-direction:column}
 body.ibfull #ia_inbox{flex:1;min-height:0;display:flex;flex-direction:column}
 .ibtop{display:flex;align-items:center;gap:10px;padding:10px 18px;border-bottom:1px solid #222;flex-wrap:wrap}
 .grow{flex:1}
-.ibstrip{padding:10px 18px 0}.ibstrip .steps{margin-bottom:8px}.ibstrip .chips{margin:0 0 8px}
-.ibmain{flex:1;min-height:0;display:flex;border-top:1px solid #222}
-.ibrows{flex:1;min-width:0;overflow:auto}
-table.ibt{width:100%;border-collapse:collapse;table-layout:fixed}
-.ibt th{position:sticky;top:0;background:#0a0a0a;z-index:3;text-align:left;font-size:12px;color:var(--glacier);padding:8px 8px;border-bottom:1px solid #333;font-weight:700}
-.ibt td{padding:6px 8px;border-bottom:1px solid #1c1c1c;vertical-align:middle;overflow:hidden}
-.ibt th.c1{width:38px}.ibt th.c2{width:158px}.ibt th.c3{width:130px}.ibt th.c4{width:140px}.ibt th.c5{width:104px}.ibt th.c6{width:96px}.ibt th.cf{width:17%}
-.ibt input,.ibt select{padding:5px 7px;font-size:13px;min-width:0}
-.ibt input.warn{border-color:#c00000}
-.ibt td.nm{font-size:13px}.ibt td.nm div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ibt tr{cursor:pointer}.ibt tr.on td{background:#1a0000}.ibt tr.on td:first-child{box-shadow:inset 3px 0 0 var(--red)}.ibt tr.done td{opacity:.5}
-.ibt td.r input{text-align:right}
-#ib_side{flex:0 0 460px;border-left:1px solid #333;display:flex;flex-direction:column;min-height:0;background:var(--panel)}
-.fgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:0 20px;align-items:start}
-.fgrid>*:not(.fld){grid-column:1/-1}.fgrid>.fld.wide{grid-column:1/-1}
-.ib_fvbar{display:flex;align-items:center;gap:8px;padding:8px 14px;border-bottom:1px solid #222}
-#ib_pvw{flex:1 1 30%;min-height:150px;display:flex;flex-direction:column;background:#050505;padding:8px 14px 0}
-#ib_prev{flex:1;width:100%;border:1px solid var(--shadow);background:#222;margin:0 0 8px;min-height:0}
-#ib_info{flex:1 1 70%;min-height:260px;overflow:auto;padding:12px 16px 0;border-top:1px solid #333}
-#ib_info .ib_act{position:sticky;bottom:0;background:var(--panel);padding:10px 0;border-top:1px solid var(--shadow);z-index:2}
-#ia_inbox.ibwork .cn{display:none}
-#ia_inbox.big .ibrows{display:none}
-#ia_inbox.big #ib_side{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 500px;grid-template-rows:auto minmax(0,1fr)}
-#ia_inbox.big .ib_fvbar{grid-column:1/-1}
-#ia_inbox.big #ib_pvw{grid-column:1;grid-row:2;min-height:0}
-#ia_inbox.big #ib_info{grid-column:2;grid-row:2;border-top:0;border-left:1px solid #333}
+.ibstrip{padding:8px 18px 0}.ibstrip .steps{margin-bottom:6px}.ibstrip .chips{margin:0 0 6px}.ibstrip .steps button{padding:7px 10px;display:flex;gap:8px;justify-content:center;align-items:baseline}.ibstrip .steps button b{display:inline;font-size:16px;margin:0}
+.ibmain{flex:1;min-height:0;display:grid;grid-template-columns:260px minmax(0,1fr) 430px;gap:14px;padding:12px 18px}
+.qlist{display:flex;flex-direction:column;min-height:0;border:1px solid #2a2a2a;background:#0a0a0a}
+.qlhead{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:7px 10px;border-bottom:1px solid #2a2a2a;flex:none;font-size:12.5px}
+.qlitems{overflow-y:auto;min-height:0;flex:1;padding:6px;display:flex;flex-direction:column;gap:5px}
+.qth{position:relative;display:grid;grid-template-columns:18px 44px minmax(0,1fr);gap:8px;align-items:center;border:2px solid #222;padding:5px 7px;cursor:pointer;background:#0d0d0d;user-select:none}
+.qth img{width:44px;height:58px;object-fit:cover;object-position:top;background:#fff;pointer-events:none}
+.qth .qck{margin:0;width:16px;height:16px;accent-color:var(--red);cursor:pointer}
+.qth .qtx{min-width:0}.qth .ql{font-size:12.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.qth .q2{font-size:11.5px;color:var(--glacier);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.qth .qfnm{font-size:10.5px;color:#777;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qth.cur{border-color:#fff}.qth.sel{background:#1a0000;border-color:var(--red)}.qth.ready .ql{color:#00B050}.qth.wait{opacity:.55}.qth.done{opacity:.45}.qth.bad .ql{color:#e0a000}
+.qpv{position:relative;display:flex;min-height:0;min-width:0;background:#050505;border:1px solid #2a2a2a;cursor:zoom-in}.qpv.zoomed{cursor:grab}
+.qpv .pages{width:100%;height:100%;overflow:auto;padding:12px;display:flex;flex-direction:column;align-items:center;gap:12px}
+.qpv .pages img{max-width:100%;max-height:100%;width:auto;flex:none;object-fit:contain;background:#fff;box-shadow:0 4px 18px rgba(0,0,0,.6)}
+.qpv .pages img.pageFail{display:none}.qpv.zoomed .pages img{user-select:none;-webkit-user-drag:none}
+.qzbar{position:absolute;top:8px;right:18px;display:flex;align-items:center;gap:4px;background:rgba(0,0,0,.8);border:1px solid #333;padding:3px 6px;z-index:3;cursor:default}
+.qzbar button{background:none;border:0;color:#fff;font-size:15px;padding:2px 8px;cursor:pointer}.qzbar button:hover{color:var(--red)}.qzbar span{color:var(--glacier);font-size:12px;min-width:40px;text-align:center}
+#ib_side{min-height:0;min-width:0;overflow:auto;padding-right:4px;display:flex;flex-direction:column;visibility:hidden}#ia_inbox.ibwork #ib_side{visibility:visible}
+.ib_fvbar{display:flex;align-items:center;gap:6px;padding:0 0 8px;flex-wrap:wrap}
+#ib_info{padding:0}
+#ib_info .ib_act{position:sticky;bottom:0;background:var(--black);padding:10px 0;border-top:1px solid var(--shadow);z-index:2}
+#ib_info .row{margin-bottom:8px}
+.ibempty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center}
+#ia_inbox.noinbox .ibmain,#ia_inbox.noinbox .ibstrip{display:none}
+#ia_inbox.big .qlist{display:none}#ia_inbox.big .ibmain{grid-template-columns:minmax(0,1fr) 460px}
+@media (max-width:1180px){.ibmain{grid-template-columns:210px minmax(0,1fr) 340px}}
+@media (max-width:900px){.ibmain{grid-template-columns:1fr;grid-template-rows:170px minmax(360px,1fr) auto;overflow:auto}}
 .ibfile{display:flex;align-items:center;gap:10px;padding:10px 18px;border-top:2px solid var(--red);background:#000;flex-wrap:wrap}
 .ibfile .ibr b{font-size:22px}
 .ibbulk{display:none;align-items:center;gap:8px;flex-wrap:wrap;order:-1;flex-basis:100%}.ibfile.bulk .ibbulk{display:flex}
 #ib_refresh,#ib_folder{display:none}
 .kinds button{padding:6px 9px;font-size:12px}#ib_info .row{margin-bottom:8px}#ib_info input,#ib_info select{padding:6px 8px}
 .ibbulk input,.ibbulk select{width:170px;padding:6px 8px;font-size:13px}.ibbulk input#ib_every{width:auto}
-@media (max-width:1100px){.ibmain{flex-direction:column}#ib_side{flex:1 1 60%;border-left:0;border-top:1px solid #333}.ibrows{flex:1 1 40%}}
 #ib_rows tr{user-select:none}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
 .chip{background:none;color:var(--white);border:1px solid var(--shadow);font:700 12px "Trebuchet MS",Arial,sans-serif;padding:5px 10px;cursor:pointer;white-space:nowrap}
@@ -239,12 +237,11 @@ header{gap:14px;padding:10px 28px}
   <span class="hint" style="margin:0"><span data-t>Drop files anywhere on this window, or save them in the inbox folder.</span> <b id="ib_read" style="color:var(--red)"></b></span><span class="msg" id="ib_msg"></span><span class="grow"></span>
   <button class="ghost" id="ib_tick" data-t>Select the complete ones</button><button class="ghost" id="ib_dropfiled" style="display:none" data-t>Discard the ones already filed</button><button class="ghost" id="ib_diag" data-t>Check reading</button><button class="ghost" id="ib_refresh" data-t>Refresh</button><button class="ghost" id="ib_folder" data-t>Open inbox folder</button></div>
  <div class="ibstrip"><div class="steps" id="ib_steps"></div><div class="chips" id="ib_groups"></div></div>
- <div class="ibmain">
-  <div class="ibrows" id="ib_left"><table class="ibt"><thead><tr><th class="c1"><input type="checkbox" id="ib_all" style="width:auto"></th><th class="cf" data-t>File</th><th class="c2" data-t>Type</th><th class="cp" data-t>Supplier / client</th><th class="c3 cn" data-t>Number</th><th class="c4" data-t>Date</th><th class="c5 r" data-t>Amount</th><th class="c6"></th></tr></thead><tbody id="ib_rows"></tbody></table>
-   <p class="hint" style="padding:10px 12px" data-t>Click a line to see the file. Type in the line to correct it. Double click to enlarge.</p></div>
-  <div id="ib_side" style="display:none">
-   <div class="ib_fvbar"><button class="ghost" id="ib_back" data-t>Back to the list</button><button class="ghost" id="ib_prevf" data-t>Previous</button><button class="ghost" id="ib_nextf" data-t>Next</button><span class="hint" id="ib_pos"></span><span class="grow"></span><button class="ghost" id="ib_big" data-t>Enlarge</button></div>
-   <div id="ib_pvw"><div class="hint" id="ib_prev_name"></div><iframe id="ib_prev" title="Preview"></iframe></div>
+ <div class="ibmain" id="ib_main">
+  <div class="qlist" id="ib_left"><div class="qlhead"><label class="chk" style="margin:0"><input type="checkbox" id="ib_all" style="width:auto"><span data-t>Select all</span></label><span class="hint" id="ib_ntxt" style="margin:0"></span></div><div class="qlitems" id="ib_rows"></div></div>
+  <div class="qpv" id="ib_pvw"></div>
+  <div id="ib_side">
+   <div class="ib_fvbar"><span class="hint" id="ib_prev_name" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:0"></span><span class="hint" id="ib_pos" style="margin:0"></span><button class="ghost" id="ib_prevf" data-t>Previous</button><button class="ghost" id="ib_nextf" data-t>Next</button><button class="ghost" id="ib_big" data-t>Enlarge</button></div>
    <div id="ib_info">
     <div id="ib_kindrow"><label data-t>What is this document?</label><div class="kinds" id="ib_kinds"></div></div>
     <div id="ib_form">
@@ -276,6 +273,7 @@ header{gap:14px;padding:10px 28px}
    </div>
   </div>
  </div>
+ <div class="ibempty" id="ib_empty" style="display:none"><h2 style="justify-content:center" data-t>Nothing to identify.</h2><p class="hint" data-t>Drop files anywhere on the window. What the program can read is filled in; the rest shows here.</p></div>
  <div class="ibfile" id="ib_bar" style="display:none">
   <span class="ibr"><b id="ib_nready">0</b> / <span id="ib_ntot">0</span> <span data-t>ready</span></span>
   <span class="ibbulk"><b id="ib_nsel">0</b> <span data-t>files selected</span><input id="ib_bparty" list="dl_all" autocomplete="off" data-ph="Client or supplier (type to search)"><input id="ib_cat" list="dl_cats" autocomplete="off" data-ph="Category for expenses"><select id="ib_project"></select><select id="ib_bpaid"><option value="" data-t>Keep as it is</option><option value="1" data-t>Paid</option><option value="0" data-t>Not paid</option></select><label class="chk"><input type="checkbox" id="ib_every"><span data-t>Everyday cost (not part of a production)</span></label><button class="ghost" id="ib_bapply" data-t>Apply without filing</button><button class="ghost" id="ib_none" data-t>Select none</button></span>
@@ -1866,18 +1864,23 @@ function ibSteps() {
   $("ib_steps").innerHTML = ""; $("ib_steps").style.display = INB.files.length ? "" : "none";
   defs.forEach(([k, label, n, cls]) => { const b = el("button", (INB.step === k || (!INB.step && k === "all") ? "on " : "") + (cls || "")); b.innerHTML = '<b>' + n + '</b>' + esc(tr(label)); b.onclick = () => { INB.step = k === "all" ? "" : k; ibDrawRows(); }; $("ib_steps").appendChild(b); });
 }
-function ibStatus(f, v) {
-  return f.filed ? '<span style="color:var(--red)">' + esc(tr("Already filed")) + '</span>' : !f.suggest ? '<span class="hint">' + esc(tr("Reading...")) + '</span>' : ibDone(v) ? '<span style="color:#00B050">' + esc(tr("Complete")) + '</span>' : f.suggest && !f.suggest.readable ? '<span style="color:var(--red)">' + esc(tr("Not readable")) + '</span>' : '<span style="color:#e0a000">' + esc(tr("Check")) + '</span>';
+function ibLabel(f, v) {
+  const k = kindOf(v), kn = tr(KIND_NAMES[k]);
+  if (!f.suggest) return [tr("Reading..."), ""];
+  if (v.kind === "invoice") return [kn + (v.party ? " | " + v.party : ""), [fmtD(v.date), v.amount ? v.currency + " " + v.amount : "", v.number].filter(Boolean).join("  ")];
+  if (v.kind === "payment") return [kn + (v.record_id && v.inv_label ? " | " + v.inv_label : ""), [fmtD(v.paid_date), v.pamount ? "EUR " + v.pamount : ""].filter(Boolean).join("  ")];
+  return [kn, v.title || ""];
 }
-function ibSet(f, key, val, tr_) {
-  (INB.edit[f.name] = INB.edit[f.name] || {})[key] = val; ibDraftSave(); ibRowUpdate(f, tr_);
+function ibCardFill(card, f) {
+  const v = ibVals(f), [l1, l2] = ibLabel(f, v), st = ibState(f);
+  card.className = "qth" + (f.name === INB.sel ? " cur" : "") + (INB.tick.has(f.name) ? " sel" : "") + (st === "ready" ? " ready" : st === "wait" ? " wait" : st === "filed" ? " done" : " bad");
+  card.querySelector(".ql").textContent = l1; card.querySelector(".q2").textContent = st === "filed" ? tr("Already filed") : (l2 || (f.suggest && !f.suggest.readable ? tr("Not readable") : ""));
+  card.querySelector(".qck").checked = INB.tick.has(f.name);
 }
-function ibRowUpdate(f, tr_) {
-  const v = ibVals(f), k = kindOf(v);
-  if (tr_) { const c = tr_.querySelector(".c6"); if (c) c.innerHTML = ibStatus(f, v);
-    [["party", v.kind === "invoice" ? !v.party : v.kind === "payment" ? !v.record_id : !v.project_id], ["number", v.kind === "invoice" && !v.number], ["date", (v.kind === "invoice" && !v.date) || (v.kind === "payment" && !v.paid_date)], ["amount", v.kind !== "project" && !(v.kind === "payment" ? v.pamount : v.amount)]].forEach(([n, bad]) => { const e = tr_.querySelector(".i_" + n); if (e) e.classList.toggle("warn", !!bad && !!f.suggest); }); }
-  if (!f.filed && ibDone(v) && !INB.auto.has(f.name)) { INB.auto.add(f.name); INB.tick.add(f.name); if (tr_) { const cb = tr_.querySelector("input.ck"); if (cb) cb.checked = true; } }
-  if (f.name === INB.sel) ibFillForm(f, v, true);
+function ibAutoTick(f) { if (f.suggest && !f.filed && ibDone(ibVals(f)) && !INB.auto.has(f.name)) { INB.auto.add(f.name); INB.tick.add(f.name); } }
+function ibCardUpdate(f) {
+  if (!f) return; ibAutoTick(f);
+  const c = $("ib_rows").querySelector('[data-n="' + CSS.escape(f.name) + '"]'); if (c) ibCardFill(c, f);
   ibBar(); ibSteps();
 }
 function ibKindSet(f, k) {
@@ -1886,41 +1889,21 @@ function ibKindSet(f, k) {
   ibDraftSave();
 }
 function ibDrawRows() {
-  const act = document.activeElement;
-  if (act && act.closest && act.closest("#ib_rows")) { INB.redraw = true; ibBar(); ibSteps(); return; }
-  INB.redraw = false;
-  const shownFiles = INB.files.filter(f => !INB.step || ibState(f) === INB.step);
-  const body = $("ib_rows"), top = body.parentNode.parentNode.scrollTop; body.innerHTML = "";
-  if (!shownFiles.length) { body.innerHTML = '<tr><td colspan="8" class="hint" style="padding:30px;text-align:center">' + esc(tr("The inbox is empty. New files appear here by themselves.")) + '</td></tr>'; }
-  shownFiles.forEach(f => {
-    const v = ibVals(f), k = kindOf(v), row = el("tr"); row.dataset.n = f.name; if (f.name === INB.sel) row.className = "on"; if (f.filed) row.classList.add("done");
-    const td = (cls, node) => { const c = el("td", cls); if (node !== undefined) { typeof node === "string" ? c.innerHTML = node : c.appendChild(node); } row.appendChild(c); return c; };
-    const cb = el("input", "ck"); cb.type = "checkbox"; cb.style.width = "auto"; cb.checked = INB.tick.has(f.name); cb.onclick = e => e.stopPropagation(); cb.onchange = () => { cb.checked ? INB.tick.add(f.name) : INB.tick.delete(f.name); INB.auto.add(f.name); ibBar(); };
-    td("c1", cb); td("nm", '<div>' + esc(f.name) + '</div><div class="hint">' + kb(f.size) + '</div>');
-    const ks = el("select"); [["expense", "Expense invoice"], ["income", "Income invoice"], ["payment", "Payment proof"], ["project", "Project document"]].forEach(([id, label]) => { const o = el("option"); o.value = id; o.textContent = tr(label); ks.appendChild(o); }); ks.value = k;
-    ks.onchange = () => { const list = INB.tick.has(f.name) && INB.tick.size > 1 && confirm(tr("Apply this to all the ticked files?") + " (" + INB.tick.size + ")") ? INB.files.filter(x => INB.tick.has(x.name)) : [f];
-      list.forEach(x => ibKindSet(x, ks.value)); ks.blur(); INB.sel = f.name; ibSelect(f.name, true); };
-    td("c2", ks);
-    const inp = (cls, val, type, key, extra) => { const i = el("input", "i_" + cls + (extra || "")); if (type) i.type = type; i.value = val || ""; i.oninput = () => ibSet(f, key, i.value, row); return i; };
-    if (v.kind === "invoice") {
-      const pi = inp("party", v.party, "", "party"); pi.setAttribute("list", "dl_all"); pi.autocomplete = "off"; pi.title = v.party_tax || ""; td("cp", pi);
-      td("cn", inp("number", v.number, "", "number")); td("c4", inp("date", v.date, "date", "date")); const am = inp("amount", v.amount, "", "amount"); am.inputMode = "decimal"; am.title = v.currency; am.placeholder = v.currency; td("c5 r", am);
-    } else if (v.kind === "payment") {
-      td("cp", '<span class="hint">' + esc(v.record_id ? (v.inv_label || tr("Invoice chosen")) : tr("Choose the invoice on the right")) + '</span>'); td("cn", ""); td("c4", inp("date", v.paid_date, "date", "paid_date"));
-      const am = inp("amount", v.pamount, "", "pamount"); am.inputMode = "decimal"; td("c5 r", am);
-    } else {
-      const ps = el("select", "i_party"); ps.innerHTML = projOptions(tr("Choose a project")); ps.value = v.project_id || ""; ps.onchange = () => ibSet(f, "project_id", ps.value, row); td("cp", ps);
-      td("cn", inp("number", v.title, "", "title")); td("c4", ""); td("c5", "");
-    }
-    td("c6", ibStatus(f, v));
-    row.onclick = e => { if (e.target.closest("input,select,button")) return; ibSelect(f.name, true); };
-    row.ondblclick = e => { if (e.target.closest("input,select,button")) return; ibSelect(f.name, true); ibFocus(true); };
-    row.addEventListener("focusin", () => { if (INB.sel !== f.name) ibSelect(f.name, true, true); });
-    body.appendChild(row);
-    if (f.suggest && !f.filed && ibDone(v) && !INB.auto.has(f.name)) { INB.auto.add(f.name); INB.tick.add(f.name); cb.checked = true; }
-    ibRowUpdate(f, row);
+  const shown = INB.files.filter(f => !INB.step || ibState(f) === INB.step), box = $("ib_rows"), top = box.scrollTop; box.innerHTML = "";
+  $("ia_inbox").classList.toggle("noinbox", !INB.files.length); $("ib_empty").style.display = INB.files.length ? "none" : "";
+  shown.forEach(f => {
+    ibAutoTick(f);
+    const card = el("div"); card.dataset.n = f.name;
+    card.innerHTML = '<input type="checkbox" class="qck"><img loading="lazy" draggable="false" alt=""><div class="qtx"><div class="ql"></div><div class="q2"></div><div class="qfnm"></div></div>';
+    card.querySelector("img").src = "/preview/inbox/" + encodeURIComponent(f.name) + "?w=120&m=" + f.size; card.querySelector(".qfnm").textContent = f.name + " | " + kb(f.size);
+    const cb = card.querySelector(".qck"); cb.onclick = e => e.stopPropagation();
+    cb.onchange = () => { cb.checked ? INB.tick.add(f.name) : INB.tick.delete(f.name); INB.auto.add(f.name); ibCardUpdate(f); };
+    card.onclick = e => { if (e.target.closest("input")) return; if (e.shiftKey || e.ctrlKey || e.metaKey) { INB.tick.has(f.name) ? INB.tick.delete(f.name) : INB.tick.add(f.name); INB.auto.add(f.name); ibCardUpdate(f); return; } ibSelect(f.name, true); };
+    card.ondblclick = e => { if (e.target.closest("input")) return; ibSelect(f.name, true); ibFocus(true); };
+    ibCardFill(card, f); box.appendChild(card);
   });
-  body.parentNode.parentNode.scrollTop = top; ibBar(); ibGroups(); ibSteps();
+  box.scrollTop = top; ibBar(); ibGroups(); ibSteps();
+  if (!INB.sel && INB.files.length) ibSelect((shown[0] || INB.files[0]).name, true);
 }
 function ibKey(f) { const v = ibVals(f); const t = String(v.party_tax || "").replace(/^PT/, ""); return t ? "T" + t : (v.party ? "N" + v.party.trim().toLowerCase() : ""); }
 function ibGroups() {
@@ -1944,17 +1927,52 @@ function ibFillForm(f, v, soft) {
   $("ib_party_l").textContent = tr(v.direction === "income" ? "Client" : "Supplier");
   $("ib_lookup").style.display = v.party_tax && !v.party ? "" : "none";
 }
+let ibZ = 1;
+function ibZoom(z, cx, cy) {
+  const box = $("ib_pvw"), sc = box.querySelector(".pages"); if (!sc) return;
+  const cur = ibZ; z = Math.max(1, Math.min(8, z));
+  const base = Math.max(200, box.clientHeight - 24), r = sc.getBoundingClientRect(), x = cx === undefined ? r.width / 2 : cx - r.left, y = cy === undefined ? r.height / 2 : cy - r.top;
+  const px = (sc.scrollLeft + x) / cur, py = (sc.scrollTop + y) / cur;
+  sc.querySelectorAll("img").forEach(im => {
+    if (z === 1) { im.style.height = ""; im.style.maxHeight = ""; im.style.maxWidth = ""; } else { im.style.maxHeight = "none"; im.style.maxWidth = "none"; im.style.height = Math.round(base * z) + "px"; }
+    if (z > 1.4 && !im.dataset.hd && im.dataset.src) { im.dataset.hd = "1"; im.src = im.dataset.src + "&hd=1"; }
+  });
+  sc.style.alignItems = z === 1 ? "" : "safe center"; ibZ = z; sc.scrollLeft = px * z - x; sc.scrollTop = py * z - y;
+  box.classList.toggle("zoomed", z > 1); const pct = box.querySelector(".qzpct"); if (pct) pct.textContent = Math.round(z * 100) + "%";
+}
+function ibZoomBind() {
+  const box = $("ib_pvw"); ibZ = 1;
+  box.insertAdjacentHTML("beforeend", '<div class="qzbar"><button class="qzm" title="-">&minus;</button><span class="qzpct">100%</span><button class="qzp" title="+">+</button><button class="qzf">' + esc(tr("Whole page")) + '</button></div>');
+  box.querySelector(".qzm").onclick = e => { e.stopPropagation(); ibZoom(ibZ / 1.25); }; box.querySelector(".qzp").onclick = e => { e.stopPropagation(); ibZoom(ibZ * 1.25); }; box.querySelector(".qzf").onclick = e => { e.stopPropagation(); ibZoom(1); };
+  box.ondblclick = e => { if (e.target.closest(".qzbar")) return; ibZoom(ibZ > 1 ? 1 : 2.5, e.clientX, e.clientY); };
+  box.onwheel = e => { if (!e.ctrlKey) return; e.preventDefault(); ibZoom(ibZ * Math.exp(-Math.max(-150, Math.min(150, e.deltaY)) * (Math.abs(e.deltaY) >= 50 ? 0.002 : 0.01)), e.clientX, e.clientY); };
+  let drag = null;
+  box.onpointerdown = e => { if (ibZ <= 1 || e.button !== 0 || e.target.closest(".qzbar")) return; const sc = box.querySelector(".pages"); drag = {x: e.clientX, y: e.clientY, l: sc.scrollLeft, t: sc.scrollTop}; box.setPointerCapture(e.pointerId); };
+  box.onpointermove = e => { if (!drag) return; const sc = box.querySelector(".pages"); sc.scrollLeft = drag.l - (e.clientX - drag.x); sc.scrollTop = drag.t - (e.clientY - drag.y); };
+  box.onpointerup = box.onpointercancel = () => { drag = null; };
+}
+function pageRetry(im) { const n = +(im.dataset.tries || 0); if (n >= 4 || !im.isConnected) { im.classList.add("pageFail"); return; } im.dataset.tries = n + 1; setTimeout(() => { if (im.isConnected) im.src = im.dataset.src + "&r=" + Date.now(); }, 400 * (n + 1)); }
+async function ibShowPages(f) {
+  const box = $("ib_pvw"), key = f.name + "|" + f.size; if (box.dataset.key === key) return; box.dataset.key = key;
+  box.innerHTML = '<div class="pages"></div>'; ibZoomBind();
+  let n = 1; try { n = (await J("/api/pages?file=" + encodeURIComponent(f.name))).pages || 1; } catch (e) {}
+  if (box.dataset.key !== key) return;
+  const pg = box.querySelector(".pages"); pg.innerHTML = Array.from({length: Math.min(n, 12)}, (_, k) => '<img data-src="/preview/inbox/' + encodeURIComponent(f.name) + '?m=' + f.size + '&page=' + k + '" onerror="pageRetry(this)">').join("");
+  pg.querySelectorAll("img").forEach(im => { im.src = im.dataset.src; });
+}
 function ibSelect(name, keepPreview, noRows) {
-  INB.sel = name || ""; const f = ibCurrent(); if (f && f.suggest) INB.shown[f.name] = true; $("ib_side").style.display = f ? "" : "none"; $("ia_inbox").classList.toggle("ibwork", !!f);
-  if (!f) { $("ib_prev").removeAttribute("src"); $("ia_inbox").classList.remove("big"); ibDrawRows(); return; }
+  INB.sel = name || ""; const f = ibCurrent(); if (f && f.suggest) INB.shown[f.name] = true;
+  $("ib_side").style.visibility = f ? "" : "hidden"; $("ia_inbox").classList.toggle("ibwork", !!f);
+  if (!f) { $("ib_pvw").innerHTML = ""; $("ib_pvw").dataset.key = ""; $("ia_inbox").classList.remove("big"); ibDrawRows(); return; }
   const v = ibVals(f);
-  if (!keepPreview || !$("ib_prev").src.endsWith(encodeURIComponent(f.name))) $("ib_prev").src = "/inbox-file/" + encodeURIComponent(f.name); $("ib_prev_name").textContent = f.name;
+  ibShowPages(f); $("ib_prev_name").textContent = f.name;
   ibFillForm(f, v);
   $("ib_dir").parentNode.style.display = "none";
   $("ib_filed").textContent = f.filed ? tr("This file is already in the archive:") + " " + f.filed.party + ", " + fmtD(f.filed.date) : "";
   $("ib_src").textContent = f.suggest ? tr(SRC[f.suggest.source] || SRC.manual) + (f.suggest.cancelled ? "  |  " + tr("This document is marked as cancelled.") : "") : tr("Reading...");
   ibKindUI(f, v); ibPos();
-  if (noRows) $("ib_rows").querySelectorAll("tr").forEach(r => r.classList.toggle("on", r.dataset.n === f.name)); else ibDrawRows();
+  $("ib_rows").querySelectorAll(".qth").forEach(c => c.classList.toggle("cur", c.dataset.n === f.name));
+  const cur = $("ib_rows").querySelector('[data-n="' + CSS.escape(f.name) + '"]'); if (cur) cur.scrollIntoView({block: "nearest"}); else ibDrawRows();
 }
 function ibKindUI(f, v) {
   $("ib_kinds").innerHTML = ""; [["expense", "Expense invoice"], ["income", "Income invoice"], ["payment", "Payment proof"], ["project", "Project document"]].forEach(([k, label]) => {
@@ -1977,12 +1995,13 @@ async function ibPayFill(f, v) {
 function ibFocus(on) { $("ia_inbox").classList.toggle("big", !!on); $("ib_big").textContent = tr(on ? "Shrink" : "Enlarge"); ibPos(); }
 function ibPos() { const i = INB.files.findIndex(f => f.name === INB.sel); $("ib_pos").textContent = i >= 0 ? (i + 1) + " / " + INB.files.length : ""; }
 function ibStep(d) { const i = INB.files.findIndex(f => f.name === INB.sel), n = INB.files[i + d]; if (n) { ibSelect(n.name); ibPos(); } }
-$("ib_back").onclick = () => $("ia_inbox").classList.contains("big") ? ibFocus(false) : ibSelect(""); $("ib_big").onclick = () => ibFocus(!$("ia_inbox").classList.contains("big")); $("ib_prevf").onclick = () => ibStep(-1); $("ib_nextf").onclick = () => ibStep(1);
+$("ib_big").onclick = () => ibFocus(!$("ia_inbox").classList.contains("big")); $("ib_prevf").onclick = () => ibStep(-1); $("ib_nextf").onclick = () => ibStep(1);
 document.addEventListener("keydown", e => { if (e.key === "Escape" && $("ia_inbox").classList.contains("ibwork")) { if ($("ia_inbox").classList.contains("big")) ibFocus(false); else ibSelect(""); } });
 const IBMAP = {ib_atcud: "atcud", ib_dir: "direction", ib_date: "date", ib_party: "party", ib_tax: "party_tax", ib_number: "number", ib_amount: "amount", ib_cur: "currency", ib_vat: "vat", ib_fcat: "category", ib_fproject: "project_id", ib_desc: "description"};
 Object.keys(IBMAP).forEach(id => { $(id).addEventListener("input", () => { const f = ibCurrent(); if (!f) return; (INB.edit[f.name] = INB.edit[f.name] || {})[IBMAP[id]] = id === "ib_cur" ? $(id).value.toUpperCase() : $(id).value;
-  if (id === "ib_dir") $("ib_party_l").textContent = tr($(id).value === "income" ? "Client" : "Supplier"); ibDrawRows(); }); });
+  if (id === "ib_dir") $("ib_party_l").textContent = tr($(id).value === "income" ? "Client" : "Supplier"); ibCardUpdate(f); }); });
 $("ib_paid").addEventListener("change", () => { const f = ibCurrent(); if (!f) return; (INB.edit[f.name] = INB.edit[f.name] || {}).paid = $("ib_paid").checked; ibDraftSave(); });
+$("ib_info").addEventListener("keydown", e => { if (e.key !== "Enter" || e.shiftKey || /^(TEXTAREA|BUTTON|SELECT)$/.test(e.target.tagName)) return; const b = ["ib_file_one", "ib_pay_go", "ib_pj_go"].map(id => $(id)).find(x => x.style.display !== "none"); if (b) { e.preventDefault(); b.click(); } });
 let ibDraftT = null, ibDraftsLoaded = false;
 function ibDraftSave() { clearTimeout(ibDraftT); ibDraftT = setTimeout(() => J("/api/inbox/drafts", {edit: INB.edit}).catch(() => {}), 600); }
 document.addEventListener("input", e => { if (e.target && e.target.id && (IBMAP[e.target.id] || e.target.id === "ib_paid")) ibDraftSave(); });

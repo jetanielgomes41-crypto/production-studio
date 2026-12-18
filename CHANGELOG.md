@@ -2,6 +2,14 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V2.13.0
+Inbox rebuilt the way Property Investor works
+- Three columns: the files as small cards with a thumbnail on the left, the document as a large page picture in the middle, the fields on the right.
+- Pages are drawn by the program as pictures, so the preview is the same in every window and as large as the space allows. Plus and minus, Whole page, double click or Ctrl and wheel to zoom, drag to move when zoomed.
+- Enlarge (or double click a card) hides the list and gives the page and the fields the whole screen. Escape goes back.
+- Enter files the current document. Complete cards are ticked by themselves.
+- The status strip is more compact.
+
 ## V2.12.0
 Layout of the whole program, Inbox rebuilt
 - The Invoices group is now called Archive. Inside it: Inbox, All invoices, New invoice, Clients and suppliers, Categories and check, Import.

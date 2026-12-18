@@ -19,7 +19,7 @@ import webbrowser
 from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 
-from flask import Flask, jsonify, render_template, request, send_from_directory, send_file
+from flask import Flask, jsonify, render_template, request, send_from_directory, send_file, Response
 
 if getattr(sys, "frozen", False):
     RES_DIR = sys._MEIPASS
@@ -30,7 +30,7 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "2.12.0"
+VERSION = "2.13.0"
 try:
     from build_info import BUILD
 except ImportError:
@@ -1522,6 +1522,111 @@ def inbox_file(name):
         return send_file(_inbox_path(name), conditional=True)
     except records.RecordError as e:
         return _fail(e)
+
+
+_PREV = {}
+
+
+def _read_all(path, tries=5):
+    last = None
+    for i in range(tries):
+        try:
+            with open(path, "rb") as fh:
+                data = fh.read()
+            if data:
+                return data
+        except OSError as e:
+            last = e
+        time.sleep(0.25 * (i + 1))
+    raise last or OSError("empty file")
+
+
+def render_page(path, page, width=1300):
+    """PNG of one page, drawn by the program so the preview looks the same in every window."""
+    import io, readers
+    st = os.stat(path)
+    key = (path, st.st_size, st.st_mtime, page, width)
+    if key in _PREV:
+        return _PREV[key]
+    data = _read_all(path)
+    n = 1
+    if path.lower().endswith(".pdf"):
+        import pypdfium2 as pdfium
+        with readers.PDF_LOCK:
+            pdf = pdfium.PdfDocument(data)
+            try:
+                n = len(pdf)
+                pg = pdf[min(max(page, 0), n - 1)]
+                w = pg.get_width()
+                bm = pg.render(scale=width / w if w else 1.5)
+                img = bm.to_pil().copy()
+                bm.close(); pg.close()
+            finally:
+                pdf.close()
+    else:
+        from PIL import Image, ImageOps
+        img = ImageOps.exif_transpose(Image.open(io.BytesIO(data))).convert("RGB")
+        img.thumbnail((width * 2, width * 3))
+    bio = io.BytesIO(); img.convert("RGB").save(bio, "PNG", optimize=False)
+    out = (bio.getvalue(), n)
+    if len(_PREV) >= 40:
+        _PREV.pop(next(iter(_PREV)))
+    _PREV[key] = out
+    return out
+
+
+def page_count(path):
+    if not path.lower().endswith(".pdf"):
+        return 1
+    try:
+        import pypdfium2 as pdfium, readers
+        data = _read_all(path)
+        with readers.PDF_LOCK:
+            pdf = pdfium.PdfDocument(data)
+            try:
+                return len(pdf)
+            finally:
+                pdf.close()
+    except Exception:
+        return 1
+
+
+@app.route("/api/pages")
+def api_pages():
+    try:
+        p = _inbox_path(request.args.get("file", ""))
+    except records.RecordError:
+        return jsonify(pages=0)
+    return jsonify(pages=page_count(p) if os.path.exists(p) else 0)
+
+
+@app.route("/preview/inbox/<path:name>")
+def preview_inbox(name):
+    import io
+    try:
+        p = _inbox_path(name)
+    except records.RecordError:
+        return "", 404
+    page = int(request.args.get("page", 0) or 0)
+    w = int(request.args.get("w", 0) or 0)
+    last = None
+    for i in range(3):
+        try:
+            if w:
+                from PIL import Image
+                png, _ = render_page(p, page, max(300, w * 2))
+                with Image.open(io.BytesIO(png)) as im:
+                    im = im.convert("RGB"); im.thumbnail((w * 2, w * 3))
+                    bio = io.BytesIO(); im.save(bio, "JPEG", quality=80)
+                r = Response(bio.getvalue(), mimetype="image/jpeg"); r.headers["Cache-Control"] = "max-age=600"
+                return r
+            png, _ = render_page(p, page, 2200 if request.args.get("hd") else 1300)
+            r = Response(png, mimetype="image/png"); r.headers["Cache-Control"] = "no-store"
+            return r
+        except Exception as e:
+            last = e; time.sleep(0.3)
+    print("preview failed:", os.path.basename(p), page, repr(last), flush=True)
+    return "", 404
 
 
 def _file_one(d, force=False):
