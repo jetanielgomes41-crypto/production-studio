@@ -30,7 +30,7 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "3.2.2"
+VERSION = "3.2.3"
 try:
     from build_info import BUILD
 except ImportError:
@@ -288,7 +288,7 @@ DEFAULT_SETTINGS = {
     "company_legal": "", "legal_address": "", "tax_id": "",
     "header_lines": [], "header_red_lines": [], "sign_lines": [],
     "font_title": "Arial Black", "font_sub": "Trebuchet MS", "font_body": "Arial",
-    "color_accent": "C8102E", "color_dark": "111111", "color_price": "2E9E5B",
+    "color_accent": "FF0000", "color_dark": "111111", "color_price": "2E9E5B",
     "ui_lang": "en", "default_currency": "EUR", "ref_currency": "EUR", "invoice_lang": "en", "date_format": "DD/MM/YYYY", "payment_days": 30,
     "default_tax_note": "", "account_holder": "", "bank_name": "", "iban": "", "bic": "", "payment_note": "",
     "setup_done": False, "issuer_region": "", "other_invoicing": True, "bills_swiss": False,
@@ -358,6 +358,8 @@ def get_settings():
     s = dict(DEFAULT_SETTINGS)
     saved = load("settings.json", {})
     s.update(saved)
+    if str(s.get("color_accent", "")).lstrip("#").upper() in ("C8102E", "DC0000"):    # the old crimson default looked pink; the brand red is Alpine Red
+        s["color_accent"] = "FF0000"
     records.DATE_FMT = s.get("date_format") or "DD/MM/YYYY"
     records.COMPANY = s.get("company_legal", "")
     num = json.loads(json.dumps(DEFAULT_NUMBERING))

@@ -2,6 +2,12 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V3.2.3
+Main: the brand red #FF0000 everywhere, the real cause of the pink buttons fixed.
+
+- The pink came from Settings: the accent colour was saved as a crimson (#C8102E) and the program painted every button, tab and badge with it, over the page styles. The default is now Alpine Red #FF0000, and a saved crimson from the old default is switched to #FF0000 automatically. Documents and invoices use the same accent.
+- The V3.2.2 colour #DC0000 is gone. Buttons are #FF0000, hover is #CC0000.
+
 ## V3.2.2
 Main: one red for every button, badge and active tab in the whole program.
 

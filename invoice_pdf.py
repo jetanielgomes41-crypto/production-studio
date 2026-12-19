@@ -107,7 +107,7 @@ def build_invoice(data, s, out_path):
     lang = data["lang"] if data.get("lang") in LABELS else "en"
     L = LABELS[lang]
     cur = (data.get("currency") or "EUR").upper()
-    ACC, DARK = hexrgb(s.get("color_accent"), "C8102E"), hexrgb(s.get("color_dark"), "111111")
+    ACC, DARK = hexrgb(s.get("color_accent"), "FF0000"), hexrgb(s.get("color_dark"), "111111")
     client = data["client"]
     items = [(i["desc"], d2(i["amount"])) for i in data["items"]]
     taxes = [(t["label"], d2(t["amount"])) for t in data.get("tax_lines", []) if str(t.get("label", "")).strip()]

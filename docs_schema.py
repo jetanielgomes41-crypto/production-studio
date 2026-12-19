@@ -288,7 +288,7 @@ SETTINGS_FORM = [
     T("font_title", "Title font", "select", opts=SAFE_FONTS, val="Arial Black"),
     T("font_sub", "Subtitle font", "select", opts=SAFE_FONTS, val="Trebuchet MS"),
     T("font_body", "Body font", "select", opts=SAFE_FONTS, val="Arial"),
-    T("color_accent", "Accent colour (6 hex digits, no #)", val="C8102E"),
+    T("color_accent", "Accent colour (6 hex digits, no #)", val="FF0000"),
     T("color_dark", "Dark colour for table bars", val="111111"),
     T("color_price", "Price colour in proposals", val="2E9E5B"),
     HEAD("s_inv", "Invoicing defaults", "Defaults for new invoices. Your company, tax number and bank accounts are in the Setup tab.", plain=True),

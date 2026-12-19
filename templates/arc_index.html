@@ -11,7 +11,7 @@
 @font-face{font-family:'Carlito';src:url('/static/fonts/Carlito-Regular.woff2') format('woff2');font-weight:400}
 @font-face{font-family:'Carlito';src:url('/static/fonts/Carlito-Bold.woff2') format('woff2');font-weight:700}
 :root{
-  --red:#DC0000; --black:#000000; --glacier:#B8B8B8; --white:#FFFFFF; --shadow:#4D4D4D;
+  --red:#FF0000; --black:#000000; --glacier:#B8B8B8; --white:#FFFFFF; --shadow:#4D4D4D;
   --panel:#0B0B0B; --panel2:#141414; --line:#2A2A2A;
   --title:'Prosto One', 'Catamaran', sans-serif;
   --sub:'Catamaran', 'Calibri', 'Carlito', sans-serif;
@@ -81,7 +81,7 @@ textarea{resize:vertical;min-height:54px}
 .row>*{flex:1}
 .row .narrow{flex:0 0 96px}
 .btn{background:var(--red);color:var(--white);border:none;border-radius:4px;padding:9px 18px;font-family:var(--sub);font-weight:700;font-size:14px;cursor:pointer;text-transform:uppercase;letter-spacing:.6px}
-.btn:hover{filter:none;background:#B00000}.btn.ghost:hover,.btn.link:hover{background:none}
+.btn:hover{filter:none;background:#CC0000}.btn.ghost:hover,.btn.link:hover{background:none}
 .btn{white-space:nowrap}
 .money b,.money label{white-space:nowrap}
 #modalBox .money{flex-wrap:wrap}
@@ -105,7 +105,7 @@ textarea{resize:vertical;min-height:54px}
 .rowswrap{flex:1;overflow:auto;display:flex;flex-direction:column}
 .rowswrap table td{white-space:normal;vertical-align:top}
 .rowswrap input.in,.rowswrap select.in{padding:6px 8px;font-size:14px}
-.rowswrap input.in.warn{border-color:#B00000}
+.rowswrap input.in.warn{border-color:#CC0000}
 tr.ir td{cursor:pointer}
 tr.ir.on td{background:#1c0000}
 input.auto{color:var(--glacier);font-style:italic}
@@ -124,7 +124,7 @@ tr.ir.done td{opacity:.45}
 #setupOv{position:fixed;left:0;right:0;top:62px;bottom:0;background:rgba(0,0,0,.94);z-index:25;overflow:auto;padding:30px 20px}
 .setupbox{max-width:760px;margin:0 auto;background:var(--panel);border:1px solid var(--line);border-top:3px solid var(--red);border-radius:6px;padding:24px 28px}
 .drop{border:1.5px dashed var(--shadow);border-radius:6px;padding:16px 14px;text-align:center;margin-bottom:14px;transition:.15s}
-.drop.over{border-color:var(--red);background:rgba(220,0,0,.06)}
+.drop.over{border-color:var(--red);background:rgba(255,0,0,.06)}
 .drop b{font-family:var(--sub);font-weight:700;text-transform:uppercase;letter-spacing:.5px;font-size:13px;display:block;margin-bottom:6px}
 .drop .path{font-size:12px;color:var(--glacier);word-break:break-all;margin:6px 0 8px}
 .item{padding:10px 12px;border:1px solid var(--line);border-radius:5px;margin-bottom:8px;cursor:pointer;background:var(--panel)}
@@ -281,7 +281,7 @@ tr.ir .dupline{color:#F03030}
 .calday:hover .plus{display:block}
 .cev{display:flex;align-items:center;gap:5px;margin-top:3px;padding:2px 6px;border-radius:3px;font-size:12.5px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;color:#fff;border-left:3px solid var(--c,#888);background:rgba(255,255,255,.07)}
 .cev:hover{background:rgba(255,255,255,.16)}
-.cev.done{opacity:.5;text-decoration:line-through}.cev.late{background:rgba(220,0,0,.18)}
+.cev.done{opacity:.5;text-decoration:line-through}.cev.late{background:rgba(255,0,0,.18)}
 .cev .tm{color:var(--glacier);font-size:11px}.cev .pr{color:var(--glacier);font-size:11px;margin-left:auto;overflow:hidden;text-overflow:ellipsis}
 .cev.fixed{cursor:pointer;border-left-style:dashed}
 .cmore{font-size:12px;color:var(--glacier);padding:2px 6px;cursor:pointer}.cmore:hover{color:#fff}
@@ -290,7 +290,7 @@ tr.ir .dupline{color:#F03030}
 .calagenda .cev{font-size:14px;padding:6px 10px;margin-top:4px}
 #ctxm{position:fixed;z-index:80;min-width:210px;background:#141414;border:1px solid #333;border-radius:6px;box-shadow:0 10px 30px rgba(0,0,0,.7);padding:4px 0;display:none}
 #ctxm button{display:flex;align-items:center;width:100%;background:none;border:0;color:#fff;text-align:left;padding:8px 14px;font:14px var(--body);cursor:pointer;border-radius:0}
-#ctxm button:hover{background:rgba(220,0,0,.85)}#ctxm hr{border:0;border-top:1px solid #2a2a2a;margin:4px 0}#ctxm .hd{padding:6px 14px 2px;font:700 11px var(--sub);text-transform:uppercase;letter-spacing:.5px;color:var(--glacier)}
+#ctxm button:hover{background:rgba(255,0,0,.85)}#ctxm hr{border:0;border-top:1px solid #2a2a2a;margin:4px 0}#ctxm .hd{padding:6px 14px 2px;font:700 11px var(--sub);text-transform:uppercase;letter-spacing:.5px;color:var(--glacier)}
 .kd{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}.kd button{background:none;border:1px solid var(--shadow);color:var(--glacier);font:700 12px var(--sub);text-transform:uppercase;letter-spacing:.4px;border-radius:4px;padding:7px 12px;cursor:pointer}
 .kd button.on{background:var(--red);border-color:var(--red);color:#fff}.kd button.on i{background:#fff!important}
 .dayctx{border:1px dashed #333;border-radius:6px;padding:8px 12px;margin:0 0 12px;font-size:13px}
@@ -396,7 +396,7 @@ body.qfocus .qmain.qlistmode{grid-template-columns:minmax(0,1fr) 460px}
 .qgchip{background:#111;border:1px solid #333;color:var(--white);border-radius:14px;padding:4px 10px;font-size:12px;cursor:pointer;font-family:var(--body)}
 .qgchip:hover{border-color:var(--glacier)}.qgchip.on{border-color:var(--red);background:#1a0000}.qgchip .ok{color:#00B050}
 body.qfocus .qgroups{display:none!important}
-.qlasso{position:fixed;border:1px solid var(--red);background:rgba(220,0,0,.12);z-index:50;pointer-events:none}
+.qlasso{position:fixed;border:1px solid var(--red);background:rgba(255,0,0,.12);z-index:50;pointer-events:none}
 body.qfocus header,body.qfocus #subnav,body.qfocus .qhead,body.qfocus .qstrip{display:none!important}
 body.qfocus .qpage{padding-top:10px}
 body.qfocus .qmain{grid-template-columns:minmax(0,1fr) 460px}
@@ -600,7 +600,7 @@ body.embed .subnav{position:sticky;top:0;z-index:5}
 </head>
 <body>
 <header>
-  <div class="brand"><svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><path d="M32 10 9 29v4h5v21h14V40h8v14h14V33h5v-4z" fill="#FFFFFF"/><rect x="18" y="35" width="7" height="7" rx="1" fill="#B8B8B8"/><rect x="39" y="35" width="7" height="7" rx="1" fill="#B8B8B8"/><path d="M35 22 43 14 48 17 56 9" fill="none" stroke="#000" stroke-width="6" stroke-linejoin="round"/><path d="M35 22 43 14 48 17 56 9" fill="none" stroke="#DC0000" stroke-width="3.5" stroke-linejoin="round"/><path d="M59 5.5 51 7 57.5 13.5z" fill="#DC0000"/></svg><div><h1>Property Investor <span id="verLbl" class="ver"></span></h1><small><span data-t="by">by Eiger Visuals</span><span id="buildLbl"></span></small></div></div>
+  <div class="brand"><svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><path d="M32 10 9 29v4h5v21h14V40h8v14h14V33h5v-4z" fill="#FFFFFF"/><rect x="18" y="35" width="7" height="7" rx="1" fill="#B8B8B8"/><rect x="39" y="35" width="7" height="7" rx="1" fill="#B8B8B8"/><path d="M35 22 43 14 48 17 56 9" fill="none" stroke="#000" stroke-width="6" stroke-linejoin="round"/><path d="M35 22 43 14 48 17 56 9" fill="none" stroke="#FF0000" stroke-width="3.5" stroke-linejoin="round"/><path d="M59 5.5 51 7 57.5 13.5z" fill="#FF0000"/></svg><div><h1>Property Investor <span id="verLbl" class="ver"></span></h1><small><span data-t="by">by Eiger Visuals</span><span id="buildLbl"></span></small></div></div>
   <nav>
     <button data-v="board" class="on"><span data-t="tab_procs">Processes</span><span id="alertCount" style="display:none"></span></button>
     <button data-v="calendar"><span data-t="cal_title">Calendar</span></button>
@@ -5951,7 +5951,7 @@ async function renderReports() {
   const max = Math.max(1, ...r.months.map(m => Math.max(m.income, m.expense)));
   const W = 760, H = 230, pad = 34, bw = (W - pad * 2) / Math.max(1, r.months.length);
   const bars = r.months.map((m, i) => { const x = pad + i * bw, hi = (m.income / max) * (H - 50), he = (m.expense / max) * (H - 50);
-    return `<rect x="${x + bw * 0.14}" y="${H - 24 - hi}" width="${bw * 0.34}" height="${hi}" fill="#DC0000"><title>${esc(M[+m.month.slice(5) - 1])}: ${t("income")} ${fmtMoney(m.income)} €</title></rect>
+    return `<rect x="${x + bw * 0.14}" y="${H - 24 - hi}" width="${bw * 0.34}" height="${hi}" fill="#FF0000"><title>${esc(M[+m.month.slice(5) - 1])}: ${t("income")} ${fmtMoney(m.income)} €</title></rect>
       <rect x="${x + bw * 0.52}" y="${H - 24 - he}" width="${bw * 0.34}" height="${he}" fill="#B8B8B8"><title>${esc(M[+m.month.slice(5) - 1])}: ${t("expense")} ${fmtMoney(m.expense)} €</title></rect>
       <text x="${x + bw / 2}" y="${H - 8}" text-anchor="middle" font-size="11" fill="#B8B8B8">${esc(M[+m.month.slice(5) - 1].slice(0, 3))}</text>`; }).join("");
   const grid = [0.25, 0.5, 0.75, 1].map(f => `<line x1="${pad}" x2="${W - pad}" y1="${H - 24 - f * (H - 50)}" y2="${H - 24 - f * (H - 50)}" stroke="#333"/><text x="${pad - 4}" y="${H - 20 - f * (H - 50)}" text-anchor="end" font-size="10" fill="#777">${Math.round(max * f)}</text>`).join("");

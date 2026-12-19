@@ -14,8 +14,8 @@ from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor
 
 TITLE, SUB, BODY, MONO = "Arial Black", "Trebuchet MS", "Arial", "Courier New"
-RED, BLACK, GLACIER, WHITE, SHADOW = "C8102E", "000000", "B8B8B8", "FFFFFF", "4D4D4D"
-ACCENT, DARK, PRICE = "C8102E", "111111", "2E9E5B"   # reset from Settings for every document
+RED, BLACK, GLACIER, WHITE, SHADOW = "FF0000", "000000", "B8B8B8", "FFFFFF", "4D4D4D"
+ACCENT, DARK, PRICE = "FF0000", "111111", "2E9E5B"   # reset from Settings for every document
 
 MONTHS = {
     "pt": ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto",
@@ -1195,7 +1195,7 @@ def build_doc(code, d, s, logo, out_path):
     landscape = code == "SHTLST"
     global TITLE, SUB, BODY, RED, ACCENT, DARK, PRICE
     TITLE, SUB, BODY = s.get("font_title") or "Arial Black", s.get("font_sub") or "Trebuchet MS", s.get("font_body") or "Arial"
-    ACCENT = RED = (s.get("color_accent") or "C8102E").lstrip("#")
+    ACCENT = RED = (s.get("color_accent") or "FF0000").lstrip("#")
     DARK, PRICE = (s.get("color_dark") or "111111").lstrip("#"), (s.get("color_price") or "2E9E5B").lstrip("#")
     doc, usable = new_doc(s, d["number"], logo, landscape=landscape, top=3.2 if landscape else 3.4)
     BUILDERS[code](doc, usable, d, s)
