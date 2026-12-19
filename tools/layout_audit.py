@@ -143,6 +143,8 @@ def main():
         with sync_playwright() as p:
             b = p.chromium.launch(); pg = b.new_page(); pg.on("dialog", lambda d: d.accept()); errs = []
             pg.on("pageerror", lambda e: errs.append(str(e)[:200]))
+            # V3.0.3: the window about old copies of earlier versions is checked in flow_test; here it would cover the screens
+            pg.add_init_script("document.addEventListener('DOMContentLoaded',()=>{const st=document.createElement('style');st.textContent='#cln_modal{display:none!important}';document.head.appendChild(st)})")
             pg.on("response", lambda r: errs.append("HTTP %d %s" % (r.status, r.url[-60:])) if r.status >= 400 and "logo" not in r.url and "/preview/" not in r.url else None)
             pg.set_viewport_size({"width": 1366, "height": 768}); pg.goto(base + "/"); pg.wait_for_timeout(2500)
             for sname, (w, h) in sizes.items():
