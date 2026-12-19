@@ -2,6 +2,13 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V2.16.3
+Main: Date boxes now format themselves while you type, in every screen, and the invoice forms follow the Property Investor order.
+- Type only the digits (for example 19122026) and the separators and leading zeros appear by themselves, in the format chosen in Settings.
+- Clicking a date box selects its text, so typing replaces the old date instead of adding to it.
+- Inbox, Add invoice and edit forms now start with the supplier, then number, date, amount, VAT, category.
+- New checks: a typing test on the date boxes in the layout audit and a full flow test (add, edit, file from Inbox, Excel export).
+
 ## V2.16.2
 Main: the date format in Settings now applies to every date box
 - The date boxes in forms (Inbox, All invoices, edit, New invoice, taxes, exports, documents) used the browser's own date field, which ignores the setting. They are now normal fields that show and accept the format chosen in Settings (DD/MM/YYYY, DD.MM.YYYY, MM/DD/YYYY or YYYY-MM-DD). Changing the setting updates every box at once. A date that does not exist (31/02) is marked red.

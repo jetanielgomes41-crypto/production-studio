@@ -258,12 +258,12 @@ header{gap:14px;padding:10px 28px}
     <div id="ib_form">
     
     <div id="ib_f_inv">
-    <div class="row c2"><div><label data-t>Type</label><select id="ib_dir"><option value="expense" data-t>Expense</option><option value="income" data-t>Income</option></select></div><div><label data-t>Date</label><input type="date" id="ib_date"></div></div>
-    <div class="row"><div><label id="ib_party_l" data-t>Supplier</label><input id="ib_party" list="dl_suppliers"></div></div>
-    <div class="row c2"><div><label data-t>Tax number</label><input id="ib_tax"></div><div><label>&nbsp;</label><div class="actions"><button class="ghost" id="ib_lookup" data-t>Look up the name (EU database)</button><button class="ghost" id="ib_seeall" data-t>See all of this one</button></div></div></div>
-    <div class="row c3"><div><label data-t>Invoice number</label><input id="ib_number"></div><div><label data-t>Amount</label><input id="ib_amount" inputmode="decimal"></div><div><label data-t>Currency</label><input id="ib_cur" maxlength="3" style="text-transform:uppercase"></div></div>
-    <div class="row c2"><div><label data-t>VAT included in the amount (optional)</label><input id="ib_vat" inputmode="decimal"></div><div><label data-t>Category</label><input id="ib_fcat" list="dl_cats" autocomplete="off"></div></div>
-    <div class="row"><div><label data-t>Project (optional)</label><select id="ib_fproject"></select></div></div>
+    <div class="row" style="display:none"><div><label data-t>Type</label><select id="ib_dir"><option value="expense" data-t>Expense</option><option value="income" data-t>Income</option></select></div></div>
+    <div class="row c2"><div><label id="ib_party_l" data-t>Supplier</label><input id="ib_party" list="dl_suppliers" autocomplete="off"></div><div><label data-t>Tax number</label><input id="ib_tax"></div></div>
+    <div class="row"><div class="actions"><button class="ghost" id="ib_lookup" data-t>Look up the name (EU database)</button><button class="ghost" id="ib_seeall" data-t>See all of this one</button></div></div>
+    <div class="row c2"><div><label data-t>Invoice number</label><input id="ib_number"></div><div><label data-t>Date</label><input type="date" id="ib_date"></div></div>
+    <div class="row c3"><div><label data-t>Amount</label><input id="ib_amount" inputmode="decimal"></div><div><label data-t>Currency</label><input id="ib_cur" maxlength="3" style="text-transform:uppercase"></div><div><label data-t>VAT included in the amount (optional)</label><input id="ib_vat" inputmode="decimal"></div></div>
+    <div class="row c2"><div><label data-t>Category</label><input id="ib_fcat" list="dl_cats" autocomplete="off"></div><div><label data-t>Project (optional)</label><select id="ib_fproject"></select></div></div>
     <div class="row c2"><div><label data-t>Note</label><input id="ib_desc"></div><div><label data-t>ATCUD (if the invoice has one)</label><input id="ib_atcud"></div></div>
     <div class="row"><label class="chk"><input type="checkbox" id="ib_paid"><span data-t>Paid or received</span></label></div>
     </div>
@@ -302,14 +302,13 @@ header{gap:14px;padding:10px 28px}
  </div>
  <div class="card" id="ar_card" style="display:none;max-width:780px"><h2 id="ar_h" data-t>Add an invoice or expense</h2>
     <input type="hidden" id="ar_id">
-    <div class="row c2"><div><label data-t>Type</label><select id="ar_dir"><option value="expense" data-t>Expense</option><option value="income" data-t>Income</option></select></div><div><label data-t>Date</label><input type="date" id="ar_date"></div></div>
-    <div class="row c2"><div><label id="ar_party_l" data-t>Supplier</label><input id="ar_party" list="dl_suppliers"></div><div><label data-t>Tax number</label><input id="ar_tax"></div></div>
-    <div class="row c3"><div><label data-t>Invoice number</label><input id="ar_number"></div><div><label data-t>Amount</label><input id="ar_amount" inputmode="decimal"></div><div><label data-t>Currency</label><input id="ar_cur" list="cur_list" maxlength="3" style="text-transform:uppercase"></div></div>
-    <div class="row"><div><label data-t>VAT included in the amount (optional)</label><input id="ar_vat" inputmode="decimal"></div></div>
-    <div class="row" id="ar_cat_row"><div><label data-t>Category</label><input id="ar_cat" list="dl_cats" autocomplete="off"></div></div>
-    <div class="row"><div><label data-t>Project (optional)</label><select id="ar_project"></select></div></div>
-    <div class="row"><label class="chk"><input type="checkbox" id="ar_every"><span data-t>Everyday cost (not part of a production)</span></label></div>
+    <div class="row c2"><div><label data-t>Type</label><select id="ar_dir"><option value="expense" data-t>Expense</option><option value="income" data-t>Income</option></select></div><div></div></div>
+    <div class="row c2"><div><label id="ar_party_l" data-t>Supplier</label><input id="ar_party" list="dl_suppliers" autocomplete="off"></div><div><label data-t>Tax number</label><input id="ar_tax"></div></div>
+    <div class="row c2"><div><label data-t>Invoice number</label><input id="ar_number"></div><div><label data-t>Date</label><input type="date" id="ar_date"></div></div>
+    <div class="row c3"><div><label data-t>Amount</label><input id="ar_amount" inputmode="decimal"></div><div><label data-t>Currency</label><input id="ar_cur" list="cur_list" maxlength="3" style="text-transform:uppercase"></div><div><label data-t>VAT included in the amount (optional)</label><input id="ar_vat" inputmode="decimal"></div></div>
+    <div class="row c2"><div id="ar_cat_row"><label data-t>Category</label><input id="ar_cat" list="dl_cats" autocomplete="off"></div><div><label data-t>Project (optional)</label><select id="ar_project"></select></div></div>
     <div class="row c2"><div><label data-t>Note</label><input id="ar_desc"></div><div><label data-t>ATCUD (if the invoice has one)</label><input id="ar_atcud"></div></div>
+    <div class="row"><label class="chk"><input type="checkbox" id="ar_every"><span data-t>Everyday cost (not part of a production)</span></label></div>
     <div class="row"><label class="chk"><input type="checkbox" id="ar_paid"><span data-t>Paid or received</span></label></div>
     <div class="row"><div><label data-t>File (PDF or photo of the invoice or receipt)</label><input type="file" id="ar_file" accept=".pdf,.jpg,.jpeg,.png,.heic,.webp"></div></div>
     <div class="actions"><button class="btn" id="ar_save" data-t>Save</button><button class="ghost" id="ar_clear" data-t>Clear</button><span class="msg" id="ar_msg"></span></div>
@@ -718,10 +717,21 @@ const dfCur = () => (settings && settings.date_format) || "DD/MM/YYYY";
 function parseD(txt) {
   txt = (txt || "").trim(); if (!txt) return ""; let y, mo, d, m = txt.match(/^(\d{4})\D+(\d{1,2})\D+(\d{1,2})$/);
   if (m) { y = +m[1]; mo = +m[2]; d = +m[3]; }
-  else { const p = txt.split(/\D+/).filter(Boolean); if (p.length !== 3 || p[0].length > 2 || p[1].length > 2 || p[2].length > 4) return null;
+  else { if (/^\d{8}$/.test(txt)) txt = dfCur() === "YYYY-MM-DD" ? txt.slice(0, 4) + "-" + txt.slice(4, 6) + "-" + txt.slice(6) : txt.slice(0, 2) + "/" + txt.slice(2, 4) + "/" + txt.slice(4); const p = txt.split(/\D+/).filter(Boolean); if (p.length !== 3 || p[0].length > 2 || p[1].length > 2 || p[2].length > 4) return null;
     let a = +p[0], b = +p[1], c = +p[2]; if (p[2].length <= 2) c += 2000; const mdy = dfCur() === "MM/DD/YYYY"; d = mdy ? b : a; mo = mdy ? a : b; y = c; }
   const t = new Date(y, mo - 1, d); if (t.getFullYear() !== y || t.getMonth() !== mo - 1 || t.getDate() !== d) return null;
   return String(y).padStart(4, "0") + "-" + String(mo).padStart(2, "0") + "-" + String(d).padStart(2, "0");
+}
+function maskDate(raw) {
+  const f = dfCur(), sep = f === "DD.MM.YYYY" ? "." : f === "YYYY-MM-DD" ? "-" : "/", digits = String(raw).replace(/\D/g, "");
+  const parts = f === "YYYY-MM-DD" ? [["y", 4], ["m", 2], ["d", 2]] : f === "MM/DD/YYYY" ? [["m", 2], ["d", 2], ["y", 4]] : [["d", 2], ["m", 2], ["y", 4]];
+  const out = []; let i = 0;
+  for (const [k, len] of parts) {
+    if (i >= digits.length) break; let piece;
+    if (len === 2 && ((k === "d" && +digits[i] > 3) || (k === "m" && +digits[i] > 1))) { piece = "0" + digits[i]; i += 1; } else { piece = digits.slice(i, i + len); i += piece.length; }
+    out.push(piece); if (piece.length < len) return out.join(sep);
+  }
+  let txt = out.join(sep); if (out.length && out.length < 3) txt += sep; return txt;
 }
 function dateify(inp) {
   if (inp._dt) return; inp._dt = true; const v0 = _valD.get.call(inp); _typeD.set.call(inp, "text");
@@ -729,7 +739,12 @@ function dateify(inp) {
   const show = () => { _valD.set.call(inp, inp._iso ? fmtD(inp._iso) : (inp._bad || "")); inp.placeholder = DFMT[dfCur()]; inp.classList.toggle("baddate", !!inp._bad); };
   Object.defineProperty(inp, "value", {configurable: true, get() { return inp._bad ? "" : inp._iso; },
     set(v) { v = v == null ? "" : String(v); if (/^\d{4}-\d{2}-\d{2}/.test(v)) { inp._iso = v.slice(0, 10); inp._bad = ""; } else if (!v) { inp._iso = ""; inp._bad = ""; } else { const p = parseD(v); inp._iso = p || ""; inp._bad = p ? "" : v; } show(); }});
-  inp.addEventListener("input", () => { const t = _valD.get.call(inp), p = parseD(t); if (p === null) { inp._bad = t; inp._iso = ""; } else { inp._bad = ""; inp._iso = p; } inp.classList.toggle("baddate", !!inp._bad); }, true);
+  inp.addEventListener("input", e => { let t = _valD.get.call(inp);
+    if (!(e.inputType && e.inputType.startsWith("delete"))) { const m = maskDate(t); if (m !== t) { _valD.set.call(inp, m); inp.setSelectionRange(m.length, m.length); t = m; } }
+    const p = parseD(t); if (p === null) { inp._bad = t; inp._iso = ""; } else { inp._bad = ""; inp._iso = p; } inp.classList.toggle("baddate", !!inp._bad && t.length >= 8); }, true);
+  inp.addEventListener("focus", () => { try { inp.select(); } catch (e) {} });
+  inp.addEventListener("mouseup", e => { if (inp._selOnce) { e.preventDefault(); inp._selOnce = false; } });
+  inp.addEventListener("mousedown", () => { inp._selOnce = document.activeElement !== inp; });
   inp.addEventListener("blur", () => { if (!inp._bad) show(); });
   inp._show = show; show();
 }
@@ -1671,7 +1686,7 @@ async function arInfo(it) {
 function arEdit(it, r) {
   const box = $("ar_info"), exp = r.direction === "expense";
   const fld = (id, l, v, ex) => '<div><label>' + esc(tr(l)) + '</label><input id="ae_' + id + '" value="' + esc(v == null ? "" : v) + '" ' + (ex || "") + '></div>';
-  box.innerHTML = '<div class="ef">' + fld("party", exp ? "Supplier" : "Client", r.party) + fld("tax", "Tax number", r.party_tax) + fld("date", "Date", r.date, 'type="date"') + fld("number", "Invoice number", r.number) +
+  box.innerHTML = '<div class="ef">' + fld("party", exp ? "Supplier" : "Client", r.party) + fld("tax", "Tax number", r.party_tax) + fld("number", "Invoice number", r.number) + fld("date", "Date", r.date, 'type="date"') +
     fld("amount", "Amount", r.amount, 'inputmode="decimal"') + fld("cur", "Currency", r.currency, 'maxlength="3" list="cur_list"') + fld("vat", "VAT included in the amount (optional)", r.vat, 'inputmode="decimal"') +
     (exp ? fld("cat", "Category", r.category, 'list="dl_cats" autocomplete="off"') : "") + '<div><label>' + esc(tr("Project (optional)")) + '</label><select id="ae_project"></select></div>' + fld("desc", "Note", r.description) + fld("atcud", "ATCUD (if the invoice has one)", r.atcud) +
     '</div><label class="chk"><input type="checkbox" id="ae_paid"' + (r.paid ? " checked" : "") + '><span>' + esc(tr("Paid or received")) + '</span></label><div class="actions" style="margin-top:8px"><button class="btn" id="ae_save">' + esc(tr("Save")) + '</button><button class="ghost" id="ae_cancel">' + esc(tr("Cancel")) + '</button><span class="msg" id="ae_msg"></span></div>';
@@ -1716,7 +1731,7 @@ function clearArchiveForm() {
 function arDir() {
   const inc = $("ar_dir").value === "income";
   $("ar_party_l").textContent = tr(inc ? "Client" : "Supplier"); $("ar_party").setAttribute("list", inc ? "dl_clients" : "dl_suppliers");
-  $("ar_cat_row").style.display = inc ? "none" : "grid";
+  $("ar_cat_row").style.display = inc ? "none" : "";
 }
 $("ar_dir").onchange = arDir; $("ar_clear").onclick = () => { $("ar_date").value = today(); clearArchiveForm(); };
 $("ar_project").onchange = () => { if ($("ar_project").value) $("ar_every").checked = false; };

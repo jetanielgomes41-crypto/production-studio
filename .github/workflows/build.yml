@@ -40,6 +40,7 @@ jobs:
           python tools/layout_audit.py
           python tools/layout_audit.py --region CH --sizes 1366x768,1920x1080
           python tools/layout_audit.py --region US --sizes 1366x768,1920x1080
+          python tools/flow_test.py
   windows:
     needs: [prepare, check]
     runs-on: windows-latest

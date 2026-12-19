@@ -156,6 +156,16 @@ def main():
                                 if not n: continue
                                 pg.evaluate("document.querySelectorAll('#ib_rows .qth')[%d].click()" % min(1, n - 1)); pg.wait_for_timeout(900)
                             if var == "big": pg.evaluate("document.querySelector('#ib_big').click()"); pg.wait_for_timeout(500)
+                            if var is None and sname.endswith("1366x768"):
+                                for k in range(3):
+                                    try:
+                                        hs = [x for x in pg.query_selector_all("input.dateinp") if x.is_visible()]
+                                        if k >= len(hs): break
+                                        h = hs[k]; h.evaluate("e=>{e.focus();e.select()}"); pg.keyboard.type("18122027", delay=10)
+                                        res = h.evaluate("e=>[Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').get.call(e), e.value]")
+                                        if res != ["18.12.2027", "2027-12-18"]: bad += 1; print("%s date box %d does not take typed digits: %s" % (label, k, res))
+                                        pg.keyboard.press("Tab"); pg.wait_for_timeout(900)
+                                    except Exception as ex: bad += 1; print("%s date box %d could not be typed in: %s" % (label, k, str(ex)[:80]))
                             r = pg.evaluate(CHECK_JS); screens += 1
                             if shots: pg.screenshot(path=os.path.join(shots, "%s_%s_%s.png" % (sname.split("-")[1], re.sub(r"\W+", "_", label), var or "base")))
                             if r: bad += 1; print("%s %s%s -> %s" % (sname, label, ("[" + var + "]") if var else "", "; ".join(r[:7])))
@@ -173,6 +183,16 @@ def main():
             for fmt, typed, want in checks:
                 got = pg.evaluate("([f,t])=>{const o=settings.date_format;settings.date_format=f;const r=parseD(t);settings.date_format=o;return r}", [fmt, typed])
                 if got != want: bad += 1; print("date parse %s %s -> %s (wanted %s)" % (fmt, typed, got, want))
+            # typing digits only must build the date by itself, in every format (as in Property Investor)
+            pg.evaluate("document.querySelectorAll('#gnav button')[2].click()"); pg.wait_for_timeout(400)
+            pg.evaluate("document.querySelectorAll('#sbar button')[1].click()"); pg.wait_for_timeout(600)
+            pg.evaluate("document.querySelector('#ar_toggle').click()"); pg.wait_for_timeout(300)
+            for fmt, keys, want_txt, want_iso in (("DD/MM/YYYY", "05032026", "05/03/2026", "2026-03-05"), ("DD/MM/YYYY", "4122026", "04/12/2026", "2026-12-04"), ("MM/DD/YYYY", "12252026", "12/25/2026", "2026-12-25"),
+                                                  ("DD.MM.YYYY", "18122026", "18.12.2026", "2026-12-18"), ("YYYY-MM-DD", "20261218", "2026-12-18", "2026-12-18")):
+                pg.evaluate("f=>{settings.date_format=f;dateRefresh()}", fmt); pg.fill("#ar_date", ""); pg.click("#ar_date"); pg.keyboard.type(keys, delay=15)
+                got = pg.evaluate("[Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').get.call(document.querySelector('#ar_date')), document.querySelector('#ar_date').value]")
+                if got != [want_txt, want_iso]: bad += 1; print("typing %s in %s gave %s (wanted %s)" % (keys, fmt, got, [want_txt, want_iso]))
+            pg.evaluate("f=>{settings.date_format=f;dateRefresh()}", "DD.MM.YYYY")
             if errs: bad += 1; print("SCRIPT/HTTP ERRORS", sorted(set(errs))[:8])
         print("%d screens checked" % screens)
         print("OK, no layout problems" if not bad else "%d problem screens" % bad); return 1 if bad else 0
