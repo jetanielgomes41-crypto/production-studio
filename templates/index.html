@@ -2539,8 +2539,23 @@ function arcFit() { const f = $("arc_frame"); if (!f || !f.offsetParent) return;
 window.addEventListener("resize", arcFit);
 async function arcShow(view) {
   ARCX.view = view; syncNav();
-  if (!ARCX.port) { try { const r = await J("/api/arc"); ARCX.port = r.port; } catch (e) {} }
-  if (!ARCX.port) { $("arc_frame").style.display = "none"; $("arc_err").style.display = ""; $("arc_err").textContent = tr("The archive could not start. Restart the program; details are in studio.log."); return; }
+  if (!ARCX.port) {           // the archive starts in the background: wait for it, show what stopped it
+    let r = {};
+    for (let i = 0; i < 120; i++) {
+      try { r = await J("/api/arc"); } catch (e) { r = {}; }
+      if (r.port || (!r.starting && r.error)) break;
+      $("arc_frame").style.display = "none"; $("arc_err").style.display = ""; $("arc_err").innerHTML = "<p>" + esc(tr("Starting Projects and Archive...")) + "</p>";
+      await new Promise(res => setTimeout(res, 1000));
+    }
+    ARCX.port = r.port || 0;
+    if (!ARCX.port) {
+      $("arc_frame").style.display = "none"; $("arc_err").style.display = "";
+      $("arc_err").innerHTML = "<h2>" + esc(tr("Projects and Archive did not start")) + "</h2><p>" + esc(tr("Send this text to whoever helps you with the program, or try again.")) + "</p><pre style=\"white-space:pre-wrap;font-size:12px;color:var(--glacier)\">" + esc(r.error || "") + "</pre><div class=\"actions\"><button class=\"btn\" id=\"arc_retry\">" + esc(tr("Try again")) + "</button></div>";
+      $("arc_retry").onclick = async () => { await J("/api/arc/start", {}); arcShow(view); };
+      return;
+    }
+    $("arc_err").style.display = "none"; $("arc_frame").style.display = "";
+  }
   const lang = (settings && settings.ui_lang) || "en", f = $("arc_frame");
   if (!ARCX.loaded) { ARCX.loaded = true; f.src = "http://127.0.0.1:" + ARCX.port + "/?embed=1&view=" + encodeURIComponent(view) + "&lang=" + encodeURIComponent(lang); }
   else f.contentWindow.postMessage({arc: "show", view, lang}, "*");

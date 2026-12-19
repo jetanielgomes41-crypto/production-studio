@@ -2,6 +2,12 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V3.0.1
+Main: Projects and Archive start in the background and say what stopped them.
+Install: UPDATE zip (drop it on the window, then Restart now) over V3.0.0.
+- The window opens at once; the Projects and Archive tabs show "Starting Projects and Archive..." until the archive answers (up to 90 seconds on a slow first start, where V3.0.0 gave up after 20).
+- If it cannot start, the tab shows the reason and a Try again button instead of a general message. The reason is also written to studio.log.
+
 ## V3.0.0
 Main: Projects and Archive are now the Property Investor archive, made for production projects (projects with stages, Inbox, Documents, Invoices, Clients and suppliers, Contracts).
 Install: V3.0.0 needs the full download (Windows or Mac zip), because the new archive brings program parts the update installer of V2 does not know. Later V3 versions install from the UPDATE zip again. On the first start the old archive moves into the new one by itself.

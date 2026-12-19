@@ -75,6 +75,10 @@ def new_archive_flows(tmp):
     try:
         r = call("/api/settings", SETTINGS)
         check("settings saved", not r.get("error"), r)
+        for _ in range(120):                      # it starts in the background
+            if call("/api/arc").get("port") or call("/api/arc").get("error"):
+                break
+            time.sleep(0.5)
         check("the archive engine runs inside the program", bool(call("/api/arc").get("port")), call("/api/arc"))
         with sync_playwright() as p:
             b = p.chromium.launch()

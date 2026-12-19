@@ -30,7 +30,7 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "3.0.0"
+VERSION = "3.0.1"
 try:
     from build_info import BUILD
 except ImportError:
@@ -3244,29 +3244,56 @@ def arc_sync(s=None):
 
 
 def arc_start():
-    arc_env()
-    import arc_app
-    port = 0
-    for p in (47321, 47322, 47323):       # the same port every time, so the archive's screen remembers its choices
-        try:
-            sk = socket.socket()
-            sk.bind(("127.0.0.1", p))
-            sk.close()
-            port = p
-            break
-        except OSError:
-            continue
-    port = port or free_port()
-    threading.Thread(target=arc_app.serve, args=(port,), daemon=True).start()
-    if not wait_ready(port, 20):
-        ARC["error"] = "not ready"
+    """Starts the archive in the background: the window opens at once and the Projects and Archive tabs show
+    "Starting..." until it answers. Any problem is kept (and written to studio.log) so the tab can show it."""
+    if ARC.get("starting"):
         return
-    ARC["port"] = port
-    records.LIST_HOOK = arc_records
-    import arc_core
-    arc_core.EXTRA_ALERTS = arc_tax_alerts
-    arc_sync()
-    threading.Thread(target=arc_migrate, daemon=True).start()
+    ARC.update(starting=True, error="")
+    threading.Thread(target=arc_boot, daemon=True).start()
+
+
+def arc_boot():
+    import traceback
+    try:
+        arc_env()
+        import arc_app
+        port = 0
+        for p in (47321, 47322, 47323):       # the same port every time, so the archive's screen remembers its choices
+            try:
+                sk = socket.socket()
+                sk.bind(("127.0.0.1", p))
+                sk.close()
+                port = p
+                break
+            except OSError:
+                continue
+        port = port or free_port()
+
+        def run():
+            try:
+                arc_app.serve(port)
+            except BaseException:
+                ARC["error"] = traceback.format_exc()[-1500:]
+                print("archive engine stopped:", ARC["error"], flush=True)
+        threading.Thread(target=run, daemon=True).start()
+        if not wait_ready(port, 90):
+            ARC["error"] = ARC["error"] or "The archive did not answer on port %d within 90 seconds." % port
+            print("archive engine:", ARC["error"], flush=True)
+            return
+        ARC["port"] = port
+        records.LIST_HOOK = arc_records
+        import arc_core
+        arc_core.EXTRA_ALERTS = arc_tax_alerts
+        if "w" in WINDOW and WINDOW.get("w"):
+            arc_app.WINDOW["w"] = WINDOW["w"]
+        arc_sync()
+        threading.Thread(target=arc_migrate, daemon=True).start()
+        print("archive engine ready on port", port, flush=True)
+    except BaseException:
+        ARC["error"] = traceback.format_exc()[-1500:]
+        print("archive engine did not start:", ARC["error"], flush=True)
+    finally:
+        ARC["starting"] = False
 
 
 ARC_DOC_TYPES = {"PROP": "proposta", "CLSHT": "call_sheet", "SHTLST": "shotlist", "PRPT": "relatorio_producao", "RLS": "release",
@@ -3515,7 +3542,14 @@ def arc_migrate():
 
 @app.route("/api/arc")
 def arc_api():
-    return jsonify(port=ARC["port"], error=ARC["error"])
+    return jsonify(port=ARC["port"], error=ARC["error"], starting=bool(ARC.get("starting")))
+
+
+@app.route("/api/arc/start", methods=["POST"])
+def arc_restart_api():
+    if not ARC["port"]:
+        arc_start()
+    return jsonify(port=ARC["port"], error=ARC["error"], starting=bool(ARC.get("starting")))
 
 
 def free_port():
