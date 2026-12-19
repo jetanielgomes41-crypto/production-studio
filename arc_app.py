@@ -1559,7 +1559,36 @@ def calendar_api():
         date.fromisoformat(frm), date.fromisoformat(to)
     except ValueError:
         return err("err_date")
-    return jsonify(events=core.calendar_events(frm, to))
+    try:
+        only = int(request.args.get("project") or 0) or None
+    except ValueError:
+        only = None
+    return jsonify(events=core.calendar_events(frm, to, None, only))
+
+
+@app.route("/api/cal", methods=["POST"])
+def calendar_save_api():
+    try:
+        i = core.save_cal_event(request.get_json() or {})
+    except ValueError as e:
+        return err(str(e))
+    return jsonify(ok=True, id=i)
+
+
+@app.route("/api/cal/<int:i>", methods=["DELETE"])
+def calendar_del_api(i):
+    core.delete_cal_event(i)
+    return jsonify(ok=True)
+
+
+@app.route("/api/cal/move", methods=["POST"])
+def calendar_move_api():
+    b = request.get_json() or {}
+    try:
+        core.calendar_move(b.get("source"), b.get("id"), b.get("day"))
+    except ValueError as e:
+        return err(str(e))
+    return jsonify(ok=True)
 
 
 @app.route("/api/calendar/ics", methods=["POST"])

@@ -81,7 +81,7 @@ textarea{resize:vertical;min-height:54px}
 .row>*{flex:1}
 .row .narrow{flex:0 0 96px}
 .btn{background:var(--red);color:var(--white);border:none;border-radius:4px;padding:9px 18px;font-family:var(--sub);font-weight:700;font-size:14px;cursor:pointer;text-transform:uppercase;letter-spacing:.6px}
-.btn:hover{filter:brightness(1.12)}
+.btn:hover{filter:none;background:#CC0000}.btn.ghost:hover,.btn.link:hover{background:none}
 .btn{white-space:nowrap}
 .money b,.money label{white-space:nowrap}
 #modalBox .money{flex-wrap:wrap}
@@ -261,16 +261,42 @@ tr.ir .dupline{color:#FF4040}
 .ptype{border:1px solid var(--shadow);border-radius:4px;padding:8px 10px;margin:0 0 8px}.ptype .row input{flex:1}.ptdocs{display:flex;flex-wrap:wrap;gap:2px 14px;margin-top:4px}.ptdocs .chk{font-size:12.5px;white-space:nowrap;text-transform:none;letter-spacing:0;font-family:inherit;color:#fff;display:flex;align-items:center;gap:5px;margin:0}
 .oprow{border:1px solid var(--shadow);border-radius:6px;padding:10px 12px;margin:0 0 10px}.ophead{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;margin-bottom:4px}.ophead .chk{text-transform:none;letter-spacing:0;font-family:inherit;color:#fff;display:flex;gap:6px;align-items:center;margin:0}
 .oplist{max-height:62vh;overflow:auto;padding-right:4px}
-.calbar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}.calbar .hrow{display:flex;gap:6px;align-items:center}
-.calkinds{display:flex;flex-wrap:wrap;gap:4px 16px;margin:0 0 8px}.calkinds .ck{display:flex;align-items:center;gap:6px;margin:0;font-size:12.5px;text-transform:none;letter-spacing:0;font-family:inherit;color:#fff;border-left-width:4px;border-left-style:solid;padding-left:6px}
-.calgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:1px;background:var(--shadow);border:1px solid var(--shadow)}
-.cwd{background:#0d0d0d;padding:5px 8px;font-family:var(--sub);font-weight:700;font-size:11.5px;text-transform:uppercase;color:var(--glacier)}
-.cd{background:#000;min-height:108px;padding:4px 5px;overflow:hidden;cursor:pointer}.calgrid.week .cd{min-height:340px}.cd.other{background:#070707}.cd.other .cdn{color:var(--shadow)}
-.cd.today{box-shadow:inset 0 0 0 2px var(--red)}.cd.over{background:#1a0000}.cdn{font-size:12px;color:var(--glacier);margin-bottom:3px}
-.ce{font-size:11.5px;line-height:1.3;padding:2px 5px;margin:0 0 2px;border-left:3px solid;background:#111;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;border-radius:2px}
-.calgrid.week .ce{white-space:normal}.ce:hover{background:#1c1c1c}.ce.done{opacity:.5}.ce[draggable=true]{cursor:grab}.ce.clash{box-shadow:inset 0 0 0 1px var(--red)}
-.ce-shoot{border-color:#FF0000}.ce-delivery{border-color:#00B050}.ce-deliv{border-color:#4FC3F7}.ce-payment{border-color:#FFC000}.ce-task{border-color:#B8B8B8}.ce-tax{border-color:#B57EDC}
-.ce.pl-paid{opacity:.55}.cmore{font-size:11px;color:var(--glacier);padding:1px 5px}.cmore:hover{color:#fff}
+/* calendar */
+.calbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.calbar h2{margin:0 12px 0 4px;font-size:20px;min-width:190px}
+.calbar select{width:auto;max-width:260px}
+.calkinds{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px}
+.calkinds button{background:none;border:1px solid var(--shadow);color:var(--glacier);font:700 11px var(--sub);text-transform:uppercase;letter-spacing:.4px;border-radius:14px;padding:4px 11px;cursor:pointer}
+.calkinds button.on{color:#fff;background:#111}
+.calkinds i,.kd i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.calgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border-top:1px solid var(--line);border-left:1px solid var(--line)}
+.calgrid .wd{padding:8px 10px;font:700 12px var(--sub);text-transform:uppercase;letter-spacing:.5px;color:var(--glacier);border-right:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--panel)}
+.calday{min-height:118px;padding:4px 5px 6px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--black);cursor:pointer;position:relative;overflow:hidden}
+.calweek .calday{min-height:60vh}
+.calday:hover{background:#0d0d0d}.calday.out{background:#050505}.calday.out .dn{color:var(--shadow)}
+.calday.over{outline:2px solid var(--red);outline-offset:-2px;background:#140000}
+.calday .dn{font:700 13px var(--sub);color:var(--glacier);display:inline-block;min-width:24px;padding:1px 5px;border-radius:12px}
+.calday.today .dn{background:var(--red);color:#fff}
+.calday .plus{position:absolute;right:6px;top:4px;color:var(--shadow);font-size:16px;line-height:1;display:none}
+.calday:hover .plus{display:block}
+.cev{display:flex;align-items:center;gap:5px;margin-top:3px;padding:2px 6px;border-radius:3px;font-size:12.5px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;color:#fff;border-left:3px solid var(--c,#888);background:rgba(255,255,255,.07)}
+.cev:hover{background:rgba(255,255,255,.16)}
+.cev.done{opacity:.5;text-decoration:line-through}.cev.late{background:rgba(255,0,0,.18)}
+.cev .tm{color:var(--glacier);font-size:11px}.cev .pr{color:var(--glacier);font-size:11px;margin-left:auto;overflow:hidden;text-overflow:ellipsis}
+.cev.fixed{cursor:pointer;border-left-style:dashed}
+.cmore{font-size:12px;color:var(--glacier);padding:2px 6px;cursor:pointer}.cmore:hover{color:#fff}
+.calagenda .agd{font:700 13px var(--sub);text-transform:uppercase;letter-spacing:.5px;color:var(--glacier);margin:16px 0 6px;padding-bottom:4px;border-bottom:1px solid var(--line)}
+.calagenda .agd.today{color:var(--red)}
+.calagenda .cev{font-size:14px;padding:6px 10px;margin-top:4px}
+#ctxm{position:fixed;z-index:80;min-width:210px;background:#141414;border:1px solid #333;border-radius:6px;box-shadow:0 10px 30px rgba(0,0,0,.7);padding:4px 0;display:none}
+#ctxm button{display:flex;align-items:center;width:100%;background:none;border:0;color:#fff;text-align:left;padding:8px 14px;font:14px var(--body);cursor:pointer;border-radius:0}
+#ctxm button:hover{background:rgba(255,0,0,.85)}#ctxm hr{border:0;border-top:1px solid #2a2a2a;margin:4px 0}#ctxm .hd{padding:6px 14px 2px;font:700 11px var(--sub);text-transform:uppercase;letter-spacing:.5px;color:var(--glacier)}
+.kd{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}.kd button{background:none;border:1px solid var(--shadow);color:var(--glacier);font:700 12px var(--sub);text-transform:uppercase;letter-spacing:.4px;border-radius:4px;padding:7px 12px;cursor:pointer}
+.kd button.on{background:var(--red);border-color:var(--red);color:#fff}.kd button.on i{background:#fff!important}
+.dayctx{border:1px dashed #333;border-radius:6px;padding:8px 12px;margin:0 0 12px;font-size:13px}
+@media (max-width:900px){.calday{min-height:84px}.cev .pr{display:none}}
+
+.cev.clash{box-shadow:inset 0 0 0 1px var(--red)}
 .chip{display:inline-block;font-family:var(--sub);font-weight:700;font-size:11px;text-transform:uppercase;letter-spacing:.4px;padding:2px 8px;border-radius:3px;border:1px solid var(--shadow);color:var(--glacier);white-space:nowrap}
 .chip.st-active{border-color:var(--white);color:var(--white)}
 .chip.st-reserved{border-color:var(--red);color:var(--red)}
@@ -2479,7 +2505,7 @@ async function openProc(id, tab) {
 async function loadProc() {
   if (!curProp) { show("board"); return; }
   try { propData = await api("/api/properties/" + curProp); } catch (e) { fail(e); show("board"); return; }
-  if (!procTab || !(stagesOf(propData.property).includes(procTab) || ["photos", "ids", "expenses", "contracts", "days", "deliv"].includes(procTab))) procTab = propData.property.stage;
+  if (!procTab || !(stagesOf(propData.property).includes(procTab) || ["photos", "ids", "expenses", "contracts", "days", "deliv", "cal"].includes(procTab))) procTab = propData.property.stage;
   renderProc();
 }
 function pickProp(id) { openProc(id); }
@@ -2740,90 +2766,221 @@ async function oldImport() {
   }, 800);
 }
 /* ---------------------------------------------------------------- V3.2.0: calendar */
-const CAL = {mode: "month", cur: new Date().toISOString().slice(0, 10), off: {}, events: []};
-const CAL_KINDS = ["shoot", "delivery", "deliv", "payment", "task", "tax"];
-function calIso(d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+const CAL = {y: new Date().getFullYear(), m: new Date().getMonth(), d: new Date().getDate(), mode: "month", project: "", hide: {}, items: [], drag: null};
+const CKIND = {shoot: "#FF0000", meeting: "#FFFFFF", due: "#FFB000", payment: "#00B050", delivery: "#5AA9FF", deadline: "#FF7A00", task: "#B8B8B8", tax: "#B57EDC", other: "#6E6E6E"};
+const CKINDS_OWN = ["shoot", "meeting", "due", "payment", "delivery", "deadline", "other"];
+const CKINDS = Object.keys(CKIND);
+const ciso = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+const cdate = s => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+const cadd = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 function calRange() {
-  const c = new Date(CAL.cur + "T12:00:00");
-  let a, b;
-  if (CAL.mode === "week") { a = new Date(c); a.setDate(c.getDate() - ((c.getDay() + 6) % 7)); b = new Date(a); b.setDate(a.getDate() + 6); }
-  else { const f = new Date(c.getFullYear(), c.getMonth(), 1, 12); a = new Date(f); a.setDate(f.getDate() - ((f.getDay() + 6) % 7));
-    const l = new Date(c.getFullYear(), c.getMonth() + 1, 0, 12); b = new Date(l); b.setDate(l.getDate() + (6 - (l.getDay() + 6) % 7)); }
-  return [a, b];
+  const base = new Date(CAL.y, CAL.m, CAL.d);
+  if (CAL.mode === "week") { const s = cadd(base, -((base.getDay() + 6) % 7)); return [s, cadd(s, 6)]; }
+  if (CAL.mode === "list") return [new Date(CAL.y, CAL.m, 1), new Date(CAL.y, CAL.m + 1, 0)];
+  const first = new Date(CAL.y, CAL.m, 1), s = cadd(first, -((first.getDay() + 6) % 7)), last = new Date(CAL.y, CAL.m + 1, 0);
+  return [s, cadd(last, 6 - ((last.getDay() + 6) % 7))];
 }
-function calMove(n) {
-  const c = new Date(CAL.cur + "T12:00:00");
-  if (n === 0) CAL.cur = calIso(new Date());
-  else if (CAL.mode === "week") { c.setDate(c.getDate() + 7 * n); CAL.cur = calIso(c); }
-  else { CAL.cur = calIso(new Date(c.getFullYear(), c.getMonth() + n, 1, 12)); }
-  renderCalendar();
+function calTitle() {
+  const loc = L === "pt" ? "pt-PT" : L, base = new Date(CAL.y, CAL.m, CAL.d);
+  if (CAL.mode === "week") { const [a, b] = calRange(); return a.toLocaleDateString(loc, {day: "numeric", month: "short"}) + " - " + b.toLocaleDateString(loc, {day: "numeric", month: "short", year: "numeric"}); }
+  return base.toLocaleDateString(loc, {month: "long", year: "numeric"});
 }
 function calText(e) {
-  if (e.kind === "shoot") return `${t("dy_day")} ${e.n}${e.call_time ? " " + e.call_time : ""} | ${e.title}`;
-  if (e.kind === "delivery") return `${t("cal_delivery")} | ${e.title}`;
-  if (e.kind === "deliv") return `${e.label} | ${e.title}`;
-  if (e.kind === "payment") return `${e.label} ${fmtMoney(e.amount)} ${curSymOf(e.currency)} | ${e.title}`;
-  if (e.kind === "task") return `${e.label} | ${e.title}`;
-  return `${e.ref} ${e.title}`;
+  if (e.src === "shoot") return `${t("dy_day")} ${e.n || ""} ${e.location || ""}`.replace(/\s+/g, " ").trim();
+  if (e.kind === "delivery" && e.src === "delivery") return t("cal_delivery");
+  if (e.kind === "payment" && e.src === "plan" || e.src === "plan") return `${e.label || t("ck_payment")} ${fmtMoney(e.amount)} ${curSymOf(e.currency)}`.trim();
+  if (e.kind === "tax") return `${e.ref || ""} ${e.title || ""}`.trim() || t("ck_tax");
+  return e.label || t("ck_" + e.kind);
 }
 function curSymOf(c) { return c || (S.settings && S.settings.currency) || "EUR"; }
-function calChip(e, i) {
-  const cls = "ce ce-" + e.kind + (e.closed ? " done" : "") + (e.kind === "payment" ? " pl-" + e.state : "") + ((e.clash || []).length ? " clash" : "");
-  const tip = [calText(e), e.ref, e.client, e.location, (e.crew || []).map(c => c.name).join(", "), (e.clash || []).length ? t("dy_clash") + ": " + e.clash.map(c => c.name + " > " + c.ref).join("; ") : ""].filter(Boolean).join("\n");
-  return `<div class="${cls}" ${e.kind === "shoot" && !e.closed ? `draggable="true" ondragstart="calDrag(event, ${i})"` : ""} onclick="event.stopPropagation(); calOpen(${i})" title="${esc(tip)}">${esc(calText(e))}</div>`;
+function calNorm(e) {
+  const src = e.src || (e.kind === "tax" ? "tax" : "x"), kind = e.kind === "deliv" ? "delivery" : e.kind;
+  const movable = ["event", "shoot", "deliverable", "delivery", "task"].includes(src) || (src === "plan" && e.fixed);
+  return {key: src + ":" + (e.id || e.pid || 0) + ":" + e.date + ":" + (e.label || "").slice(0, 12), source: src, id: e.id, kind, title: calText(e), day: e.date, end_day: e.end_day || "", time: e.call_time || "", end_time: e.end_time || "",
+    note: e.note || "", done: !!e.done || e.state === "paid", state: e.state === "late" ? "late" : "", editable: src === "event", movable, project_id: e.pid || null, ref: e.ref || "", project: e.title || "",
+    clash: e.clash || [], raw: e};
 }
+async function calLoad() {
+  const [a, b] = calRange();
+  try { CAL.items = ((await api("/api/calendar?from=" + ciso(a) + "&to=" + ciso(b) + (CAL.project && CAL.project !== "none" ? "&project=" + CAL.project : ""))).events || []).map(calNorm); } catch (e) { CAL.items = []; fail(e); }
+}
+function calVisible() { return CAL.items.filter(i => !CAL.hide[i.kind] && (CAL.project !== "none" || !i.project_id)); }
 async function renderCalendar() {
-  const [a, b] = calRange(), from = calIso(a), to = calIso(b), today = calIso(new Date());
-  const c = new Date(CAL.cur + "T12:00:00");
-  const monthName = c.toLocaleDateString(L === "pt" ? "pt-PT" : "en-GB", {month: "long", year: "numeric"});
-  const head = CAL.mode === "week" ? `${fmtD(from)} – ${fmtD(to)}` : monthName.charAt(0).toUpperCase() + monthName.slice(1);
-  let ev = [];
-  try { ev = (await api(`/api/calendar?from=${from}&to=${to}`)).events || []; } catch (e) { fail(e); }
-  CAL.events = ev;
-  const shown = ev.map((e, i) => [e, i]).filter(([e]) => !CAL.off[e.kind]);
-  const byDay = {}; shown.forEach(([e, i]) => (byDay[e.date] = byDay[e.date] || []).push([e, i]));
-  const wd = [...Array(7)].map((_, i) => new Date(2024, 0, 1 + i).toLocaleDateString(L === "pt" ? "pt-PT" : "en-GB", {weekday: "short"}));
-  const cells = [];
-  for (let d = new Date(a); d <= b; d.setDate(d.getDate() + 1)) {
-    const iso = calIso(d), list = byDay[iso] || [], other = CAL.mode === "month" && d.getMonth() !== c.getMonth(), max = CAL.mode === "week" ? 99 : 4;
-    cells.push(`<div class="cd${other ? " other" : ""}${iso === today ? " today" : ""}" ondragover="event.preventDefault(); this.classList.add('over')" ondragleave="this.classList.remove('over')"
-      ondrop="calDrop(event, '${iso}')" onclick="calDayClick('${iso}')"><div class="cdn">${CAL.mode === "week" ? esc(wd[(d.getDay() + 6) % 7]) + " " : ""}${d.getDate()}</div>
-      ${list.slice(0, max).map(([e, i]) => calChip(e, i)).join("")}${list.length > max ? `<div class="cmore" onclick="event.stopPropagation(); calDayList('${iso}')">+${list.length - max} ${t("cal_more")}</div>` : ""}</div>`);
+  if (!$("calPage")) return;
+  const projs = (S.properties || S.projects || []);
+  $("calPage").innerHTML = `<div class="card"><div class="calbar">
+    <button class="btn ghost small" onclick="calStep(-1)">&lsaquo;</button><button class="btn ghost small" onclick="calToday()">${esc(t("cal_today"))}</button><button class="btn ghost small" onclick="calStep(1)">&rsaquo;</button>
+    <h2 id="calTtl"></h2><span style="flex:1"></span>
+    <select id="calProj" onchange="CAL.project=this.value;calRefresh()"><option value="">${esc(t("cal_all_projects"))}</option><option value="none">${esc(t("cal_no_project"))}</option>${projs.map(p => `<option value="${p.id}">${esc((p.ref ? p.ref + " " : "") + (p.address || ""))}</option>`).join("")}</select>
+    <span class="toggle"><button data-m="month" onclick="calMode('month')">${esc(t("cal_month"))}</button><button data-m="week" onclick="calMode('week')">${esc(t("cal_week"))}</button><button data-m="list" onclick="calMode('list')">${esc(t("cal_list"))}</button></span>
+    <button class="btn small" onclick="calNew('', '')">+ ${esc(t("cal_new"))}</button><button class="btn ghost small" onclick="calExport()">${esc(t("cal_export"))}</button></div>
+    <div class="calkinds" id="calKinds"></div><div id="calBody"></div>
+    <p class="muted small" style="margin-top:12px">${esc(t("cal_help"))}</p></div>`;
+  $("calProj").value = CAL.project;
+  await calRefresh();
+}
+async function calRefresh() {
+  if (!$("calBody")) return;
+  await calLoad();
+  $("calTtl").textContent = calTitle();
+  document.querySelectorAll(".toggle button[data-m]").forEach(b => b.classList.toggle("on", b.dataset.m === CAL.mode));
+  $("calKinds").innerHTML = CKINDS.map(k => `<button class="${CAL.hide[k] ? "" : "on"}" onclick="CAL.hide['${k}']=!CAL.hide['${k}'];calRefresh()"><i style="background:${CKIND[k]}"></i>${esc(t("ck_" + k))}</button>`).join("");
+  calDraw();
+}
+function calMode(m) { CAL.mode = m; calRefresh(); }
+function calToday() { const n = new Date(); CAL.y = n.getFullYear(); CAL.m = n.getMonth(); CAL.d = n.getDate(); calRefresh(); }
+function calStep(n) {
+  if (CAL.mode === "week") { const d = cadd(new Date(CAL.y, CAL.m, CAL.d), 7 * n); CAL.y = d.getFullYear(); CAL.m = d.getMonth(); CAL.d = d.getDate(); }
+  else { const d = new Date(CAL.y, CAL.m + n, 1); CAL.y = d.getFullYear(); CAL.m = d.getMonth(); CAL.d = 1; }
+  calRefresh();
+}
+function calChip(it) {
+  const c = CKIND[it.kind] || CKIND.other, late = it.state === "late";
+  return `<div class="cev ${it.done ? "done" : ""} ${late ? "late" : ""} ${it.editable ? "" : "fixed"} ${(it.clash || []).length ? "clash" : ""}" style="--c:${c}" draggable="${it.movable !== false}" data-key="${esc(it.key)}"
+    title="${esc(it.title + (it.project ? " | " + it.project : "") + (it.note ? "\n" + it.note : "") + ((it.clash || []).length ? "\n" + t("dy_clash") + ": " + it.clash.map(c => c.name + " > " + c.ref).join("; ") : ""))}">${it.time ? `<span class="tm">${esc(it.time)}</span>` : ""}<span>${esc(it.title)}</span>${it.ref ? `<span class="pr">${esc(it.ref)}</span>` : ""}</div>`;
+}
+function calItemsOn(iso) { return calVisible().filter(i => i.day <= iso && (i.end_day || i.day) >= iso); }
+function calDraw() {
+  const [a, b] = calRange(), today = ciso(new Date()), loc = L === "pt" ? "pt-PT" : L;
+  if (CAL.mode === "list") {
+    const days = {}; calVisible().forEach(i => { for (let d = cdate(i.day), e = cdate(i.end_day || i.day), n = 0; d <= e && n < 62; d = cadd(d, 1), n++) { const k = ciso(d); if (k >= ciso(a) && k <= ciso(b)) (days[k] = days[k] || []).push(i); } });
+    const ks = Object.keys(days).sort();
+    $("calBody").innerHTML = `<div class="calagenda">${ks.length ? ks.map(k => `<div class="agd ${k === today ? "today" : ""}" oncontextmenu="calCtx(event,'${k}')">${esc(cdate(k).toLocaleDateString(loc, {weekday: "long", day: "numeric", month: "long"}))}</div>${days[k].map(calChip).join("")}`).join("") : `<p class="muted">${esc(t("cal_empty"))}</p>`}</div>`;
+  } else {
+    const wd = [...Array(7).keys()].map(i => cadd(a, i).toLocaleDateString(loc, {weekday: "short"}));
+    let h = `<div class="calgrid ${CAL.mode === "week" ? "calweek" : ""}">` + wd.map(w => `<div class="wd">${esc(w)}</div>`).join("");
+    const max = CAL.mode === "week" ? 40 : 3;
+    for (let d = new Date(a); d <= b; d = cadd(d, 1)) {
+      const k = ciso(d), its = calItemsOn(k);
+      h += `<div class="calday ${d.getMonth() !== CAL.m && CAL.mode === "month" ? "out" : ""} ${k === today ? "today" : ""}" data-day="${k}"><span class="dn">${d.getDate()}</span><span class="plus">+</span>${its.slice(0, max).map(calChip).join("")}${its.length > max ? `<div class="cmore" data-more="${k}">+${its.length - max} ${esc(t("cal_more"))}</div>` : ""}</div>`;
+    }
+    $("calBody").innerHTML = h + "</div>";
   }
-  $("calPage").innerHTML = `<div class="calbar">
-      <div class="hrow"><button class="btn ghost small" onclick="calMove(-1)">&lsaquo;</button><button class="btn ghost small" onclick="calMove(0)">${t("today")}</button>
-        <button class="btn ghost small" onclick="calMove(1)">&rsaquo;</button><h2 style="margin:0 0 0 10px">${esc(head)}</h2></div>
-      <div class="hrow"><div class="seg">${["month", "week"].map(m => `<button class="${CAL.mode === m ? "on" : ""}" onclick="CAL.mode='${m}'; renderCalendar()">${t("cal_" + m)}</button>`).join("")}</div>
-        <button class="btn ghost small" onclick="calExport()">${t("cal_export")}</button></div></div>
-    <div class="calkinds">${CAL_KINDS.map(k => `<label class="ck ce-${k}"><input type="checkbox" ${CAL.off[k] ? "" : "checked"} onchange="CAL.off['${k}'] = !this.checked; renderCalendar()"> ${t("cal_k_" + k)}</label>`).join("")}</div>
-    <div class="calgrid ${CAL.mode}">${wd.map(w => `<div class="cwd">${esc(w)}</div>`).join("")}${cells.join("")}</div>
-    <p class="muted small" style="margin-top:8px">${t("cal_help")}</p>`;
+  calWire();
 }
-function calOpen(i) { const e = CAL.events[i]; if (!e) return; if (e.kind === "tax") { psGo("taxes"); return; } openProc(e.pid, e.tab || undefined); }
-function calDrag(ev, i) { ev.dataTransfer.setData("text/plain", "cal:" + i); ev.dataTransfer.effectAllowed = "move"; }
-async function calDrop(ev, iso) {
-  ev.preventDefault(); ev.currentTarget.classList.remove("over");
-  const m = /^cal:(\d+)$/.exec(ev.dataTransfer.getData("text/plain") || ""); if (!m) return;
-  const e = CAL.events[+m[1]]; if (!e || e.kind !== "shoot" || e.date === iso) return;
-  try { await api(`/api/properties/${e.pid}/days`, {id: e.id, day: iso, location: e.location, call_time: e.call_time, note: e.note, crew: e.crew});
-    toast(t("cal_moved").replace("{a}", fmtD(e.date)).replace("{b}", fmtD(iso))); await loadState(); renderCalendar(); } catch (er) { fail(er); }
+function calByKey(k) { return CAL.items.find(i => i.key === k); }
+function calWire() {
+  const body = $("calBody");
+  body.querySelectorAll(".cev").forEach(e => {
+    const it = calByKey(e.dataset.key);
+    e.onclick = ev => { ev.stopPropagation(); calOpen(it); };
+    e.oncontextmenu = ev => { ev.preventDefault(); ev.stopPropagation(); calItemCtx(ev, it); };
+    e.ondragstart = ev => { CAL.drag = it; ev.dataTransfer.setData("text/plain", it.key); ev.dataTransfer.effectAllowed = "move"; };
+    e.ondragend = () => { CAL.drag = null; body.querySelectorAll(".calday.over").forEach(x => x.classList.remove("over")); };
+  });
+  body.querySelectorAll(".calday").forEach(c => {
+    c.onclick = () => calNew(c.dataset.day, "");
+    c.oncontextmenu = ev => { ev.preventDefault(); calCtx(ev, c.dataset.day); };
+    c.ondragover = ev => { if (CAL.drag) { ev.preventDefault(); c.classList.add("over"); } };
+    c.ondragleave = () => c.classList.remove("over");
+    c.ondrop = async ev => { ev.preventDefault(); c.classList.remove("over"); const it = CAL.drag; CAL.drag = null; if (it && it.day !== c.dataset.day) await calMoveTo(it, c.dataset.day); };
+  });
+  body.querySelectorAll(".cmore").forEach(m => m.onclick = ev => { ev.stopPropagation(); calDayList(m.dataset.more); });
 }
-function calDayList(iso) {
-  const list = CAL.events.map((e, i) => [e, i]).filter(([e]) => e.date === iso && !CAL.off[e.kind]);
-  modal(`<h2>${esc(fmtD(iso))}</h2>${list.map(([e, i]) => calChip(e, i)).join("")}<div class="actions"><button class="btn ghost" onclick="closeModal()">${t("close")}</button></div>`);
-  document.querySelectorAll("#modalBox .ce").forEach(x => x.addEventListener("click", closeModal));
+async function calMoveTo(it, day) {
+  if (it.movable === false) { toast(t("cal_not_movable"), true); return; }
+  try { await api("/api/cal/move", {source: it.source, id: it.id, day}); toast(t("cal_moved")); await calRefresh(); } catch (e) { fail(e); }
 }
-function calDayClick(iso) {
-  const open = (S.properties || []).filter(p => p.state === "open");
-  if (!open.length) return;
-  modal(`<h2>${t("cal_add_q").replace("{d}", esc(fmtD(iso)))}</h2>
-    <label>${t("cal_project")}</label><select id="calPj" style="width:100%;max-width:100%;text-overflow:ellipsis">${open.map(p => `<option value="${p.id}">${esc(p.ref)} ${esc((p.address || "").length > 40 ? p.address.slice(0, 39) + "…" : p.address || "")}</option>`).join("")}</select>
-    <div class="actions"><button class="btn" id="calAdd">${t("dy_add")}</button><button class="btn ghost" onclick="closeModal()">${t("cancel")}</button></div>`);
-  $("calAdd").onclick = async () => { const pid = +$("calPj").value, p = open.find(x => x.id === pid) || {};
-    try { await api(`/api/properties/${pid}/days`, {day: iso, location: p.place || ""}); closeModal(); await loadState(); await renderCalendar(); toast(t("saved")); } catch (e) { fail(e); } };
+/* the right-click menu */
+function ctxShow(ev, html) {
+  let m = $("ctxm"); if (!m) { m = document.createElement("div"); m.id = "ctxm"; document.body.appendChild(m); }
+  m.innerHTML = html; m.style.display = "block";
+  const w = m.offsetWidth, h = m.offsetHeight; m.style.left = Math.min(ev.clientX, innerWidth - w - 8) + "px"; m.style.top = Math.min(ev.clientY, innerHeight - h - 8) + "px";
 }
+document.addEventListener("click", () => { const m = $("ctxm"); if (m) m.style.display = "none"; });
+document.addEventListener("keydown", e => { if (e.key === "Escape") { const m = $("ctxm"); if (m) m.style.display = "none"; } });
+window.addEventListener("scroll", () => { const m = $("ctxm"); if (m) m.style.display = "none"; }, true);
+function calCtx(ev, day) {
+  window._cx = {day};
+  ctxShow(ev, `<div class="hd">${esc(fmtD(day))}</div>` + CKINDS.map(k => `<button onclick="calNew('${day}','${k}')"><i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${CKIND[k]};margin-right:9px"></i>${esc(t("cal_add_" + k))}</button>`).join("") +
+    `<hr><button onclick="CAL.mode='week';{const d=cdate('${day}');CAL.y=d.getFullYear();CAL.m=d.getMonth();CAL.d=d.getDate();}calRefresh()">${esc(t("cal_open_week"))}</button><button onclick="calToday()">${esc(t("cal_today"))}</button>`);
+}
+function calItemCtx(ev, it) {
+  window._ci = it;
+  const own = it.editable, items = [];
+  items.push(`<button onclick="calOpen(window._ci)">${esc(t(own ? "cal_edit" : "cal_details"))}</button>`);
+  if (own) items.push(`<button onclick="calToggleDone(window._ci)">${esc(t(it.done ? "cal_undone" : "cal_done"))}</button><button onclick="calDup(window._ci)">${esc(t("cal_dup"))}</button>`);
+  if (it.movable !== false) items.push(`<button onclick="calMovePrompt(window._ci)">${esc(t("cal_move_to"))}</button>`);
+  if (it.project_id) items.push(`<button onclick="calGoProject(window._ci)">${esc(t("cal_open_project"))}</button>`);
+  if (own) items.push(`<hr><button onclick="calDelete(window._ci)">${esc(t("cal_delete"))}</button>`);
+  ctxShow(ev, items.join(""));
+}
+function calGoProject(it) { const tab = {shoot: "days", deliverable: "deliv", delivery: "deliv", plan: "expenses", invoice: "expenses", task: (it.raw && it.raw.tab) || undefined}[it.source] || "cal"; openProc(it.project_id, tab); }
+function calMovePrompt(it) {
+  modal(`<h2>${esc(t("cal_move_to"))}</h2><p class="muted small">${esc(it.title)}</p><div class="row"><div><label>${esc(t("cal_date"))}</label><input type="date" id="cmDay" value="${it.day}"></div></div>
+    <div class="actions"><button class="btn" id="cmOk">${esc(t("save"))}</button><button class="btn ghost" onclick="closeModal()">${esc(t("cancel"))}</button></div>`);
+  $("cmOk").onclick = async () => { const d = $("cmDay").value; if (!d) return; closeModal(); await calMoveTo(it, d); };
+}
+async function calToggleDone(it) { try { await api("/api/cal", {id: it.id, kind: it.kind, title: it.title, day: it.day, end_day: it.end_day, start_time: it.time, end_time: it.end_time, note: it.note, property_id: it.project_id, done: !it.done}); await calRefresh(); } catch (e) { fail(e); } }
+async function calDup(it) { try { await api("/api/cal", {kind: it.kind, title: it.title, day: it.day, end_day: it.end_day, start_time: it.time, end_time: it.end_time, note: it.note, property_id: it.project_id}); toast(t("cal_dup_ok")); await calRefresh(); } catch (e) { fail(e); } }
+async function calDelete(it) { if (!(await confirmBox(t("cal_delete_q"), t("cal_delete")))) return; try { await api("/api/cal/" + it.id, undefined, "DELETE"); await calRefresh(); if (curView === "proc") renderProc(); } catch (e) { fail(e); } }
+function calDayList(day) {
+  const its = calItemsOn(day);
+  modal(`<h2>${esc(fmtD(day))}</h2>${its.map(calChip).join("")}<div class="actions"><button class="btn" onclick="closeModal();calNew('${day}','')">+ ${esc(t("cal_new"))}</button><button class="btn ghost" onclick="closeModal()">${esc(t("close") || "OK")}</button></div>`);
+  document.querySelectorAll("#modalBox .cev").forEach(e => { const it = calByKey(e.dataset.key); e.onclick = () => { closeModal(); calOpen(it); }; });
+}
+/* one form for everything: pick what it is, the date, link it to a project or leave it alone */
 async function calExport() {
   try { const r = await api("/api/calendar/ics", {}); toast(t("cal_exported").replace("{n}", r.events).replace("{p}", r.path), false, 9000); } catch (e) { fail(e); }
+}
+function calDayClick(day) { calNew(day); }
+function calOpen(it) {
+  if (it.editable) { calForm(it); return; }
+  if (it.kind === "tax") { psGo("taxes"); return; }
+  const open = it.project_id ? `<button class="btn" onclick="closeModal();calGoProject(window._ci)">${esc(t("cal_open_project"))}</button>` : "";
+  window._ci = it;
+  modal(`<h2>${esc(it.title)}</h2><div class="dayctx"><span class="kd"><i style="background:${CKIND[it.kind]}"></i></span>${esc(t("ck_" + it.kind))} &middot; ${esc(fmtD(it.day))}${it.time ? " " + esc(it.time) : ""}${it.project ? "<br>" + esc((it.ref ? it.ref + " " : "") + it.project) : ""}${it.note ? "<br>" + esc(it.note) : ""}</div>
+    <p class="muted small">${esc(t("cal_derived"))}</p><div class="actions">${open}${it.movable !== false ? `<button class="btn ghost" onclick="closeModal();calMovePrompt(window._ci)">${esc(t("cal_move_to"))}</button>` : ""}<button class="btn ghost" onclick="closeModal()">${esc(t("cancel"))}</button></div>`);
+}
+function calNew(day, kind, pid) { closeModalQuiet(); calForm({kind: kind || "meeting", day: day || ciso(new Date()), project_id: pid || (CAL.project && CAL.project !== "none" ? Number(CAL.project) : null), title: "", time: "", end_time: "", end_day: "", note: "", done: false, _new: true}, !kind); }
+function closeModalQuiet() { const m = $("ctxm"); if (m) m.style.display = "none"; }
+function calForm(it, pickKind) {
+  const projs = (S.properties || S.projects || []), same = calItemsOn(it.day).filter(x => x.key !== it.key);
+  window._cf = {kind: it.kind || "meeting"}; const own = CKINDS_OWN;
+  modal(`<h2>${esc(t(it.id ? "cal_edit" : "cal_new"))}</h2>
+    ${same.length ? `<div class="dayctx"><b>${esc(fmtD(it.day))}</b>: ${same.slice(0, 4).map(x => esc(x.title)).join(" &middot; ")}${same.length > 4 ? " ..." : ""}</div>` : ""}
+    <div class="kd" id="cfKinds">${CKINDS_OWN.map(k => `<button type="button" data-k="${k}" class="${k === window._cf.kind ? "on" : ""}"><i style="background:${CKIND[k]}"></i>${esc(t("ck_" + k))}</button>`).join("")}</div>
+    <div class="row"><div><label>${esc(t("cal_what"))}</label><input type="text" id="cfTitle" value="${esc(it.title || "")}" placeholder="${esc(t("cal_what_ph"))}"></div></div>
+    <div class="row c4"><div><label>${esc(t("cal_date"))}</label><input type="date" id="cfDay" value="${it.day || ""}"></div><div><label>${esc(t("cal_to"))}</label><input type="date" id="cfEnd" value="${it.end_day || ""}"></div>
+      <div><label>${esc(t("cal_from_time"))}</label><input type="time" id="cfT1" value="${it.time || ""}"></div><div><label>${esc(t("cal_to_time"))}</label><input type="time" id="cfT2" value="${it.end_time || ""}"></div></div>
+    <div class="row"><div><label>${esc(t("cal_link"))}</label><select id="cfProj"><option value="">${esc(t("cal_no_project"))}</option>${projs.map(p => `<option value="${p.id}" ${Number(it.project_id) === p.id ? "selected" : ""}>${esc((p.ref ? p.ref + " " : "") + (p.address || ""))}</option>`).join("")}</select></div></div>
+    <div class="row"><div><label>${esc(t("cal_note"))}</label><textarea id="cfNote" rows="3">${esc(it.note || "")}</textarea></div></div>
+    <label class="check"><input type="checkbox" id="cfDone" ${it.done ? "checked" : ""}> ${esc(t("cal_done"))}</label>
+    <label class="check" id="cfSdRow" style="display:none"><input type="checkbox" id="cfSd" checked> ${esc(t("cal_as_shoot_day"))}</label>
+    <div class="actions"><button class="btn" id="cfSave">${esc(t("save"))}</button><button class="btn ghost" onclick="closeModal()">${esc(t("cancel"))}</button>${it.id ? `<button class="btn ghost" id="cfDel" style="margin-left:auto">${esc(t("cal_delete"))}</button>` : ""}${it.project_id ? `<button class="btn link" onclick="closeModal();openProc(${it.project_id},'cal')">${esc(t("cal_open_project"))}</button>` : ""}</div>`);
+  document.querySelectorAll("#cfKinds button").forEach(b => b.onclick = () => { window._cf.kind = b.dataset.k; document.querySelectorAll("#cfKinds button").forEach(x => x.classList.toggle("on", x === b)); if (!$("cfTitle").value) $("cfTitle").placeholder = t("ck_" + b.dataset.k); });
+  const sdSync = () => { $("cfSdRow").style.display = !it.id && window._cf.kind === "shoot" && $("cfProj").value ? "" : "none"; };
+  $("cfProj").onchange = sdSync; document.querySelectorAll("#cfKinds button").forEach(b => b.addEventListener("click", sdSync)); sdSync();
+  setTimeout(() => $("cfTitle").focus(), 30);
+  $("cfTitle").onkeydown = e => { if (e.key === "Enter") $("cfSave").click(); };
+  if ($("cfDel")) $("cfDel").onclick = async () => { closeModal(); await calDelete(it); };
+  $("cfSave").onclick = async () => {
+    const title = $("cfTitle").value.trim() || t("ck_" + window._cf.kind);
+    try {
+      if (!it.id && window._cf.kind === "shoot" && $("cfProj").value && $("cfSd").checked) {      // a real shoot day of the project (its Shoot days tab, double-booking check, shoot dates)
+        await api("/api/properties/" + $("cfProj").value + "/days", {day: $("cfDay").value, location: $("cfTitle").value.trim(), call_time: $("cfT1").value, note: $("cfNote").value});
+        closeModal(); toast(t("cal_saved")); await loadState(); if (curView === "calendar") await calRefresh(); else if (curView === "proc") { await loadProc(); } return;
+      }
+      await api("/api/cal", {id: it.id, kind: window._cf.kind, title, day: $("cfDay").value, end_day: $("cfEnd").value, start_time: $("cfT1").value, end_time: $("cfT2").value, note: $("cfNote").value, property_id: $("cfProj").value || null, done: $("cfDone").checked});
+      closeModal(); toast(t("cal_saved")); if (curView === "calendar") await calRefresh(); else if (curView === "proc") renderProc();
+    } catch (e) { fail(e); }
+  };
+}
+/* the project page: its own dates, and anything linked to it */
+function calProjectCard(p) {
+  const now = new Date(), a = ciso(cadd(now, -30)), b = ciso(cadd(now, 540));
+  setTimeout(async () => {
+    const box = $("calPrj"); if (!box) return;
+    let items = []; try { items = ((await api("/api/calendar?from=" + a + "&to=" + b + "&project=" + p.id)).events || []).map(calNorm); } catch (e) {}
+    CAL.items = items;
+    const today = ciso(now);
+    box.innerHTML = items.length ? items.map(it => `<tr class="r" data-key="${esc(it.key)}"><td class="small" style="white-space:nowrap">${esc(fmtD(it.day))}${it.end_day ? " &rarr; " + esc(fmtD(it.end_day)) : ""}${it.time ? " " + esc(it.time) : ""}</td>
+      <td><span class="kd"><i style="background:${CKIND[it.kind]}"></i></span>${esc(t("ck_" + it.kind))}</td><td class="${it.done ? "muted" : ""}" style="${it.done ? "text-decoration:line-through" : ""}">${esc(it.title)}${it.day < today && !it.done && it.source !== "event" ? "" : ""}</td>
+      <td class="muted small">${esc(t("cal_src_" + it.source))}</td></tr>`).join("") : `<tr><td class="muted small">${esc(t("cal_empty"))}</td></tr>`;
+    box.querySelectorAll("tr[data-key]").forEach(r => { const it = calByKey(r.dataset.key); r.onclick = () => calOpen(it); r.oncontextmenu = ev => { ev.preventDefault(); calItemCtx(ev, it); }; });
+  }, 0);
+  return `<div class="card"><div class="chead"><h2>${esc(t("cal_title"))}</h2><span><button class="btn small" onclick="calNew('', '', ${p.id})">+ ${esc(t("cal_new"))}</button> <button class="btn ghost small" onclick="CAL.project='${p.id}';show('calendar')">${esc(t("cal_open_cal"))}</button></span></div>
+    <p class="muted small">${esc(t("cal_prj_hint"))}</p><table><tbody id="calPrj"><tr><td class="muted small">...</td></tr></tbody></table></div>`;
 }
 function renderProc() {
   const {property: p, docs, invoices, checklist: cl, totals, tasks, notes, people, history, expenses} = propData;
@@ -2848,7 +3005,7 @@ function renderProc() {
       <span class="sn ${i < cur && done < c.length ? "warn" : ""}" title="${i < cur && done < c.length ? esc(t("stage_missing_docs")) : ""}">${i < cur && done >= c.length ? "&#10003;" : i + 1}</span><span class="sl">${esc(stageName(s))}</span>
       <span class="sm">${[c.length ? done + "/" + c.length : "", tOpen && i <= cur ? `${tOpen} ${t("tasks_short")}` : ""].filter(Boolean).join(" &middot; ")}</span></button>`;
   }).join("") + `<span class="stepgap"></span>` +
-    [["days", t("dy_title"), (propData.days || []).length || ""], ["deliv", t("dv_title"), (propData.deliverables || []).length || ""],
+    [["cal", t("cal_title"), ""], ["days", t("dy_title"), (propData.days || []).length || ""], ["deliv", t("dv_title"), (propData.deliverables || []).length || ""],
      ["photos", t("media_tab"), photos.length + videos.length],
      ["expenses", t("tab_finance"), propData.finance && propData.finance.costs ? fmtMoney(propData.finance.costs) + " " + curSym(p) : ""],
      ["contracts", t("tab_contracts"), contractDocs(docs).length || ""]].map(([k, l, n]) =>
@@ -2885,6 +3042,8 @@ function renderProc() {
       ${open ? `<div class="row" style="margin-top:8px"><input type="text" id="newTask" placeholder="${t("task_add_ph")}" onkeydown="if(event.key==='Enter')taskAdd()">
         <button class="btn ghost small narrow" onclick="taskAdd()">+</button></div>` : ""}
     </div>`;
+  } else if (procTab === "cal") {
+    main = calProjectCard(p);
   } else if (procTab === "days") {
     main = daysCard(p);
   } else if (procTab === "deliv") {

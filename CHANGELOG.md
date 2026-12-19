@@ -2,6 +2,17 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V3.2.1
+Main: the calendar is now dynamic. Click any day to add something, right-click for more, link it to a project or leave it alone.
+
+- Click a day: a form opens with the kind (shoot, meeting, invoice due, payment, delivery, deadline, other), title, date, end date, times, note, and a project choice. Leave the project empty and it stands alone. Pick a project and it also shows in that project's new Calendar tab.
+- A shoot linked to a project can also be created as a real shoot day of that project.
+- Right-click a day: add any kind straight away, open the week, go to today. Right-click an item: edit, mark done, duplicate, move to another day, open the project, delete.
+- Drag to move: your own events, shoot days, deliverables, the delivery date, tasks and payment dates that are set to a fixed day.
+- New List view and a project filter (all, one project, or only stand-alone items). Invoices of a project appear on their dates, paid ones greyed.
+- Buttons: the red hover was a brightness filter that turned #FF0000 pink. Every button now goes to a flat darker red, in the whole program.
+- Tasks, tax deadlines, double-booking outline and the .ics export into the Exports folder from the earlier calendar are kept.
+
 ## V3.2.0
 Main: a calendar of every date of every project.
 Install: UPDATE zip (drop it on the window, then Restart now) over V3.0.0 or later.

@@ -383,6 +383,7 @@ def db(s=None):
     con.create_function("typename", 1, type_names_all, deterministic=True)
     con.executescript(SCHEMA)
     con.executescript(PROD_SCHEMA)
+    con.executescript(CAL_SCHEMA)
     cols = [r[1] for r in con.execute("PRAGMA table_info(documents)")]
     if "rel_path2" not in cols:                       # archive made by the first version
         con.execute("ALTER TABLE documents ADD COLUMN rel_path2 TEXT")
@@ -6866,10 +6867,17 @@ def production_alerts(con, p, today):
 
 
 # ---------------------------------------------------------------- V3.2.0: calendar
-CAL_KINDS = ("shoot", "delivery", "deliv", "payment", "task", "tax")
+CAL_KINDS = ("shoot", "meeting", "due", "payment", "delivery", "deliv", "deadline", "task", "tax", "other")
+# The program's own events (a shoot, a meeting, an invoice due, a payment, a delivery, a deadline, a note) can be linked to a
+# project or stand alone. They are shown with the dates that already live in the projects.
+CAL_SCHEMA = """
+CREATE TABLE IF NOT EXISTS cal_events(id INTEGER PRIMARY KEY, property_id INTEGER, kind TEXT, title TEXT, day TEXT, end_day TEXT,
+  start_time TEXT, end_time TEXT, note TEXT, done INTEGER DEFAULT 0, created TEXT);
+"""
+CAL_OWN = ("shoot", "meeting", "due", "payment", "delivery", "deadline", "other")
 
 
-def calendar_events(frm, to, s=None):
+def calendar_events(frm, to, s=None, only=None):
     """Everything with a date between frm and to (ISO): shoot days, project deliveries, deliverables due, payment
     lines, open tasks with a due date and tax deadlines. Each event says which project and tab it opens."""
     s = s or get_settings()
@@ -6879,29 +6887,48 @@ def calendar_events(frm, to, s=None):
         props = {p["id"]: p for p in list_properties(con, include_closed=True)}
         clash = booking_conflicts(con)
         inr = lambda d: bool(d) and frm <= d[:10] <= to
+        for r in rows(con.execute("SELECT * FROM cal_events")):
+            p = props.get(r["property_id"]) or {}
+            end = r.get("end_day") or r["day"]
+            if r["day"] and r["day"][:10] <= to and (end or r["day"])[:10] >= frm and (not only or r["property_id"] == only):
+                out.append({"pid": p.get("id"), "ref": p.get("ref") or "", "title": p.get("address") or "", "client": p.get("owner_name") or "", "closed": False,
+                            "kind": r["kind"] if r["kind"] in CAL_OWN else "other", "src": "event", "id": r["id"], "date": r["day"][:10], "end_day": r.get("end_day") or "",
+                            "call_time": r.get("start_time") or "", "end_time": r.get("end_time") or "", "label": r["title"] or "", "note": r.get("note") or "",
+                            "done": bool(r.get("done")), "tab": "cal"})
         for p in props.values():
+            if only and p["id"] != only:
+                continue
             base = {"pid": p["id"], "ref": p["ref"], "title": p.get("address") or "", "client": p.get("owner_name") or "", "closed": p.get("state") != "open"}
             for i, d in enumerate(shoot_days(con, p)):
                 if inr(d.get("day")):
-                    out.append(dict(base, kind="shoot", date=d["day"], id=d["id"], tab="days", n=i + 1, location=d.get("location") or "", call_time=d.get("call_time") or "",
+                    out.append(dict(base, kind="shoot", src="shoot", date=d["day"], id=d["id"], tab="days", n=i + 1, location=d.get("location") or "", call_time=d.get("call_time") or "",
                                     note=d.get("note") or "", crew=d.get("crew") or [], clash=clash.get(d["id"], [])))
             if inr(p.get("delivery_date")):
-                out.append(dict(base, kind="delivery", date=p["delivery_date"], tab="deliv"))
+                out.append(dict(base, kind="delivery", src="delivery", id=p["id"], date=p["delivery_date"], tab="deliv"))
             for d in deliverables(con, p["id"]):
                 if inr(d.get("due")) and not d.get("delivered"):
-                    out.append(dict(base, kind="deliv", date=d["due"], tab="deliv", label=d.get("name") or ""))
+                    out.append(dict(base, kind="deliv", src="deliverable", id=d["id"], date=d["due"], tab="deliv", label=d.get("name") or ""))
             for l in plan_lines(con, p, s):
                 if inr(l.get("due_date")):
-                    out.append(dict(base, kind="payment", date=l["due_date"], tab="expenses", label=l.get("label") or "", amount=l["value"],
+                    out.append(dict(base, kind="payment", src="plan", id=l["id"], fixed=(l.get("due_kind") or "date") == "date", date=l["due_date"], tab="expenses", label=l.get("label") or "", amount=l["value"],
                                     currency=p.get("currency") or "", state=l["state"]))
-        for r in con.execute("SELECT property_id, title, due, stage FROM tasks WHERE COALESCE(done_at,'')='' AND COALESCE(due,'')<>''"):
-            p = props.get(r[0])
-            if p and inr(r[2]) and p.get("state") == "open":
+        for p in props.values():                 # invoices issued (income or expense) of each open project, paid or not
+            if only and p["id"] != only or p.get("state") != "open" or p.get("archived_year"):
+                continue
+            for d in property_invoices(con, p["id"]):
+                if inr(d.get("doc_date")):
+                    paid = bool(int(d.get("paid") or 0))
+                    out.append({"pid": p["id"], "ref": p["ref"], "title": p.get("address") or "", "client": p.get("owner_name") or "", "closed": False, "kind": "payment" if paid else "due",
+                                "src": "invoice", "id": d["id"], "date": d["doc_date"], "tab": "expenses", "done": paid, "state": "paid" if paid else "",
+                                "label": ("Invoice " if d.get("kind") == "income" else "Expense ") + (d.get("number") or "") + " " + (d.get("total") or "")})
+        for r in con.execute("SELECT id, property_id, title, due, stage FROM tasks WHERE COALESCE(done_at,'')='' AND COALESCE(due,'')<>''"):
+            p = props.get(r[1])
+            if p and inr(r[3]) and p.get("state") == "open" and (not only or p["id"] == only):
                 out.append({"pid": p["id"], "ref": p["ref"], "title": p.get("address") or "", "client": p.get("owner_name") or "", "closed": False,
-                            "kind": "task", "date": r[2][:10], "tab": r[3] or "", "label": r[1] or ""})
+                            "kind": "task", "src": "task", "id": r[0], "date": r[3][:10], "tab": r[4] or "", "label": r[2] or ""})
     finally:
         con.close()
-    if EXTRA_ALERTS:
+    if EXTRA_ALERTS and not only:
         try:
             for a in EXTRA_ALERTS() or []:
                 if a.get("kind") == "tax" and inr(a.get("expires")):
@@ -6915,8 +6942,8 @@ def calendar_events(frm, to, s=None):
 
 def calendar_ics(events, lang="en"):
     """An .ics file (all-day events) that a phone, Google Calendar or Outlook can import."""
-    names = {"pt": {"shoot": "Rodagem", "delivery": "Entrega", "deliv": "Entregável", "payment": "Pagamento", "task": "Tarefa", "tax": "Prazo fiscal"},
-             "en": {"shoot": "Shoot", "delivery": "Delivery", "deliv": "Deliverable", "payment": "Payment", "task": "Task", "tax": "Tax deadline"}}
+    names = {"pt": {"shoot": "Rodagem", "delivery": "Entrega", "deliv": "Entregável", "payment": "Pagamento", "task": "Tarefa", "tax": "Prazo fiscal", "meeting": "Reunião", "due": "A vencer", "deadline": "Prazo", "other": ""},
+             "en": {"shoot": "Shoot", "delivery": "Delivery", "deliv": "Deliverable", "payment": "Payment", "task": "Task", "tax": "Tax deadline", "meeting": "Meeting", "due": "Due", "deadline": "Deadline", "other": ""}}
     N = names.get(lang[:2], names["en"])
 
     def esc(t):
@@ -6939,11 +6966,13 @@ def calendar_ics(events, lang="en"):
     lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Eiger Visuals//Production Studio//EN", "CALSCALE:GREGORIAN", "X-WR-CALNAME:Production Studio"]
     for i, e in enumerate(events):
         d = e["date"].replace("-", "")
-        nxt = (date.fromisoformat(e["date"]) + timedelta(days=1)).strftime("%Y%m%d")
+        nxt = (date.fromisoformat((e.get("end_day") or e["date"])[:10]) + timedelta(days=1)).strftime("%Y%m%d")
         what = e.get("label") or ""
-        if e["kind"] == "shoot":
+        if e.get("src") == "event":
+            what = (N.get(e["kind"], "") + ": " if N.get(e["kind"]) else "") + what
+        elif e["kind"] == "shoot":
             what = "%s %d" % (N["shoot"], e.get("n") or 1) + (" | " + e["location"] if e.get("location") else "") + (" | " + e["call_time"] if e.get("call_time") else "")
-        elif e["kind"] == "payment":
+        elif e["kind"] == "payment" and e.get("amount") is not None:
             what = "%s: %s %s %s" % (N["payment"], what, ("%.2f" % (e.get("amount") or 0)), e.get("currency") or "")
         else:
             what = N.get(e["kind"], e["kind"]) + (": " + what if what else "")
@@ -6958,3 +6987,92 @@ def calendar_ics(events, lang="en"):
         lines.append("END:VEVENT")
     lines.append("END:VCALENDAR")
     return "\r\n".join(lines) + "\r\n"
+
+
+def _cal_day(v, required=True):
+    v = str(v or "").strip()
+    if not v:
+        if required:
+            raise ValueError("err_date")
+        return ""
+    try:
+        date.fromisoformat(v)
+    except ValueError:
+        raise ValueError("err_date")
+    return v
+
+
+def save_cal_event(d):
+    kind = d.get("kind") if d.get("kind") in CAL_OWN else "other"
+    day = _cal_day(d.get("day"))
+    end = _cal_day(d.get("end_day"), False)
+    if end and end < day:
+        end = day
+    title = str(d.get("title") or "").strip()[:200]
+    if not title:
+        raise ValueError("err_title")
+    pid = d.get("property_id")
+    pid = int(pid) if str(pid or "").strip() not in ("", "0", "None", "null") else None
+    vals = (pid, kind, title, day, end, str(d.get("start_time") or "").strip()[:8], str(d.get("end_time") or "").strip()[:8],
+            str(d.get("note") or "").strip()[:2000], 1 if d.get("done") else 0)
+    with lock:
+        con = db()
+        try:
+            if pid is not None and not con.execute("SELECT 1 FROM properties WHERE id=?", (pid,)).fetchone():
+                raise ValueError("err_project")
+            if d.get("id"):
+                con.execute("UPDATE cal_events SET property_id=?, kind=?, title=?, day=?, end_day=?, start_time=?, end_time=?, note=?, done=? WHERE id=?", vals + (int(d["id"]),))
+                i = int(d["id"])
+            else:
+                i = con.execute("INSERT INTO cal_events(property_id, kind, title, day, end_day, start_time, end_time, note, done, created) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                                vals + (now(),)).lastrowid
+            con.commit()
+            return i
+        finally:
+            con.close()
+
+
+def delete_cal_event(i):
+    with lock:
+        con = db()
+        try:
+            con.execute("DELETE FROM cal_events WHERE id=?", (int(i),))
+            con.commit()
+        finally:
+            con.close()
+
+
+def calendar_move(source, i, day):
+    """Drag to another day: own events, shoot days, deliverables, the delivery date, tasks and payment lines on a fixed date."""
+    day = _cal_day(day)
+    i = int(i)
+    with lock:
+        con = db()
+        try:
+            if source == "event":
+                r = con.execute("SELECT day, end_day FROM cal_events WHERE id=?", (i,)).fetchone()
+                if not r:
+                    raise ValueError("err_missing")
+                end = ""
+                if r["end_day"]:
+                    end = (date.fromisoformat(day) + (date.fromisoformat(r["end_day"]) - date.fromisoformat(r["day"]))).isoformat()
+                con.execute("UPDATE cal_events SET day=?, end_day=? WHERE id=?", (day, end, i))
+            elif source == "shoot":
+                r = con.execute("SELECT property_id FROM shoot_days WHERE id=?", (i,)).fetchone()
+                if not r:
+                    raise ValueError("err_missing")
+                con.execute("UPDATE shoot_days SET day=? WHERE id=?", (day, i))
+                _sync_shoot_range(con, r[0])
+            elif source == "deliverable":
+                con.execute("UPDATE deliverables SET due=? WHERE id=?", (day, i))
+            elif source == "delivery":
+                con.execute("UPDATE properties SET delivery_date=? WHERE id=?", (day, i))
+            elif source == "plan":
+                con.execute("UPDATE pay_plan SET due_kind='date', due=? WHERE id=?", (day, i))
+            elif source == "task":
+                con.execute("UPDATE tasks SET due=? WHERE id=?", (day, i))
+            else:
+                raise ValueError("err_move")
+            con.commit()
+        finally:
+            con.close()
