@@ -2,6 +2,13 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V3.0.3
+Main: old copies left by earlier versions are cleaned up, nothing is lost.
+Install: UPDATE zip (drop it on the window, then Restart now) over V3.0.0 or later.
+- On start the program checks where it works from (archive, Inbox and Exports, in Documents/Production Studio since V2.9.0; a folder chosen by hand stays where it is) and looks for folders older versions left behind: the archive, Inbox and Exports in the program's data folder from before the move to Documents, and "_Before V3.0.0" once the V3 move is done.
+- Every file in them is compared by content with the archive in use. A window lists what was found. Move to the Recycle Bin first puts back the files that exist only in an old copy (documents the archive reads go to the Archive Inbox, other files to "Recovered from old versions" next to the archive, exports to Exports > From old versions), checks each copy, then sends the old folders to the Recycle Bin (Trash on Mac). If a file cannot be put back, nothing is removed. Later asks again on the next start.
+- The data folder (settings, clients, price list, numbering) is never touched.
+
 ## V3.0.2
 Main: Projects and Archive load on Windows.
 Install: UPDATE zip (drop it on the window, then Restart now) over V3.0.0 or V3.0.1.

@@ -233,11 +233,62 @@ def migration_flow(tmp):
         srv.terminate()
 
 
+def cleanup_flow(tmp):
+    """V3.0.3: an old copy left in the program folder next to the archive in Documents. Files already in the archive go
+    to the Recycle Bin, files only in the old copy are put back first."""
+    app = copy_app(tmp)
+    docs = os.path.join(tmp, "Documents", "Production Studio")
+    new_a, new_i, new_e = (os.path.join(docs, x) for x in ("Archive", "Inbox", "Exports"))
+    for d in (new_a + "/Suppliers/Galp/2026", new_i, new_e):
+        os.makedirs(d, exist_ok=True)
+    old = os.path.join(app, "archive", "Suppliers", "Galp", "2026")
+    os.makedirs(old, exist_ok=True)
+    pdf(os.path.join(old, "galp.pdf"), ["Galp Energia SA", "FT 2026/41", "61,50"])
+    shutil.copy2(os.path.join(old, "galp.pdf"), os.path.join(new_a, "Suppliers/Galp/2026/galp.pdf"))
+    pdf(os.path.join(old, "only-old.pdf"), ["Hotel Central", "FR 2026/9"])
+    open(os.path.join(old, "notes.docx"), "wb").write(b"PK old notes")
+    pdf(os.path.join(app, "inbox", "pending.pdf"), ["Waiting invoice"])
+    D = os.path.join(app, "data")
+    json.dump(dict(SETTINGS), open(os.path.join(D, "settings.json"), "w"))
+    json.dump({"archive_dir": new_a, "inbox_dir": new_i, "exports_dir": new_e, "home": "documents"}, open(os.path.join(D, "storage.json"), "w"))
+    srv, base = start(app, PORT + 2)
+    call = caller(base)
+    try:
+        c = {}
+        for _ in range(120):
+            c = call("/api/cleanup")
+            if c.get("status") in ("ready", "none", "error"):
+                break
+            time.sleep(0.5)
+        kinds = {g["kind"]: g for g in c.get("groups") or []}
+        check("the old archive and Inbox in the program folder are found, the folders in use are not",
+              set(kinds) == {"archive", "inbox"} and not any(g["path"].startswith(docs) for g in kinds.values()), c)
+        check("a file already in the archive is not kept, the files only in the old copy are",
+              kinds.get("archive", {}).get("keep") == 2 and kinds.get("inbox", {}).get("keep") == 1, kinds)
+        call("/api/cleanup/run", {})
+        for _ in range(60):
+            c = call("/api/cleanup")
+            if c.get("status") in ("done", "error"):
+                break
+            time.sleep(0.5)
+        check("cleaning finishes", c.get("status") == "done" and not c.get("failed"), c)
+        check("the files only in the old copy are put back (archive documents in the Inbox, others in Recovered)",
+              sorted(os.listdir(new_i)) == ["only-old.pdf", "pending.pdf"] and
+              os.path.exists(os.path.join(docs, "Recovered from old versions", "Archive", "Suppliers", "Galp", "2026", "notes.docx")), os.listdir(new_i))
+        check("the old copies are gone from the program folder and can be restored",
+              not os.path.exists(os.path.join(app, "archive")) and not os.path.exists(os.path.join(app, "inbox")) and
+              sorted(os.listdir(os.path.join(app, "_trash"))) == ["archive", "inbox"])
+        check("the archive in use is untouched", os.path.exists(os.path.join(new_a, "Suppliers/Galp/2026/galp.pdf")))
+    finally:
+        srv.terminate()
+
+
 def main():
     tmp = tempfile.mkdtemp(prefix="flow_")
     try:
         new_archive_flows(os.path.join(tmp, "a"))
         migration_flow(os.path.join(tmp, "b"))
+        cleanup_flow(os.path.join(tmp, "c"))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     print("\n%d failed" % len(FAILS) if FAILS else "\nall flows passed")

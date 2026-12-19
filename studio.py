@@ -30,7 +30,7 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "3.0.2"
+VERSION = "3.0.3"
 try:
     from build_info import BUILD
 except ImportError:
@@ -3287,13 +3287,238 @@ def arc_boot():
         if "w" in WINDOW and WINDOW.get("w"):
             arc_app.WINDOW["w"] = WINDOW["w"]
         arc_sync()
-        threading.Thread(target=arc_migrate, daemon=True).start()
+        def migrate_then_scan():
+            arc_migrate()
+            cleanup_scan()                 # V3.0.3: old copies left by earlier versions
+        threading.Thread(target=migrate_then_scan, daemon=True).start()
         print("archive engine ready on port", port, flush=True)
     except BaseException:
         ARC["error"] = traceback.format_exc()[-1500:]
         print("archive engine did not start:", ARC["error"], flush=True)
     finally:
         ARC["starting"] = False
+
+
+
+# ---------------------------------------------------------------- V3.0.3: old copies left by earlier versions
+CLEAN = {"status": "idle"}
+CLEAN_JUNK = ("thumbs.db", "desktop.ini", ".ds_store", "migration-report.txt")
+
+
+def _inside(a, b):
+    """True when folder a is b or inside b."""
+    a, b = os.path.normcase(os.path.abspath(a)), os.path.normcase(os.path.abspath(b))
+    return a == b or a.startswith(b.rstrip("\\/") + os.sep)
+
+
+def cleanup_groups():
+    """The folders earlier versions left behind: the archive, Inbox and Exports from before the move to Documents
+    (V2.9.0 copied them and never removed the old ones), and the old archive set aside by V3.0.0 once it has moved.
+    A folder in use is never one of them."""
+    out = []
+    in_use = (ARCHIVE, INBOX, EXPORTS)
+    for kind, old in (("archive", DEFAULT_ARCHIVE), ("inbox", DEFAULT_INBOX), ("exports", DEFAULT_EXPORTS)):
+        if os.path.isdir(old) and not any(_inside(old, u) or _inside(u, old) for u in in_use):
+            out.append({"kind": kind, "path": old})
+    before = os.path.join(ARCHIVE, "_Before V3.0.0")
+    try:
+        import arc_core
+        migrated = bool(arc_core.get_settings().get("ps_migrated"))
+    except Exception:
+        migrated = False
+    if migrated and os.path.isdir(before):
+        out.append({"kind": "before", "path": before})
+    return out
+
+
+def _sha(p):
+    import hashlib
+    h = hashlib.sha256()
+    with open(p, "rb") as f:
+        for b in iter(lambda: f.read(1 << 20), b""):
+            h.update(b)
+    return h.hexdigest()
+
+
+def cleanup_scan():
+    """Compares every file of the old copies with what the program uses now, by content. A file that is already
+    there can go; a file found only in an old copy is kept (put back when the old copies are removed)."""
+    CLEAN.clear()
+    CLEAN.update(status="scanning", done=0, total=0)
+    try:
+        groups = cleanup_groups()
+        files = []
+        for g in groups:
+            for base, dirs, fs in os.walk(g["path"]):
+                for fn in fs:
+                    files.append((g, os.path.join(base, fn)))
+        if not files:
+            CLEAN.update(status="none", groups=[])
+            return
+        CLEAN["total"] = len(files)
+        known = set()
+        try:
+            import arc_core
+            con = arc_core.db()
+            try:
+                known = {r[0] for r in con.execute("SELECT sha256 FROM documents WHERE COALESCE(sha256,'')<>''")}
+            finally:
+                con.close()
+        except Exception as e:
+            print("cleanup: archive hashes not read:", repr(e), flush=True)
+        by_size = {}
+        old_roots = [g["path"] for g in groups]
+        for root in (ARCHIVE, INBOX, EXPORTS, os.path.join(os.path.dirname(ARCHIVE), "Recovered from old versions")):
+            if not os.path.isdir(root):
+                continue
+            for base, dirs, fs in os.walk(root):
+                dirs[:] = [d for d in dirs if not any(_inside(os.path.join(base, d), o) for o in old_roots)]
+                for fn in fs:
+                    p = os.path.join(base, fn)
+                    try:
+                        by_size.setdefault(os.path.getsize(p), []).append(p)
+                    except OSError:
+                        pass
+        cur_hash = {}
+        for g in groups:
+            g.update(files=0, size=0, keep=[])
+        for g, p in files:
+            CLEAN["done"] += 1
+            try:
+                size = os.path.getsize(p)
+            except OSError:
+                continue
+            g["files"] += 1
+            g["size"] += size
+            if size == 0 or os.path.basename(p).lower() in CLEAN_JUNK:
+                continue
+            same = by_size.get(size, [])
+            if not same and not p.lower().endswith(FILE_TYPES_ARC):
+                g["keep"].append(p)            # nothing of that size in use: certainly not there yet
+                continue
+            h = _sha(p)
+            if h in known:
+                continue
+            found = False
+            for q in same:
+                if q not in cur_hash:
+                    try:
+                        cur_hash[q] = _sha(q)
+                    except OSError:
+                        cur_hash[q] = ""
+                if cur_hash[q] == h:
+                    found = True
+                    break
+            if not found:
+                g["keep"].append(p)
+        CLEAN.update(status="ready", groups=groups)
+    except Exception as e:
+        import traceback
+        print("cleanup scan:", traceback.format_exc(), flush=True)
+        CLEAN.update(status="error", error=repr(e)[:200])
+
+
+FILE_TYPES_ARC = (".pdf", ".jpg", ".jpeg", ".png", ".tif", ".tiff", ".heic", ".heif", ".webp")
+
+
+def _free_name(folder, name):
+    stem, ext = os.path.splitext(name)
+    p, i = os.path.join(folder, name), 2
+    while os.path.exists(p):
+        p, i = os.path.join(folder, "%s (%d)%s" % (stem, i, ext)), i + 1
+    return p
+
+
+def to_recycle_bin(path):
+    """Sends a folder to the Recycle Bin (Windows) or the Trash (Mac), so it can be put back. Windows asks first if
+    the folder is too big for the Recycle Bin, instead of deleting it for good."""
+    if os.name == "nt":
+        import ctypes
+        from ctypes import wintypes
+
+        class SHFILEOPSTRUCTW(ctypes.Structure):
+            _fields_ = [("hwnd", wintypes.HWND), ("wFunc", wintypes.UINT), ("pFrom", wintypes.LPCWSTR), ("pTo", wintypes.LPCWSTR),
+                        ("fFlags", ctypes.c_uint16), ("fAnyOperationsAborted", wintypes.BOOL), ("hNameMappings", ctypes.c_void_p),
+                        ("lpszProgressTitle", wintypes.LPCWSTR)]
+        op = SHFILEOPSTRUCTW(None, 3, os.path.abspath(path) + "\0", None, 0x40 | 0x10 | 0x400 | 0x4000, False, None, None)
+        r = ctypes.windll.shell32.SHFileOperationW(ctypes.byref(op))
+        if r != 0 or op.fAnyOperationsAborted or os.path.exists(path):
+            raise OSError("not moved to the Recycle Bin (code %s)" % r)
+        return
+    trash = os.path.expanduser("~/.Trash") if sys.platform == "darwin" else os.path.join(APP_DIR, "_trash")
+    os.makedirs(trash, exist_ok=True)
+    shutil.move(path, _free_name(trash, os.path.basename(path.rstrip("\\/"))))
+
+
+def cleanup_run():
+    """First puts back every file found only in an old copy (Inbox if the archive can read it, otherwise the folder
+    Recovered from old versions next to the archive) and checks each copy, then sends the old copies to the Recycle
+    Bin. If a file cannot be put back, nothing is removed."""
+    groups = CLEAN.get("groups") or []
+    CLEAN.update(status="cleaning", done=0, total=sum(len(g["keep"]) for g in groups))
+    try:
+        rec_root = os.path.join(os.path.dirname(ARCHIVE), "Recovered from old versions")
+        kept = {"inbox": 0, "recovered": 0, "exports": 0}
+        for g in groups:
+            for p in g["keep"]:
+                rel = os.path.relpath(p, g["path"])
+                if g["kind"] == "exports":
+                    dst = os.path.join(EXPORTS, "From old versions", rel)
+                    k = "exports"
+                elif p.lower().endswith(FILE_TYPES_ARC):
+                    os.makedirs(INBOX, exist_ok=True)
+                    dst = _free_name(INBOX, os.path.basename(p))
+                    k = "inbox"
+                else:
+                    dst = os.path.join(rec_root, {"archive": "Archive", "inbox": "Inbox", "before": "Before V3.0.0"}[g["kind"]], rel)
+                    k = "recovered"
+                if os.path.exists(dst) and k != "inbox":
+                    dst = _free_name(os.path.dirname(dst), os.path.basename(dst))
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                shutil.copy2(p, dst)
+                if os.path.getsize(dst) != os.path.getsize(p) or _sha(dst) != _sha(p):
+                    raise OSError("copy check failed: " + p)
+                kept[k] += 1
+                CLEAN["done"] += 1
+        removed, failed = [], []
+        for g in groups:
+            try:
+                to_recycle_bin(g["path"])
+                removed.append(g["path"])
+            except Exception as e:
+                failed.append("%s (%s)" % (g["path"], e))
+        CLEAN.update(status="done", kept=kept, removed=removed, failed=failed, recovered=rec_root)
+        print("cleanup:", kept, "removed", removed, "failed", failed, flush=True)
+    except Exception as e:
+        import traceback
+        print("cleanup:", traceback.format_exc(), flush=True)
+        CLEAN.update(status="error", error="Stopped, nothing was removed. " + repr(e)[:200])
+
+
+@app.route("/api/cleanup")
+def cleanup_api():
+    c = dict(CLEAN)
+    if c.get("groups"):
+        c["groups"] = [{"kind": g["kind"], "path": g["path"], "files": g.get("files", 0), "size": g.get("size", 0),
+                        "keep": len(g.get("keep", [])), "keep_names": [os.path.relpath(p, g["path"]) for p in g.get("keep", [])[:12]]}
+                       for g in c["groups"]]
+    return jsonify(c)
+
+
+@app.route("/api/cleanup/run", methods=["POST"])
+def cleanup_run_api():
+    if CLEAN.get("status") != "ready":
+        return jsonify(error="Nothing to clean."), 400
+    threading.Thread(target=cleanup_run, daemon=True).start()
+    return jsonify(ok=True)
+
+
+@app.route("/api/cleanup/scan", methods=["POST"])
+def cleanup_scan_api():
+    if CLEAN.get("status") in ("scanning", "cleaning"):
+        return jsonify(ok=True)
+    threading.Thread(target=cleanup_scan, daemon=True).start()
+    return jsonify(ok=True)
 
 
 ARC_DOC_TYPES = {"PROP": "proposta", "CLSHT": "call_sheet", "SHTLST": "shotlist", "PRPT": "relatorio_producao", "RLS": "release",

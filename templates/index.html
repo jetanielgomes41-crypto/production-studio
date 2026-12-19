@@ -730,6 +730,8 @@ td{padding:9px 12px;border-bottom:1px solid #161616}
 
 
 </main>
+<div id="cln_modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:98;align-items:center;justify-content:center"><div class="card" style="max-width:620px;margin:0;max-height:86vh;overflow:auto">
+<h3 style="margin:0 0 10px" data-t>Old copies from earlier versions</h3><div id="cln_text"></div><p class="msg" id="cln_msg"></p><div class="actions" id="cln_actions"></div></div></div>
 <div id="upd_modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:99;align-items:center;justify-content:center"><div class="card" style="max-width:480px;margin:0"><p id="upd_text" style="margin:0 0 14px"></p><div class="actions" id="upd_actions"></div></div></div>
 <script>
 const $ = id => document.getElementById(id);
@@ -2801,6 +2803,43 @@ window.addEventListener("drop", e => {
   ["pa_rows", "rn_kind", "pi_card", "pa_edit"].forEach(id => { const c = $(id) && ($(id).classList.contains("card") ? $(id) : $(id).closest(".card")); if (c) c.style.display = "none"; });
   if (settings.setup_done) goTo({tab: "arc", view: "board"});           // V3.0.0: the program opens on Projects
 })();
+
+// V3.0.3: folders left by earlier versions (the archive, Inbox and Exports before the move to Documents, and the old
+// archive set aside by V3.0.0). Files that exist only there are put back first; then the old copies go to the Recycle Bin.
+const CLN_NAMES = {archive: "Old archive (before the move to Documents)", inbox: "Old Inbox (before the move to Documents)", exports: "Old Exports (before the move to Documents)", before: "Old archive set aside by V3.0.0"};
+function clnN(n, one, many) { return n + " " + tr(n === 1 ? one : many); }
+function clnSize(n) { return n < 1048576 ? Math.max(1, Math.round(n / 1024)) + " KB" : mb(n); }
+function clnEsc(x) { return String(x).replace(/&/g, "&amp;").replace(/</g, "&lt;"); }
+function clnShow(c) {
+  const g = c.groups || []; if (!g.length) return;
+  const keep = g.reduce((a, x) => a + x.keep, 0), files = g.reduce((a, x) => a + x.files, 0), size = g.reduce((a, x) => a + x.size, 0);
+  $("cln_text").innerHTML = `<p style="margin:0 0 10px">${tr("These folders were left by earlier versions. Production Studio does not use them any more. Every file in them was compared by content with your archive in Documents.")}</p>` +
+    g.filter(x => x.files).map(x => `<div style="margin:0 0 10px"><b>${clnEsc(tr(CLN_NAMES[x.kind]))}</b><div class="muted small" style="word-break:break-all">${clnEsc(x.path)}</div>` +
+      `<div class="small">${clnN(x.files, "file", "files")}, ${clnSize(x.size)}. ` + (x.keep ? `<span style="color:var(--red)">${x.keep} ${tr("only here, they will be put back first")}</span>` : tr("All already in your archive.")) +
+      (x.keep_names.length ? `<div class="muted small">${x.keep_names.map(clnEsc).join("<br>")}${x.keep > x.keep_names.length ? "<br>..." : ""}</div>` : "") + `</div></div>`).join("") +
+    `<p class="small" style="margin:10px 0 0">${keep ? tr("Files only in the old copies: documents the archive reads go to your Archive Inbox, other files to the folder Recovered from old versions next to the archive. Then the old copies go to the Recycle Bin, where you can still restore them.") : tr("Nothing is lost: the old copies go to the Recycle Bin, where you can still restore them.")}</p>`;
+  $("cln_msg").textContent = ""; $("cln_msg").className = "msg";
+  $("cln_actions").innerHTML = `<button class="btn" id="cln_go">${tr("Move to the Recycle Bin")} (${clnN(files, "file", "files")}, ${clnSize(size)})</button><button class="ghost" id="cln_later">${tr("Later")}</button>`;
+  $("cln_later").onclick = () => { $("cln_modal").style.display = "none"; };
+  $("cln_go").onclick = async () => { $("cln_go").disabled = true; $("cln_later").disabled = true;
+    const r = await J("/api/cleanup/run", {}); if (r.error) { $("cln_msg").className = "msg err"; $("cln_msg").textContent = tr(r.error); return; } clnWatch(); };
+  $("cln_modal").style.display = "flex";
+}
+function clnWatch() {
+  const t = setInterval(async () => { const c = await J("/api/cleanup");
+    if (c.status === "cleaning") { $("cln_msg").textContent = tr("Putting back") + " " + (c.done || 0) + " / " + (c.total || 0); return; }
+    clearInterval(t);
+    if (c.status === "error") { $("cln_msg").className = "msg err"; $("cln_msg").textContent = tr(c.error || "Error"); $("cln_actions").innerHTML = `<button class="ghost" onclick="$('cln_modal').style.display='none'">${tr("Close")}</button>`; return; }
+    const k = c.kept || {}; const parts = [];
+    if (k.inbox) parts.push(clnN(k.inbox, "file put in your Archive Inbox", "files put in your Archive Inbox"));
+    if (k.recovered) parts.push(clnN(k.recovered, "file put in Recovered from old versions", "files put in Recovered from old versions"));
+    if (k.exports) parts.push(clnN(k.exports, "export put in Exports > From old versions", "exports put in Exports > From old versions"));
+    $("cln_text").innerHTML = `<p style="margin:0">${tr("Done.")} ${clnN((c.removed || []).length, "old folder is in the Recycle Bin.", "old folders are in the Recycle Bin.")}</p>` + (parts.length ? `<p class="small">${parts.map(clnEsc).join("<br>")}</p>` : "") +
+      ((c.failed || []).length ? `<p class="small" style="color:var(--red)">${tr("Not moved, delete it yourself:")}<br>${c.failed.map(clnEsc).join("<br>")}</p>` : "");
+    $("cln_msg").textContent = ""; $("cln_actions").innerHTML = `<button class="btn" onclick="$('cln_modal').style.display='none'">${tr("Close")}</button>`;
+  }, 800);
+}
+(function clnPoll(n) { J("/api/cleanup").then(c => { if (c.status === "ready") clnShow(c); else if (["idle", "scanning"].includes(c.status) && n < 400) setTimeout(() => clnPoll(n + 1), 3000); }).catch(() => n < 400 && setTimeout(() => clnPoll(n + 1), 3000)); })(0);
 // Scale the whole interface to the window width so it reads well on small laptops and large screens.
 function fitScreen() { const w = window.innerWidth || 1500; const z = Math.max(0.85, Math.min(1.5, w / 1500)).toFixed(2); document.body.style.zoom = String(z); document.documentElement.style.setProperty("--z", z); }
 window.addEventListener("resize", fitScreen);
