@@ -337,6 +337,20 @@ def production_flow(tmp):
         A("/api/properties/%d/plan" % p2, {"lines": [{"label": "Deposit", "pct": "30", "due_kind": "date", "due": (date.today() - timedelta(days=2)).isoformat()}]})
         kinds = [a["kind"] for a in A("/api/state")["alerts"] if a.get("property_id") == p2]
         check("a payment line past its date and not invoiced is a reminder", "payment" in kinds, kinds)
+        # V3.2: calendar
+        ev = A("/api/calendar?from=%s&to=%s" % ((date.today() - timedelta(days=10)).isoformat(), "2027-03-31"))["events"]
+        kinds = sorted({e["kind"] for e in ev})
+        check("the calendar shows shoot days and payment dates", "shoot" in kinds and "payment" in kinds, kinds)
+        sd = [e for e in ev if e["kind"] == "shoot" and e["pid"] == p1 and e["date"] == soon][0]
+        check("a shoot day booked twice is marked on the calendar", bool(sd["clash"]), sd)
+        moved = (date.today() + timedelta(days=4)).isoformat()
+        A("/api/properties/%d/days" % p1, {"id": sd["id"], "day": moved, "location": sd["location"], "crew": sd["crew"]})
+        ev = A("/api/calendar?from=%s&to=%s" % (date.today().isoformat(), "2027-03-31"))["events"]
+        check("moving a shoot day on the calendar keeps its crew and location",
+              any(e["kind"] == "shoot" and e["id"] == sd["id"] and e["date"] == moved and e["location"] == "Lausanne" and e["crew"] for e in ev), ev)
+        r = A("/api/calendar/ics", {})
+        ics = open(r["path"], encoding="utf-8").read()
+        check("the calendar is exported as an .ics file", ics.startswith("BEGIN:VCALENDAR") and ics.count("BEGIN:VEVENT") == r["events"] >= 3 and "DTSTART;VALUE=DATE:" in ics, r)
         # old projects
         A("/api/oldproj/scan", {"paths": [old]})
         o = {}

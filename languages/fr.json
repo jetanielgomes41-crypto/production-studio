@@ -1091,6 +1091,7 @@
   "file put in your Archive Inbox": "fichier mis dans la boîte de réception de l'Archive",
   "file put in Recovered from old versions": "fichier mis dans Recovered from old versions",
   "export put in Exports > From old versions": "exportation mise dans Exports > From old versions",
-  "old folder is in the Recycle Bin.": "ancien dossier est dans la Corbeille."
+  "old folder is in the Recycle Bin.": "ancien dossier est dans la Corbeille.",
+  "Calendar": "Calendrier"
  }
 }

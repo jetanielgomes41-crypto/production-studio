@@ -261,6 +261,16 @@ tr.ir .dupline{color:#FF4040}
 .ptype{border:1px solid var(--shadow);border-radius:4px;padding:8px 10px;margin:0 0 8px}.ptype .row input{flex:1}.ptdocs{display:flex;flex-wrap:wrap;gap:2px 14px;margin-top:4px}.ptdocs .chk{font-size:12.5px;white-space:nowrap;text-transform:none;letter-spacing:0;font-family:inherit;color:#fff;display:flex;align-items:center;gap:5px;margin:0}
 .oprow{border:1px solid var(--shadow);border-radius:6px;padding:10px 12px;margin:0 0 10px}.ophead{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;margin-bottom:4px}.ophead .chk{text-transform:none;letter-spacing:0;font-family:inherit;color:#fff;display:flex;gap:6px;align-items:center;margin:0}
 .oplist{max-height:62vh;overflow:auto;padding-right:4px}
+.calbar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}.calbar .hrow{display:flex;gap:6px;align-items:center}
+.calkinds{display:flex;flex-wrap:wrap;gap:4px 16px;margin:0 0 8px}.calkinds .ck{display:flex;align-items:center;gap:6px;margin:0;font-size:12.5px;text-transform:none;letter-spacing:0;font-family:inherit;color:#fff;border-left-width:4px;border-left-style:solid;padding-left:6px}
+.calgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:1px;background:var(--shadow);border:1px solid var(--shadow)}
+.cwd{background:#0d0d0d;padding:5px 8px;font-family:var(--sub);font-weight:700;font-size:11.5px;text-transform:uppercase;color:var(--glacier)}
+.cd{background:#000;min-height:108px;padding:4px 5px;overflow:hidden;cursor:pointer}.calgrid.week .cd{min-height:340px}.cd.other{background:#070707}.cd.other .cdn{color:var(--shadow)}
+.cd.today{box-shadow:inset 0 0 0 2px var(--red)}.cd.over{background:#1a0000}.cdn{font-size:12px;color:var(--glacier);margin-bottom:3px}
+.ce{font-size:11.5px;line-height:1.3;padding:2px 5px;margin:0 0 2px;border-left:3px solid;background:#111;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;border-radius:2px}
+.calgrid.week .ce{white-space:normal}.ce:hover{background:#1c1c1c}.ce.done{opacity:.5}.ce[draggable=true]{cursor:grab}.ce.clash{box-shadow:inset 0 0 0 1px var(--red)}
+.ce-shoot{border-color:#FF0000}.ce-delivery{border-color:#00B050}.ce-deliv{border-color:#4FC3F7}.ce-payment{border-color:#FFC000}.ce-task{border-color:#B8B8B8}.ce-tax{border-color:#B57EDC}
+.ce.pl-paid{opacity:.55}.cmore{font-size:11px;color:var(--glacier);padding:1px 5px}.cmore:hover{color:#fff}
 .chip{display:inline-block;font-family:var(--sub);font-weight:700;font-size:11px;text-transform:uppercase;letter-spacing:.4px;padding:2px 8px;border-radius:3px;border:1px solid var(--shadow);color:var(--glacier);white-space:nowrap}
 .chip.st-active{border-color:var(--white);color:var(--white)}
 .chip.st-reserved{border-color:var(--red);color:var(--red)}
@@ -567,6 +577,7 @@ body.embed .subnav{position:sticky;top:0;z-index:5}
   <div class="brand"><svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><path d="M32 10 9 29v4h5v21h14V40h8v14h14V33h5v-4z" fill="#FFFFFF"/><rect x="18" y="35" width="7" height="7" rx="1" fill="#B8B8B8"/><rect x="39" y="35" width="7" height="7" rx="1" fill="#B8B8B8"/><path d="M35 22 43 14 48 17 56 9" fill="none" stroke="#000" stroke-width="6" stroke-linejoin="round"/><path d="M35 22 43 14 48 17 56 9" fill="none" stroke="#FF0000" stroke-width="3.5" stroke-linejoin="round"/><path d="M59 5.5 51 7 57.5 13.5z" fill="#FF0000"/></svg><div><h1>Property Investor <span id="verLbl" class="ver"></span></h1><small><span data-t="by">by Eiger Visuals</span><span id="buildLbl"></span></small></div></div>
   <nav>
     <button data-v="board" class="on"><span data-t="tab_procs">Processes</span><span id="alertCount" style="display:none"></span></button>
+    <button data-v="calendar"><span data-t="cal_title">Calendar</span></button>
     <button data-v="files"><span data-t="tab_files">Archive</span><span class="badge" id="inboxCount"></span></button>
     <button data-v="settings"><span data-t="tab_settings">Settings</span></button>
   </nav>
@@ -623,6 +634,7 @@ body.embed .subnav{position:sticky;top:0;z-index:5}
   </section>
 
   <!-- PROCESS -->
+  <section class="view" id="v-calendar"><div class="qpage" id="calPage"></div></section>
   <section class="view" id="v-proc"><div class="ppage" id="procPage"></div></section>
 
   <!-- TO IDENTIFY: every file the program could not file by itself -->
@@ -921,6 +933,7 @@ function show(v) {
   document.querySelectorAll(".view").forEach(s => s.classList.toggle("on", s.id === "v-" + v));
   if (v === "archive") { fillFilters().then(loadDocs); }
   if (v === "board") renderBoard();
+  if (v === "calendar") renderCalendar();
   if (v === "proc") loadProc();
   if (v === "sort") loadSort();
   if (v === "orph") renderOrph();
@@ -2725,6 +2738,92 @@ async function oldImport() {
       ${o.status === "error" ? `<p class="neg">${esc(t(o.error) || o.error)}</p>` : ""}
       <div class="actions"><button class="btn" onclick="closeModal(); show('board')">${t("close")}</button></div>`);
   }, 800);
+}
+/* ---------------------------------------------------------------- V3.2.0: calendar */
+const CAL = {mode: "month", cur: new Date().toISOString().slice(0, 10), off: {}, events: []};
+const CAL_KINDS = ["shoot", "delivery", "deliv", "payment", "task", "tax"];
+function calIso(d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+function calRange() {
+  const c = new Date(CAL.cur + "T12:00:00");
+  let a, b;
+  if (CAL.mode === "week") { a = new Date(c); a.setDate(c.getDate() - ((c.getDay() + 6) % 7)); b = new Date(a); b.setDate(a.getDate() + 6); }
+  else { const f = new Date(c.getFullYear(), c.getMonth(), 1, 12); a = new Date(f); a.setDate(f.getDate() - ((f.getDay() + 6) % 7));
+    const l = new Date(c.getFullYear(), c.getMonth() + 1, 0, 12); b = new Date(l); b.setDate(l.getDate() + (6 - (l.getDay() + 6) % 7)); }
+  return [a, b];
+}
+function calMove(n) {
+  const c = new Date(CAL.cur + "T12:00:00");
+  if (n === 0) CAL.cur = calIso(new Date());
+  else if (CAL.mode === "week") { c.setDate(c.getDate() + 7 * n); CAL.cur = calIso(c); }
+  else { CAL.cur = calIso(new Date(c.getFullYear(), c.getMonth() + n, 1, 12)); }
+  renderCalendar();
+}
+function calText(e) {
+  if (e.kind === "shoot") return `${t("dy_day")} ${e.n}${e.call_time ? " " + e.call_time : ""} | ${e.title}`;
+  if (e.kind === "delivery") return `${t("cal_delivery")} | ${e.title}`;
+  if (e.kind === "deliv") return `${e.label} | ${e.title}`;
+  if (e.kind === "payment") return `${e.label} ${fmtMoney(e.amount)} ${curSymOf(e.currency)} | ${e.title}`;
+  if (e.kind === "task") return `${e.label} | ${e.title}`;
+  return `${e.ref} ${e.title}`;
+}
+function curSymOf(c) { return c || (S.settings && S.settings.currency) || "EUR"; }
+function calChip(e, i) {
+  const cls = "ce ce-" + e.kind + (e.closed ? " done" : "") + (e.kind === "payment" ? " pl-" + e.state : "") + ((e.clash || []).length ? " clash" : "");
+  const tip = [calText(e), e.ref, e.client, e.location, (e.crew || []).map(c => c.name).join(", "), (e.clash || []).length ? t("dy_clash") + ": " + e.clash.map(c => c.name + " > " + c.ref).join("; ") : ""].filter(Boolean).join("\n");
+  return `<div class="${cls}" ${e.kind === "shoot" && !e.closed ? `draggable="true" ondragstart="calDrag(event, ${i})"` : ""} onclick="event.stopPropagation(); calOpen(${i})" title="${esc(tip)}">${esc(calText(e))}</div>`;
+}
+async function renderCalendar() {
+  const [a, b] = calRange(), from = calIso(a), to = calIso(b), today = calIso(new Date());
+  const c = new Date(CAL.cur + "T12:00:00");
+  const monthName = c.toLocaleDateString(L === "pt" ? "pt-PT" : "en-GB", {month: "long", year: "numeric"});
+  const head = CAL.mode === "week" ? `${fmtD(from)} – ${fmtD(to)}` : monthName.charAt(0).toUpperCase() + monthName.slice(1);
+  let ev = [];
+  try { ev = (await api(`/api/calendar?from=${from}&to=${to}`)).events || []; } catch (e) { fail(e); }
+  CAL.events = ev;
+  const shown = ev.map((e, i) => [e, i]).filter(([e]) => !CAL.off[e.kind]);
+  const byDay = {}; shown.forEach(([e, i]) => (byDay[e.date] = byDay[e.date] || []).push([e, i]));
+  const wd = [...Array(7)].map((_, i) => new Date(2024, 0, 1 + i).toLocaleDateString(L === "pt" ? "pt-PT" : "en-GB", {weekday: "short"}));
+  const cells = [];
+  for (let d = new Date(a); d <= b; d.setDate(d.getDate() + 1)) {
+    const iso = calIso(d), list = byDay[iso] || [], other = CAL.mode === "month" && d.getMonth() !== c.getMonth(), max = CAL.mode === "week" ? 99 : 4;
+    cells.push(`<div class="cd${other ? " other" : ""}${iso === today ? " today" : ""}" ondragover="event.preventDefault(); this.classList.add('over')" ondragleave="this.classList.remove('over')"
+      ondrop="calDrop(event, '${iso}')" onclick="calDayClick('${iso}')"><div class="cdn">${CAL.mode === "week" ? esc(wd[(d.getDay() + 6) % 7]) + " " : ""}${d.getDate()}</div>
+      ${list.slice(0, max).map(([e, i]) => calChip(e, i)).join("")}${list.length > max ? `<div class="cmore" onclick="event.stopPropagation(); calDayList('${iso}')">+${list.length - max} ${t("cal_more")}</div>` : ""}</div>`);
+  }
+  $("calPage").innerHTML = `<div class="calbar">
+      <div class="hrow"><button class="btn ghost small" onclick="calMove(-1)">&lsaquo;</button><button class="btn ghost small" onclick="calMove(0)">${t("today")}</button>
+        <button class="btn ghost small" onclick="calMove(1)">&rsaquo;</button><h2 style="margin:0 0 0 10px">${esc(head)}</h2></div>
+      <div class="hrow"><div class="seg">${["month", "week"].map(m => `<button class="${CAL.mode === m ? "on" : ""}" onclick="CAL.mode='${m}'; renderCalendar()">${t("cal_" + m)}</button>`).join("")}</div>
+        <button class="btn ghost small" onclick="calExport()">${t("cal_export")}</button></div></div>
+    <div class="calkinds">${CAL_KINDS.map(k => `<label class="ck ce-${k}"><input type="checkbox" ${CAL.off[k] ? "" : "checked"} onchange="CAL.off['${k}'] = !this.checked; renderCalendar()"> ${t("cal_k_" + k)}</label>`).join("")}</div>
+    <div class="calgrid ${CAL.mode}">${wd.map(w => `<div class="cwd">${esc(w)}</div>`).join("")}${cells.join("")}</div>
+    <p class="muted small" style="margin-top:8px">${t("cal_help")}</p>`;
+}
+function calOpen(i) { const e = CAL.events[i]; if (!e) return; if (e.kind === "tax") { psGo("taxes"); return; } openProc(e.pid, e.tab || undefined); }
+function calDrag(ev, i) { ev.dataTransfer.setData("text/plain", "cal:" + i); ev.dataTransfer.effectAllowed = "move"; }
+async function calDrop(ev, iso) {
+  ev.preventDefault(); ev.currentTarget.classList.remove("over");
+  const m = /^cal:(\d+)$/.exec(ev.dataTransfer.getData("text/plain") || ""); if (!m) return;
+  const e = CAL.events[+m[1]]; if (!e || e.kind !== "shoot" || e.date === iso) return;
+  try { await api(`/api/properties/${e.pid}/days`, {id: e.id, day: iso, location: e.location, call_time: e.call_time, note: e.note, crew: e.crew});
+    toast(t("cal_moved").replace("{a}", fmtD(e.date)).replace("{b}", fmtD(iso))); await loadState(); renderCalendar(); } catch (er) { fail(er); }
+}
+function calDayList(iso) {
+  const list = CAL.events.map((e, i) => [e, i]).filter(([e]) => e.date === iso && !CAL.off[e.kind]);
+  modal(`<h2>${esc(fmtD(iso))}</h2>${list.map(([e, i]) => calChip(e, i)).join("")}<div class="actions"><button class="btn ghost" onclick="closeModal()">${t("close")}</button></div>`);
+  document.querySelectorAll("#modalBox .ce").forEach(x => x.addEventListener("click", closeModal));
+}
+function calDayClick(iso) {
+  const open = (S.properties || []).filter(p => p.state === "open");
+  if (!open.length) return;
+  modal(`<h2>${t("cal_add_q").replace("{d}", esc(fmtD(iso)))}</h2>
+    <label>${t("cal_project")}</label><select id="calPj" style="width:100%;max-width:100%;text-overflow:ellipsis">${open.map(p => `<option value="${p.id}">${esc(p.ref)} ${esc((p.address || "").length > 40 ? p.address.slice(0, 39) + "…" : p.address || "")}</option>`).join("")}</select>
+    <div class="actions"><button class="btn" id="calAdd">${t("dy_add")}</button><button class="btn ghost" onclick="closeModal()">${t("cancel")}</button></div>`);
+  $("calAdd").onclick = async () => { const pid = +$("calPj").value, p = open.find(x => x.id === pid) || {};
+    try { await api(`/api/properties/${pid}/days`, {day: iso, location: p.place || ""}); closeModal(); await loadState(); await renderCalendar(); toast(t("saved")); } catch (e) { fail(e); } };
+}
+async function calExport() {
+  try { const r = await api("/api/calendar/ics", {}); toast(t("cal_exported").replace("{n}", r.events).replace("{p}", r.path), false, 9000); } catch (e) { fail(e); }
 }
 function renderProc() {
   const {property: p, docs, invoices, checklist: cl, totals, tasks, notes, people, history, expenses} = propData;

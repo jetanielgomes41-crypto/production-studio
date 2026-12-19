@@ -2525,7 +2525,7 @@ $("ar_date").value = iso(new Date());
 
 // ---------- V2.10.0: grouped navigation (top groups, a second row of sub tabs)
 const GROUPS = [
-  {id: "projects", label: "Projects", subs: [], go: {tab: "arc", view: "board"}},
+  {id: "projects", label: "Projects", subs: [["Projects", {tab: "arc", view: "board"}], ["Calendar", {tab: "arc", view: "calendar"}]], go: {tab: "arc", view: "board"}},
   {id: "docs", label: "Documents", subs: [["Proposal", {tab: "doc", type: "PROP"}], ["Call sheet", {tab: "doc", type: "CLSHT"}], ["Shotlist", {tab: "doc", type: "SHTLST"}], ["Report", {tab: "doc", type: "PRPT"}], ["Release", {tab: "doc", type: "RLS"}], ["Agreement", {tab: "doc", type: "LSA"}], ["Audio", {tab: "doc", type: "AUD"}], ["Billing", {tab: "new"}]]},
   {id: "money", label: "Archive", badge: true, subs: [], go: {tab: "arc", view: "queue"}},
   {id: "taxes", label: "Taxes", subs: [], go: {tab: "taxes"}},
@@ -2536,7 +2536,7 @@ function goTo(g) { const b = legacyFor(g); if (!b) return; if (g.view) b.dataset
   if (g.preset) setTimeout(() => { const pv = g.preset === "contracts" ? "LSA" : g.preset; if ($("sr_type").value !== pv) { $("sr_type").value = pv; AR.check = ""; runSearch(); } syncNav(); }, 80); }
 // ---------- V3.0.0: Projects and Archive run in a frame (the Property Investor engine, made for production projects)
 const ARCX = {port: 0, view: "board", loaded: false, want: null};
-const arcFamily = v => v === "settings" ? "settings" : ["board", "proc", "closed"].includes(v) ? "projects" : "archive";
+const arcFamily = v => v === "settings" ? "settings" : v === "calendar" ? "calendar" : ["board", "proc", "closed"].includes(v) ? "projects" : "archive";
 function arcFit() { const f = $("arc_frame"); if (!f || !f.offsetParent) return; const z = parseFloat(getComputedStyle(document.body).zoom) || 1; f.style.height = Math.max(300, innerHeight / z - f.getBoundingClientRect().top / z) + "px"; }
 window.addEventListener("resize", arcFit);
 async function arcShow(view) {

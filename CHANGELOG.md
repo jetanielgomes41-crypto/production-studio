@@ -2,6 +2,13 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V3.2.0
+Main: a calendar of every date of every project.
+Install: UPDATE zip (drop it on the window, then Restart now) over V3.0.0 or later.
+- Projects > Calendar: month and week views with shoot days (day number, crew call, location), project deliveries, deliverables due, payments of the payment plans (amount, paid ones dimmed), open tasks with a due date and tax deadlines, each kind in its own colour and switchable.
+- Click an item to open its project on the right tab. Drag a shoot day to another day to move it (crew and location stay). Click an empty day to add a shoot day to a project. Crew or gear booked on two projects the same day has a red outline.
+- Export to my calendar saves an .ics file (two months back, a year ahead) in the Exports folder, for the phone, Google Calendar or Outlook.
+
 ## V3.1.0
 Main: projects follow how a production really runs: payment plan, shoot days, deliverables, types of project, and old project folders imported by reading them.
 Install: UPDATE zip (drop it on the window, then Restart now) over V3.0.0 or later.

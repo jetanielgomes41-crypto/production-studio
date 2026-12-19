@@ -2228,3 +2228,13 @@ Object.assign(T.pt, {op_title: "Projetos antigos", op_intro: "Escolha a pasta de
   op_busy: "Já está a decorrer uma leitura ou uma importação.", op_not_ready: "Leia primeiro as pastas.", err_folder: "Escolha uma pasta."});
 Object.assign(T.en, {op_fee: "Fee", pt_rounds: "Revision rounds included", pt_rounds_help: "A new deliverable starts with this number, unless the agreement says otherwise."});
 Object.assign(T.pt, {op_fee: "Valor", pt_rounds: "Rondas de revisão incluídas", pt_rounds_help: "Um entregável novo começa com este número, salvo outra indicação no contrato."});
+Object.assign(T.en, {cal_title: "Calendar", cal_month: "Month", cal_week: "Week", cal_export: "Export to my calendar (.ics)", cal_more: "more", cal_delivery: "Delivery",
+  cal_k_shoot: "Shoot days", cal_k_delivery: "Project deliveries", cal_k_deliv: "Deliverables due", cal_k_payment: "Payments", cal_k_task: "Tasks", cal_k_tax: "Tax deadlines",
+  cal_help: "Click an item to open its project. Drag a shoot day to another day to move it. Click an empty day to add a shoot day to a project. A red outline is crew or gear booked on another project the same day.",
+  cal_moved: "Shoot day moved from {a} to {b}", cal_add_q: "Shoot day on {d}", cal_project: "Project",
+  cal_exported: "{n} dates saved in {p}. Open the file on your phone or import it in Google Calendar or Outlook; export again after changes."});
+Object.assign(T.pt, {cal_title: "Calendário", cal_month: "Mês", cal_week: "Semana", cal_export: "Exportar para o meu calendário (.ics)", cal_more: "mais", cal_delivery: "Entrega",
+  cal_k_shoot: "Dias de rodagem", cal_k_delivery: "Entregas de projeto", cal_k_deliv: "Entregáveis", cal_k_payment: "Pagamentos", cal_k_task: "Tarefas", cal_k_tax: "Prazos fiscais",
+  cal_help: "Clique num item para abrir o projeto. Arraste um dia de rodagem para outro dia para o mudar. Clique num dia vazio para juntar um dia de rodagem a um projeto. Um contorno vermelho é equipa ou material marcado noutro projeto no mesmo dia.",
+  cal_moved: "Dia de rodagem mudado de {a} para {b}", cal_add_q: "Dia de rodagem a {d}", cal_project: "Projeto",
+  cal_exported: "{n} datas guardadas em {p}. Abra o ficheiro no telemóvel ou importe-o no Google Calendar ou no Outlook; exporte de novo depois de alterações."});

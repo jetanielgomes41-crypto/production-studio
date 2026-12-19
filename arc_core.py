@@ -6863,3 +6863,98 @@ def production_alerts(con, p, today):
         if 0 <= left <= 7:
             out.append(dict(base, kind="shoot", expires=d["day"], left=left, state="soon", task=d.get("location") or ""))
     return out
+
+
+# ---------------------------------------------------------------- V3.2.0: calendar
+CAL_KINDS = ("shoot", "delivery", "deliv", "payment", "task", "tax")
+
+
+def calendar_events(frm, to, s=None):
+    """Everything with a date between frm and to (ISO): shoot days, project deliveries, deliverables due, payment
+    lines, open tasks with a due date and tax deadlines. Each event says which project and tab it opens."""
+    s = s or get_settings()
+    out = []
+    con = db(s)
+    try:
+        props = {p["id"]: p for p in list_properties(con, include_closed=True)}
+        clash = booking_conflicts(con)
+        inr = lambda d: bool(d) and frm <= d[:10] <= to
+        for p in props.values():
+            base = {"pid": p["id"], "ref": p["ref"], "title": p.get("address") or "", "client": p.get("owner_name") or "", "closed": p.get("state") != "open"}
+            for i, d in enumerate(shoot_days(con, p)):
+                if inr(d.get("day")):
+                    out.append(dict(base, kind="shoot", date=d["day"], id=d["id"], tab="days", n=i + 1, location=d.get("location") or "", call_time=d.get("call_time") or "",
+                                    note=d.get("note") or "", crew=d.get("crew") or [], clash=clash.get(d["id"], [])))
+            if inr(p.get("delivery_date")):
+                out.append(dict(base, kind="delivery", date=p["delivery_date"], tab="deliv"))
+            for d in deliverables(con, p["id"]):
+                if inr(d.get("due")) and not d.get("delivered"):
+                    out.append(dict(base, kind="deliv", date=d["due"], tab="deliv", label=d.get("name") or ""))
+            for l in plan_lines(con, p, s):
+                if inr(l.get("due_date")):
+                    out.append(dict(base, kind="payment", date=l["due_date"], tab="expenses", label=l.get("label") or "", amount=l["value"],
+                                    currency=p.get("currency") or "", state=l["state"]))
+        for r in con.execute("SELECT property_id, title, due, stage FROM tasks WHERE COALESCE(done_at,'')='' AND COALESCE(due,'')<>''"):
+            p = props.get(r[0])
+            if p and inr(r[2]) and p.get("state") == "open":
+                out.append({"pid": p["id"], "ref": p["ref"], "title": p.get("address") or "", "client": p.get("owner_name") or "", "closed": False,
+                            "kind": "task", "date": r[2][:10], "tab": r[3] or "", "label": r[1] or ""})
+    finally:
+        con.close()
+    if EXTRA_ALERTS:
+        try:
+            for a in EXTRA_ALERTS() or []:
+                if a.get("kind") == "tax" and inr(a.get("expires")):
+                    out.append({"pid": None, "ref": a.get("ref") or "", "title": a.get("address") or "", "kind": "tax", "date": a["expires"][:10], "tab": "taxes", "closed": False})
+        except Exception as e:
+            print("calendar: tax deadlines not read", repr(e), flush=True)
+    order = {k: i for i, k in enumerate(CAL_KINDS)}
+    out.sort(key=lambda e: (e["date"], order.get(e["kind"], 9), e.get("call_time") or "", e.get("ref") or ""))
+    return out
+
+
+def calendar_ics(events, lang="en"):
+    """An .ics file (all-day events) that a phone, Google Calendar or Outlook can import."""
+    names = {"pt": {"shoot": "Rodagem", "delivery": "Entrega", "deliv": "Entregável", "payment": "Pagamento", "task": "Tarefa", "tax": "Prazo fiscal"},
+             "en": {"shoot": "Shoot", "delivery": "Delivery", "deliv": "Deliverable", "payment": "Payment", "task": "Task", "tax": "Tax deadline"}}
+    N = names.get(lang[:2], names["en"])
+
+    def esc(t):
+        return str(t or "").replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\n", "\\n")
+
+    def fold(line):
+        b = line.encode("utf-8")
+        if len(b) <= 74:
+            return line
+        parts, cur = [], ""
+        for ch in line:
+            if len((cur + ch).encode("utf-8")) > 73:
+                parts.append(cur)
+                cur = " " + ch
+            else:
+                cur += ch
+        parts.append(cur)
+        return "\r\n".join(parts)
+    stamp = datetime.utcnow().strftime("%Y%m%dT%H%M%SZ")
+    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Eiger Visuals//Production Studio//EN", "CALSCALE:GREGORIAN", "X-WR-CALNAME:Production Studio"]
+    for i, e in enumerate(events):
+        d = e["date"].replace("-", "")
+        nxt = (date.fromisoformat(e["date"]) + timedelta(days=1)).strftime("%Y%m%d")
+        what = e.get("label") or ""
+        if e["kind"] == "shoot":
+            what = "%s %d" % (N["shoot"], e.get("n") or 1) + (" | " + e["location"] if e.get("location") else "") + (" | " + e["call_time"] if e.get("call_time") else "")
+        elif e["kind"] == "payment":
+            what = "%s: %s %s %s" % (N["payment"], what, ("%.2f" % (e.get("amount") or 0)), e.get("currency") or "")
+        else:
+            what = N.get(e["kind"], e["kind"]) + (": " + what if what else "")
+        summ = "%s | %s %s" % (what, e.get("ref") or "", e.get("title") or "")
+        desc = "\n".join(x for x in [e.get("client") or "", ", ".join(c.get("name", "") + (" (" + c["role"] + ")" if c.get("role") else "") for c in e.get("crew") or []), e.get("note") or ""] if x)
+        uid = "%s-%s-%s-%s@productionstudio" % (e["kind"], e.get("id") or e.get("pid") or "x", d, i)
+        lines += ["BEGIN:VEVENT", "UID:" + uid, "DTSTAMP:" + stamp, "DTSTART;VALUE=DATE:" + d, "DTEND;VALUE=DATE:" + nxt, fold("SUMMARY:" + esc(summ))]
+        if e.get("location"):
+            lines.append(fold("LOCATION:" + esc(e["location"])))
+        if desc:
+            lines.append(fold("DESCRIPTION:" + esc(desc)))
+        lines.append("END:VEVENT")
+    lines.append("END:VCALENDAR")
+    return "\r\n".join(lines) + "\r\n"

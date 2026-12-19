@@ -10,7 +10,7 @@ import threading
 import mimetypes
 import time
 import webbrowser
-from datetime import date
+from datetime import date, timedelta
 
 from flask import Flask, Response, jsonify, render_template, request, send_file
 
@@ -1550,6 +1550,34 @@ def production_detail(s, pid):
                 "fee_value": core._f(p.get("price")) or 0}
     finally:
         con.close()
+
+
+@app.route("/api/calendar")
+def calendar_api():
+    frm, to = request.args.get("from", ""), request.args.get("to", "")
+    try:
+        date.fromisoformat(frm), date.fromisoformat(to)
+    except ValueError:
+        return err("err_date")
+    return jsonify(events=core.calendar_events(frm, to))
+
+
+@app.route("/api/calendar/ics", methods=["POST"])
+def calendar_ics_api():
+    """Saves the calendar (two months back, a year ahead) as an .ics file in the Exports folder and shows it."""
+    s = core.get_settings()
+    t = date.today()
+    ev = core.calendar_events((t - timedelta(days=62)).isoformat(), (t + timedelta(days=366)).isoformat(), s)
+    folder = core.export_dir(s)
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, "Production Studio calendar.ics")
+    with open(path, "w", encoding="utf-8", newline="") as fh:
+        fh.write(core.calendar_ics(ev, s.get("ui_lang") or "en"))
+    try:
+        open_path(path, reveal=True)
+    except Exception as e:
+        print("calendar export: folder not shown", repr(e), flush=True)
+    return jsonify(ok=True, path=path, events=len(ev))
 
 
 OLDPROJ = {}          # V3.1: Production Studio's import of old project folders (scan, run, status)
