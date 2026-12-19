@@ -30,7 +30,7 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "2.16.4"
+VERSION = "2.16.5"
 try:
     from build_info import BUILD
 except ImportError:
@@ -1266,6 +1266,31 @@ def _name_from_header(lines):
     return ""
 
 
+def _norm_words(x):
+    import unicodedata
+    t = unicodedata.normalize("NFKD", str(x or "")).encode("ascii", "ignore").decode().lower()
+    return {w for w in re.findall(r"[a-z0-9]{3,}", t) if w not in ("lda", "unipessoal", "sociedade", "sa", "the", "sarl")}
+
+
+def _match_party(name):
+    """The saved supplier, client or person a bank name belongs to (bank names are upper case, without accents, often shortened)."""
+    w = _norm_words(name)
+    if not w:
+        return "", ""
+    cands = [(x["name"], x.get("tax", "")) for x in records.list_suppliers()]
+    cands += [(c.get("name", ""), re.sub(r"\s", "", str(c.get("uid") or c.get("vat") or "")).upper()) for c in load("clients.json", [])]
+    cands += [(r["party"], r.get("party_tax", "")) for r in records.list_records() if r.get("party")]
+    best, bs = ("", ""), 0.0
+    for nm, tx in cands:
+        cw = _norm_words(nm)
+        if not cw:
+            continue
+        sc = len(w & cw) / min(len(w), len(cw))
+        if sc > bs or (sc == bs and tx and not best[1]):
+            best, bs = (nm, tx), sc
+    return best if bs >= 0.6 else ("", "")
+
+
 def _suggest(found, s):
     """Turns what the reader found into form values. The user always checks and can change everything."""
     mine = _digits(s.get("tax_id"))
@@ -1340,6 +1365,8 @@ def _read_worker():
                 try:
                     k, sub = readers.classify_kind(res.get("text", ""), res["found"])
                     _read_cache[key].update(kind=k, subtype=sub, snippet=(res.get("text") or "")[:300])
+                    if k == "payment":
+                        _read_cache[key]["transfer"] = readers.parse_transfer(res.get("text") or "", get_settings().get("company_legal", ""))
                 except Exception:
                     pass
                 try:
@@ -1399,6 +1426,13 @@ def _inbox_list():
             f["suggest"]["subtype"] = res.get("subtype", "")
             if f["suggest"]["kind"] != "invoice":              # no supplier is read from a transfer slip or a contract
                 f["suggest"]["party"] = f["suggest"]["party"] if f["suggest"]["party_tax"] else ""
+            tf = res.get("transfer") or {}
+            if f["suggest"]["kind"] == "payment" and tf:         # a bank receipt: who, how much, which way
+                nm, tx = _match_party(tf.get("transfer_name", ""))
+                f["suggest"]["party"], f["suggest"]["party_tax"] = nm or tf.get("transfer_name", ""), tx
+                if tf.get("transfer_amount"):
+                    f["suggest"]["amount"] = tf["transfer_amount"]
+                f["suggest"]["direction"] = tf.get("direction", f["suggest"]["direction"])
             f["ready"] = bool(f["suggest"]["party"] and f["suggest"]["date"] and f["suggest"]["number"] and f["suggest"]["amount"] and f["suggest"]["currency"])
     if pending and not _reading["running"]:
         threading.Thread(target=_read_worker, daemon=True).start()
@@ -1764,7 +1798,31 @@ def inbox_discard():
         target = os.path.join(dest, "%s_%s%s" % (base, datetime.now().strftime("%Y%m%d-%H%M%S"), ext))
         os.replace(p, target)
     files, pending = _inbox_list()
-    return jsonify(ok=True, files=files, pending=pending)
+    return jsonify(ok=True, files=files, pending=pending, undo=os.path.basename(target))
+
+
+@app.route("/api/inbox/restore", methods=["POST"])
+def inbox_restore():
+    """Undo a discard: the file comes back from the _Removed folder into the inbox with its old name."""
+    d = jbody()
+    back = []
+    with lock:
+        src_dir = os.path.join(records._cfg["archive"], "_Removed", "_Inbox")
+        for tok in d.get("tokens") or []:
+            tok = os.path.basename(str(tok))
+            src = os.path.join(src_dir, tok)
+            if not tok or not os.path.isfile(src):
+                continue
+            base, ext = os.path.splitext(tok)
+            base = re.sub(r"_\d{8}-\d{6}$", "", base)
+            name, n = base + ext, 1
+            while os.path.exists(os.path.join(INBOX, name)):
+                n += 1
+                name = "%s (%d)%s" % (base, n, ext)
+            os.replace(src, os.path.join(INBOX, name))
+            back.append(name)
+    files, pending = _inbox_list()
+    return jsonify(ok=True, restored=back, files=files, pending=pending)
 
 
 @app.route("/api/party-name")

@@ -108,6 +108,9 @@ body.ibfull #ia_inbox{flex:1;min-height:0;display:flex;flex-direction:column}
 @media (max-width:900px){.ibmain{grid-template-columns:1fr;grid-template-rows:170px minmax(360px,1fr) auto;overflow:auto}}
 .ibfile{display:flex;align-items:center;gap:10px;padding:10px 18px;border-top:2px solid var(--red);background:#000;flex-wrap:wrap}
 .ibfile .ibr b{font-size:22px}
+.pick{position:absolute;z-index:80;background:#0a0a0a;border:1px solid var(--red);max-height:240px;overflow-y:auto;box-shadow:0 8px 24px rgba(0,0,0,.7);min-width:160px}
+.pick div{padding:7px 10px;cursor:pointer;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pick div:hover,.pick div.on{background:#2a0000}
+#ib_rows{position:relative;user-select:none}.mq{position:absolute;border:1px solid var(--red);background:rgba(255,0,0,.12);pointer-events:none;z-index:5}
 .ibmulti{grid-column:2 / -1;min-height:0;min-width:0;overflow:auto;border:1px solid #2a2a2a;background:#0a0a0a;padding:10px 12px}
 .ibmulti table{width:100%;border-collapse:collapse}.ibmulti th{text-align:left;font-size:12px;color:var(--glacier);font-weight:600;padding:4px 6px;border-bottom:1px solid #2a2a2a}
 .ibmulti td{padding:5px 6px;border-bottom:1px solid #1a1a1a;vertical-align:middle}.ibmulti td input:not([type=checkbox]){width:100%;padding:6px 8px;font-size:13px}
@@ -251,8 +254,8 @@ header{gap:14px;padding:10px 28px}
  <div class="subnav" style="display:flex;gap:8px;margin-bottom:16px"><button class="ghost on" id="ia_b_inbox" data-t>Inbox</button><button class="ghost" id="ia_b_arch" data-t>Archive</button><button class="ghost" id="ia_b_cats" data-t>Categories and check</button><button class="ghost" id="ia_b_imp" data-t>Import from Invoice Archive</button></div>
  <div id="ia_inbox">
  <div class="ibtop"><button class="btn" id="ib_add" data-t>Add files</button><input type="file" id="ib_pick" multiple accept=".pdf,.jpg,.jpeg,.png,.heic,.webp,.tif,.tiff" style="display:none">
-  <span class="hint" style="margin:0"><span data-t>Drop files anywhere on this window, or save them in the inbox folder.</span> <b id="ib_read" style="color:var(--red)"></b></span><span class="msg" id="ib_msg"></span><span class="grow"></span>
-  <button class="ghost" id="ib_tick" data-t>Select the complete ones</button><button class="ghost" id="ib_dropfiled" style="display:none" data-t>Discard the ones already filed</button><button class="ghost" id="ib_diag" data-t>Check reading</button><button class="ghost" id="ib_refresh" data-t>Refresh</button><button class="ghost" id="ib_folder" data-t>Open inbox folder</button></div>
+  <span class="hint" style="margin:0"><span data-t>Drop files anywhere on this window.</span> <span id="ib_read"></span></span><span class="msg" id="ib_msg"></span><span id="ib_undo_box"></span><span class="grow"></span>
+  <button class="ghost" id="ib_dropfiled" style="display:none" data-t>Discard the ones already filed</button><button class="ghost" id="ib_refresh" data-t>Refresh</button><button class="ghost" id="ib_folder" data-t>Open inbox folder</button></div>
  <div class="ibstrip"><div class="steps" id="ib_steps"></div><div class="chips" id="ib_groups"></div></div>
  <div class="ibmain" id="ib_main">
   <div class="qlist" id="ib_left"><div class="qlhead"><label class="chk" style="margin:0"><input type="checkbox" id="ib_all" style="width:auto"><span data-t>Select all</span></label><span class="hint" id="ib_ntxt" style="margin:0"></span></div><div class="qlitems" id="ib_rows"></div></div>
@@ -670,7 +673,7 @@ header{gap:14px;padding:10px 28px}
   <p class="hint" id="ver_line"></p>
   <h3 data-t>Program updates</h3>
   <p class="hint" data-t>Drop an UPDATE zip on this window, or pick it here. It replaces the program files without downloading the whole program again.</p>
-  <div class="actions"><button class="ghost" id="upd_btn" data-t>Install an update</button><span class="msg" id="upd_msg"></span></div>
+  <div class="actions"><button class="ghost" id="upd_btn" data-t>Install an update</button><button class="ghost" id="ib_diag" data-t>Check reading</button><span class="msg" id="upd_msg"></span></div>
   <input type="file" id="upd_pick" accept=".zip,application/zip,application/x-zip-compressed" style="display:none">
   <p class="hint" data-t>Text codes that work in text boxes: a line starting with a dash and a space is a bullet, **text** is bold, Enter starts a new paragraph.</p>
  </div>
@@ -2037,8 +2040,8 @@ function ibDrawRows() {
     card.innerHTML = '<input type="checkbox" class="qck"><img loading="lazy" draggable="false" alt=""><div class="qtx"><div class="ql"></div><div class="q2"></div><div class="qfnm"></div></div>';
     { const im = card.querySelector("img"); im.onerror = () => { im.style.visibility = "hidden"; }; im.src = "/preview/inbox/" + encodeURIComponent(f.name) + "?w=120&m=" + f.size; } card.querySelector(".qfnm").textContent = f.name + " | " + kb(f.size);
     const cb = card.querySelector(".qck"); cb.onclick = e => e.stopPropagation();
-    cb.onchange = () => { cb.checked ? INB.tick.add(f.name) : INB.tick.delete(f.name); INB.auto.add(f.name); ibCardUpdate(f); };
-    card.onclick = e => { if (e.target.closest("input")) return; if (e.shiftKey || e.ctrlKey || e.metaKey) { INB.tick.has(f.name) ? INB.tick.delete(f.name) : INB.tick.add(f.name); INB.auto.add(f.name); ibCardUpdate(f); return; } ibSelect(f.name, true); };
+    cb.onchange = () => { INB.multi = true; cb.checked ? INB.tick.add(f.name) : INB.tick.delete(f.name); INB.auto.add(f.name); ibCardUpdate(f); };
+    card.onclick = e => { if (e.target.closest("input")) return; if (e.shiftKey || e.ctrlKey || e.metaKey) { INB.multi = true; INB.tick.has(f.name) ? INB.tick.delete(f.name) : INB.tick.add(f.name); INB.auto.add(f.name); ibCardUpdate(f); return; } INB.multi = false; ibSelect(f.name, true); };
     card.ondblclick = e => { if (e.target.closest("input")) return; ibSelect(f.name, true); ibFocus(true); };
     ibCardFill(card, f); box.appendChild(card);
   });
@@ -2160,7 +2163,7 @@ function ibBadge() { $("ib_badge").textContent = INB.files.length ? "(" + INB.fi
 async function loadInbox(pickNext, refresh) {
   if (!ibDraftsLoaded) { ibDraftsLoaded = true; try { const d = await J("/api/inbox/drafts"); Object.keys(d).forEach(k => { INB.edit[k] = Object.assign({}, d[k], INB.edit[k] || {}); }); } catch (e) {} }
   const r = await J(refresh ? "/api/inbox/refresh" : "/api/inbox", refresh ? {} : undefined); INB.files = r.files; INB.ocr = r.ocr || "ok"; ibBadge();
-  $("ib_read").textContent = r.pending ? tr("Reading") + " " + r.pending + "..." : (INB.ocr !== "ok" && r.files.some(f => f.suggest && !f.suggest.readable) ? tr("Some files are scans or photos and this version cannot read them yet. Install the latest full version, or type the values.") : "");
+  $("ib_read").textContent = r.pending ? tr("Reading") + " " + r.pending + "..." : (INB.ocr !== "ok" && r.files.some(f => f.suggest && !f.suggest.readable) ? tr("Scans and photos need the full version") : "");
   ibCatFill(); const keepP = $("ib_project").value; $("ib_project").innerHTML = projOptions(tr("No project")); $("ib_project").value = keepP; $("ib_fproject").innerHTML = projOptions(tr("No project"));
   if (INB.sel && !INB.files.some(f => f.name === INB.sel)) INB.sel = "";
   const f = ibCurrent();
@@ -2223,13 +2226,64 @@ $("ib_pj_go").onclick = async () => { const f = ibCurrent(); if (!f) return; con
   const r = await J("/api/inbox/projectdoc", {file: f.name, project_id: v.project_id, title: $("ib_pjtitle").value, note: $("ib_pjnote").value});
   if (r.error) { $("ib_msg3").className = "msg err"; $("ib_msg3").textContent = tr(r.error); return; }
   $("ib_msg3").className = "msg"; $("ib_msg3").textContent = tr("Filed."); await ibAfter([f.name], []); };
+(function () {   // drag a box over the list to tick several files at once
+  const box = $("ib_rows"); let st = null, mq = null, swallow = false;
+  box.addEventListener("mousedown", e => { if (e.button || e.target.closest("input,button")) return; st = {x: e.clientX, y: e.clientY, moved: false, st: box.scrollTop}; });
+  box.addEventListener("click", e => { if (swallow) { e.stopPropagation(); e.preventDefault(); swallow = false; } }, true);
+  window.addEventListener("mousemove", e => {
+    if (!st) return; if (!st.moved && Math.abs(e.clientX - st.x) + Math.abs(e.clientY - st.y) < 8) return;
+    st.moved = true; const cr = box.getBoundingClientRect();
+    const x1 = Math.min(st.x, e.clientX) - cr.left, x2 = Math.max(st.x, e.clientX) - cr.left, y1 = Math.min(st.y, e.clientY) - cr.top + box.scrollTop - st.st + st.st, y2 = Math.max(st.y, e.clientY) - cr.top + box.scrollTop;
+    if (!mq) { mq = el("div", "mq"); box.appendChild(mq); }
+    mq.style.left = x1 + "px"; mq.style.width = (x2 - x1) + "px"; mq.style.top = (Math.min(st.y - cr.top + st.st, e.clientY - cr.top + box.scrollTop)) + "px"; mq.style.height = Math.abs((e.clientY - cr.top + box.scrollTop) - (st.y - cr.top + st.st)) + "px";
+  });
+  window.addEventListener("mouseup", e => {
+    if (!st) return; const s = st; st = null; if (mq) { mq.remove(); mq = null; } if (!s.moved) return; INB.multi = true; swallow = true; setTimeout(() => { swallow = false; }, 50);
+    const rx1 = Math.min(s.x, e.clientX), rx2 = Math.max(s.x, e.clientX), ry1 = Math.min(s.y, e.clientY), ry2 = Math.max(s.y, e.clientY);
+    box.querySelectorAll("[data-n]").forEach(c => { const r = c.getBoundingClientRect(); if (r.right >= rx1 && r.left <= rx2 && r.bottom >= ry1 && r.top <= ry2) { INB.tick.add(c.dataset.n); INB.auto.add(c.dataset.n); } });
+    ibDrawRows();
+  });
+})();
+
+/* Own suggestion list for every box that had a browser list: the browser's list is drawn in the wrong place when the screen is scaled. */
+(function () {
+  let box = null, cur = null, idx = -1;
+  const norm = x => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  function opts(inp) { const dl = document.getElementById(inp.dataset.dl); return dl ? [...dl.children].map(o => o.value || o.textContent).filter(Boolean) : []; }
+  function close() { if (box) { box.remove(); box = null; } cur = null; idx = -1; }
+  function pick(v) { const i = cur; close(); if (!i) return; i.value = v; i.dispatchEvent(new Event("input", {bubbles: true})); i.dispatchEvent(new Event("change", {bubbles: true})); }
+  function show(inp, all) {
+    const q = norm(inp.value), list = opts(inp).filter((v, i, a) => a.indexOf(v) === i).filter(v => all || !q || norm(v).includes(q)).slice(0, 40);
+    close(); if (!list.length || (!all && list.length === 1 && norm(list[0]) === q)) return;
+    cur = inp; box = el("div", "pick"); const par = inp.parentNode; if (getComputedStyle(par).position === "static") par.style.position = "relative";
+    list.forEach(v => { const d = el("div"); d.textContent = v; d.onmousedown = e => { e.preventDefault(); pick(v); }; box.appendChild(d); });
+    box.style.left = inp.offsetLeft + "px"; box.style.top = (inp.offsetTop + inp.offsetHeight) + "px"; box.style.minWidth = inp.offsetWidth + "px"; par.appendChild(box); idx = -1;
+  }
+  function wire(inp) { if (inp.dataset.pk || !inp.getAttribute("list")) return; inp.dataset.pk = "1"; inp.dataset.dl = inp.getAttribute("list"); inp.removeAttribute("list");
+    inp.addEventListener("focus", () => show(inp, true)); inp.addEventListener("click", () => { if (cur !== inp) show(inp, true); });
+    inp.addEventListener("input", () => show(inp, false)); inp.addEventListener("blur", () => setTimeout(close, 120));
+    inp.addEventListener("keydown", e => { if (!box) return; const ds = [...box.children];
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); idx = (idx + (e.key === "ArrowDown" ? 1 : -1) + ds.length) % ds.length; ds.forEach((d, i) => d.classList.toggle("on", i === idx)); ds[idx].scrollIntoView({block: "nearest"}); }
+      else if (e.key === "Enter" && idx >= 0) { e.preventDefault(); pick(ds[idx].textContent); } else if (e.key === "Escape") close(); }); }
+  const scan = r => { (r.querySelectorAll ? r.querySelectorAll("input[list]") : []).forEach(wire); if (r.matches && r.matches("input[list]")) wire(r); };
+  new MutationObserver(ms => ms.forEach(m => m.type === "attributes" ? wire(m.target) : m.addedNodes.forEach(n => n.nodeType === 1 && scan(n)))).observe(document.body, {childList: true, subtree: true, attributes: true, attributeFilter: ["list"]}); scan(document);
+})();
+let IBUT = null;
+async function ibDiscard(names) {
+  const tokens = []; for (const n of names) { const r = await J("/api/inbox/discard", {file: n}); if (r && r.undo) tokens.push(r.undo); }
+  await ibAfter(names, []);
+  const box = $("ib_undo_box"); box.innerHTML = ""; clearTimeout(IBUT); if (!tokens.length) return;
+  const b = el("button", "ghost"); b.textContent = tr("Undo") + " (" + tokens.length + ")";
+  b.onclick = async () => { clearTimeout(IBUT); box.innerHTML = ""; await J("/api/inbox/restore", {tokens}); await loadInbox(true); };
+  box.appendChild(b); IBUT = setTimeout(() => { box.innerHTML = ""; }, 30000);
+}
 $("ib_discard").onclick = async () => {
   const f = ibCurrent(); if (!f || !confirm(tr("Move this file out of the inbox? It is kept in the _Removed folder."))) return;
-  await J("/api/inbox/discard", {file: f.name}); await ibAfter([f.name], []);
+  await ibDiscard([f.name]);
 };
 let IBMK = "";
 function ibMulti() {
-  const names = INB.files.filter(f => INB.tick.has(f.name)).map(f => f.name), on = names.length >= 2;
+  const names = INB.files.filter(f => INB.tick.has(f.name)).map(f => f.name), on = names.length >= 2 && !!INB.multi;
   $("ia_inbox").classList.toggle("multi", on); $("ib_multi").style.display = on ? "" : "none";
   if (!on) { IBMK = ""; if ($("ib_multi").firstChild) $("ib_multi").innerHTML = ""; return; }
   const key = names.join("|"); if (key === IBMK) { ibMultiStatus(); return; } IBMK = key;
@@ -2243,7 +2297,7 @@ function ibMulti() {
     tr_.appendChild(th); tr_.appendChild(mk("party")); tr_.appendChild(mk("number")); tr_.appendChild(mk("date", "dt", "date")); tr_.appendChild(mk("amount", "am"));
     const pd = el("td"), pc = el("input"); pc.type = "checkbox"; pc.style.width = "auto"; pc.checked = !!v.paid; pc.onchange = () => { (INB.edit[n] = INB.edit[n] || {}).paid = pc.checked; ibDraftSave(); }; pd.appendChild(pc); tr_.appendChild(pd);
     const st = el("td"); st.className = "mst"; tr_.appendChild(st);
-    const xd = el("td"), x = el("button", "ghost"); x.textContent = "×"; x.title = tr("Take out of the selection"); x.onclick = () => { INB.tick.delete(n); INB.auto.add(n); ibDrawRows(); }; xd.appendChild(x); tr_.appendChild(xd);
+    const xd = el("td"), x = el("button", "ghost"); x.textContent = "×"; x.title = tr("Take out of the selection"); x.onclick = () => { INB.tick.delete(n); if (INB.tick.size < 2) INB.multi = false; INB.auto.add(n); ibDrawRows(); }; xd.appendChild(x); tr_.appendChild(xd);
     t.appendChild(tr_); });
   ibMultiStatus();
 }
@@ -2260,8 +2314,7 @@ function ibBar() {
   ibMulti();
   $("ib_file_many").disabled = !n; $("ib_discard_many").disabled = !n; $("ib_file_many").textContent = tr("File the selected") + (n ? " (" + n + ")" : "");
 }
-$("ib_tick").onclick = () => { INB.tick = new Set(INB.files.filter(f => !f.filed && ibDone(ibVals(f))).map(f => f.name)); ibDrawRows(); };
-$("ib_all").onchange = () => { INB.tick = $("ib_all").checked ? new Set(INB.files.map(f => f.name)) : new Set(); ibDrawRows(); };
+$("ib_all").onchange = () => { INB.multi = true; INB.tick = $("ib_all").checked ? new Set(INB.files.map(f => f.name)) : new Set(); ibDrawRows(); };
 $("ib_none").onclick = () => { INB.tick = new Set(); ibDrawRows(); };
 function ibApplyBar() { const nm = $("ib_bparty").value.trim(), cat = $("ib_cat").value.trim(), pj = $("ib_project").value;
   INB.files.filter(f => INB.tick.has(f.name)).forEach(f => { const e = INB.edit[f.name] = INB.edit[f.name] || {}; if (nm) e.party = nm; if (cat) e.category = cat; if (pj) e.project_id = pj; if ($("ib_bpaid").value) e.paid = $("ib_bpaid").value === "1"; }); IBMK = ""; ibDraftSave(); }
@@ -2285,8 +2338,7 @@ $("ib_file_many").onclick = async () => {
 };
 $("ib_discard_many").onclick = async () => {
   const sel = INB.files.filter(f => INB.tick.has(f.name)); if (!sel.length || !confirm(tr("Move the selected files out of the inbox? They are kept in the _Removed folder.") + " (" + sel.length + ")")) return;
-  for (const f of sel) await J("/api/inbox/discard", {file: f.name});
-  await ibAfter(sel.map(f => f.name), []);
+  await ibDiscard(sel.map(f => f.name));
 };
 
 $("ib_diag").onclick = async () => {
@@ -2310,8 +2362,7 @@ $("ib_fileready").onclick = async () => {
 };
 $("ib_dropfiled").onclick = async () => {
   const sel = INB.files.filter(f => f.filed); if (!sel.length || !confirm(tr("Move the files that are already in the archive out of the inbox? They are kept in the _Removed folder.") + " (" + sel.length + ")")) return;
-  for (const f of sel) await J("/api/inbox/discard", {file: f.name});
-  await ibAfter(sel.map(f => f.name), []);
+  await ibDiscard(sel.map(f => f.name));
 };
 
 let dragDepth = 0; const isFiles = e => e.dataTransfer && [...(e.dataTransfer.types || [])].includes("Files");
@@ -2390,12 +2441,13 @@ $("ar_date").value = iso(new Date());
 const GROUPS = [
   {id: "projects", label: "Projects", subs: [], go: {tab: "projects"}},
   {id: "docs", label: "Documents", subs: [["Proposal", {tab: "doc", type: "PROP"}], ["Call sheet", {tab: "doc", type: "CLSHT"}], ["Shotlist", {tab: "doc", type: "SHTLST"}], ["Report", {tab: "doc", type: "PRPT"}], ["Release", {tab: "doc", type: "RLS"}], ["Agreement", {tab: "doc", type: "LSA"}], ["Audio", {tab: "doc", type: "AUD"}]]},
-  {id: "money", label: "Archive", badge: true, subs: [["Inbox", {tab: "inbox", view: "inbox"}, true], ["All invoices", {tab: "inbox", view: "arch"}], ["New invoice", {tab: "new"}], ["Clients and suppliers", {tab: "settings", view: "clients"}], ["Categories and check", {tab: "inbox", view: "cats"}], ["Import from Invoice Archive", {tab: "inbox", view: "imp"}]]},
+  {id: "money", label: "Archive", badge: true, subs: [["Inbox", {tab: "inbox", view: "inbox"}, true], ["Invoices", {tab: "inbox", view: "arch", preset: "invoices"}], ["Documents", {tab: "inbox", view: "arch", preset: "documents"}], ["New invoice", {tab: "new"}], ["Clients and suppliers", {tab: "settings", view: "clients"}], ["Categories and check", {tab: "inbox", view: "cats"}], ["Import from Invoice Archive", {tab: "inbox", view: "imp"}]]},
   {id: "taxes", label: "Taxes", subs: [], go: {tab: "taxes"}},
   {id: "settings", label: "Settings", subs: [["Settings", {tab: "settings", view: "main"}], ["Price list", {tab: "settings", view: "price"}], ["Storage", {tab: "settings", view: "storage"}], ["Help", {tab: "settings", view: "help"}]]}
 ];
 function legacyFor(g) { return document.querySelector('#legacy_nav button[data-tab="' + g.tab + '"]' + (g.type ? '[data-type="' + g.type + '"]' : '')); }
-function goTo(g) { const b = legacyFor(g); if (!b) return; if (g.view) b.dataset.view = g.view; else delete b.dataset.view; b.click(); }
+function goTo(g) { const b = legacyFor(g); if (!b) return; if (g.view) b.dataset.view = g.view; else delete b.dataset.view; b.click();
+  if (g.preset) setTimeout(() => { if ($("sr_type").value !== g.preset) { $("sr_type").value = g.preset; AR.check = ""; runSearch(); } syncNav(); }, 80); }
 function curState() {
   const on = document.querySelector("#legacy_nav button.on"); if (!on) return {};
   const t = on.dataset.tab; let view = "";
@@ -2404,7 +2456,8 @@ function curState() {
   return {tab: t, type: on.dataset.type || "", view};
 }
 function inGroup(g, st) { return g.subs.length ? g.subs.some(x => subOn(x, st)) : g.go.tab === st.tab; }
-function subOn(x, st) { return x[1].tab === st.tab && (!x[1].type || x[1].type === st.type) && (!x[1].view || x[1].view === st.view); }
+const presetOf = v => (v === "documents" || v === "files" || (v && !["income", "expense", "invoices"].includes(v))) ? "documents" : "invoices";
+function subOn(x, st) { if (x[1].preset) return st.tab === "inbox" && st.view === "arch" && presetOf($("sr_type").value) === x[1].preset; return x[1].tab === st.tab && (!x[1].type || x[1].type === st.type) && (!x[1].view || x[1].view === st.view); }
 function syncNav() {
   const st = curState(), setup = getComputedStyle(document.querySelector('#legacy_nav button[data-tab="setup"]')).display !== "none", badge = $("ib_badge").textContent;
   const gn = $("gnav"); gn.innerHTML = "";
@@ -2427,7 +2480,7 @@ function syncNav() {
 document.querySelectorAll("#legacy_nav button").forEach(b => b.addEventListener("click", () => setTimeout(syncNav, 0)));
 (function () { const a = iaView, b = stView, c = ibBadge; iaView = function (v) { a(v); syncNav(); }; stView = function (v) { b(v); syncNav(); }; ibBadge = function () { c(); syncNav(); }; })();
 $("gsearch").onkeydown = async e => { if (e.key !== "Enter") return; const q = $("gsearch").value.trim(); goTo({tab: "inbox", view: "arch"}); await new Promise(r => setTimeout(r, 400)); $("sr_q").value = q; AR.check = ""; runSearch(); };
-syncNav();
+syncNav(); $("sr_type").addEventListener("change", syncNav);
 
 // --- V2.8.0: Excel, accountant zip and list, everything of one client or supplier
 $("ar_excel").onclick = async () => {
@@ -2471,7 +2524,7 @@ async function openParty(name, tax, kind) {
   const tot = r.totals.map(t => '<div><span class="hint">' + esc(t.currency) + '</span> ' + (t.income ? esc(tr("Income")) + " " + fm(t.income) + "  " : "") + (t.expense ? esc(tr("Expenses")) + " " + fm(t.expense) + "  " : "") + (t.unpaid ? '<span style="color:var(--red)">' + esc(tr("Not paid")) + " " + fm(t.unpaid) + '</span>' : "") + '</div>').join("");
   let h = '<h2>' + esc(name || tax) + '</h2><p class="hint">' + (tax ? esc(tr("Tax number")) + ": " + esc(tax) + "  |  " : "") + r.invoices.length + " " + esc(tr("invoices")) + (r.unpaid ? "  |  " + r.unpaid + " " + esc(tr("not paid")) : "") + (r.documents.length ? "  |  " + r.documents.length + " " + esc(tr("documents")) : "") + '</p><div class="tot">' + tot + '</div>';
   h += '<div style="overflow-x:auto"><table class="tidy"><thead><tr><th>' + esc(tr("Date")) + '</th><th>' + esc(tr("Type")) + '</th><th>' + esc(tr("Number")) + '</th><th class="r">' + esc(tr("Amount")) + '</th><th>' + esc(tr("Paid")) + '</th><th>' + esc(tr("Project")) + '</th><th></th></tr></thead><tbody>' +
-    (r.invoices.map(i => '<tr><td>' + esc(fmtD(i.date)) + '</td><td>' + esc(tr(i.direction === "income" ? "Income" : "Expense")) + '</td><td>' + esc(i.number) + '</td><td class="r">' + esc(amt(i.amount, i.currency)) + '</td><td>' + esc(tr(i.paid ? "Yes" : "No")) + '</td><td>' + esc(i.project) + '</td><td class="act">' + (i.file ? '<button class="ghost pa_open" data-id="' + i.id + '" style="padding:4px 8px">' + esc(tr("Open")) + '</button>' : "") + '</td></tr>').join("") || '<tr><td colspan="7" class="hint">' + esc(tr("Nothing found.")) + '</td></tr>') + '</tbody></table></div>';
+    (r.invoices.map(i => '<tr><td>' + esc(fmtD(i.date)) + '</td><td>' + esc(tr(i.direction === "income" ? "Income" : "Expense")) + '</td><td>' + esc(i.number) + '</td><td class="r">' + esc(amt(i.amount, i.currency)) + '</td><td>' + esc(tr(i.paid ? "Yes" : "No")) + (i.payment_file ? " | " + esc(tr("receipt")) : "") + '</td><td>' + esc(i.project) + '</td><td class="act">' + (i.file ? '<button class="ghost pa_open" data-id="' + i.id + '" style="padding:4px 8px">' + esc(tr("Open")) + '</button>' : "") + '</td></tr>').join("") || '<tr><td colspan="7" class="hint">' + esc(tr("Nothing found.")) + '</td></tr>') + '</tbody></table></div>';
   if (r.documents.length) h += '<h3>' + esc(tr("Documents made for this client")) + '</h3><table class="tidy"><tbody>' + r.documents.map(d => '<tr><td>' + esc(fmtD(d.date)) + '</td><td>' + esc(d.type) + '</td><td>' + esc(d.number) + '</td><td>' + esc(d.project) + '</td></tr>').join("") + '</tbody></table>';
   h += '<div class="actions" style="margin-top:14px"><button class="btn" id="pa_arch">' + esc(tr("Show in the Archive")) + '</button><button class="ghost" id="pa_zip">' + esc(tr("Zip of the files")) + '</button><button class="ghost" id="pa_close">' + esc(tr("Close")) + '</button><span class="msg" id="pa_msg"></span></div>';
   $("pa_box").innerHTML = h; $("pa_mdl").style.display = "flex";

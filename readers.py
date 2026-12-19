@@ -516,6 +516,39 @@ _CONTRACT_WORDS = ("contrato", "contract", "contrat", "acordo", "agreement", "li
 _INV_WORDS = ("fatura", "factura", "facture", "invoice", "rechnung", "recibo", "receipt", "nota de credito", "ticket")
 
 
+_BEN = r"(?:nome\s+do\s+benefici[aá]rio|benefici[aá]rio|destinat[aá]rio|beneficiary|payee|b[eé]n[eé]ficiaire|empf[aä]nger)"
+_ORD = r"(?:nome\s+do\s+ordenante|ordenante|pagador|payer|ordering\s+party|donneur\s+d.ordre|auftraggeber)"
+
+
+def parse_transfer(text, our_name=""):
+    """A bank transfer receipt: who was paid (or who paid us), how much, which way. {} when nothing is found."""
+    def grab(keys):
+        m = re.search(keys + r"\s*[:\-]?\s*\n?\s*([^\n:]{3,80})", text, re.I)
+        if not m:
+            return ""
+        v = re.sub(r"\s+", " ", m.group(m.lastindex)).strip(" .,-")
+        return "" if re.match(r"^(iban|nib|conta|account|n[uú]mero|data|montante|valor)\b", v, re.I) else v
+    ben, org = grab(_BEN), grab(_ORD)
+    out = {}
+    def toks(x):
+        return {w for w in re.findall(r"[a-z0-9]{3,}", _plain(x)) if w not in ("lda", "unipessoal", "sociedade", "sociedad")}
+    ours = toks(our_name)
+    recv = bool(ours and ben and len(ours & toks(ben)) >= max(1, min(len(ours), len(toks(ben))) // 2 + (0 if len(ours) < 2 else 0)))
+    if recv and org:
+        out.update(transfer_name=org, direction="income")
+    elif ben:
+        out.update(transfer_name=ben, direction="expense")
+    elif org:
+        out.update(transfer_name=org, direction="income")
+    for line in text.splitlines():
+        if re.search(r"montante|valor|amount|montant|betrag|importe", line, re.I):
+            a = re.findall(AMOUNT, line)
+            if a:
+                out["transfer_amount"] = to_amount(a[-1])
+                break
+    return out
+
+
 def classify_kind(text, found):
     """('invoice' | 'payment' | 'project', subtype). A tax QR code or e-invoice data always means an invoice; otherwise the words decide."""
     if (found or {}).get("source") in ("at_qr", "es_qr", "facturx", "swiss_qr"):

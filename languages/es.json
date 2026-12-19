@@ -1036,6 +1036,8 @@
   "documents together": "documentos juntos",
   "Change each one here. The fields in the bar below are applied to all of them.": "Cambie cada uno aquí. Los campos de la barra inferior se aplican a todos.",
   "Take out of the selection": "Quitar de la selección",
-  "Missing": "Falta"
+  "Missing": "Falta",
+  "Scans and photos need the full version": "Los escaneos y fotos necesitan la versión completa",
+  "Drop files anywhere on this window.": "Suelte los archivos en cualquier lugar de esta ventana."
  }
 }

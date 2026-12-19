@@ -160,7 +160,7 @@ def main():
                         # in the Inbox also look at a selected file and at the enlarged view
                         variants = [None]
                         if "Inbox" in label: variants += ["sel", "big", "multi"]
-                        if "All invoices" in label: variants += ["row"]
+                        if "Invoices" in label: variants += ["row"]
                         for var in variants:
                             if var == "row":
                                 if not pg.evaluate("document.querySelectorAll('#sr_rows tr .act').length"): continue
@@ -175,7 +175,7 @@ def main():
                             if var == "multi":
                                 pg.evaluate("document.querySelector('#ia_inbox.big') && document.querySelector('#ib_big').click()")
                                 if pg.evaluate("INB.files.length") < 2: continue
-                                pg.evaluate("INB.tick = new Set(INB.files.slice(0,4).map(f=>f.name)); ibDrawRows()"); pg.wait_for_timeout(900)
+                                pg.evaluate("INB.multi = true; INB.tick = new Set(INB.files.slice(0,4).map(f=>f.name)); ibDrawRows()"); pg.wait_for_timeout(900)
                             if var is None and sname.endswith("1366x768"):
                                 for k in range(3):
                                     try:

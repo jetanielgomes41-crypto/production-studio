@@ -22,6 +22,7 @@ def main():
     os.makedirs(os.path.join(app, "inbox"), exist_ok=True)
     from reportlab.pdfgen import canvas
     for fn, lines in (("fatura-galp.pdf", ["Galp Energia SA", "NIF: 504499777", "Fatura FT 2026/41", "Data: 12/03/2026", "Total a pagar: 61,50 EUR"]),
+                      ("transferencia.pdf", ["Comprovativo de transferencia SEPA", "Ordenante: EIGER VISUALS UNIPESSOAL LDA", "Beneficiario: RUI CANALIZACOES UNIPESSOAL LDA", "Montante: 450,00 EUR", "Data: 14/03/2026"]),
                       ("orcamento.pdf", ["Orcamento", "Proposta de producao de video", "Total: 4500,00 EUR"])):
         c = canvas.Canvas(os.path.join(app, "inbox", fn)); y = 800
         for l in lines:
@@ -90,9 +91,52 @@ def main():
                     if sg.get("atcud"): break
                     _t.sleep(1)
                 check("a scanned invoice with the AT QR code fills the ATCUD, number and date", sg.get("atcud") == "JJ2R4TGB-77" and sg.get("number") == "FT 2026/77" and sg.get("date") == "2026-03-12", sg)
+            # --- a bank transfer receipt is linked to the invoice it pays
+            inv = call("/api/records", {"direction": "expense", "party": "Rui Canalizacoes", "party_tax": "509000111", "number": "FT 5/9", "date": "2026-03-01", "amount": "450.00", "currency": "EUR", "force": True})
+            tfl = {}
+            for _ in range(40):
+                tfl = next((f.get("suggest") or {} for f in call("/api/inbox")["files"] if f["name"] == "transferencia.pdf"), {})
+                if tfl.get("kind"): break
+                time.sleep(1)
+            check("a transfer receipt is read as a payment with the saved supplier and the amount", tfl.get("kind") == "payment" and tfl.get("party") == "Rui Canalizacoes" and str(tfl.get("amount")) in ("450.00", "450"), tfl)
+            cand = call("/api/payment-candidates?amount=450&party=Rui%20Canalizacoes&date=2026-03-14")
+            check("the unpaid invoice with the same amount comes first", isinstance(cand, list) and bool(cand) and cand[0].get("number") == "FT 5/9", cand[:1] if isinstance(cand, list) else cand)
+            # --- Archive sub tabs: Invoices and Documents are the same list with a preset
+            pg.evaluate("document.querySelectorAll('#gnav button')[2].click()"); pg.wait_for_timeout(500)
+            subs = pg.evaluate("[...document.querySelectorAll('#sbar button')].map(b=>b.innerText.replace(/\\d+|\\(|\\)/g,'').trim())")
+            check("Archive sub tabs are Inbox, Invoices, Documents, New invoice, then the lists", subs[:4] == ["Inbox", "Invoices", "Documents", "New invoice"], subs)
+            pg.evaluate("[...document.querySelectorAll('#sbar button')].find(b=>b.innerText.trim()==='Documents').click()"); pg.wait_for_timeout(1200)
+            check("Documents sub tab shows the documents filter and is highlighted", pg.evaluate("document.getElementById('sr_type').value") == "documents" and pg.evaluate("document.querySelector('#sbar button.on').innerText.trim()") == "Documents", pg.evaluate("[document.getElementById('sr_type').value, document.querySelector('#sbar button.on')?.innerText]"))
+            pg.evaluate("[...document.querySelectorAll('#sbar button')].find(b=>b.innerText.trim()==='Invoices').click()"); pg.wait_for_timeout(1200)
+            check("Invoices sub tab shows the invoices filter and is highlighted", pg.evaluate("document.getElementById('sr_type').value") == "invoices" and pg.evaluate("document.querySelector('#sbar button.on').innerText.trim()") == "Invoices", pg.evaluate("[document.getElementById('sr_type').value, document.querySelector('#sbar button.on')?.innerText]"))
+            # --- the program's own suggestion list
+            nav(2, 0); pg.wait_for_timeout(2500)
+            pg.evaluate("[...document.querySelectorAll('#ib_rows .qth')].find(c=>c.innerText.includes('fatura-galp')).click()"); pg.wait_for_timeout(1200)
+            pg.evaluate("loadMeta()"); pg.wait_for_timeout(1200)
+            pg.click("#ib_party"); pg.wait_for_timeout(300)
+            check("clicking the supplier box opens the program's own list", pg.evaluate("document.querySelectorAll('.pick div').length") > 0 and pg.evaluate("!document.getElementById('ib_party').getAttribute('list')"), pg.evaluate("document.querySelectorAll('.pick div').length"))
+            first3 = pg.evaluate("document.querySelector('.pick div').textContent").strip()[:3].lower()
+            pg.fill("#ib_party", ""); pg.keyboard.type(first3, delay=20); pg.wait_for_timeout(200)
+            check("typing filters the list", pg.evaluate("(f)=>{const d=[...document.querySelectorAll('.pick div')];return d.length>=1&&d.every(x=>x.textContent.toLowerCase().includes(f))}", first3), pg.evaluate("[...document.querySelectorAll('.pick div')].map(d=>d.textContent)"))
+            pg.evaluate("document.querySelector('.pick div').dispatchEvent(new MouseEvent('mousedown',{bubbles:true}))"); pg.wait_for_timeout(200)
+            check("choosing a name puts it in the box", pg.evaluate("document.getElementById('ib_party').value").lower().startswith(first3), pg.evaluate("document.getElementById('ib_party').value"))
+            pg.fill("#ib_party", ""); pg.evaluate("INB.edit = {}; ibDrawRows()")
             # --- several documents together
             nav(2, 0); pg.wait_for_timeout(2500)
-            pg.evaluate("INB.tick = new Set(INB.files.filter(f=>!f.filed).slice(0,3).map(f=>f.name)); ibDrawRows()"); pg.wait_for_timeout(800)
+            pg.evaluate("INB.tick = new Set(); ibDrawRows()"); pg.wait_for_timeout(500)
+            rr = pg.evaluate("[...document.querySelectorAll('#ib_rows [data-n]')].slice(0,3).map(c=>{const r=c.getBoundingClientRect();return [r.left,r.top,r.right,r.bottom]})")
+            if len(rr) >= 3:
+                pg.mouse.move(rr[0][2] - 6, rr[0][1] + 4); pg.mouse.down(); pg.mouse.move(rr[1][2] - 6, rr[1][1] + 30, steps=6); pg.mouse.move(rr[2][2] - 6, rr[2][1] + 10, steps=6); pg.mouse.up(); pg.wait_for_timeout(600)
+                check("dragging a box over the list ticks the files under it", pg.evaluate("INB.tick.size") == 3, pg.evaluate("[...INB.tick]"))
+            # --- discard and undo
+            nm = pg.evaluate("INB.files.filter(f=>!f.filed)[INB.files.filter(f=>!f.filed).length-1].name")
+            r1 = call("/api/inbox/discard", {"file": nm})
+            check("discard gives an undo token and the file leaves the inbox", bool(r1.get("undo")) and not any(f["name"] == nm for f in r1["files"]), r1.get("undo"))
+            r2 = call("/api/inbox/restore", {"tokens": [r1.get("undo")]})
+            check("undo brings the file back with its own name", nm in r2.get("restored", []) and any(f["name"] == nm for f in r2["files"]), r2.get("restored"))
+            check("undo refuses a path that is not a removed file", call("/api/inbox/restore", {"tokens": ["../../x.pdf"]}).get("restored") == [], "")
+            pg.evaluate("loadInbox(true)"); pg.wait_for_timeout(1500)
+            pg.evaluate("INB.multi = true; INB.tick = new Set(INB.files.filter(f=>!f.filed).slice(0,3).map(f=>f.name)); ibDrawRows()"); pg.wait_for_timeout(800)
             check("several ticked documents show one table to edit each", pg.evaluate("(()=>{const m=document.getElementById('ib_multi');return !!(m&&m.offsetParent&&m.querySelectorAll('tr[data-n]').length>=2)})()"), "")
             check("the single document form is hidden while several are selected", not pg.evaluate("(()=>{const e=document.getElementById('ib_side');return !!(e&&e.offsetParent)})()"), "")
             pg.evaluate("document.querySelector('#ib_multi tr[data-n] input[data-k=party]').focus()")

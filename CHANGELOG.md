@@ -2,6 +2,17 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V2.16.5
+Main: Archive sub tabs follow Property Investor (Inbox, Invoices, Documents), a cleaner Inbox top, drag-a-box selection, undo after discard, bank receipts read, own suggestion lists.
+- Archive: sub tabs are now Inbox, Invoices, Documents, New invoice, Clients and suppliers, Categories and check. Invoices and Documents are the same list with the right filter already set.
+- Inbox top: only Add files and one short hint. Select the complete ones is gone (Select all and the Ready step do it), Check reading moved to Settings > Help, the red reading message is grey and short.
+- Inbox: drag a box over the list to tick the files under it. Several ticked files open the table (only when you tick them yourself).
+- Discard in the Inbox (one, several, already filed) now shows an Undo button for 30 seconds.
+- Bank transfer receipts: the name and amount are read, the name is matched to a saved supplier, client or person (bank names in capitals are fine), and the unpaid invoice with the same amount is chosen first. Marked as received when your company is the beneficiary.
+- Every box with a list of names (suppliers, clients, categories) uses the program's own list, drawn in the right place at any screen size. Click shows all, typing filters, arrows and Enter work.
+- The list of one supplier or client shows which invoices have a receipt.
+- New tests in every build: drag selection, discard and undo, transfer receipt matching, the own lists, the Archive sub tabs.
+
 ## V2.16.4
 Main: Inbox repeats nothing, reads the ATCUD from scans, and several documents are edited together in one table.
 - Inbox: the bottom bar no longer repeats supplier, category and project for a single file. It appears only when two or more files are ticked. Everyday cost is now in the form.
