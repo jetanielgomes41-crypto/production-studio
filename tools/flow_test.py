@@ -27,6 +27,15 @@ def main():
         for l in lines:
             c.drawString(60, y, l); y -= 18
         c.save()
+    try:                       # a scanned invoice: one big picture with the AT QR code, no text
+        import zxingcpp, numpy as np
+        from PIL import Image
+        qt = "A:509123456*B:999999990*C:PT*D:FT*E:N*F:20260312*G:FT 2026/77*H:JJ2R4TGB-77*I1:PT*I7:50.00*I8:11.50*N:11.50*O:61.50*Q:AbCd*R:1234"
+        qi = Image.fromarray(np.array(zxingcpp.create_barcode(qt, zxingcpp.BarcodeFormat.QRCode).to_image(scale=6))).convert("L")
+        pgim = Image.new("L", (1240, 1754), 255); pgim.paste(qi, (800, 1300)); pgim.save(os.path.join(app, "inbox", "scan-qr.pdf"))
+        HAS_QR = True
+    except Exception:
+        HAS_QR = False
     open(os.path.join(app, "_serve.py"), "w").write("import sys; sys.path.insert(0, %r)\nimport studio; studio.serve(%d)\n" % (app, PORT))
     srv = subprocess.Popen([sys.executable, os.path.join(app, "_serve.py")], cwd=app, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     base = "http://127.0.0.1:%d" % PORT
@@ -73,6 +82,27 @@ def main():
             pg.evaluate("[...document.querySelectorAll('#ar_info button')].find(b=>b.classList.contains('btn')).click()"); pg.wait_for_timeout(500)
             pg.fill("#ae_amount", "200"); pg.click("#ae_save"); pg.wait_for_timeout(1500)
             check("inline edit saved", any(abs(float(i["amount"]) - 200) < 0.001 for i in call("/api/search?q=Flow%20Test")), "")
+            if HAS_QR:
+                import time as _t
+                sg = {}
+                for _ in range(40):
+                    sg = next((f.get("suggest") or {} for f in call("/api/inbox")["files"] if f["name"] == "scan-qr.pdf"), {})
+                    if sg.get("atcud"): break
+                    _t.sleep(1)
+                check("a scanned invoice with the AT QR code fills the ATCUD, number and date", sg.get("atcud") == "JJ2R4TGB-77" and sg.get("number") == "FT 2026/77" and sg.get("date") == "2026-03-12", sg)
+            # --- several documents together
+            nav(2, 0); pg.wait_for_timeout(2500)
+            pg.evaluate("INB.tick = new Set(INB.files.filter(f=>!f.filed).slice(0,3).map(f=>f.name)); ibDrawRows()"); pg.wait_for_timeout(800)
+            check("several ticked documents show one table to edit each", pg.evaluate("(()=>{const m=document.getElementById('ib_multi');return !!(m&&m.offsetParent&&m.querySelectorAll('tr[data-n]').length>=2)})()"), "")
+            check("the single document form is hidden while several are selected", not pg.evaluate("(()=>{const e=document.getElementById('ib_side');return !!(e&&e.offsetParent)})()"), "")
+            pg.evaluate("document.querySelector('#ib_multi tr[data-n] input[data-k=party]').focus()")
+            pg.keyboard.type("Multi Supplier", delay=10)
+            check("typing in the table row stores the supplier", pg.evaluate("Object.values(INB.edit).some(e=>e.party==='Multi Supplier')"), "")
+            pg.evaluate("document.querySelector('#ib_multi tr[data-n] input[data-k=date]').focus()"); pg.keyboard.press("Control+A"); pg.keyboard.type("01022026", delay=10)
+            check("the date in the table row takes typed digits", pg.evaluate("Object.values(INB.edit).some(e=>e.date==='2026-02-01')"), pg.evaluate("JSON.stringify(Object.values(INB.edit))"))
+            pg.evaluate("INB.tick = new Set(); ibDrawRows()"); pg.wait_for_timeout(500)
+            check("the table goes away when fewer than two are selected", not pg.evaluate("(()=>{const m=document.getElementById('ib_multi');return !!(m&&m.offsetParent)})()"), "")
+            pg.evaluate("INB.edit = {}; ibDrawRows()")
             # --- file from the Inbox
             nav(2, 0); pg.wait_for_timeout(2500)
             pg.evaluate("[...document.querySelectorAll('#ib_rows .qth')].find(c=>c.innerText.includes('fatura-galp')).click()"); pg.wait_for_timeout(1500)
@@ -80,9 +110,14 @@ def main():
             pg.fill("#ib_party", "Galp Test"); pg.fill("#ib_number", "FT 2026/41"); pg.fill("#ib_amount", "61,50")
             pg.click("#ib_date"); pg.keyboard.press("Control+A"); pg.keyboard.type("12032026", delay=20)
             check("inbox date mask", val("#ib_date") == "12/03/2026", val("#ib_date"))
+            pg.evaluate("INB.tick = new Set(); ibDrawRows()"); pg.wait_for_timeout(300)
+            check("inbox bottom bar does not repeat the form for one file", not pg.evaluate("(()=>{const b=document.querySelector('#ib_bar .ibbulk');return !!(b&&b.offsetParent)})()"), pg.evaluate("document.getElementById('ib_nsel').textContent"))
+            check("everyday cost box is in the form", pg.evaluate("(()=>{const e=document.getElementById('ib_every1');return !!(e&&e.offsetParent)})()"), "")
+            pg.check("#ib_every1")
             pg.click("#ib_file_one"); pg.wait_for_timeout(2500)
             got = [i for i in call("/api/search?q=Galp%20Test") if i["kind"] == "invoice"]
             check("filing from the inbox creates the invoice with the typed date", bool(got) and got[0]["date"] == "2026-03-12", got[:1])
+            check("everyday cost set in the form is stored", bool(got) and bool(got[0].get("everyday")), got[:1])
             check("the file left the inbox", not os.path.exists(os.path.join(app, "inbox", "fatura-galp.pdf")))
             # --- Excel export keeps real dates
             ids = [i["id"] for i in call("/api/search?q=Test") if i["kind"] == "invoice"]

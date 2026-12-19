@@ -1032,6 +1032,10 @@
   "Drop files anywhere on the window. What the program can read is filled in; the rest shows here.": "Déposez des fichiers n'importe où dans la fenêtre. Ce que le programme sait lire est rempli ; le reste apparaît ici.",
   "This page could not be drawn.": "Cette page n'a pas pu être dessinée.",
   "No file is attached to this line.": "Aucun fichier n'est joint à cette ligne.",
-  "Full screen": "Plein écran"
+  "Full screen": "Plein écran",
+  "documents together": "documents ensemble",
+  "Change each one here. The fields in the bar below are applied to all of them.": "Modifiez chacun ici. Les champs de la barre en bas s'appliquent à tous.",
+  "Take out of the selection": "Retirer de la sélection",
+  "Missing": "Manque"
  }
 }

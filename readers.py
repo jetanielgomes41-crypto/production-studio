@@ -54,11 +54,38 @@ def qr_texts_from_images(images):
 PDF_LOCK = threading.RLock()
 
 
+def pdf_embedded_images(raw, max_pages=3):
+    """Without PDFium: the pictures inside the PDF (a scan or a photo is one big picture per page)."""
+    imgs = []
+    try:
+        from pypdf import PdfReader
+        from PIL import Image
+        rd = PdfReader(io.BytesIO(raw))
+        if rd.is_encrypted:
+            rd.decrypt("")
+        n = len(rd.pages)
+        idx = list(range(min(n, max_pages - 1)))
+        if n - 1 not in idx:
+            idx.append(n - 1)
+        for i in idx:
+            try:
+                for im in rd.pages[i].images[:4]:
+                    try:
+                        imgs.append(Image.open(io.BytesIO(im.data)).convert("L"))
+                    except Exception:
+                        continue
+            except Exception:
+                continue
+    except Exception:
+        pass
+    return imgs
+
+
 def pdf_page_images(raw, max_pages=3, dpi=220):
     try:
         import pypdfium2 as pdfium
     except ImportError:
-        return []
+        return pdf_embedded_images(raw, max_pages)
     imgs = []
     try:
         with PDF_LOCK:
@@ -77,8 +104,8 @@ def pdf_page_images(raw, max_pages=3, dpi=220):
             finally:
                 pdf.close()
     except Exception:
-        pass
-    return imgs
+        return pdf_embedded_images(raw, max_pages)
+    return imgs or pdf_embedded_images(raw, max_pages)
 
 
 def parse_at_qr(text):
@@ -344,6 +371,9 @@ def parse_text(text):
     if not taxes:
         for m in re.finditer(r"CHE[\s\-]?\d{3}[.\s]?\d{3}[.\s]?\d{3}", text):
             taxes.append(m.group(0))
+    m = re.search(r"ATCUD\s*[:\-]?\s*([A-Z0-9]{1,16}\s?-\s?\d{1,10})", text, re.I)
+    if m:
+        out["atcud"] = re.sub(r"\s", "", m.group(1)).upper()
     out["tax_candidates"] = taxes[:4]
     first = [l.strip() for l in text.splitlines() if len(l.strip()) > 3][:6]
     out["header_lines"] = first

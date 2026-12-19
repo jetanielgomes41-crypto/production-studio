@@ -2,6 +2,14 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V2.16.4
+Main: Inbox repeats nothing, reads the ATCUD from scans, and several documents are edited together in one table.
+- Inbox: the bottom bar no longer repeats supplier, category and project for a single file. It appears only when two or more files are ticked. Everyday cost is now in the form.
+- Inbox: tick two or more files and the middle shows one table (small preview, supplier, number, date, amount, paid, what is missing). Each row is edited in place, the bar applies shared fields to all.
+- ATCUD: read from the AT QR code in scanned and photographed invoices even when the installed build has no PDF renderer, and from the words "ATCUD: ..." on the page.
+- Settings: the program language was asked twice (Setup and Settings). It is only in Setup now.
+- The layout audit now checks for the same field shown twice, the single-file bar, typing into every date box, and the multi-document table. The flow test also runs in every build.
+
 ## V2.16.3
 Main: Date boxes now format themselves while you type, in every screen, and the invoice forms follow the Property Investor order.
 - Type only the digits (for example 19122026) and the separators and leading zeros appear by themselves, in the format chosen in Settings.

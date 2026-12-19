@@ -66,6 +66,22 @@ const cards = all(".card").filter(c => !c.closest("#pa_mdl"));
 const main = document.querySelector("main"); const mainR = main ? R(main) : null;
 if (cards.length && mainR && !document.body.classList.contains("ibfull")) { const right = Math.max(...cards.map(c => R(c).right)); const empty = mainR.right - right;
   if (empty > Math.max(220, mainR.width * 0.22)) out.push("unused width: " + Math.round(empty) + "px empty on the right of the page"); }
+{ // same field shown twice on one screen
+  const seen = {};
+  for (const l of all("label")) {
+    const f = l.closest("div"); if (!f || !f.querySelector("input,select,textarea")) continue;
+    const k = (l.innerText || "").trim().toLowerCase().replace(/\s+/g, " ");
+    if (k.length < 3 || /^(yes|no)$/.test(k)) continue;
+    if (k === "account holder" || l.closest("#doc_secs,.secrow,.sec,[data-repeat]")) continue; // two different accounts; repeated section rows
+    (seen[k] = seen[k] || []).push(l);
+  }
+  for (const k in seen) if (new Set(seen[k].map(x => x.closest(".card") || x)).size > 1) out.push("same field twice on one screen: " + k + " (x" + seen[k].length + ")");
+  const heads = {};
+  for (const h of all("h2,h3")) { const k = (h.innerText || "").trim().toLowerCase(); if (k) heads[k] = (heads[k] || 0) + 1; }
+  for (const k in heads) if (heads[k] > 1) out.push("same heading twice on one screen: " + k);
+}
+{ const b = document.querySelector("#ib_bar .ibbulk"), n = +((document.getElementById("ib_nsel") || {}).textContent || 0);
+  if (b && b.offsetParent && n < 2) out.push("Inbox bottom bar repeats the form fields for a single file (supplier, category, project)"); }
 for (const el of all("input[type=date]")) out.push("native date box ignores the date format: " + name(el));
 if (!window.__iso_ok) { const walker = document.createTreeWalker(document.querySelector("main") || document.body, NodeFilter.SHOW_TEXT);
   for (let n = walker.nextNode(); n; n = walker.nextNode()) { const m = n.textContent.match(/(^|[^\d-])\d{4}-\d{2}-\d{2}(?!\d)/); if (m && vis(n.parentElement) && !n.parentElement.closest("script,style,option,datalist,.hint2,.pagemsg,.fname")) out.push("date shown as yyyy-mm-dd: " + n.textContent.trim().slice(0, 50)); } }
@@ -143,7 +159,7 @@ def main():
                         label = (pg.query_selector_all("#gnav button")[gi].inner_text().split("\n")[0]) + ("/" + pg.query_selector_all("#sbar button")[si].inner_text().strip() if si is not None and si < len(pg.query_selector_all("#sbar button")) else "")
                         # in the Inbox also look at a selected file and at the enlarged view
                         variants = [None]
-                        if "Inbox" in label: variants += ["sel", "big"]
+                        if "Inbox" in label: variants += ["sel", "big", "multi"]
                         if "All invoices" in label: variants += ["row"]
                         for var in variants:
                             if var == "row":
@@ -156,6 +172,10 @@ def main():
                                 if not n: continue
                                 pg.evaluate("document.querySelectorAll('#ib_rows .qth')[%d].click()" % min(1, n - 1)); pg.wait_for_timeout(900)
                             if var == "big": pg.evaluate("document.querySelector('#ib_big').click()"); pg.wait_for_timeout(500)
+                            if var == "multi":
+                                pg.evaluate("document.querySelector('#ia_inbox.big') && document.querySelector('#ib_big').click()")
+                                if pg.evaluate("INB.files.length") < 2: continue
+                                pg.evaluate("INB.tick = new Set(INB.files.slice(0,4).map(f=>f.name)); ibDrawRows()"); pg.wait_for_timeout(900)
                             if var is None and sname.endswith("1366x768"):
                                 for k in range(3):
                                     try:
@@ -179,6 +199,7 @@ def main():
                                 if r3: bad += 1; print("%s %s[fullscreen] -> %s" % (sname, label, "; ".join(r3[:7])))
                                 pg.evaluate("arClose()")
                             if var == "big": pg.evaluate("document.querySelector('#ib_big') && document.querySelector('#ib_big').click()"); pg.wait_for_timeout(300)
+                            if var == "multi": pg.evaluate("INB.tick = new Set(); ibDrawRows()"); pg.wait_for_timeout(300)
             checks = [("DD/MM/YYYY", "05/03/2026", "2026-03-05"), ("MM/DD/YYYY", "05/03/2026", "2026-05-03"), ("DD.MM.YYYY", "5.3.26", "2026-03-05"), ("YYYY-MM-DD", "2026-03-05", "2026-03-05"), ("DD/MM/YYYY", "31/02/2026", None)]
             for fmt, typed, want in checks:
                 got = pg.evaluate("([f,t])=>{const o=settings.date_format;settings.date_format=f;const r=parseD(t);settings.date_format=o;return r}", [fmt, typed])
