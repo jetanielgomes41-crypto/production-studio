@@ -159,9 +159,7 @@ def main():
                             btns[si].evaluate("e=>e.click()"); pg.wait_for_timeout(600)
                         label = (pg.query_selector_all("#gnav button")[gi].inner_text().split("\n")[0]) + ("/" + pg.query_selector_all("#sbar button")[si].inner_text().strip() if si is not None and si < len(pg.query_selector_all("#sbar button")) else "")
                         # in the Inbox also look at a selected file and at the enlarged view
-                        variants = [None]
-                        if "Inbox" in label: variants += ["sel", "big", "multi"]
-                        if "Invoices" in label: variants += ["row"]
+                        variants = [None]          # Projects and Archive run in a frame with their own check (tools/arc_layout_check.py)
                         for var in variants:
                             if var == "row":
                                 if not pg.evaluate("document.querySelectorAll('#sr_rows tr .act').length"): continue
@@ -206,13 +204,11 @@ def main():
                 got = pg.evaluate("([f,t])=>{const o=settings.date_format;settings.date_format=f;const r=parseD(t);settings.date_format=o;return r}", [fmt, typed])
                 if got != want: bad += 1; print("date parse %s %s -> %s (wanted %s)" % (fmt, typed, got, want))
             # typing digits only must build the date by itself, in every format (as in Property Investor)
-            pg.evaluate("document.querySelectorAll('#gnav button')[2].click()"); pg.wait_for_timeout(400)
-            pg.evaluate("document.querySelectorAll('#sbar button')[1].click()"); pg.wait_for_timeout(600)
-            pg.evaluate("document.querySelector('#ar_toggle').click()"); pg.wait_for_timeout(300)
+            pg.evaluate("goTo({tab: 'new'})"); pg.wait_for_timeout(600)       # Billing: its date box
             for fmt, keys, want_txt, want_iso in (("DD/MM/YYYY", "05032026", "05/03/2026", "2026-03-05"), ("DD/MM/YYYY", "4122026", "04/12/2026", "2026-12-04"), ("MM/DD/YYYY", "12252026", "12/25/2026", "2026-12-25"),
                                                   ("DD.MM.YYYY", "18122026", "18.12.2026", "2026-12-18"), ("YYYY-MM-DD", "20261218", "2026-12-18", "2026-12-18")):
-                pg.evaluate("f=>{settings.date_format=f;dateRefresh()}", fmt); pg.fill("#ar_date", ""); pg.click("#ar_date"); pg.keyboard.type(keys, delay=15)
-                got = pg.evaluate("[Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').get.call(document.querySelector('#ar_date')), document.querySelector('#ar_date').value]")
+                pg.evaluate("f=>{settings.date_format=f;dateRefresh()}", fmt); pg.evaluate("document.querySelector('#date').value = ''"); pg.click("#date"); pg.keyboard.type(keys, delay=15)
+                got = pg.evaluate("[Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').get.call(document.querySelector('#date')), document.querySelector('#date').value]")
                 if got != [want_txt, want_iso]: bad += 1; print("typing %s in %s gave %s (wanted %s)" % (keys, fmt, got, [want_txt, want_iso]))
             pg.evaluate("f=>{settings.date_format=f;dateRefresh()}", "DD.MM.YYYY")
             if errs: bad += 1; print("SCRIPT/HTTP ERRORS", sorted(set(errs))[:8])

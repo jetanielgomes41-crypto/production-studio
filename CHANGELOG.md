@@ -2,6 +2,20 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V3.0.0
+Main: Projects and Archive are now the Property Investor archive, made for production projects (projects with stages, Inbox, Documents, Invoices, Clients and suppliers, Contracts).
+Install: V3.0.0 needs the full download (Windows or Mac zip), because the new archive brings program parts the update installer of V2 does not know. Later V3 versions install from the UPDATE zip again. On the first start the old archive moves into the new one by itself.
+- Projects: one folder per project (EV-PROJ-2026-001 - title), seven stages (Proposal sent, Confirmed, Pre-production, Shoot, Post-production, Delivered, Paid), each with the documents it asks for and starting tasks that tick themselves when the document is filed. Reminders on the list: shoot or delivery within 7 days, an invoice of the project unpaid after 30 days, tax deadlines.
+- A project page: client, location, shoot dates, delivery, fee; Budget and costs (budget per category: crew, talent, gear, locations, travel, food, post-production, music, insurance, production), invoiced, received, margin; Photos and videos; Contracts; client and suppliers of the project (a click shows all of one); fee and payments with Make the invoice (opens Billing with the project).
+- A proposal made in Documents creates its project and is filed in it. Call sheets, shotlists, reports, releases, agreements and audio notes made in Documents are filed in their project (made again: the new version replaces the old). An invoice or payment notice made in Billing is filed as income, in its project and in the client's folder.
+- Archive, as in Property Investor: Inbox with list, big preview and form, drafts kept, groups by supplier, several documents in one table, already-filed detection, the program's own suggestion lists, transfer receipts read and linked to the invoice they pay; Documents; Invoices with totals, filters, paid, bulk edit, Excel, the accountant's list (found and missing) and the zip; Clients and suppliers with Tudo de...; Contracts (agreements, releases, purchase orders, location agreements, music licences).
+- Production documents are recognised by their words (call sheet, shotlist, release, NDA, agreement, purchase order, permit, insurance, music licence, delivery...).
+- Settings > Archive: project references (EV-PROJ), document names, stages (documents asked for and tasks), own kinds of document, backup and check of the archive.
+- Settings > Clients keeps the client details for Billing and the documents; suppliers, renaming and merging are in Archive > Clients and suppliers.
+- Taxes read the invoices of the new archive. The search on top searches the archive.
+- The first start moves everything: the old archive folders go to "_Before V3.0.0" inside the archive folder (nothing is deleted), and every invoice, payment receipt, project, project file and generated document is filed again in the new archive, with a report of what moved.
+- The build now checks the archive screens too (layout at six sizes, no property words left, page script) and real flows: a proposal typed in Documents, filing from the Inbox, a transfer receipt, Billing for a project, a release in Contracts, the search, and the move of an old archive.
+
 ## V2.16.7
 Main: The whole program now has the Property Investor look: brand fonts, bars, buttons, cards, tables and totals.
 - Same fonts as Property Investor (Prosto One titles, Catamaran sub titles, Calibri text), pure Alpine Red, capital letter menus, sub tab bar, buttons, labels, chips and tables.

@@ -665,14 +665,14 @@ body.embed .subnav{position:sticky;top:0;z-index:5}
   <section class="view" id="v-archive">
     <div class="filters">
       <input type="text" id="fQ" style="flex:2;min-width:260px">
-      <select id="fProp"></select><select id="fPerson"></select><select id="fKind"></select><select id="fYear"></select><select id="fMonth"></select>
+      <select id="fProp"></select><select id="fPerson" style="display:none"></select><select id="fKind"></select><select id="fYear"></select><select id="fMonth"></select>
       <select id="fFam" style="display:none"></select><select id="fCompany" style="display:none"></select>
     </div>
     <div class="chips" id="fChips"></div>
     <div class="split">
       <div class="tablewrap"><table><thead><tr>
         <th style="width:30px"><input type="checkbox" id="dkAll"></th><th data-t="col_date">Date</th><th data-t="col_kind">Type</th><th data-t="process">Process</th>
-        <th data-t="col_people">People</th><th data-t="col_number_iss">Number / issuer</th><th data-t="valid_until">Valid until</th>
+        <th data-t="pj_party_col">Client / supplier</th><th data-t="number">Number</th><th data-t="valid_until">Valid until</th>
       </tr></thead><tbody id="docRows"></tbody></table></div>
       <div class="side" id="docSide" style="display:none"><div class="pv" id="docFrame"></div><div class="info" id="docInfo"></div></div>
     </div>
@@ -4243,8 +4243,8 @@ async function loadDocs() {
       <td>${esc(fmtD(d.doc_date))}</td>
       <td>${d.family === "property" || d.family === "partydoc" ? esc(propTypeName(d.doc_type)) : d.family === "payment" ? `<span class="kdot ${d.kind}"></span>${t("pay_tag")}` : `<span class="kdot ${d.kind}"></span>${t(d.kind)}`}</td>
       <td class="wrap">${d.family === "partydoc" ? `<span class="muted">${esc(t("in_folder_of").replace("{r}", t("role_" + d.kind)))}</span>` : `<b>${esc(d.prop_ref || "")}</b> <span class="muted">${esc(d.prop_address || "")}</span>`}</td>
-      <td class="wrap small">${esc((ppl[d.property_id] || []).join(", "))}</td>
-      <td class="small">${esc([d.number, d.party_name].filter(Boolean).join(" | "))}</td>
+      <td class="wrap small">${esc(d.party_name || (d.property_id ? (S.properties || []).find(p => p.id === d.property_id)?.owner_name || "" : ""))}</td>
+      <td class="small">${esc(d.number || "")}</td>
       <td>${d.expires ? `<span class="${d.expires < new Date().toISOString().slice(0, 10) ? "state expired" : ""}">${esc(fmtD(d.expires))}</span>` : ""}</td>
     </tr>`).join("") : `<tr><td colspan="7" class="muted" style="padding:24px 12px">${t($("fQ").value ? "no_docs_q" : "no_docs")}</td></tr>`;
   $("docRows").querySelectorAll(".dk").forEach(c => c.onchange = () => { const id = +c.dataset.id; c.checked ? docSel.add(id) : docSel.delete(id); renderDocSel(); });
@@ -6219,7 +6219,8 @@ window.addEventListener("message", async e => {
   const m = e.data || {};
   if (!m.arc) return;
   if (m.arc === "show") { if (m.lang && m.lang !== L && ["pt", "en"].includes(m.lang)) { L = m.lang; try { S = await api("/api/settings", {ui_lang: L}); await loadState(); } catch (x) {} applyT(); }
-    if (m.view === "proc" && m.pid) openProc(+m.pid); else show(m.view || "board"); }
+    try { await loadState(); } catch (x) {}          // a proposal or an invoice made in Production Studio may have changed the projects
+    if (m.view === "proc" && m.pid) openProc(+m.pid); else if (m.view === "proc" && curProp) show("proc"); else show(m.view || "board"); }
   if (m.arc === "search") { show("archive"); setTimeout(() => { $("fQ").value = m.q || ""; loadDocs(); }, 300); }
   if (m.arc === "refresh") refreshNow();
 });

@@ -2145,3 +2145,4 @@ Object.assign(T.en, {err_prop_ref: "Give the project a reference.", err_prop_ref
   property: "Project", prop_dossier_help: "{n} document(s), in their folders, with the document checklist in Excel. To send to the client or to keep.",
   req_intro: "To complete our file for this project, we need a copy of:", req_no_mediator: "", board_none: "No project found.",
   co_h_ref: "Project references", co_ref_help: "Each new project gets the next reference, for example {x}. The count starts again every year."});
+Object.assign(T.pt, {pj_party_col: "Cliente / fornecedor"}); Object.assign(T.en, {pj_party_col: "Client / supplier"});

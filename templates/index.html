@@ -2781,6 +2781,9 @@ window.addEventListener("drop", e => {
   const ver = await J("/api/version"); $("hdr_ver").textContent = "V" + ver.version; document.title = "Production Studio V" + ver.version; $("ver_line").textContent = "Version " + ver.version + (ver.update ? "  |  " + ver.update : "") + (ver.files.length ? "  |  " + ver.files.join(", ") : "");
   await loadLang(settings.ui_lang); await loadSettings(); showFonts(); await resetForm(); await loadProjects(); await loadMeta(); gate();
   applyTabOrder(); setupTabDrag(); fitScreen();
+  // V3.0.0: suppliers, renaming, merging and importing clients and suppliers are in Archive > Clients and suppliers;
+  // Settings > Clients keeps the client details that Billing and the documents fill in
+  ["pa_rows", "rn_kind", "pi_card", "pa_edit"].forEach(id => { const c = $(id) && ($(id).classList.contains("card") ? $(id) : $(id).closest(".card")); if (c) c.style.display = "none"; });
   if (settings.setup_done) goTo({tab: "arc", view: "board"});           // V3.0.0: the program opens on Projects
 })();
 // Scale the whole interface to the window width so it reads well on small laptops and large screens.
