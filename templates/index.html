@@ -178,6 +178,48 @@ header{gap:14px;padding:10px 28px}
 .cl_tbl td{vertical-align:middle;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sp_tbl{table-layout:fixed;width:100%}.sp_tbl th:nth-child(2){width:22%}.sp_tbl th:nth-child(3){width:11%}.sp_tbl th:nth-child(4){width:24%}.sp_tbl th:nth-child(5){width:11%}.sp_tbl td{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cl_act{display:flex;gap:6px;justify-content:flex-end;white-space:nowrap}.cl_act button{min-width:68px;padding:6px 10px;margin:0}
+
+/* ===== Property Investor skin: same fonts, colours, bars, buttons, cards and tables ===== */
+@font-face{font-family:'Prosto One';src:url('/static/fonts/ProstoOne-Regular.woff2') format('woff2');font-weight:400}
+@font-face{font-family:'Catamaran';src:url('/static/fonts/Catamaran-Bold.woff2') format('woff2');font-weight:700}
+@font-face{font-family:'Carlito';src:url('/static/fonts/Carlito-Regular.woff2') format('woff2');font-weight:400}
+@font-face{font-family:'Carlito';src:url('/static/fonts/Carlito-Bold.woff2') format('woff2');font-weight:700}
+:root{--red:#FF0000;--panel:#0B0B0B;--panel2:#141414;--line:#2A2A2A;--title:'Prosto One','Catamaran',sans-serif;--sub:'Catamaran','Calibri','Carlito',sans-serif;--body:'Calibri','Carlito','Segoe UI',sans-serif}
+body{font-family:var(--body);font-size:15px;line-height:1.3}
+button,input,select,textarea{font-family:var(--body);font-size:15px}
+header{height:62px;padding:0 22px;gap:18px;border-bottom:1px solid var(--line)}
+h1{font:400 21px var(--title);letter-spacing:.5px;text-transform:uppercase}
+.tag{font-size:12px}
+.gnav{gap:2px}
+.gnav button{font:700 15px var(--sub);padding:20px 16px 17px;text-transform:uppercase;letter-spacing:.4px;border-bottom:3px solid transparent}
+.sbar{background:#0b0b0b;border-bottom:1px solid var(--line);padding:0 22px;min-height:0;gap:2px}
+.sbar button{font:700 13px var(--sub);padding:11px 14px 9px;text-transform:uppercase;letter-spacing:.5px;border-bottom:3px solid transparent;margin-bottom:0}
+.sbar button.lnk{text-transform:none;letter-spacing:0;font:400 13px var(--body);text-decoration:underline;color:var(--glacier)}
+.sbar button.lnk:hover{color:#fff}
+.bdg{background:var(--red);color:#fff;border-radius:10px;padding:1px 7px;font-size:12px;margin-left:6px;font-family:var(--body)}
+main{padding:16px 20px 30px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:18px 20px;margin-bottom:16px}
+h2{font:400 19px var(--title);margin:0 0 14px;text-transform:uppercase;letter-spacing:.4px}
+h2:before{display:none}
+label{font:700 12.5px var(--sub);color:var(--glacier);margin:11px 0 4px;text-transform:uppercase;letter-spacing:.5px}
+input,select,textarea{background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:8px 10px}
+button.btn,a.btn{font:700 14px var(--sub);border-radius:4px;padding:9px 18px;text-transform:uppercase;letter-spacing:.6px;white-space:nowrap}
+button.btn:hover{filter:brightness(1.12);background:var(--red)}
+button.ghost,a.ghost{font:700 13px var(--sub);border-radius:4px;border:1px solid var(--shadow);padding:8px 14px;text-transform:uppercase;letter-spacing:.5px;white-space:nowrap}
+button.ghost:hover{border-color:var(--glacier)}
+th{font:700 12px var(--sub);text-transform:uppercase;letter-spacing:.5px;color:var(--glacier);padding:10px 12px;border-bottom:1px solid var(--line)}
+td{padding:9px 12px;border-bottom:1px solid #161616}
+.chip{font:700 11px var(--sub);text-transform:uppercase;letter-spacing:.4px;border-radius:14px;padding:4px 12px;background:#111;color:var(--glacier)}
+.chip.on{background:#fff;color:#000;border-color:#fff}
+.chip:hover{border-color:var(--glacier)}
+.badge{font-family:var(--sub);font-size:11px;border-radius:3px;text-transform:uppercase;letter-spacing:.4px;padding:2px 7px}
+.kpis .k{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:14px 16px}
+.kpis .k span{font:700 12px var(--sub);letter-spacing:.5px}
+.kpis .k b{font:400 24px var(--title)}
+.ftool .frow h2,.ftool h2{margin:0}
+.ar_strip{border:1px dashed #333;border-radius:6px;padding:8px 12px}
+.msg,.hint{font-size:13px}
+.row>div,.fgrid>*{min-width:0}.row{grid-template-columns:minmax(0,1fr)}.row.c2{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.row.c3{grid-template-columns:repeat(3,minmax(0,1fr))}.row.c4{grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr))}.row.c21{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
 </style>
 </head>
 <body>

@@ -2,6 +2,13 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V2.16.7
+Main: The whole program now has the Property Investor look: brand fonts, bars, buttons, cards, tables and totals.
+- Same fonts as Property Investor (Prosto One titles, Catamaran sub titles, Calibri text), pure Alpine Red, capital letter menus, sub tab bar, buttons, labels, chips and tables.
+- The four total cards, the title with count and the accountant strip on Invoices are styled like Property Investor.
+- Refresh and Open folder are small underlined links on the right.
+- The update zip now carries the font files.
+
 ## V2.16.6
 Main: The Archive now follows Property Investor: new Inbox layout, Invoices with totals and accountant tools, Documents and Contracts tabs, one Excel look.
 - Inbox: title "To identify N" with a filter list, Add files, "Same supplier or client" chips and a red "File all ready ones" button. The bottom bar is gone, so nothing is repeated. With 2 or more ticked, a table in the middle and the bulk panel on the right replace the single form.
