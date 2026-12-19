@@ -8,6 +8,7 @@ Main: The whole program now has the Property Investor look: brand fonts, bars, b
 - The four total cards, the title with count and the accountant strip on Invoices are styled like Property Investor.
 - Refresh and Open folder are small underlined links on the right.
 - The update zip now carries the font files.
+- Fixed: typing a supplier in a row of the several-documents table could lose the cursor when the Inbox redrew itself (the reason V2.16.5 and V2.16.6 stopped at the check). The cursor now stays where it was.
 
 ## V2.16.6
 Main: The Archive now follows Property Investor: new Inbox layout, Invoices with totals and accountant tools, Documents and Contracts tabs, one Excel look.

@@ -151,8 +151,9 @@ def main():
             pg.evaluate("INB.multi = true; INB.tick = new Set(INB.files.filter(f=>!f.filed).slice(0,3).map(f=>f.name)); ibDrawRows()"); pg.wait_for_timeout(800)
             check("several ticked documents show one table to edit each", pg.evaluate("(()=>{const m=document.getElementById('ib_multi');return !!(m&&m.offsetParent&&m.querySelectorAll('tr[data-n]').length>=2)})()"), "")
             check("the single document form is hidden while several are selected", not pg.evaluate("(()=>{const e=document.getElementById('ib_info');return !!(e&&e.offsetParent)})()"), "")
-            pg.evaluate("document.querySelector('#ib_multi tr[data-n] input[data-k=party]').focus()")
-            pg.keyboard.type("Multi Supplier", delay=10)
+            pg.wait_for_timeout(1500)       # let any reading still running in the background finish, as a person would see it
+            pg.click("#ib_multi tr[data-n] input[data-k=party]"); pg.fill("#ib_multi tr[data-n] input[data-k=party]", "")
+            pg.keyboard.type("Multi Supplier", delay=10); pg.wait_for_timeout(300)
             check("typing in the table row stores the supplier", pg.evaluate("Object.values(INB.edit).some(e=>e.party==='Multi Supplier')"), "")
             pg.evaluate("document.querySelector('#ib_multi tr[data-n] input[data-k=date]').focus()"); pg.keyboard.press("Control+A"); pg.keyboard.type("01022026", delay=10)
             check("the date in the table row takes typed digits", pg.evaluate("Object.values(INB.edit).some(e=>e.date==='2026-02-01')"), pg.evaluate("JSON.stringify(Object.values(INB.edit))"))

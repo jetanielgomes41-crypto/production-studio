@@ -2335,7 +2335,8 @@ function ibMulti() {
   $("ia_inbox").classList.toggle("multi", on); $("ib_multi").style.display = on ? "" : "none";
   if (!on) { IBMK = ""; if ($("ib_multi").firstChild) $("ib_multi").innerHTML = ""; return; }
   const key = names.join("|"); if (key === IBMK) { ibMultiStatus(); return; } IBMK = key;
-  const box = $("ib_multi"); box.innerHTML = "";
+  const box = $("ib_multi"), ae = document.activeElement, keep = ae && box.contains(ae) && ae.dataset.k ? {n: ae.closest("tr[data-n]") && ae.closest("tr[data-n]").dataset.n, k: ae.dataset.k, pos: ae.selectionStart} : null;
+  box.innerHTML = "";
   const head = el("div", "mh"); head.innerHTML = "<b>" + names.length + " " + esc(tr("documents together")) + "</b><span class='hint' style='margin:0'>" + esc(tr("Change each one here. The fields in the bar below are applied to all of them.")) + "</span>"; box.appendChild(head);
   const t = el("table"); t.innerHTML = "<tr><th></th><th>" + esc(tr("Supplier")) + "</th><th>" + esc(tr("Number")) + "</th><th>" + esc(tr("Date")) + "</th><th>" + esc(tr("Amount")) + "</th><th style=\"white-space:nowrap\">" + esc(tr("Paid")) + "</th><th></th><th></th></tr>"; box.appendChild(t);
   names.forEach(n => { const f = INB.files.find(x => x.name === n), v = ibVals(f), tr_ = el("tr"); tr_.dataset.n = n;
@@ -2347,6 +2348,10 @@ function ibMulti() {
     const st = el("td"); st.className = "mst"; tr_.appendChild(st);
     const xd = el("td"), x = el("button", "ghost"); x.textContent = "×"; x.title = tr("Take out of the selection"); x.onclick = () => { INB.tick.delete(n); if (INB.tick.size < 2) INB.multi = false; INB.auto.add(n); ibDrawRows(); }; xd.appendChild(x); tr_.appendChild(xd);
     t.appendChild(tr_); });
+  if (keep && keep.n) {        // a redraw while typing in a row keeps the cursor where it was
+    const i = [...box.querySelectorAll("tr[data-n]")].find(r => r.dataset.n === keep.n);
+    const inp = i && i.querySelector(`input[data-k="${keep.k}"]`); if (inp) { inp.focus(); try { if (keep.pos != null) inp.setSelectionRange(keep.pos, keep.pos); } catch (e) {} }
+  }
   ibMultiStatus();
 }
 function ibBarCounts() { $("ib_nready").textContent = INB.files.filter(f => !f.filed && ibDone(ibVals(f))).length; }
