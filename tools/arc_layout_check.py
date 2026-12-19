@@ -192,6 +192,12 @@ def seed(base, tmp):
     ref = (st.get("next_refs") or {}).get("flip")
     r = call(base, "/api/properties", {"ref": ref, "address": "Campanha de verão", "owner_name": "Chez Rosa Sàrl", "price": "4200", "stage": "posproducao", "business": "flip"})
     ids["p2"] = r["saved_id"]
+    # V3.1: a payment plan, shoot days with crew (one booked on both projects the same day) and deliverables
+    call(base, "/api/properties/%d/plan" % ids["p1"], {"preset": "50_50"})
+    call(base, "/api/properties/%d/days" % ids["p1"], {"day": f"{y}-12-22", "location": "Genève, bord du lac avec um nome de local muito comprido", "call_time": "07:00",
+                                                      "crew": [{"name": "Lisbon Camera Rental Lda", "role": "FX3 kit"}, {"name": "Ana Costa", "role": "Gaffer"}]})
+    call(base, "/api/properties/%d/days" % ids["p2"], {"day": f"{y}-12-22", "crew": [{"name": "Ana Costa", "role": "Gaffer"}]})
+    call(base, "/api/properties/%d/deliverables" % ids["p1"], {"name": "Filme institucional 90 s com versões para redes sociais", "version": "V3", "rounds_used": 3, "rounds_incl": 2})
     inbox = os.path.join(tmp, "inbox")
     pdf(os.path.join(inbox, "fatura-aluguer-material.pdf"), ["Lisbon Camera Rental Lda", "NIF 514123456", "Fatura FT 2026/877", f"Data: 18/12/{y}", "Aluguer de material", "Total a pagar: 615,00 EUR", "IVA 23%: 115,00"])
     pdf(os.path.join(inbox, "callsheet-dia-1.pdf"), ["CALL SHEET", "Project: " + ref, "Crew call 07:00", "Location: Genève"])
@@ -212,7 +218,11 @@ SCREENS = [
     ("board", "show('board')"), ("closed", "boardClosed = true; show('board')"), ("board-again", "boardClosed = false; show('board')"),
     ("project", "openProc(IDS.p1)"), ("project-stage2", "openProc(IDS.p1, 'confirmado')"), ("project-expenses", "openProc(IDS.p1, 'expenses')"),
     ("project-photos", "openProc(IDS.p1, 'photos')"), ("project-contracts", "openProc(IDS.p1, 'contracts')"), ("project2", "openProc(IDS.p2)"),
-    ("form-project", "propForm(propData.property)"), ("form-new", "closeModal(); propForm(null)"), ("requests", "closeModal(); docRequests(IDS.p1)"),
+    ("project-days", "openProc(IDS.p1, 'days')"), ("day-form", "dayForm(IDS.p1, (propData.days[0] || {}).id)"), ("project-deliv", "closeModal(); openProc(IDS.p1, 'deliv')"),
+    ("deliv-form", "delivForm(IDS.p1, (propData.deliverables[0] || {}).id)"), ("plan-edit", "closeModal(); void (async () => { await openProc(IDS.p1, 'expenses'); await new Promise(r => setTimeout(r, 500)); planEdit(IDS.p1); })()"),
+    ("old-start", "closeModal(); oldStart()"),
+    ("old-review", "closeModal(); oldReview([{id: 0, name: '2025-10 Hotel Beau-Rivage brand film with a long folder name', title: 'Hotel Beau-Rivage brand film', client: 'Hotel Beau-Rivage SA', client_tax: 'CHE-123.456.789', ref: '', proposal_ref: 'EV-PROP-2025-0031', stage: 'closed', ptype: 'multi', fee: 12000, currency: 'CHF', shoot_days: ['2025-11-18', '2026-02-11'], delivery: '2026-03-15', terms: [[50, 'signing'], [50, 'delivery']], n_docs: 3, n_inv: 2, n_photos: 40, footage_n: 120, footage_size: 91268055040, skipped_known: 2, doc_list: [{name: 'Docs/agreement.pdf', type: 'contrato'}], inv_list: []}])"),
+    ("form-project", "closeModal(); propForm(propData.property)"), ("form-new", "closeModal(); propForm(null)"), ("requests", "closeModal(); docRequests(IDS.p1)"),
     ("make-doc", "closeModal(); makeDocPick(IDS.p1)"),
     ("queue", "closeModal(); show('queue')"),
     ("queue-each-1", "void (async () => { show('queue'); await new Promise(r => setTimeout(r, 600)); const fs = queueFiles(''); qSel = new Set(); qCur = fs[0]; renderQueue(); })()"),

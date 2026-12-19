@@ -30,7 +30,7 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "3.0.3"
+VERSION = "3.1.0"
 try:
     from build_info import BUILD
 except ImportError:
@@ -3284,6 +3284,7 @@ def arc_boot():
         records.LIST_HOOK = arc_records
         import arc_core
         arc_core.EXTRA_ALERTS = arc_tax_alerts
+        arc_app.OLDPROJ.update(scan=oldproj_scan, run=oldproj_run, status=oldproj_status)
         if "w" in WINDOW and WINDOW.get("w"):
             arc_app.WINDOW["w"] = WINDOW["w"]
         arc_sync()
@@ -3298,6 +3299,433 @@ def arc_boot():
     finally:
         ARC["starting"] = False
 
+
+
+# ---------------------------------------------------------------- V3.1.0: import old project folders
+# One folder = one project (or a folder of project folders). Every document is read: our own references are kept
+# as they were and the counters move past them, the client, the fee, the shoot and delivery dates, the payment terms
+# and the invoices are taken from the documents. Nothing is filed before the review. Footage stays where it is.
+OLDP = {"status": "idle"}
+OLD_DOC_EXT = (".pdf", ".docx")
+OLD_IMG_EXT = (".jpg", ".jpeg", ".png", ".heic", ".heif", ".webp", ".tif", ".tiff")
+OLD_FOOT_EXT = (".mp4", ".mov", ".m4v", ".avi", ".mkv", ".mts", ".m2ts", ".mxf", ".braw", ".r3d", ".wav", ".aif", ".aiff",
+                ".cr2", ".cr3", ".nef", ".arw", ".raf", ".dng", ".orf", ".rw2", ".prproj", ".drp", ".aep", ".psd")
+REF_RX = re.compile(r"\bEV[-_ ]?(PROP|CLSHT|SHTLST|PRPT|INV|RLS|LSA|AUD|PROJ)[-_ ]?(\d{4})[-_ ]?(\d{2,5})\b", re.I)
+OLD_TYPE_WORDS = [
+    ("proposta", r"\bpropost|\bproposal\b|\bproposition\b|\bdevis\b|\borcamento\b|\bquote\b"),
+    ("contrato", r"\bcontrat|\bagreement\b|\bacordo\b|\blicen[cs]e and service|\bprestacao de servic"),
+    ("call_sheet", r"call ?sheet|folha de servic|feuille de service"),
+    ("shotlist", r"shot ?list|lista de planos|decoupage"),
+    ("release", r"\brelease\b|autoriza[cç][aã]o de (?:uso|imagem)|droit a l.image|cession de droit"),
+    ("relatorio_producao", r"production report|relat[oó]rio de produ"),
+    ("notas_audio", r"audio (?:notes|annotations)|notas de [aá]udio"),
+    ("brief", r"\bbrief"),
+    ("entrega", r"delivery (?:note|receipt)|comprovativo de entrega|bon de livraison"),
+]
+_OLD_CODE_TYPE = {"PROP": "proposta", "CLSHT": "call_sheet", "SHTLST": "shotlist", "PRPT": "relatorio_producao", "RLS": "release", "LSA": "contrato", "AUD": "notas_audio"}
+_KW_SHOOT = r"rodagem|filmagem|grava[cç][aã]o|capta[cç][aã]o|shoot(?:ing)?|filming|production days?|tournage|prise de vue|jour de tournage|call ?sheet"
+_KW_DELIV = r"entrega|delivery|livraison|deadline|prazo"
+_KW_SIGN = r"adjudica|assinatura|signature|sign(?:ing|ed)|upfront|in advance|deposit|acompte|avance|confirma[cç]|reserva|booking|start"
+_KW_END = r"entrega|delivery|livraison|final|conclus|completion|remaining|restante|solde|balance"
+
+
+def _old_text(path):
+    ext = os.path.splitext(path)[1].lower()
+    try:
+        if ext == ".docx":
+            import docx
+            d = docx.Document(path)
+            parts = [p.text for p in d.paragraphs]
+            for t in d.tables:
+                for r in t.rows:
+                    parts.append(" | ".join(c.text for c in r.cells))
+            for sec in d.sections:
+                for p in sec.header.paragraphs + sec.footer.paragraphs:
+                    parts.append(p.text)
+            return "\n".join(parts)
+        if ext == ".pdf":
+            from pypdf import PdfReader
+            r = PdfReader(path)
+            return "\n".join((p.extract_text() or "") for p in r.pages[:8])
+    except Exception as e:
+        print("old project: not read", os.path.basename(path), repr(e)[:80], flush=True)
+    return ""
+
+
+def _plainx(t):
+    import unicodedata
+    return unicodedata.normalize("NFKD", t or "").encode("ascii", "ignore").decode().lower()
+
+
+_MON = {"jan": 1, "janeiro": 1, "january": 1, "janvier": 1, "fev": 2, "feb": 2, "fevereiro": 2, "february": 2, "fevrier": 2, "mar": 3, "marco": 3, "march": 3, "mars": 3,
+        "abr": 4, "apr": 4, "abril": 4, "april": 4, "avril": 4, "mai": 5, "maio": 5, "may": 5, "jun": 6, "junho": 6, "june": 6, "juin": 6, "jul": 7, "julho": 7,
+        "july": 7, "juillet": 7, "ago": 8, "aug": 8, "agosto": 8, "august": 8, "aout": 8, "set": 9, "sep": 9, "setembro": 9, "september": 9, "septembre": 9,
+        "out": 10, "oct": 10, "outubro": 10, "october": 10, "octobre": 10, "nov": 11, "novembro": 11, "november": 11, "novembre": 11, "dez": 12, "dec": 12,
+        "dezembro": 12, "december": 12, "decembre": 12}
+_DATE_RX = re.compile(r"\b(\d{1,2})[./-](\d{1,2})[./-](\d{4}|\d{2})\b|\b(\d{4})-(\d{2})-(\d{2})\b|\b(\d{1,2})(?:st|nd|rd|th|er)?\s+(?:de\s+)?([a-z]{3,9})\.?\s+(?:de\s+)?(\d{4})\b")
+
+
+def _dates_in(t):
+    out = []
+    for m in _DATE_RX.finditer(t):
+        try:
+            if m.group(1):
+                y = int(m.group(3)); y = y + 2000 if y < 100 else y
+                d = date(y, int(m.group(2)), int(m.group(1)))
+            elif m.group(4):
+                d = date(int(m.group(4)), int(m.group(5)), int(m.group(6)))
+            else:
+                mo = _MON.get(m.group(8)[:9]) or _MON.get(m.group(8)[:3])
+                if not mo:
+                    continue
+                d = date(int(m.group(9)), mo, int(m.group(7)))
+        except ValueError:
+            continue
+        if 2000 <= d.year <= date.today().year + 3:
+            out.append((m.start(), d.isoformat()))
+    return out
+
+
+def _near(t, kw, span=90):
+    """Dates written shortly after a keyword (shoot, delivery...)."""
+    out = []
+    for m in re.finditer(kw, t):
+        seg = t[m.start(): m.end() + span]
+        stop = re.search(_KW_DELIV if kw == _KW_SHOOT else _KW_SHOOT, seg[len(m.group(0)):])   # the next subject ends the list
+        if stop:
+            seg = seg[: len(m.group(0)) + stop.start()]
+        out += [d for _, d in _dates_in(seg)]
+    return out
+
+
+def _money_in(t):
+    """The largest total written in the text (the fee of a proposal or an agreement)."""
+    best = 0
+    for m in re.finditer(r"(?:total|valor|fee|honor[a-z]*|montant|prix|price|investimento|investment)[^\d\n]{0,40}?(\d{1,3}(?:[ .'’]\d{3})*(?:,\d{2})?|\d+(?:[.,]\d{2})?)", t):
+        raw = m.group(1).replace(" ", "").replace("’", "").replace("'", "")
+        if re.fullmatch(r"\d{1,3}(\.\d{3})+(,\d{2})?", raw):
+            raw = raw.replace(".", "").replace(",", ".")
+        else:
+            raw = raw.replace(",", ".")
+        try:
+            v = float(raw)
+        except ValueError:
+            continue
+        if 50 <= v <= 2000000 and v > best:
+            best = v
+    return best
+
+
+def _terms_in(t):
+    """Payment terms such as 50% at signing and 50% at delivery: [(pct, due_kind)]."""
+    out = []
+    for m in re.finditer(r"(\d{1,3}(?:[.,]\d+)?)\s?%", t):
+        pct = float(m.group(1).replace(",", "."))
+        if not 5 <= pct <= 100:
+            continue
+        ctx = t[max(0, m.start() - 30): m.end() + 30]
+        if re.search(r"\b(iva|vat|tva|desconto|discount|rabais|remise|juros?|interest)\b", ctx):
+            continue
+        # the words right after the percentage say when ("50% at signing"); else the nearest words before it
+        after, before = t[m.end(): m.end() + 45], t[max(0, m.start() - 45): m.start()]
+        kind = ""
+        for seg, pick in ((after, min), (before, max)):
+            hits = [(mm.start(), k) for k, rx in (("delivery", _KW_END), ("signing", _KW_SIGN), ("shoot", _KW_SHOOT)) for mm in re.finditer(rx, seg)]
+            if hits:
+                kind = pick(hits)[1]
+                break
+        if kind and (pct, kind) not in out:
+            out.append((pct, kind))
+    tot = sum(p for p, _ in out)
+    return out if 99 <= tot <= 101 and len(out) >= 2 else []
+
+
+def _client_in(t):
+    for rx in (r"(?:cliente|client|customer|à l'attention de|a l'attention de|attention|para|to)\s*[:\-]\s*([^\n|]{3,80})",
+               r"(?:entre|between)\s+.{0,120}?\s+(?:e|and|et)\s+([A-Z][^,\n]{2,70}?)(?:,|\s+com sede|\s+with|\s+ayant)"):
+        m = re.search(rx, t, re.I | re.S)
+        if m:
+            v = re.sub(r"\s+", " ", m.group(1)).strip(" .,;:")
+            if v and not re.search(r"eiger", v, re.I):
+                return v[:80]
+    return ""
+
+
+def _tax_in(t):
+    m = re.search(r"\b(CHE[-\s]?\d{3}\.?\d{3}\.?\d{3})\b", t) or re.search(r"(?:NIF|NIPC|VAT|TVA|UID|IDE)\s*(?:n\.?[ºo°]?)?\s*[:\-]?\s*([A-Z]{0,3}\s?\d{8,12})", t, re.I)
+    return re.sub(r"\s", "", m.group(1)).upper() if m else ""
+
+
+def _project_roots(path):
+    """A folder whose subfolders each hold documents is a folder of projects; otherwise it is one project."""
+    try:
+        subs = [os.path.join(path, d) for d in sorted(os.listdir(path)) if os.path.isdir(os.path.join(path, d)) and not d.startswith((".", "_"))]
+        top_docs = [f for f in os.listdir(path) if f.lower().endswith(OLD_DOC_EXT)]
+    except OSError:
+        return [path]
+    def has_docs(d):
+        for b, _, fs in os.walk(d):
+            if any(f.lower().endswith(OLD_DOC_EXT) for f in fs):
+                return True
+        return False
+    proj = [d for d in subs if has_docs(d)]
+    if len(proj) >= 2 and len(top_docs) <= 1:
+        return proj
+    return [path]
+
+
+def _scan_project(root, s, known_sha):
+    mine = _digits(s.get("tax_id"))
+    p = {"folder": root, "name": os.path.basename(root.rstrip("\\/")), "docs": [], "invoices": [], "photos": [], "footage_n": 0, "footage_size": 0,
+         "skipped_known": 0, "refs": [], "shoot_days": [], "delivery": "", "fee": 0, "terms": [], "client": "", "client_tax": "", "currency": ""}
+    texts = []
+    files = []
+    for b, dirs, fs in os.walk(root):
+        dirs[:] = [d for d in dirs if not d.startswith(".")]
+        for fn in fs:
+            files.append(os.path.join(b, fn))
+    for f in sorted(files):
+        OLDP["now"] = os.path.basename(f)
+        ext = os.path.splitext(f)[1].lower()
+        try:
+            size = os.path.getsize(f)
+        except OSError:
+            continue
+        if ext in OLD_FOOT_EXT or size > 300 * 1024 * 1024:
+            p["footage_n"] += 1
+            p["footage_size"] += size
+            continue
+        if ext in OLD_IMG_EXT:
+            p["photos"].append(f)
+            continue
+        if ext not in OLD_DOC_EXT:
+            continue
+        try:
+            sha = _sha(f)
+        except OSError:
+            continue
+        if sha in known_sha:
+            p["skipped_known"] += 1
+            continue
+        txt = _old_text(f)
+        low = _plainx(txt)
+        name = _plainx(os.path.basename(f))
+        refs = [(m.group(1).upper(), int(m.group(2)), int(m.group(3))) for m in REF_RX.finditer(os.path.basename(f) + "\n" + txt[:4000])]
+        p["refs"] += [r for r in refs if r not in p["refs"]]
+        dtype = ""
+        own = [r for r in refs if r[0] in _OLD_CODE_TYPE]
+        if own:
+            dtype = _OLD_CODE_TYPE[own[0][0]]
+        inv = None
+        if ext == ".pdf" and (any(r[0] == "INV" for r in refs) or not dtype):
+            try:
+                import readers
+                found = readers.read_document(f).get("found") or {}
+                sg = _suggest(found, s)
+                inv_word = re.search(r"\b(fatura|factura|facture|invoice|rechnung|recibo|receipt|nota de pagamento|payment notice|avis de paiement|quittance)\b", low[:600] + " " + name)
+                if found.get("total") and (inv_word or any(r[0] == "INV" for r in refs)):
+                    inv = sg
+                    if any(r[0] == "INV" for r in refs) or (mine and _digits(found.get("issuer_tax")) == mine):
+                        inv["direction"] = "income"
+            except Exception as e:
+                print("old project: invoice not read", os.path.basename(f), repr(e)[:80], flush=True)
+        if inv:
+            inv["file"] = f
+            own_inv = [r for r in refs if r[0] == "INV"]
+            if own_inv and (not inv.get("number") or inv["direction"] == "income"):
+                inv["number"] = "EV-INV-%d-%04d" % (own_inv[0][1], own_inv[0][2])
+            p["invoices"].append(inv)
+            if inv["direction"] == "income":
+                if inv.get("party") and not p["client"]:
+                    p["client"] = inv["party"]
+                if inv.get("party_tax") and not p["client_tax"]:
+                    p["client_tax"] = inv["party_tax"]
+                p["currency"] = p["currency"] or inv.get("currency") or ""
+            continue
+        if not dtype:
+            for k, rx in OLD_TYPE_WORDS:
+                if re.search(rx, name) or re.search(rx, low[:600]):
+                    dtype = k
+                    break
+        dtype = dtype or "prop_other"
+        dd = [d for _, d in _dates_in(low[:3000])]
+        p["docs"].append({"file": f, "type": dtype, "date": dd[0] if dd else ""})
+        texts.append((dtype, low))
+        if dtype == "call_sheet" and dd:
+            p["shoot_days"].append(dd[0])
+    key = [t for d, t in texts if d in ("contrato", "proposta")] or [t for _, t in texts]
+    for t in key:
+        p["shoot_days"] += [d for d in _near(t, _KW_SHOOT) if d not in p["shoot_days"]]
+        if not p["delivery"]:
+            dl = _near(t, _KW_DELIV)
+            p["delivery"] = dl[0] if dl else ""
+        if not p["terms"]:
+            p["terms"] = _terms_in(t)
+        p["fee"] = p["fee"] or _money_in(t)
+        if not p["currency"]:
+            ch, eu = len(re.findall(r"\bchf\b|\bfr\.", t)), len(re.findall(r"\beur\b|€|\beuros?\b", t))
+            p["currency"] = "CHF" if ch > eu else "EUR" if eu else ""
+    raw = [t for d, t in texts if d in ("contrato", "proposta")]
+    if not p["client"]:
+        for d, path_t in [(x["type"], x["file"]) for x in p["docs"] if x["type"] in ("contrato", "proposta")]:
+            c = _client_in(_old_text(path_t))
+            if c:
+                p["client"] = c
+                break
+    if not p["client_tax"]:
+        for x in p["docs"]:
+            if x["type"] in ("contrato", "proposta"):
+                tx = _tax_in(_old_text(x["file"]))
+                if tx and _digits(tx) != mine:
+                    p["client_tax"] = tx
+                    break
+    if not p["fee"]:
+        p["fee"] = round(sum(float(i.get("amount") or 0) for i in p["invoices"] if i["direction"] == "income"), 2)
+    p["shoot_days"] = sorted(set(p["shoot_days"]))[:20]
+    # the project's own references: an old project reference if there is one, the proposal reference
+    proj = [r for r in p["refs"] if r[0] == "PROJ"]
+    prop = [r for r in p["refs"] if r[0] == "PROP"]
+    p["ref"] = "EV-PROJ-%d-%03d" % (proj[0][1], proj[0][2]) if proj else ""
+    p["proposal_ref"] = "EV-PROP-%d-%04d" % (prop[0][1], prop[0][2]) if prop else ""
+    title = re.sub(r"^\s*(\d{4}[-_. ]?\d{0,2}[-_. ]?\d{0,2}|EV[-_ ][A-Z]+[-_ ]\d{4}[-_ ]\d+)\s*[-_ ]*", "", p["name"]).strip(" -_") or p["name"]
+    p["title"] = title.replace("_", " ")
+    ok_inc = [i for i in p["invoices"] if i["direction"] == "income"]
+    p["stage"] = "closed" if ok_inc else "pagamento" if p["shoot_days"] and p["shoot_days"][-1] < date.today().isoformat() else "confirmado"
+    p["ptype"] = "multi" if len(p["shoot_days"]) > 1 else "simple" if p["shoot_days"] else ""
+    p["n_docs"], p["n_inv"], p["n_photos"] = len(p["docs"]), len(p["invoices"]), len(p["photos"])
+    return p
+
+
+def oldproj_scan(paths):
+    OLDP.clear()
+    OLDP.update(status="scanning", done=0, total=0, now="", projects=[])
+    try:
+        import arc_core
+        s = get_settings()
+        con = arc_core.db()
+        try:
+            known = {r[0] for r in con.execute("SELECT sha256 FROM documents WHERE removed=0")}
+        finally:
+            con.close()
+        roots = []
+        for pth in paths:
+            if os.path.isdir(pth):
+                roots += _project_roots(pth)
+        OLDP["total"] = len(roots)
+        out = []
+        for r in roots:
+            pr = _scan_project(r, s, known)
+            pr["id"] = len(out)
+            out.append(pr)
+            OLDP["done"] += 1
+        OLDP.update(status="ready", projects=out, now="")
+    except Exception:
+        import traceback
+        print("old projects scan:", traceback.format_exc(), flush=True)
+        OLDP.update(status="error", error="The folders could not be read.")
+
+
+def _old_public(p):
+    return {k: v for k, v in p.items() if k not in ("docs", "invoices", "photos")} | {
+        "doc_list": [{"name": os.path.relpath(d["file"], p["folder"]), "type": d["type"]} for d in p["docs"]][:80],
+        "inv_list": [{"name": os.path.relpath(i["file"], p["folder"]), "direction": i["direction"], "party": i.get("party") or "", "amount": i.get("amount") or "",
+                      "number": i.get("number") or "", "date": i.get("date") or ""} for i in p["invoices"]][:80],
+        "refs": ["EV-%s-%d-%04d" % r for r in p["refs"]]}
+
+
+def oldproj_run(choices, copy_photos=False):
+    """Creates every chosen project with its own references, files its documents and invoices, sets the payment plan
+    and the shoot days, closes the finished ones, and moves the counters past every number found."""
+    import arc_core
+    projects = {p["id"]: p for p in OLDP.get("projects") or []}
+    OLDP.update(status="importing", done=0, total=len(choices), now="", results=[])
+    s = get_settings()
+    lang = (s.get("ui_lang") or "en")[:2]
+    cid = arc_company_id()
+    try:
+        for ch in choices:
+            p = projects.get(int(ch.get("id", -1)))
+            if not p:
+                continue
+            OLDP["now"] = ch.get("title") or p["title"]
+            res = {"title": ch.get("title") or p["title"], "ok": False, "notes": []}
+            try:
+                stage = ch.get("stage") or p["stage"]
+                closed = stage == "closed"
+                body = {"ref": (ch.get("ref") or "").strip() or arc_core.next_ref(), "address": ch.get("title") or p["title"], "business": "flip",
+                        "owner_name": ch.get("client") or "", "owner_tax": ch.get("client_tax") or "", "price": str(ch.get("fee") or "") if ch.get("fee") else "",
+                        "currency": (ch.get("currency") or p.get("currency") or "").upper()[:3], "proposal_ref": ch.get("proposal_ref") or "",
+                        "stage": "pagamento" if closed else stage, "ptype": ch.get("ptype") or "", "delivery_date": ch.get("delivery") or "",
+                        "footage": p["folder"] if p["footage_n"] else "",
+                        "note": ("Imported from a dropped folder: %s" % p["name"]) if "_dropped_projects" in p["folder"] else "Imported from %s" % p["folder"]}
+                pid = arc_core.save_property_and_move(body)
+                res["ref"], res["pid"] = body["ref"], pid
+                for d in ch.get("shoot_days") or []:
+                    try:
+                        arc_core.save_shoot_day(pid, {"day": d, "location": ""})
+                    except ValueError:
+                        pass
+                n_doc = n_inv = n_ph = 0
+                for d in p["docs"]:
+                    if arc_file_copy(d["file"], {"family": "property", "property_id": pid, "doc_type": d["type"], "doc_date": d["date"] or date.today().isoformat(),
+                                                 "note": os.path.basename(d["file"])}):
+                        n_doc += 1
+                    else:
+                        res["notes"].append("not filed: " + os.path.basename(d["file"]))
+                for i in p["invoices"]:
+                    f = {"family": "invoice", "kind": i["direction"], "doc_type": "invoice", "company_id": cid, "doc_date": i.get("date") or date.today().isoformat(),
+                         "party_name": i.get("party") or (ch.get("client") if i["direction"] == "income" else "") or "?", "party_short": i.get("party") or "?",
+                         "party_tax": i.get("party_tax") or (ch.get("client_tax") if i["direction"] == "income" else "") or "", "number": i.get("number") or "",
+                         "total": i.get("amount") or "", "currency": i.get("currency") or body["currency"] or "", "vat": i.get("vat") or "",
+                         "paid": closed, "atcud": i.get("atcud") or "", "property_id": pid}
+                    if arc_file_copy(i["file"], f):
+                        n_inv += 1
+                    else:
+                        res["notes"].append("invoice not filed: " + os.path.basename(i["file"]))
+                if copy_photos:
+                    for ph in p["photos"][:400]:
+                        if arc_file_copy(ph, {"family": "property", "property_id": pid, "doc_type": "photos", "doc_date": date.today().isoformat(), "note": os.path.basename(ph)}):
+                            n_ph += 1
+                terms = ch.get("terms") if isinstance(ch.get("terms"), list) else p["terms"]
+                if terms:
+                    L = arc_core.PLAN_LABELS.get(lang, arc_core.PLAN_LABELS["en"])
+                    arc_core.save_plan(pid, [{"label": L["Deposit"] if k == "signing" else L["Balance"] if k == "delivery" else L["Shoot"], "pct": str(pc), "due_kind": k}
+                                             for pc, k in terms])
+                if closed:
+                    try:
+                        when = sorted([d for d in (ch.get("shoot_days") or [])] + [i.get("date") for i in p["invoices"] if i.get("date")] +
+                                      [ch.get("delivery") or ""])
+                        when = [w for w in when if w]
+                        arc_core.archive_process(pid, "done", lang, year=when[-1][:4] if when else None)
+                    except Exception as e:
+                        res["notes"].append("not closed: %r" % e)
+                for code, y, n in p["refs"]:            # the numbers already used are never given again
+                    if code in s.get("numbering", {}):
+                        if n >= int(s["numbering"][code]["next"]):
+                            s["numbering"][code]["next"] = n + 1
+                save("settings.json", s)
+                res.update(ok=True, docs=n_doc, invoices=n_inv, photos=n_ph)
+            except Exception as e:
+                import traceback
+                print("old project import:", traceback.format_exc(), flush=True)
+                res["notes"].append(str(e) if isinstance(e, ValueError) else repr(e)[:160])
+            OLDP["results"].append(res)
+            OLDP["done"] += 1
+        OLDP.update(status="done", now="")
+        drop_root = os.path.join(DATA, "_dropped_projects")      # the copies of a dropped folder are filed now
+        if os.path.isdir(drop_root):
+            shutil.rmtree(drop_root, ignore_errors=True)
+    except Exception:
+        import traceback
+        print("old projects import:", traceback.format_exc(), flush=True)
+        OLDP.update(status="error", error="The import stopped. What was imported stays.")
+
+
+def oldproj_status():
+    o = dict(OLDP)
+    if o.get("projects"):
+        o["projects"] = [_old_public(p) for p in o["projects"]]
+    return o
 
 
 # ---------------------------------------------------------------- V3.0.3: old copies left by earlier versions

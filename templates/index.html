@@ -2575,7 +2575,10 @@ window.addEventListener("message", async e => {
     const pj = m.project || {};
     if (pj.id) { await loadProjects(); const id = "a" + pj.id;
       if (m.tab === "doc" && $("doc_project")) { $("doc_project").value = id; $("doc_project").dispatchEvent(new Event("change")); }
-      if (m.tab === "new" && $("inv_project")) { $("inv_project").value = id; if (!$("n_name").value.trim() && pj.client) { $("n_name").value = pj.client; $("n_name").dispatchEvent(new Event("input")); } } }
+      if (m.tab === "new" && $("inv_project")) { $("inv_project").value = id; if (!$("n_name").value.trim() && pj.client) { $("n_name").value = pj.client; $("n_name").dispatchEvent(new Event("input")); }
+        if (m.line && m.line.amount) {      // V3.1: a line of the project's payment plan
+          if (m.line.currency && $("currency")) { $("currency").value = m.line.currency; $("currency").dispatchEvent(new Event("change")); }
+          $("items").innerHTML = ""; addLine(m.line.desc || "", Number(m.line.amount).toFixed(2)); recalc(); } } }
   }
 });
 function curState() {

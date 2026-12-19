@@ -204,7 +204,7 @@ def property_state(s):
             "prop_words": core.prop_words(s), "prop_words_all": core.PROP_WORDS, "prop_type_names": core.PROP_TYPE_NAMES,
             "users": s.get("users") or [], "current_user": core.current_user(s),
             "rental_alerts": safe(core.rental_alerts) or {"late": 0, "lease": 0}, "rent_cats": core.RENT_MOVE_CATS,
-            "rentals_brief": safe(rentals_brief) or []}
+            "rentals_brief": safe(rentals_brief) or [], "project_types": core.project_types(s), "due_kinds": core.DUE_KINDS}
 
 
 def rentals_brief():
@@ -234,6 +234,17 @@ def settings_api():
             s["date_format"] = "DMY"
         if s.get("month_folder") not in ("name", "number_name"):
             s["month_folder"] = "name"
+        if not isinstance(s.get("project_types"), list) or not s["project_types"]:
+            s["project_types"] = None
+        else:
+            s["project_types"] = [{"key": re.sub(r"[^a-z0-9_]", "", str(t.get("key") or "").lower())[:30] or "t%d" % i,
+                                   "name": {k: str(v)[:60] for k, v in (t.get("name") or {}).items() if k in ("pt", "en", "fr")} if isinstance(t.get("name"), dict) else {"pt": str(t.get("name") or ""), "en": str(t.get("name") or "")},
+                                   "off": [x for x in (t.get("off") or []) if x in core.CHECK_KEYS]}
+                                  for i, t in enumerate(s["project_types"]) if isinstance(t, dict)]
+        try:
+            s["rounds_included"] = max(0, min(20, int(s.get("rounds_included") if s.get("rounds_included") not in (None, "") else 2)))
+        except (TypeError, ValueError):
+            s["rounds_included"] = 2
         for k in ("online_lookup", "setup_done", "backup_reminder", "auto_file", "ia_auto", "ia_auto_income", "uses_mediator", "impic_quarter_alert"):
             s[k] = bool(s[k])
         hd = s.get("handlers_default") if isinstance(s.get("handlers_default"), dict) else {}
@@ -1523,7 +1534,129 @@ def property_detail(pid):
                    folder=core.property_folder(s, p), history=mine[:60], waiting=waiting, expenses=expenses, contracts=contracts.register(pid),
                    listings=listings, media=media, handlers=core.handlers_of(p, s),
                    finance=safe(core.property_finance, pid) or {}, units=safe(rentals_brief) and [u for u in rentals_brief() if u["property_id"] == pid],
-                   ia_inbox=core.ia_inbox(s))
+                   ia_inbox=core.ia_inbox(s), **production_detail(s, pid))
+
+
+def production_detail(s, pid):
+    """V3.1: payment plan, shoot days (with crew booked elsewhere the same day), deliverables."""
+    con = core.db(s)
+    try:
+        p = core.get_property(con, pid)
+        days = core.shoot_days(con, p)
+        clash = core.booking_conflicts(con, pid)
+        for d in days:
+            d["clash"] = clash.get(d["id"], [])
+        return {"plan": core.plan_lines(con, p, s), "days": days, "deliverables": core.deliverables(con, pid),
+                "fee_value": core._f(p.get("price")) or 0}
+    finally:
+        con.close()
+
+
+OLDPROJ = {}          # V3.1: Production Studio's import of old project folders (scan, run, status)
+
+
+@app.route("/api/oldproj")
+def oldproj_api():
+    if not OLDPROJ:
+        return err("err_generic")
+    return jsonify(OLDPROJ["status"]())
+
+
+@app.route("/api/oldproj/scan", methods=["POST"])
+def oldproj_scan_api():
+    if not OLDPROJ:
+        return err("err_generic")
+    b = request.get_json() or {}
+    paths = [x for x in (b.get("paths") or []) if isinstance(x, str) and x.strip()]
+    if b.get("pick"):
+        path, why = pick_dialog("folder")
+        if not path:
+            return jsonify(cancelled=True, why=why)
+        paths = [path]
+    if not paths:
+        return err("err_folder")
+    if OLDPROJ["status"]().get("status") in ("scanning", "importing"):
+        return err("op_busy")
+    threading.Thread(target=OLDPROJ["scan"], args=(paths,), daemon=True).start()
+    return jsonify(ok=True, paths=paths)
+
+
+@app.route("/api/oldproj/upload", methods=["POST"])
+def oldproj_upload_api():
+    """A project folder dropped on the window: its documents arrive here with their paths inside the folder, then the
+    same reading as a chosen folder runs on them (footage is not sent: the program cannot know where it is kept)."""
+    if not OLDPROJ:
+        return err("err_generic")
+    base = os.path.join(core.DATA, "_dropped_projects", time.strftime("%Y%m%d-%H%M%S"))
+    files, rels = request.files.getlist("files"), request.form.getlist("rel")
+    for i, f in enumerate(files):
+        rel = (rels[i] if i < len(rels) else f.filename) or f.filename
+        parts = [core.clean_part(x, " ") or "_" for x in re.split(r"[\\/]+", rel) if x not in ("", ".", "..")]
+        if not parts:
+            continue
+        dst = os.path.join(base, *parts)
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        f.save(dst)
+    if not os.path.isdir(base):
+        return err("err_folder")
+    tops = [os.path.join(base, d) for d in sorted(os.listdir(base)) if os.path.isdir(os.path.join(base, d))]
+    threading.Thread(target=OLDPROJ["scan"], args=(tops or [base],), daemon=True).start()
+    return jsonify(ok=True)
+
+
+@app.route("/api/oldproj/run", methods=["POST"])
+def oldproj_run_api():
+    if not OLDPROJ:
+        return err("err_generic")
+    b = request.get_json() or {}
+    if OLDPROJ["status"]().get("status") != "ready":
+        return err("op_not_ready")
+    threading.Thread(target=OLDPROJ["run"], args=(b.get("choices") or [], bool(b.get("copy_photos"))), daemon=True).start()
+    return jsonify(ok=True)
+
+
+@app.route("/api/properties/<int:pid>/plan", methods=["POST"])
+def plan_api(pid):
+    b = request.get_json() or {}
+    try:
+        if b.get("preset"):
+            lines = core.preset_plan(b["preset"], core.get_settings().get("ui_lang") or "en", b.get("months"), b.get("start") or "")
+        else:
+            lines = b.get("lines") or []
+        core.save_plan(pid, lines)
+    except ValueError as e:
+        return err(str(e))
+    return jsonify(ok=True)
+
+
+@app.route("/api/properties/<int:pid>/days", methods=["POST"])
+def day_api(pid):
+    try:
+        i = core.save_shoot_day(pid, request.get_json() or {})
+    except ValueError as e:
+        return err(str(e))
+    return jsonify(ok=True, id=i)
+
+
+@app.route("/api/properties/<int:pid>/days/<int:did>", methods=["DELETE"])
+def day_del_api(pid, did):
+    core.delete_shoot_day(pid, did)
+    return jsonify(ok=True)
+
+
+@app.route("/api/properties/<int:pid>/deliverables", methods=["POST"])
+def deliv_api(pid):
+    try:
+        i = core.save_deliverable(pid, request.get_json() or {})
+    except ValueError as e:
+        return err(str(e))
+    return jsonify(ok=True, id=i)
+
+
+@app.route("/api/properties/<int:pid>/deliverables/<int:did>", methods=["DELETE"])
+def deliv_del_api(pid, did):
+    core.delete_deliverable(pid, did)
+    return jsonify(ok=True)
 
 
 @app.route("/api/agreements/spec")

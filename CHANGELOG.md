@@ -2,6 +2,16 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V3.1.0
+Main: projects follow how a production really runs: payment plan, shoot days, deliverables, types of project, and old project folders imported by reading them.
+Install: UPDATE zip (drop it on the window, then Restart now) over V3.0.0 or later.
+- Payment plan (Budget and costs): 100% at delivery, 50/50, 30/40/30, monthly for a retainer, or an own plan. Each line is a percentage of the fee or an amount, due at signing, at the shoot, at delivery or on a date, and shows Planned, Late, Invoiced or Paid. Invoices of the project are matched to the lines in order. Make the invoice opens Billing with the line's amount, label and currency filled in. A line due within 7 days or late is a reminder on the list of projects. Moving a project to Delivered offers the invoice of the payment due at delivery.
+- Shoot days: as many days as the project needs (a day now and one in February), each with its location, crew call, note, and crew and gear. The program warns when the same person or rental is booked on another project the same day. The first and last day set the project's shoot dates; each day within 7 days is a reminder. A project from before keeps its shoot period as its days.
+- Deliverables: name, version, due, delivered, approved, and revision rounds used against the rounds included (+1 per round; past what the agreement includes it shows in red).
+- Types of project: Simple shoot (no shotlist, call sheet, permits, reports...), Multi-day production, Monthly retainer, and own types in Settings > Archive. The type decides which documents a project asks for and drops the tasks that only wait for them; a document can still be switched off on one project.
+- Old projects: Organize an old project now reads a project folder or a folder of project folders (also a folder dropped on the window). Proposals and agreements in PDF or Word, call sheets and invoices are read: client and tax number, fee and currency, shoot days, delivery, payment terms (50% at signing and 50% at delivery), invoices issued and expenses. A review lists every project to correct before anything is filed. References already used stay as they were (EV-PROP-2025-0031...), every counter moves past the numbers found, our own invoices keep their numbers and are matched to the payment plan, finished projects are closed in the archive of their year. Footage and RAW stay where they are, linked from the project; photos are copied only if asked. Files already in the archive are skipped.
+- The project page shows its extra tabs (Shoot days, Deliverables, Photos and videos, Budget and costs, Contracts) on their own row, so no name is cut.
+
 ## V3.0.3
 Main: old copies left by earlier versions are cleaned up, nothing is lost.
 Install: UPDATE zip (drop it on the window, then Restart now) over V3.0.0 or later.

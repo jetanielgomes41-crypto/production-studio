@@ -3,6 +3,7 @@ Studio and inside the Projects and Archive frame. Run before every release:
     python3 tools/flow_test.py
 Any failed step is printed and the exit code is 1. Runs on a copy of the program with its own empty data folder, and
 a second time on a copy that has an archive of the earlier versions, to check that it moves into the new one."""
+from datetime import date, timedelta
 import json, os, shutil, subprocess, sys, tempfile, time, urllib.request, urllib.error
 from playwright.sync_api import sync_playwright
 
@@ -283,12 +284,104 @@ def cleanup_flow(tmp):
         srv.terminate()
 
 
+def production_flow(tmp):
+    """V3.1: payment plan, shoot days with a crew clash, deliverables, project types, the payment reminder; and old
+    project folders read, reviewed and imported with their own references."""
+    app = copy_app(tmp)
+    json.dump(dict(SETTINGS), open(os.path.join(app, "data", "settings.json"), "w"))
+    old = os.path.join(tmp, "Old projects")
+    P1 = os.path.join(old, "2025-10 Hotel Beau-Rivage brand film")
+    for d in (P1 + "/Docs", P1 + "/Footage", os.path.join(old, "Quinta wine reel")):
+        os.makedirs(d, exist_ok=True)
+    import docx
+    d = docx.Document()
+    for line in ("PROPOSTA - HOTEL BEAU-RIVAGE", "Ref.: EV-PROP-2025-0031", "Cliente: Hotel Beau-Rivage SA", "Total: 12 000,00 CHF", "Condições: 50% na adjudicação e 50% na entrega final."):
+        d.add_paragraph(line)
+    d.save(P1 + "/Docs/EV-PROP-2025-0031 Beau-Rivage.docx")
+    pdf(P1 + "/Docs/agreement.pdf", ["LICENSE AND SERVICE AGREEMENT EV-LSA-2025-0007", "Client UID CHE-123.456.789", "Production days: 18/11/2025 and 11/02/2026",
+                                     "Delivery: 15/03/2026", "Fee: 12 000,00 CHF", "50% upon signature, 50% upon delivery"])
+    pdf(P1 + "/Docs/payment notice.pdf", ["Payment notice EV-INV-2025-0004", "Eiger Visuals", "Hotel Beau-Rivage SA", "Date 20/11/2025", "Total CHF 6000.00"])
+    pdf(P1 + "/Docs/fatura aluguer.pdf", ["Lisbon Camera Rental Lda", "NIF 514123456", "Fatura FT 2025/877", "Data: 17/11/2025", "Total a pagar: 615,00 EUR"])
+    open(P1 + "/Footage/C0001.MP4", "wb").write(b"\0" * 4000)
+    pdf(os.path.join(old, "Quinta wine reel", "Proposta Quinta.pdf"), ["PROPOSTA - QUINTA DA SERRA", "EV-PROP-2026-0049", "Cliente: Quinta da Serra Lda", "Total: 2 500,00 EUR"])
+    srv, base = start(app, PORT + 3)
+    call = caller(base)
+    try:
+        j = {}
+        for _ in range(120):
+            j = call("/api/arc")
+            if j.get("port"):
+                break
+            time.sleep(0.5)
+        A = caller("http://127.0.0.1:%d" % j["port"])
+        st = A("/api/state")
+        p1 = A("/api/properties", {"ref": st["next_ref"], "address": "Brand film", "owner_name": "Hotel SA", "business": "flip", "stage": "confirmado", "price": "8000", "ptype": "simple"})["saved_id"]
+        st = A("/api/state")
+        p2 = A("/api/properties", {"ref": st["next_ref"], "address": "Wine reel", "owner_name": "Quinta", "business": "flip", "stage": "confirmado", "price": "3000"})["saved_id"]
+        d1 = A("/api/properties/%d" % p1)
+        check("a Simple shoot does not ask for a shotlist or a call sheet", {"shotlist", "call_sheet"} <= set(d1["property"]["na"]) and
+              not any(x.get("doc_type") in ("shotlist", "call_sheet") and not x.get("done_at") for x in d1["tasks"]), d1["property"]["na"])
+        A("/api/properties/%d/plan" % p1, {"preset": "50_50"})
+        soon = (date.today() + timedelta(days=3)).isoformat()
+        A("/api/properties/%d/days" % p1, {"day": soon, "location": "Lausanne", "crew": [{"name": "Ana Costa", "role": "Gaffer"}]})
+        A("/api/properties/%d/days" % p1, {"day": "2027-02-11", "location": "Lausanne"})
+        A("/api/properties/%d/days" % p2, {"day": soon, "crew": [{"name": "ana costa"}]})
+        A("/api/properties/%d/deliverables" % p1, {"name": "Hero film", "rounds_used": 3})
+        d1 = A("/api/properties/%d" % p1)
+        check("50/50 gives two lines of half the fee", [(l["value"], l["due_kind"]) for l in d1["plan"]] == [(4000.0, "signing"), (4000.0, "delivery")], d1["plan"])
+        check("two shoot days set the project's shoot dates", d1["property"]["shoot_from"] == soon and d1["property"]["shoot_to"] == "2027-02-11", d1["property"])
+        check("the same person booked on two projects the same day is flagged", bool(d1["days"][0]["clash"]) and d1["days"][0]["clash"][0]["project_id"] == p2, d1["days"])
+        check("a deliverable keeps its revision rounds against the included ones", d1["deliverables"][0]["rounds_used"] == 3 and d1["deliverables"][0]["rounds_incl"] == 2)
+        kinds = [a["kind"] for a in A("/api/state")["alerts"] if a.get("property_id") == p1]
+        check("a shoot day within 7 days is a reminder", "shoot" in kinds, kinds)
+        A("/api/properties/%d/plan" % p2, {"lines": [{"label": "Deposit", "pct": "30", "due_kind": "date", "due": (date.today() - timedelta(days=2)).isoformat()}]})
+        kinds = [a["kind"] for a in A("/api/state")["alerts"] if a.get("property_id") == p2]
+        check("a payment line past its date and not invoiced is a reminder", "payment" in kinds, kinds)
+        # old projects
+        A("/api/oldproj/scan", {"paths": [old]})
+        o = {}
+        for _ in range(120):
+            o = A("/api/oldproj")
+            if o.get("status") != "scanning":
+                break
+            time.sleep(0.5)
+        pr = {x["title"]: x for x in o.get("projects") or []}
+        h = pr.get("Hotel Beau-Rivage brand film") or {}
+        check("a folder of project folders gives one project per folder", sorted(pr) == ["Hotel Beau-Rivage brand film", "Quinta wine reel"], sorted(pr))
+        check("the client, the fee, the currency, the shoot days and the delivery are read",
+              (h.get("client"), h.get("client_tax"), h.get("fee"), h.get("currency"), h.get("shoot_days"), h.get("delivery")) ==
+              ("Hotel Beau-Rivage SA", "CHE-123.456.789", 12000.0, "CHF", ["2025-11-18", "2026-02-11"], "2026-03-15"), h)
+        check("50% at signing and 50% at delivery are read", h.get("terms") == [[50.0, "signing"], [50.0, "delivery"]], h.get("terms"))
+        check("our invoice is income, the rental an expense, the footage is not copied",
+              sorted(i["direction"] for i in h.get("inv_list") or []) == ["expense", "income"] and h.get("footage_n") == 1, h.get("inv_list"))
+        ch = [{k: x[k] for k in ("id", "title", "client", "client_tax", "ref", "proposal_ref", "stage", "ptype", "fee", "currency", "shoot_days", "delivery", "terms")} for x in o["projects"]]
+        A("/api/oldproj/run", {"choices": ch})
+        for _ in range(120):
+            o = A("/api/oldproj")
+            if o.get("status") != "importing":
+                break
+            time.sleep(0.5)
+        check("both old projects are imported", o.get("status") == "done" and all(r["ok"] for r in o.get("results") or []), o.get("results"))
+        props = {p["address"]: p for p in A("/api/state")["properties"]}
+        hp = props.get("Hotel Beau-Rivage brand film") or {}
+        check("the proposal reference is kept and the finished project is closed in its year",
+              hp.get("proposal_ref") == "EV-PROP-2025-0031" and hp.get("state") == "done" and hp.get("archived_year") == "2026", hp)
+        dh = A("/api/properties/%d" % hp["id"]) if hp else {}
+        check("the deposit is matched to our invoice of the old project",
+              [(l["state"], (l["invoice"] or {}).get("number")) for l in dh.get("plan") or []][:1] == [("paid", "EV-INV-2025-0004")], dh.get("plan"))
+        num = json.load(open(os.path.join(app, "data", "settings.json")))["numbering"]
+        check("the counters move past every number found", num["PROP"]["next"] >= 50 and num["INV"]["next"] >= 5 and num["LSA"]["next"] >= 8, {k: v["next"] for k, v in num.items()})
+    finally:
+        srv.terminate()
+
+
 def main():
     tmp = tempfile.mkdtemp(prefix="flow_")
     try:
         new_archive_flows(os.path.join(tmp, "a"))
         migration_flow(os.path.join(tmp, "b"))
         cleanup_flow(os.path.join(tmp, "c"))
+        production_flow(os.path.join(tmp, "d"))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     print("\n%d failed" % len(FAILS) if FAILS else "\nall flows passed")

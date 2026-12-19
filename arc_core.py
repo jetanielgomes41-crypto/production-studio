@@ -13,7 +13,7 @@ import threading
 import time
 import unicodedata
 import zipfile
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 # Production Studio's archive: the same engine as Property Investor, with production projects in place of properties.
 # It lives inside Production Studio: the program folder, the data folder and the archive folder are Production Studio's
@@ -84,6 +84,8 @@ DEFAULT_SETTINGS = {
     "auto_file": True,               # V3: a document the program is sure about is filed at once
     "custom_types": [],
     "company": {},                   # V3.1: the agency's own data, entered once, used by every contract and form
+    "project_types": None,           # V3.1: own types of project (None: Simple shoot, Multi-day production, Monthly retainer)
+    "rounds_included": 2,            # V3.1: revision rounds a deliverable includes unless the agreement says otherwise
     "ref_prefix": "EV",              # letters of the process reference (MM-REVENDA-2026-001); empty: initials of the company name
     "biz_codes": {},                 # V3.2: the word of each kind of process in the reference ({"rent": "ARRENDAMENTO"})
     "report_header": True,           # V4.1: the agency header on the owner report (when the template has none of its own)
@@ -380,6 +382,7 @@ def db(s=None):
     con.create_function("plain", 1, lambda v: plain(v) if v is not None else "", deterministic=True)
     con.create_function("typename", 1, type_names_all, deterministic=True)
     con.executescript(SCHEMA)
+    con.executescript(PROD_SCHEMA)
     cols = [r[1] for r in con.execute("PRAGMA table_info(documents)")]
     if "rel_path2" not in cols:                       # archive made by the first version
         con.execute("ALTER TABLE documents ADD COLUMN rel_path2 TEXT")
@@ -1673,7 +1676,7 @@ STATES = ["open", "done", "withdrawn"]
 
 # Who works on a stage: in a production company always the company itself (the "mediator" of Property Investor does not exist here).
 HANDLERS = ["company", "mediator", "both"]
-INVEST_FIELDS = ("handlers", "client_contact", "shoot_from", "shoot_to", "delivery_date", "currency", "proposal_ref", "budget_total")
+INVEST_FIELDS = ("handlers", "client_contact", "shoot_from", "shoot_to", "delivery_date", "currency", "proposal_ref", "budget_total", "ptype", "footage")
 DEFAULT_HANDLERS = {k: "company" for k in ALL_STAGES}
 # Who handed a document to the company. The checklist says who to ask for what is missing.
 PROVIDERS = ["company", "client", "supplier", "other"]
@@ -2178,6 +2181,8 @@ def save_property(con, p):
             plog(con, old["id"], "property_edited", {"ref": ref, "changes": changes})
         if business != old["business"]:
             add_stage_tasks(con, dict(old, business=business))
+        if "ptype" in vals and vals["ptype"] != (old.get("ptype") or ""):
+            apply_ptype(con, old["id"], vals["ptype"], old.get("ptype") or "")
         moved = prop_folder_name(old) != prop_folder_name(dict(old, **vals)) or business != old["business"]
         return old["id"], (prop_folder_name(old) if moved else None)
     bst = STAGES[base_business(business)]
@@ -2188,6 +2193,8 @@ def save_property(con, p):
     pid = cur.lastrowid
     pr = get_property(con, pid)
     add_stage_tasks(con, pr, done_before=stage)
+    if vals.get("ptype"):
+        apply_ptype(con, pid, vals["ptype"])
     plog(con, pid, "property_created", {"ref": ref, "stage": stage})
     return pid, None
 
@@ -2334,7 +2341,7 @@ def _move_process_folder(s, con, p, new_p):
     cleanup_empty(os.path.dirname(src), library(s))
 
 
-def archive_process(pid, state="done", lang="pt"):
+def archive_process(pid, state="done", lang="pt", year=None):
     """Closes the process: the folder moves to Arquivo/<year>, the final dossier zip is written inside it."""
     s = get_settings()
     if state not in ("done", "withdrawn"):
@@ -2347,7 +2354,7 @@ def archive_process(pid, state="done", lang="pt"):
                 raise ValueError("err_not_found")
             if p.get("archived_year"):
                 raise ValueError("err_archived")
-            year = str(date.today().year)
+            year = str(year or date.today().year)            # V3.1: an imported old project goes to the year it was done
             new_p = dict(p, archived_year=year)
             _move_process_folder(s, con, p, new_p)
             con.execute("UPDATE properties SET state=?, archived_year=?, closed_at=?, updated=? WHERE id=?", (state, year, now(), now(), pid))
@@ -5805,7 +5812,8 @@ def investor_alerts(con, s, today):
     out = []
     for p in list_properties(con, include_closed=False):
         base = {"property_id": p["id"], "ref": p["ref"], "address": p.get("address") or ""}
-        for k, kind in (("shoot_from", "shoot"), ("delivery_date", "delivery")):
+        out += production_alerts(con, p, today)          # V3.1: every shoot day and the payment plan
+        for k, kind in (("delivery_date", "delivery"),):
             if p.get(k):
                 try:
                     left = (date.fromisoformat(p[k]) - today).days
@@ -6516,3 +6524,342 @@ def party_save(key, name, legal="", tax="", apply=True):
             return {"changed": len(mine) if apply else 0, "key": _party_key(tax, name)}
         finally:
             con.close()
+
+
+# ---------------------------------------------------------------- V3.1.0: production planning
+# A project has a payment plan (lines of the fee, each due at signing, on a date or at delivery), shoot days (each
+# with its location, call time and crew), deliverables (with the revision rounds the agreement includes) and a type
+# (which documents it asks for). Everything is in the archive database next to the project.
+
+PROD_SCHEMA = """
+CREATE TABLE IF NOT EXISTS pay_plan(id INTEGER PRIMARY KEY, property_id INTEGER, sort INTEGER, label TEXT, pct TEXT, amount TEXT,
+  due_kind TEXT, due TEXT, doc_id INTEGER, created TEXT);
+CREATE TABLE IF NOT EXISTS shoot_days(id INTEGER PRIMARY KEY, property_id INTEGER, day TEXT, location TEXT, call_time TEXT,
+  note TEXT, crew TEXT DEFAULT '[]', created TEXT);
+CREATE TABLE IF NOT EXISTS deliverables(id INTEGER PRIMARY KEY, property_id INTEGER, sort INTEGER, name TEXT, version TEXT,
+  rounds_used INTEGER DEFAULT 0, rounds_incl INTEGER DEFAULT 2, due TEXT, delivered TEXT, approved TEXT, note TEXT, created TEXT);
+"""
+DUE_KINDS = ("signing", "date", "shoot", "delivery")
+PLAN_PRESETS = {
+    "full": [("Payment", 100, "delivery")],
+    "50_50": [("Deposit", 50, "signing"), ("Balance", 50, "delivery")],
+    "30_40_30": [("Deposit", 30, "signing"), ("Shoot", 40, "shoot"), ("Balance", 30, "delivery")],
+}
+PLAN_LABELS = {"pt": {"Payment": "Pagamento", "Deposit": "Adiantamento", "Balance": "Restante", "Shoot": "Rodagem", "Month": "Mês"},
+               "en": {"Payment": "Payment", "Deposit": "Deposit", "Balance": "Balance", "Shoot": "Shoot", "Month": "Month"},
+               "fr": {"Payment": "Paiement", "Deposit": "Acompte", "Balance": "Solde", "Shoot": "Tournage", "Month": "Mois"}}
+# Documents a type of project does not ask for. A simple shoot needs the agreement, the delivery and the invoice,
+# not a shotlist or a call sheet.
+DEFAULT_PTYPES = [
+    {"key": "simple", "name": {"pt": "Rodagem simples", "en": "Simple shoot"},
+     "off": ["guiao", "shotlist", "call_sheet", "autorizacao_local", "seguro", "reserva_material", "relatorio_producao", "backup_log",
+             "notas_audio", "licenca_musica", "nda", "orcamento_fornecedor"]},
+    {"key": "multi", "name": {"pt": "Produção com vários dias", "en": "Multi-day production"}, "off": []},
+    {"key": "retainer", "name": {"pt": "Avença mensal", "en": "Monthly retainer"},
+     "off": ["guiao", "autorizacao_local", "seguro", "relatorio_producao", "nda", "orcamento_fornecedor", "call_sheet"]},
+]
+
+
+def prod_tables(con):
+    con.executescript(PROD_SCHEMA)
+
+
+def project_types(s=None):
+    s = s or get_settings()
+    own = s.get("project_types")
+    lst = own if isinstance(own, list) and own else DEFAULT_PTYPES
+    out = []
+    for t in lst:
+        if isinstance(t, dict) and t.get("key"):
+            nm = t.get("name")
+            out.append({"key": str(t["key"]), "name": nm if isinstance(nm, dict) else {"pt": str(nm or t["key"]), "en": str(nm or t["key"])},
+                        "off": [k for k in (t.get("off") or []) if k in CHECK_KEYS]})
+    return out
+
+
+def ptype_off(key, s=None):
+    for t in project_types(s):
+        if t["key"] == key:
+            return t["off"]
+    return []
+
+
+def apply_ptype(con, pid, new_key, old_key=None):
+    """The documents a type does not ask for are marked Not applicable on the project (one marked by hand stays), and
+    the starting tasks that only wait for those documents are removed."""
+    s = get_settings()
+    p = get_property(con, pid)
+    if not p:
+        return
+    old_off = set(ptype_off(old_key, s)) if old_key else set()
+    new_off = set(ptype_off(new_key, s))
+    na = [k for k in (p.get("na") or []) if k not in old_off or k in new_off]
+    na += [k for k in new_off if k not in na]
+    con.execute("UPDATE properties SET na=?, ptype=? WHERE id=?", (json.dumps(na), new_key or "", pid))
+    if new_off:
+        q = ",".join("?" * len(new_off))
+        con.execute(f"DELETE FROM tasks WHERE property_id=? AND COALESCE(done_at,'')='' AND doc_type IN ({q})", (pid, *new_off))
+
+
+def _f(v):
+    try:
+        return float(str(v).replace(",", "."))
+    except (TypeError, ValueError):
+        return None
+
+
+def _days(con, pid):
+    out = []
+    for r in rows(con.execute("SELECT * FROM shoot_days WHERE property_id=? ORDER BY day, id", (pid,))):
+        try:
+            r["crew"] = json.loads(r.get("crew") or "[]")
+        except ValueError:
+            r["crew"] = []
+        out.append(r)
+    return out
+
+
+def shoot_days(con, p):
+    """The shoot days of a project. A project from before V3.1 with a shoot period gets its days from it once."""
+    pid = p["id"]
+    days = _days(con, pid)
+    if not days and p.get("shoot_from") and not con.execute("SELECT 1 FROM audit WHERE action='days_seeded' AND doc_id=?", (-pid,)).fetchone():
+        try:
+            a = date.fromisoformat(p["shoot_from"])
+            b = date.fromisoformat(p.get("shoot_to") or p["shoot_from"])
+        except ValueError:
+            a = b = None
+        if a and b and 0 <= (b - a).days <= 30:
+            d = a
+            while d <= b:
+                con.execute("INSERT INTO shoot_days(property_id, day, location, call_time, note, crew, created) VALUES(?,?,?,?,?,?,?)",
+                            (pid, d.isoformat(), p.get("place") or "", "", "", "[]", now()))
+                d += timedelta(days=1)
+        con.execute("INSERT INTO audit(ts, doc_id, action, detail) VALUES(?,?,?,?)", (now(), -pid, "days_seeded", "{}"))
+        con.commit()
+        days = _days(con, pid)
+    return days
+
+
+def _sync_shoot_range(con, pid):
+    """The project's shoot from/to follow its days, so the list, the reminders and the documents keep working."""
+    r = con.execute("SELECT MIN(day), MAX(day) FROM shoot_days WHERE property_id=? AND COALESCE(day,'')<>''", (pid,)).fetchone()
+    con.execute("UPDATE properties SET shoot_from=?, shoot_to=?, updated=? WHERE id=?", (r[0] or "", r[1] or "", now(), pid))
+
+
+def _crew_key(c):
+    return (normalize_tax(c.get("tax") or "", "PT") or {}).get("key") or name_key(c.get("name") or "")
+
+
+def save_shoot_day(pid, d):
+    day = str(d.get("day") or "").strip()
+    if day:
+        try:
+            date.fromisoformat(day)
+        except ValueError:
+            raise ValueError("err_date")
+    crew = []
+    for c in d.get("crew") or []:
+        if isinstance(c, dict) and str(c.get("name") or "").strip():
+            crew.append({"name": str(c["name"]).strip()[:120], "tax": str(c.get("tax") or "").strip()[:40], "role": str(c.get("role") or "").strip()[:60]})
+    vals = (day, str(d.get("location") or "").strip()[:200], str(d.get("call_time") or "").strip()[:20], str(d.get("note") or "").strip()[:1000],
+            json.dumps(crew, ensure_ascii=False))
+    with lock:
+        con = db()
+        try:
+            if d.get("id"):
+                con.execute("UPDATE shoot_days SET day=?, location=?, call_time=?, note=?, crew=? WHERE id=? AND property_id=?", vals + (int(d["id"]), pid))
+                i = int(d["id"])
+            else:
+                i = con.execute("INSERT INTO shoot_days(day, location, call_time, note, crew, property_id, created) VALUES(?,?,?,?,?,?,?)",
+                                vals + (pid, now())).lastrowid
+            _sync_shoot_range(con, pid)
+            plog(con, pid, "shoot_day", {"day": day})
+            con.commit()
+            return i
+        finally:
+            con.close()
+
+
+def delete_shoot_day(pid, did):
+    with lock:
+        con = db()
+        try:
+            con.execute("DELETE FROM shoot_days WHERE id=? AND property_id=?", (did, pid))
+            _sync_shoot_range(con, pid)
+            con.commit()
+        finally:
+            con.close()
+
+
+def booking_conflicts(con, pid=None):
+    """Crew or gear (a supplier) booked on two open projects on the same day: {day_id: [{name, ref, title, project_id}]}."""
+    open_ids = {p["id"]: p for p in list_properties(con, include_closed=False)}
+    by = {}
+    for r in con.execute("SELECT id, property_id, day, crew FROM shoot_days WHERE COALESCE(day,'')<>''"):
+        if r[1] not in open_ids:
+            continue
+        try:
+            crew = json.loads(r[3] or "[]")
+        except ValueError:
+            crew = []
+        for c in crew:
+            k = _crew_key(c)
+            if k:
+                by.setdefault((r[2], k), []).append((r[0], r[1], c.get("name") or ""))
+    out = {}
+    for (day, k), lst in by.items():
+        projects = {x[1] for x in lst}
+        if len(projects) < 2:
+            continue
+        for did, p_id, name in lst:
+            if pid and p_id != pid:
+                continue
+            out.setdefault(did, []).extend({"name": name, "project_id": o, "ref": open_ids[o]["ref"], "title": open_ids[o].get("address") or ""}
+                                           for o in sorted(projects) if o != p_id)
+    return out
+
+
+def plan_lines(con, p, s=None):
+    """The payment plan of a project with the value of each line, its due date and where it stands. An income invoice
+    of the project is matched to the lines in order (a line linked by hand keeps its invoice)."""
+    s = s or get_settings()
+    fee = _f(p.get("price")) or 0
+    lines = rows(con.execute("SELECT * FROM pay_plan WHERE property_id=? ORDER BY sort, id", (p["id"],)))
+    inv = [d for d in property_invoices(con, p["id"]) if d["kind"] == "income" and (d.get("doc_type") or "") != "credit_note"]
+    inv.sort(key=lambda d: (d.get("doc_date") or "", d["id"]))
+    used = {l["doc_id"] for l in lines if l.get("doc_id")}
+    free = [d for d in inv if d["id"] not in used]
+    by_id = {d["id"]: d for d in inv}
+    days = [d["day"] for d in _days(con, p["id"]) if d.get("day")]
+    signed = [d.get("doc_date") for d in property_docs(con, p["id"]) if d.get("doc_type") in ("contrato", "adjudicacao") and d.get("doc_date")]
+    today = date.today().isoformat()
+    out = []
+    for l in lines:
+        v = _f(l.get("amount"))
+        if v is None and _f(l.get("pct")) is not None:
+            v = round(fee * _f(l["pct"]) / 100, 2)
+        d = by_id.get(l["doc_id"]) if l.get("doc_id") else (free.pop(0) if free else None)
+        due = {"date": l.get("due") or "", "signing": min(signed) if signed else "", "shoot": days[0] if days else "",
+               "delivery": p.get("delivery_date") or ""}.get(l.get("due_kind") or "date", l.get("due") or "")
+        st = "paid" if d and int(d.get("paid") or 0) else "invoiced" if d else "late" if due and due < today else "planned"
+        out.append(dict(l, value=v or 0, due_date=due, state=st, invoice={"id": d["id"], "number": d.get("number") or "", "date": d.get("doc_date") or "",
+                                                                             "total": d.get("total") or ""} if d else None))
+    return out
+
+
+def save_plan(pid, lines):
+    clean = []
+    for i, l in enumerate(lines or []):
+        if not isinstance(l, dict):
+            continue
+        kind = l.get("due_kind") if l.get("due_kind") in DUE_KINDS else "date"
+        due = str(l.get("due") or "").strip()
+        if due:
+            try:
+                date.fromisoformat(due)
+            except ValueError:
+                raise ValueError("err_date")
+        pct, amt = str(l.get("pct") or "").strip().replace("%", ""), str(l.get("amount") or "").strip()
+        if amt:
+            amt = _money_field(amt)
+        if pct and _f(pct) is None:
+            raise ValueError("err_total")
+        clean.append((i, str(l.get("label") or "").strip()[:80], pct, amt, kind, due, int(l["doc_id"]) if l.get("doc_id") else None))
+    with lock:
+        con = db()
+        try:
+            con.execute("DELETE FROM pay_plan WHERE property_id=?", (pid,))
+            for c in clean:
+                con.execute("INSERT INTO pay_plan(property_id, sort, label, pct, amount, due_kind, due, doc_id, created) VALUES(?,?,?,?,?,?,?,?,?)",
+                            (pid,) + c + (now(),))
+            plog(con, pid, "pay_plan", {"lines": len(clean)})
+            con.commit()
+        finally:
+            con.close()
+
+
+def preset_plan(preset, lang="en", months=0, start=""):
+    L = PLAN_LABELS.get(lang[:2], PLAN_LABELS["en"])
+    if preset == "monthly":
+        n = max(1, min(36, int(months or 3)))
+        try:
+            d0 = date.fromisoformat(start)
+        except ValueError:
+            d0 = date.today().replace(day=1)
+        out = []
+        for i in range(n):
+            y, m = d0.year + (d0.month - 1 + i) // 12, (d0.month - 1 + i) % 12 + 1
+            out.append({"label": "%s %d" % (L["Month"], i + 1), "pct": str(round(100 / n, 4)).rstrip("0").rstrip("."), "due_kind": "date",
+                        "due": date(y, m, min(d0.day, 28)).isoformat()})
+        return out
+    return [{"label": L[a], "pct": str(b), "due_kind": c} for a, b, c in PLAN_PRESETS.get(preset, [])]
+
+
+def deliverables(con, pid):
+    return rows(con.execute("SELECT * FROM deliverables WHERE property_id=? ORDER BY sort, id", (pid,)))
+
+
+def save_deliverable(pid, d):
+    def dt(k):
+        v = str(d.get(k) or "").strip()
+        if v:
+            date.fromisoformat(v)
+        return v
+    try:
+        vals = (str(d.get("name") or "").strip()[:160], str(d.get("version") or "").strip()[:40], max(0, int(d.get("rounds_used") or 0)),
+                max(0, int(d.get("rounds_incl") if d.get("rounds_incl") not in (None, "") else get_settings().get("rounds_included", 2))),
+                dt("due"), dt("delivered"), dt("approved"), str(d.get("note") or "").strip()[:500])
+    except ValueError:
+        raise ValueError("err_date")
+    if not vals[0]:
+        raise ValueError("err_required")
+    with lock:
+        con = db()
+        try:
+            if d.get("id"):
+                con.execute("UPDATE deliverables SET name=?, version=?, rounds_used=?, rounds_incl=?, due=?, delivered=?, approved=?, note=? "
+                            "WHERE id=? AND property_id=?", vals + (int(d["id"]), pid))
+                i = int(d["id"])
+            else:
+                n = con.execute("SELECT COUNT(*) FROM deliverables WHERE property_id=?", (pid,)).fetchone()[0]
+                i = con.execute("INSERT INTO deliverables(name, version, rounds_used, rounds_incl, due, delivered, approved, note, property_id, sort, created) "
+                                "VALUES(?,?,?,?,?,?,?,?,?,?,?)", vals + (pid, n, now())).lastrowid
+            plog(con, pid, "deliverable", {"name": vals[0]})
+            con.commit()
+            return i
+        finally:
+            con.close()
+
+
+def delete_deliverable(pid, did):
+    with lock:
+        con = db()
+        try:
+            con.execute("DELETE FROM deliverables WHERE id=? AND property_id=?", (did, pid))
+            con.commit()
+        finally:
+            con.close()
+
+
+def production_alerts(con, p, today):
+    """Payment lines due within 7 days or late and not invoiced, shoot days within 7 days, crew booked twice."""
+    out = []
+    base = {"property_id": p["id"], "ref": p["ref"], "address": p.get("address") or ""}
+    for l in plan_lines(con, p):
+        if l["state"] in ("planned", "late") and l["due_date"]:
+            try:
+                left = (date.fromisoformat(l["due_date"]) - today).days
+            except ValueError:
+                continue
+            if left <= 7:
+                out.append(dict(base, kind="payment", task=l.get("label") or "", amount=l["value"], expires=l["due_date"], left=left,
+                                state="expired" if left < 0 else "soon"))
+    for d in _days(con, p["id"]):
+        try:
+            left = (date.fromisoformat(d["day"]) - today).days
+        except (TypeError, ValueError):
+            continue
+        if 0 <= left <= 7:
+            out.append(dict(base, kind="shoot", expires=d["day"], left=left, state="soon", task=d.get("location") or ""))
+    return out
