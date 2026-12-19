@@ -42,6 +42,7 @@ jobs:
           python tools/layout_audit.py --region US --sizes 1366x768,1920x1080
           sh tools/arc_js_check.sh
           python tools/arc_layout_check.py
+          python tools/arc_attr_check.py
           python tools/flow_test.py
   windows:
     needs: [prepare, check]

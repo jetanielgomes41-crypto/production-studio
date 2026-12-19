@@ -21,6 +21,12 @@ from datetime import date, datetime
 APP_DIR = os.environ.get("PS_HOME") or os.path.dirname(os.path.abspath(__file__))
 RES_DIR = os.environ.get("PS_RES") or os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(APP_DIR, "data")
+
+
+def windows_home():
+    """Where Property Investor installs itself. Inside Production Studio this is never used for an install; it
+    answers the program's own folder so nothing that asks for it fails."""
+    return APP_DIR
 USER_FONTS = os.path.join(APP_DIR, "fonts")
 for _d in (APP_DIR, DATA, USER_FONTS):
     os.makedirs(_d, exist_ok=True)

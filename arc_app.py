@@ -3034,7 +3034,9 @@ def install_target():
 
 
 def can_install():
-    return os.name == "nt" and getattr(sys, "frozen", False)
+    """Property Investor installs itself; inside Production Studio the archive never does (Production Studio has
+    its own install and update), so this code never runs there."""
+    return os.name == "nt" and getattr(sys, "frozen", False) and not os.environ.get("PS_HOME")
 
 
 def is_installed():
@@ -3206,11 +3208,35 @@ def ensure_webview2():
     return ok
 
 
+def write_log(*parts):
+    """One line in archive.log in the program's data folder (inside Production Studio its output goes elsewhere,
+    so errors are written here directly)."""
+    line = " ".join(str(x) for x in parts)
+    print(line, flush=True)
+    if os.environ.get("PS_HOME"):
+        try:
+            with open(os.path.join(core.APP_DIR, "archive.log"), "a", encoding="utf-8") as fh:
+                fh.write(time.strftime("%Y-%m-%d %H:%M:%S ") + line + "\n")
+        except OSError:
+            pass
+
+
+@app.errorhandler(Exception)
+def any_error(e):
+    """A failing request answers with its real error (shown on the screen) and the full trace goes to archive.log."""
+    from werkzeug.exceptions import HTTPException
+    if isinstance(e, HTTPException):
+        return e
+    import traceback
+    write_log("Request failed:", request.path, "\n" + traceback.format_exc())
+    return jsonify(error="%s: %s" % (type(e).__name__, e)), 500
+
+
 @app.route("/api/clientlog", methods=["POST"])
 def clientlog_api():
     """Errors from the screen are written to archive.log, so a blank or broken screen can be diagnosed."""
     b = request.get_json(silent=True) or {}
-    print("Screen error:", str(b.get("msg", ""))[:500], str(b.get("where", ""))[:200], flush=True)
+    write_log("Screen error:", str(b.get("msg", ""))[:500], str(b.get("where", ""))[:200])
     return jsonify(ok=True)
 
 

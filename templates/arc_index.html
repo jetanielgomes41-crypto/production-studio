@@ -704,10 +704,13 @@ body.embed .subnav{position:sticky;top:0;z-index:5}
 
 <script>
 // Any error on this screen shows a red bar and is written to archive.log next to the program.
+var FIRST_ERR = "";
 function screenError(msg, where) {
   try {
     var b = document.getElementById("banner");
-    if (b) b.innerHTML = "<span>Display error: " + String(msg).replace(/</g, "&lt;") + ". Details are in archive.log in the program folder.</span>";
+    if (!FIRST_ERR) FIRST_ERR = String(msg);     // the first error is the cause; errors after it are only its effects
+    if (b) b.innerHTML = "<span>Display error: " + FIRST_ERR.replace(/</g, "&lt;") + ". Details are in archive.log in the program's data folder.</span>" +
+      " <button class=\"btn small\" onclick=\"location.reload()\">Try again</button>";
     var x = new XMLHttpRequest(); x.open("POST", "/api/clientlog"); x.setRequestHeader("Content-Type", "application/json");
     x.send(JSON.stringify({msg: String(msg), where: String(where || "") + " | " + navigator.userAgent}));
   } catch (e) {}
@@ -896,6 +899,7 @@ let curView = "board";
 const ARQ = ["queue", "archive", "invoices", "parties", "contracts"];
 let lastArq = "";
 function show(v) {
+  if (!S) return;                    // the data did not load: the red bar says why, nothing to draw yet
   if (qFocus && v !== "queue") qFocusSet(false, true);
   curView = v;
   if (v === "sort" || v === "orph") { openQueue(v === "sort" ? sortPid : "none"); return; }

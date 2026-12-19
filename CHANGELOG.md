@@ -2,6 +2,13 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V3.0.2
+Main: Projects and Archive load on Windows.
+Install: UPDATE zip (drop it on the window, then Restart now) over V3.0.0 or V3.0.1.
+- Fixed: on Windows the archive asked for a part of Property Investor's own installer that is not in Production Studio, so every screen of Projects and Archive stayed empty with "Cannot read properties of null". The archive no longer runs that installer code inside Production Studio.
+- A failing request now shows its real error in the red bar (with Try again), and the full details are written to archive.log in the program's data folder.
+- A new check before every build: every part the archive uses must exist, and the archive's data must load the way it does on Windows.
+
 ## V3.0.1
 Main: Projects and Archive start in the background and say what stopped them.
 Install: UPDATE zip (drop it on the window, then Restart now) over V3.0.0.
