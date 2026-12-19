@@ -80,8 +80,9 @@ if (cards.length && mainR && !document.body.classList.contains("ibfull")) { cons
   for (const h of all("h2,h3")) { const k = (h.innerText || "").trim().toLowerCase(); if (k) heads[k] = (heads[k] || 0) + 1; }
   for (const k in heads) if (heads[k] > 1) out.push("same heading twice on one screen: " + k);
 }
-{ const b = document.querySelector("#ib_bar .ibbulk"), n = +((document.getElementById("ib_nsel") || {}).textContent || 0);
-  if (b && b.offsetParent && n < 2) out.push("Inbox bottom bar repeats the form fields for a single file (supplier, category, project)"); }
+{ const b = document.getElementById("ib_bulk"), n = +((document.getElementById("ib_nsel") || {}).textContent || 0), f = document.getElementById("ib_info");
+  if (b && b.offsetParent && f && f.offsetParent) out.push("Inbox shows the single form and the several-documents panel at once (fields repeated)");
+  if (b && b.offsetParent && n < 2) out.push("Inbox several-documents panel is open for fewer than two files"); }
 for (const el of all("input[type=date]")) out.push("native date box ignores the date format: " + name(el));
 if (!window.__iso_ok) { const walker = document.createTreeWalker(document.querySelector("main") || document.body, NodeFilter.SHOW_TEXT);
   for (let n = walker.nextNode(); n; n = walker.nextNode()) { const m = n.textContent.match(/(^|[^\d-])\d{4}-\d{2}-\d{2}(?!\d)/); if (m && vis(n.parentElement) && !n.parentElement.closest("script,style,option,datalist,.hint2,.pagemsg,.fname")) out.push("date shown as yyyy-mm-dd: " + n.textContent.trim().slice(0, 50)); } }

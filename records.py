@@ -748,7 +748,7 @@ SORTS = ("date", "party", "number", "category", "project", "amount", "paid", "ty
 
 
 def search(q="", typ="", party="", project="", category="", date_from="", date_to="", everyday=False,
-           no_receipt=False, currency="", limit=2000, check="", sort="date", desc=True, ids=None):
+           no_receipt=False, currency="", limit=2000, check="", sort="date", desc=True, ids=None, sent=""):
     """One list for invoices and generated documents. typ: '' (all), income, expense, invoices, documents, or a
     document code (PROP, CLSHT, ...). project: '' (any), 'none' (no project) or a project id."""
     labels = _cfg["labels"]
@@ -764,7 +764,7 @@ def search(q="", typ="", party="", project="", category="", date_from="", date_t
             if typ in ("income", "expense") and r["direction"] != typ:
                 continue
             out.append({"kind": "invoice", "flags": _flags(r, dup), "paid": bool(r.get("paid")), "party_tax": r.get("party_tax", ""),
-                        "atcud": r.get("atcud", ""), "has_payment": bool(r.get("payment_file")), "paid_date": r.get("paid_date", ""), "vat": r.get("vat", ""), "id": r["id"], "direction": r["direction"], "date": r["date"],
+                        "atcud": r.get("atcud", ""), "sent": r.get("sent", ""), "has_payment": bool(r.get("payment_file")), "paid_date": r.get("paid_date", ""), "vat": r.get("vat", ""), "id": r["id"], "direction": r["direction"], "date": r["date"],
                         "type": "Income" if r["direction"] == "income" else "Expense", "party": r["party"],
                         "number": r["number"], "amount": r["amount"], "currency": r["currency"],
                         "category": r.get("category", ""), "project_id": r.get("project_id", ""),
@@ -810,6 +810,8 @@ def search(q="", typ="", party="", project="", category="", date_from="", date_t
             continue
         if no_receipt and not (it["kind"] == "invoice" and it["direction"] == "expense" and not it["has_file"]):
             continue
+        if sent and (it["kind"] != "invoice" or bool(it.get("sent")) != (sent == "sent")):
+            continue
         if words:
             h = _haystack(it["party"], it["number"], it["description"], it["category"], it["project"], it["type"],
                           it["amount"], it["currency"], os.path.basename(it["file"]), it["date"])
@@ -845,9 +847,22 @@ def _export_name(prefix):
     return os.path.join(_cfg["exports"], "%s_%s.zip" % (prefix, datetime.now().strftime("%Y%m%d-%H%M%S")))
 
 
-def style_sheet(ws, header_row=1, money_cols=(), widths=None):
-    """A clean document: no grid, a black header band, a thin line under each row, roomy rows, amounts to the right."""
+COMPANY = ""                    # set by the program from Settings: printed on top of every list
+
+
+def style_sheet(ws, header_row=1, money_cols=(), widths=None, title=None):
+    """A clean document: company and title on top, no grid, a black header band, a thin line under each row, roomy rows, amounts to the right."""
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    if title and header_row == 1:
+        ws.insert_rows(1, 3)
+        header_row = 4
+        ws["A1"] = COMPANY or ""
+        ws["A1"].font = Font(name="Calibri", size=14, bold=True, color="000000")
+        ws["A2"] = title
+        ws["A2"].font = Font(name="Calibri", size=11, bold=True, color="FF0000")
+        ws["A3"] = datetime.now().strftime("%d/%m/%Y")
+        ws["A3"].font = Font(name="Calibri", size=9, color="4D4D4D")
+        ws.row_dimensions[1].height, ws.row_dimensions[2].height = 22, 18
     ws.sheet_view.showGridLines = False
     line = Side(style="thin", color="D9D9D9")
     last = ws.max_row
@@ -891,7 +906,7 @@ def xl_date_format():
     return _XFMT.get(DATE_FMT, "dd/mm/yyyy")
 
 
-def _sheet(wb, title, header, rows):
+def _sheet(wb, title, header, rows, heading=None):
     ws = wb.create_sheet(title)
     ws.append(header)
     datecols = [i for i, h in enumerate(header) if str(h).lower() == "date"]
@@ -907,7 +922,7 @@ def _sheet(wb, title, header, rows):
         for row in range(2, ws.max_row + 1):
             ws.cell(row, i + 1).number_format = xl_date_format()
     money = tuple(i for i, h in enumerate(header, 1) if str(h).lower() in ("amount", "total", "vat"))
-    return style_sheet(ws, 1, money_cols=money)
+    return style_sheet(ws, 1, money_cols=money, title=heading or title)
 
 
 def _wb_bytes(wb):
@@ -957,7 +972,10 @@ LIST_HEAD = ["Date", "Type", "Name", "Tax number", "Number", "ATCUD", "Amount", 
 def list_excel(ids=None, **filters):
     """The invoices on screen (or the ticked ones) as one clean Excel list."""
     from openpyxl import Workbook
-    items = [x for x in search(ids=set(ids) if ids else None, **filters) if x["kind"] == "invoice"]
+    allitems = search(ids=set(ids) if ids else None, **filters)
+    items = [x for x in allitems if x["kind"] == "invoice"]
+    if not items and allitems:
+        return _docs_excel(allitems, filters.get("typ", ""))
     if not items:
         raise RecordError("There is nothing to export.")
     items.sort(key=lambda x: (x["date"], x["party"]))
@@ -976,8 +994,47 @@ def list_excel(ids=None, **filters):
                    "Yes" if x.get("paid") else "No", x["description"]])
     for r in range(2, ws.max_row + 1):
         ws.cell(r, 1).number_format = xl_date_format()
-    style_sheet(ws, 1, money_cols=(7, 8), widths=(12, 10, 32, 14, 18, 18, 12, 10, 9, 24, 24, 7, 36))
+    style_sheet(ws, 1, money_cols=(7, 8), widths=(12, 10, 32, 14, 18, 18, 12, 10, 9, 24, 24, 7, 36), title="Invoices")
     return _wb_bytes(wb), "Invoices_%s.xlsx" % datetime.now().strftime("%Y%m%d-%H%M")
+
+
+def _docs_excel(items, typ=""):
+    """A register of documents (contracts when the type is LSA): number, date, client, project, file."""
+    from openpyxl import Workbook
+    items = sorted(items, key=lambda x: (x["date"], x["number"]))
+    title = "Contracts" if typ == "LSA" else "Documents"
+    wb = Workbook()
+    ws = wb.active
+    ws.title = title
+    ws.append(["Date", "Type", "Number", "Client", "Project", "File"])
+    for x in items:
+        try:
+            d = datetime.strptime(x["date"], "%Y-%m-%d")
+        except ValueError:
+            d = x["date"]
+        ws.append([d, x["type"], x["number"], x["party"], x["project"], x.get("file", "") or x.get("name", "")])
+    for r in range(2, ws.max_row + 1):
+        ws.cell(r, 1).number_format = xl_date_format()
+    style_sheet(ws, 1, money_cols=(), widths=(12, 16, 20, 32, 28, 40), title="Register of contracts" if typ == "LSA" else "Documents")
+    return _wb_bytes(wb), "%s_%s.xlsx" % (title, datetime.now().strftime("%Y%m%d-%H%M"))
+
+
+def mark_sent(ids, on=True):
+    """Remembers which invoices went to the accountant, and when."""
+    ids = set(ids or [])
+    if not ids:
+        return 0
+    recs = list_records()
+    n = 0
+    for r in recs:
+        if r["id"] in ids:
+            if on:
+                r["sent"] = datetime.now().strftime("%Y-%m-%d")
+            else:
+                r.pop("sent", None)
+            n += 1
+    _save("records.json", recs)
+    return n
 
 
 def accountant_zip(ids, reply_fn=None, label=""):
@@ -1013,9 +1070,10 @@ def accountant_zip(ids, reply_fn=None, label=""):
                            r.get("party_tax", ""), r["number"], r.get("atcud", ""), float(r["amount"]), r["currency"], names.get(r["id"], "-")])
             for i in range(2, ws.max_row + 1):
                 ws.cell(i, 1).number_format = xl_date_format()
-            style_sheet(ws, 1, money_cols=(7,), widths=(12, 10, 32, 14, 18, 18, 12, 9, 50))
+            style_sheet(ws, 1, money_cols=(7,), widths=(12, 10, 32, 14, 18, 18, 12, 9, 50), title="Sent to the accountant")
             data, name = _wb_bytes(wb), "List.xlsx"
         z.writestr(name, data)
+    mark_sent(sent)
     return {"path": path, "file": os.path.basename(path), "count": len(sent), "no_file": nofile, "folder": os.path.dirname(path)}
 
 

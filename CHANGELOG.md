@@ -2,6 +2,17 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V2.16.6
+Main: The Archive now follows Property Investor: new Inbox layout, Invoices with totals and accountant tools, Documents and Contracts tabs, one Excel look.
+- Inbox: title "To identify N" with a filter list, Add files, "Same supplier or client" chips and a red "File all ready ones" button. The bottom bar is gone, so nothing is repeated. With 2 or more ticked, a table in the middle and the bulk panel on the right replace the single form.
+- Invoices tab: header with Add, Excel, Zip for the accountant and Accountant's list, filters by year and month, four total cards (Income, Expenses, Left, VAT estimate), sent to the accountant marks (Mark as sent, Only the ticked). Zip with nothing ticked offers all listed invoices.
+- Documents tab: its own title and text, no invoice totals or buttons, Make a document button.
+- Contracts tab (new): the agreements made or filed, Write a contract (clauses come pre-written, only client, project, fee and dates are filled), Register of contracts (Excel).
+- Clients and suppliers: the lists come first, the forms to the right.
+- Excel lists: company name, title and date on top, black header, real dates in your date format.
+- Refresh and Open the folder are small links on the right of the sub tab bar.
+- Inbox: bank transfer receipts read as payments, everyday cost box, undo after discard, drag a box to select.
+
 ## V2.16.5
 Main: Archive sub tabs follow Property Investor (Inbox, Invoices, Documents), a cleaner Inbox top, drag-a-box selection, undo after discard, bank receipts read, own suggestion lists.
 - Archive: sub tabs are now Inbox, Invoices, Documents, New invoice, Clients and suppliers, Categories and check. Invoices and Documents are the same list with the right filter already set.

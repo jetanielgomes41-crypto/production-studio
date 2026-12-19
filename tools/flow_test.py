@@ -104,11 +104,23 @@ def main():
             # --- Archive sub tabs: Invoices and Documents are the same list with a preset
             pg.evaluate("document.querySelectorAll('#gnav button')[2].click()"); pg.wait_for_timeout(500)
             subs = pg.evaluate("[...document.querySelectorAll('#sbar button')].map(b=>b.innerText.replace(/\\d+|\\(|\\)/g,'').trim())")
-            check("Archive sub tabs are Inbox, Invoices, Documents, New invoice, then the lists", subs[:4] == ["Inbox", "Invoices", "Documents", "New invoice"], subs)
+            check("Archive sub tabs are Inbox, Invoices, Documents, Contracts, New invoice, then the lists", subs[:5] == ["Inbox", "Invoices", "Documents", "Contracts", "New invoice"], subs)
             pg.evaluate("[...document.querySelectorAll('#sbar button')].find(b=>b.innerText.trim()==='Documents').click()"); pg.wait_for_timeout(1200)
             check("Documents sub tab shows the documents filter and is highlighted", pg.evaluate("document.getElementById('sr_type').value") == "documents" and pg.evaluate("document.querySelector('#sbar button.on').innerText.trim()") == "Documents", pg.evaluate("[document.getElementById('sr_type').value, document.querySelector('#sbar button.on')?.innerText]"))
             pg.evaluate("[...document.querySelectorAll('#sbar button')].find(b=>b.innerText.trim()==='Invoices').click()"); pg.wait_for_timeout(1200)
             check("Invoices sub tab shows the invoices filter and is highlighted", pg.evaluate("document.getElementById('sr_type').value") == "invoices" and pg.evaluate("document.querySelector('#sbar button.on').innerText.trim()") == "Invoices", pg.evaluate("[document.getElementById('sr_type').value, document.querySelector('#sbar button.on')?.innerText]"))
+            pg.evaluate("[...document.querySelectorAll('#sbar button')].find(b=>b.innerText.trim()==='Contracts').click()"); pg.wait_for_timeout(1200)
+            st = pg.evaluate("[document.getElementById('ar_ttl').textContent, document.getElementById('sr_type').value, document.querySelector('#sbar button.on')?.innerText.trim(), getComputedStyle(document.getElementById('ar_kpi')).display, getComputedStyle(document.getElementById('ar_toggle')).display, document.getElementById('ar_mkdoc').textContent]")
+            check("Contracts sub tab lists agreements, no invoice totals or buttons", st == ["Contracts", "LSA", "Contracts", "none", "none", "Write a contract"], st)
+            pg.evaluate("document.getElementById('ar_mkdoc').click()"); pg.wait_for_timeout(800)
+            check("Write a contract opens the Agreement document", pg.evaluate("document.querySelector('#legacy_nav button.on')?.dataset.type") == "LSA", "")
+            pg.evaluate("document.querySelectorAll('#gnav button')[2].click()"); pg.wait_for_timeout(400)
+            pg.evaluate("[...document.querySelectorAll('#sbar button')].find(b=>b.innerText.trim()==='Documents').click()"); pg.wait_for_timeout(1200)
+            st = pg.evaluate("[document.getElementById('ar_ttl').textContent, getComputedStyle(document.getElementById('ar_kpi')).display, getComputedStyle(document.getElementById('ar_zip')).display]")
+            check("Documents sub tab has its own title and no invoice totals", st == ["Documents", "none", "none"], st)
+            pg.evaluate("[...document.querySelectorAll('#sbar button')].find(b=>b.innerText.trim()==='Invoices').click()"); pg.wait_for_timeout(1200)
+            st = pg.evaluate("[document.getElementById('ar_ttl').textContent, getComputedStyle(document.getElementById('ar_kpi')).display, document.querySelectorAll('#ar_kpi .k').length]")
+            check("Invoices sub tab shows title, four total cards", st == ["Invoices", "grid", 4], st)
             # --- the program's own suggestion list
             nav(2, 0); pg.wait_for_timeout(2500)
             pg.evaluate("[...document.querySelectorAll('#ib_rows .qth')].find(c=>c.innerText.includes('fatura-galp')).click()"); pg.wait_for_timeout(1200)
@@ -138,7 +150,7 @@ def main():
             pg.evaluate("loadInbox(true)"); pg.wait_for_timeout(1500)
             pg.evaluate("INB.multi = true; INB.tick = new Set(INB.files.filter(f=>!f.filed).slice(0,3).map(f=>f.name)); ibDrawRows()"); pg.wait_for_timeout(800)
             check("several ticked documents show one table to edit each", pg.evaluate("(()=>{const m=document.getElementById('ib_multi');return !!(m&&m.offsetParent&&m.querySelectorAll('tr[data-n]').length>=2)})()"), "")
-            check("the single document form is hidden while several are selected", not pg.evaluate("(()=>{const e=document.getElementById('ib_side');return !!(e&&e.offsetParent)})()"), "")
+            check("the single document form is hidden while several are selected", not pg.evaluate("(()=>{const e=document.getElementById('ib_info');return !!(e&&e.offsetParent)})()"), "")
             pg.evaluate("document.querySelector('#ib_multi tr[data-n] input[data-k=party]').focus()")
             pg.keyboard.type("Multi Supplier", delay=10)
             check("typing in the table row stores the supplier", pg.evaluate("Object.values(INB.edit).some(e=>e.party==='Multi Supplier')"), "")
@@ -155,7 +167,7 @@ def main():
             pg.click("#ib_date"); pg.keyboard.press("Control+A"); pg.keyboard.type("12032026", delay=20)
             check("inbox date mask", val("#ib_date") == "12/03/2026", val("#ib_date"))
             pg.evaluate("INB.tick = new Set(); ibDrawRows()"); pg.wait_for_timeout(300)
-            check("inbox bottom bar does not repeat the form for one file", not pg.evaluate("(()=>{const b=document.querySelector('#ib_bar .ibbulk');return !!(b&&b.offsetParent)})()"), pg.evaluate("document.getElementById('ib_nsel').textContent"))
+            check("the several-documents panel is not shown for one file", not pg.evaluate("(()=>{const b=document.getElementById('ib_bulk');return !!(b&&b.offsetParent)})()"), pg.evaluate("document.getElementById('ib_nsel').textContent"))
             check("everyday cost box is in the form", pg.evaluate("(()=>{const e=document.getElementById('ib_every1');return !!(e&&e.offsetParent)})()"), "")
             pg.check("#ib_every1")
             pg.click("#ib_file_one"); pg.wait_for_timeout(2500)
@@ -163,13 +175,25 @@ def main():
             check("filing from the inbox creates the invoice with the typed date", bool(got) and got[0]["date"] == "2026-03-12", got[:1])
             check("everyday cost set in the form is stored", bool(got) and bool(got[0].get("everyday")), got[:1])
             check("the file left the inbox", not os.path.exists(os.path.join(app, "inbox", "fatura-galp.pdf")))
+            # --- accountant status
+            ids0 = [i["id"] for i in call("/api/search?q=Test") if i["kind"] == "invoice"]
+            check("invoices start as not sent to the accountant", len(call("/api/search?q=Test&sent=unsent")) >= 1 and not call("/api/search?q=Test&sent=sent"), "")
+            call("/api/accountant/mark", {"ids": ids0[:1], "sent": True})
+            check("marking an invoice as sent moves it to the sent filter", [i["id"] for i in call("/api/search?q=Test&sent=sent")] == ids0[:1], call("/api/search?q=Test&sent=sent"))
+            check("the sent date is stored", bool(call("/api/search?q=Test&sent=sent")[0].get("sent")), "")
+            call("/api/accountant/mark", {"ids": ids0[:1], "sent": False})
+            check("marking as not sent puts it back", not call("/api/search?q=Test&sent=sent"), "")
+            nav(2, 1); pg.wait_for_timeout(1500)
+            check("the list shows no sent mark on unsent invoices", pg.evaluate("![...document.querySelectorAll('#sr_rows tr')].some(r=>/sent/.test(r.innerText))"), "")
             # --- Excel export keeps real dates
             ids = [i["id"] for i in call("/api/search?q=Test") if i["kind"] == "invoice"]
             r = call("/api/records/excel", {"ids": ids})
             if r.get("path"):
                 from openpyxl import load_workbook
-                c = load_workbook(r["path"]).active.cell(2, 1)
+                ws = load_workbook(r["path"]).active
+                c = ws.cell(5, 1)
                 check("Excel date is a real date in the chosen format", hasattr(c.value, "year") and c.number_format == "dd/mm/yyyy", (c.value, c.number_format))
+                check("Excel has the company and the title on top, then a black header band", ws["A2"].value == "Invoices" and ws.cell(4, 1).value == "Date" and str(ws.cell(4, 1).fill.fgColor.rgb).endswith("000000") and ws.sheet_view.showGridLines is False, (ws["A1"].value, ws["A2"].value, ws.cell(4, 1).value))
             else:
                 check("Excel export works", False, r)
             # --- delete

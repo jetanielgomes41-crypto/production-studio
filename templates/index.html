@@ -102,7 +102,7 @@ body.ibfull #ia_inbox{flex:1;min-height:0;display:flex;flex-direction:column}
 #ib_info .ib_act{position:sticky;bottom:0;background:var(--black);padding:10px 0;border-top:1px solid var(--shadow);z-index:2}
 #ib_info .row{margin-bottom:8px}
 .ibempty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center}
-#ia_inbox.noinbox .ibmain,#ia_inbox.noinbox .ibstrip{display:none}
+#ia_inbox.noinbox .ibmain,#ia_inbox.noinbox .ibhead:nth-of-type(n+2){display:none}
 #ia_inbox.big .qlist{display:none}#ia_inbox.big .ibmain{grid-template-columns:minmax(0,1fr) 460px}
 @media (max-width:1180px){.ibmain{grid-template-columns:210px minmax(0,1fr) 340px}}
 @media (max-width:900px){.ibmain{grid-template-columns:1fr;grid-template-rows:170px minmax(360px,1fr) auto;overflow:auto}}
@@ -111,12 +111,12 @@ body.ibfull #ia_inbox{flex:1;min-height:0;display:flex;flex-direction:column}
 .pick{position:absolute;z-index:80;background:#0a0a0a;border:1px solid var(--red);max-height:240px;overflow-y:auto;box-shadow:0 8px 24px rgba(0,0,0,.7);min-width:160px}
 .pick div{padding:7px 10px;cursor:pointer;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pick div:hover,.pick div.on{background:#2a0000}
 #ib_rows{position:relative;user-select:none}.mq{position:absolute;border:1px solid var(--red);background:rgba(255,0,0,.12);pointer-events:none;z-index:5}
-.ibmulti{grid-column:2 / -1;min-height:0;min-width:0;overflow:auto;border:1px solid #2a2a2a;background:#0a0a0a;padding:10px 12px}
-.ibmulti table{width:100%;border-collapse:collapse}.ibmulti th{text-align:left;font-size:12px;color:var(--glacier);font-weight:600;padding:4px 6px;border-bottom:1px solid #2a2a2a}
+.ibmulti{grid-column:2;min-height:0;min-width:0;overflow:auto;border:1px solid #2a2a2a;background:#0a0a0a;padding:10px 12px}
+.ibmulti table{width:100%;border-collapse:collapse}.ibmulti th{white-space:nowrap;text-align:left;font-size:12px;color:var(--glacier);font-weight:600;padding:4px 6px;border-bottom:1px solid #2a2a2a}
 .ibmulti td{padding:5px 6px;border-bottom:1px solid #1a1a1a;vertical-align:middle}.ibmulti td input:not([type=checkbox]){width:100%;padding:6px 8px;font-size:13px}
 .ibmulti img{width:54px;height:72px;object-fit:cover;background:#fff;cursor:zoom-in;display:block}.ibmulti .okc{color:#3fbf6f;font-size:12px}.ibmulti .badc{color:var(--red);font-size:12px}
 .ibmulti .mh{display:flex;align-items:center;gap:10px;margin-bottom:8px}.ibmulti td.dt{min-width:118px}.ibmulti td.am{min-width:92px}
-#ia_inbox.multi #ib_pvw,#ia_inbox.multi #ib_side{display:none}
+#ia_inbox.multi #ib_pvw{display:none}#ia_inbox.multi #ib_info,#ia_inbox.multi .ib_fvbar{display:none}#ia_inbox.multi #ib_side{visibility:visible}#ib_bulk{display:none}#ia_inbox.multi #ib_bulk{display:block}.ibhead{display:flex;align-items:center;gap:12px;padding:8px 18px 0;flex-wrap:wrap}.ibhead h2{font-size:22px}.ibhead h2::before,.ibhead h2::after{display:none!important;content:none!important}
 .ibbulk{display:none;align-items:center;gap:8px;flex-wrap:wrap;order:-1;flex-basis:100%}.ibfile.bulk .ibbulk{display:flex}
 #ib_refresh,#ib_folder{display:none}
 .kinds button{padding:6px 9px;font-size:12px}#ib_info .row{margin-bottom:8px}#ib_info input,#ib_info select{padding:6px 8px}
@@ -173,7 +173,7 @@ header{gap:14px;padding:10px 28px}
 .steps button:last-child{border-right:0}.steps button b{display:block;font-size:20px;color:#fff;margin-bottom:2px}
 .steps button.on{background:#1a0000;box-shadow:inset 0 -3px 0 var(--red)}.steps button.red b{color:var(--red)}
 .ftool .frow{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap}.ftool .frow>input,.ftool .frow>select{width:auto;min-width:150px}
-.ftool label{margin-bottom:2px}#ax_det summary{padding:2px 0}#ax_det[open] summary{margin-bottom:10px}
+#sbar button.lnk{text-decoration:underline;font-weight:400;font-size:13px;color:var(--glacier)}#sbar button.lnk:hover{color:#fff}.ftool label{margin-bottom:2px}.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:12px}.kpis .k{border:1px solid #2a2a2a;background:#0a0a0a;padding:12px 14px}.kpis .k span{display:block;font-size:12px;color:var(--glacier);text-transform:uppercase;letter-spacing:.04em}.kpis .k b{display:block;font-size:22px;margin-top:6px}.kpis .k i{display:block;font-style:normal;font-size:12px;color:var(--glacier);margin-top:2px}@media (max-width:900px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}#ax_det summary{padding:2px 0}#ax_det[open] summary{margin-bottom:10px}
 .cl_tbl{table-layout:fixed;width:100%}.cl_tbl th{white-space:nowrap}.cl_tbl th:nth-child(2){width:30%}.cl_tbl th:nth-child(3){width:20%}.cl_tbl th:last-child{width:150px}
 .cl_tbl td{vertical-align:middle;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sp_tbl{table-layout:fixed;width:100%}.sp_tbl th:nth-child(2){width:22%}.sp_tbl th:nth-child(3){width:11%}.sp_tbl th:nth-child(4){width:24%}.sp_tbl th:nth-child(5){width:11%}.sp_tbl td{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -253,16 +253,27 @@ header{gap:14px;padding:10px 28px}
 <section id="tab-inbox" class="tab">
  <div class="subnav" style="display:flex;gap:8px;margin-bottom:16px"><button class="ghost on" id="ia_b_inbox" data-t>Inbox</button><button class="ghost" id="ia_b_arch" data-t>Archive</button><button class="ghost" id="ia_b_cats" data-t>Categories and check</button><button class="ghost" id="ia_b_imp" data-t>Import from Invoice Archive</button></div>
  <div id="ia_inbox">
- <div class="ibtop"><button class="btn" id="ib_add" data-t>Add files</button><input type="file" id="ib_pick" multiple accept=".pdf,.jpg,.jpeg,.png,.heic,.webp,.tif,.tiff" style="display:none">
-  <span class="hint" style="margin:0"><span data-t>Drop files anywhere on this window.</span> <span id="ib_read"></span></span><span class="msg" id="ib_msg"></span><span id="ib_undo_box"></span><span class="grow"></span>
-  <button class="ghost" id="ib_dropfiled" style="display:none" data-t>Discard the ones already filed</button><button class="ghost" id="ib_refresh" data-t>Refresh</button><button class="ghost" id="ib_folder" data-t>Open inbox folder</button></div>
- <div class="ibstrip"><div class="steps" id="ib_steps"></div><div class="chips" id="ib_groups"></div></div>
+ <div class="ibhead"><h2 style="margin:0"><span data-t>To identify</span> <span id="ib_tcount"></span></h2><select id="ib_filter" style="width:auto"></select>
+  <span class="hint" style="margin:0;flex:1;min-width:200px"><span data-t>Click opens the document, double click enlarges it. Tick the boxes or drag over them to handle several at once.</span> <span id="ib_read"></span></span>
+  <span class="msg" id="ib_msg"></span><span id="ib_undo_box"></span><button class="ghost" id="ib_refresh" data-t>Refresh</button><button class="ghost" id="ib_folder" data-t>Open inbox folder</button></div>
+ <div class="ibhead"><button class="ghost" id="ib_add" data-t>Add files</button><input type="file" id="ib_pick" multiple accept=".pdf,.jpg,.jpeg,.png,.heic,.webp,.tif,.tiff" style="display:none"><button class="ghost" id="ib_dropfiled" style="display:none" data-t>Discard the ones already filed</button></div>
+ <div class="ibhead"><span class="hint" style="margin:0" data-t>Same supplier or client:</span><div class="chips" id="ib_groups" style="margin:0"></div><span class="grow"></span><button class="btn" id="ib_fileready" data-t>File all ready ones</button></div>
  <div class="ibmain" id="ib_main">
   <div class="qlist" id="ib_left"><div class="qlhead"><label class="chk" style="margin:0"><input type="checkbox" id="ib_all" style="width:auto"><span data-t>Select all</span></label><span class="hint" id="ib_ntxt" style="margin:0"></span></div><div class="qlitems" id="ib_rows"></div></div>
   <div class="qpv" id="ib_pvw"></div>
   <div class="ibmulti" id="ib_multi" style="display:none"></div>
   <div id="ib_side">
    <div class="ib_fvbar"><span class="hint" id="ib_prev_name" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:0"></span><span class="hint" id="ib_pos" style="margin:0"></span><button class="ghost" id="ib_prevf" data-t>Previous</button><button class="ghost" id="ib_nextf" data-t>Next</button><button class="ghost" id="ib_big" data-t>Enlarge</button></div>
+   <div id="ib_bulk"><h3 style="margin:0 0 10px"><b id="ib_nsel">0</b> <span data-t>documents selected</span></h3>
+    <p class="hint" style="margin-top:0" data-t>Change each one in the table. What you fill in here is applied to all of them.</p>
+    <div class="row"><div><label data-t>Supplier or client</label><input id="ib_bparty" list="dl_all" autocomplete="off"></div></div>
+    <div class="row c2"><div><label data-t>Category for expenses</label><input id="ib_cat" list="dl_cats" autocomplete="off"></div><div><label data-t>Project (optional)</label><select id="ib_project"></select></div></div>
+    <div class="row c2"><div><label data-t>Paid or received</label><select id="ib_bpaid"><option value="" data-t>Keep as it is</option><option value="1" data-t>Paid</option><option value="0" data-t>Not paid</option></select></div><div></div></div>
+    <div class="row"><label class="chk"><input type="checkbox" id="ib_every"><span data-t>Everyday cost (not part of a production)</span></label></div>
+    <div class="actions ib_act"><button class="btn" id="ib_file_many" data-t>File the selected</button><button class="ghost" id="ib_bapply" data-t>Apply without filing</button><button class="ghost" id="ib_discard_many" data-t>Discard selected</button><button class="ghost" id="ib_none" data-t>Select none</button></div>
+    <div class="msg" id="ib_bmsg"></div><div class="msg" id="ib_msg2"></div>
+    <span id="ib_nready" style="display:none"></span><span id="ib_ntot" style="display:none"></span>
+   </div>
    <div id="ib_info">
     <div id="ib_kindrow"><label data-t>What is this document?</label><div class="kinds" id="ib_kinds"></div></div>
     <div id="ib_form">
@@ -295,20 +306,19 @@ header{gap:14px;padding:10px 28px}
   </div>
  </div>
  <div class="ibempty" id="ib_empty" style="display:none"><h2 style="justify-content:center" data-t>Nothing to identify.</h2><p class="hint" data-t>Drop files anywhere on the window. What the program can read is filled in; the rest shows here.</p></div>
- <div class="ibfile" id="ib_bar" style="display:none">
-  <span class="ibr"><b id="ib_nready">0</b> / <span id="ib_ntot">0</span> <span data-t>ready</span></span>
-  <span class="ibbulk"><b id="ib_nsel">0</b> <span data-t>files selected</span><input id="ib_bparty" list="dl_all" autocomplete="off" data-ph="Client or supplier (type to search)"><input id="ib_cat" list="dl_cats" autocomplete="off" data-ph="Category for expenses"><select id="ib_project"></select><select id="ib_bpaid"><option value="" data-t>Keep as it is</option><option value="1" data-t>Paid</option><option value="0" data-t>Not paid</option></select><label class="chk"><input type="checkbox" id="ib_every"><span data-t>Everyday cost (not part of a production)</span></label><button class="ghost" id="ib_bapply" data-t>Apply without filing</button><button class="ghost" id="ib_none" data-t>Select none</button></span>
-  <span class="grow"></span><span class="msg" id="ib_bmsg"></span><span class="msg" id="ib_msg2"></span>
-  <button class="ghost" id="ib_discard_many" data-t>Discard selected</button><button class="btn" id="ib_file_many" data-t>File the selected</button><button class="ghost" id="ib_fileready" data-t>File all ready</button>
- </div>
  </div>
  <div id="ia_arch" style="display:none">
  <div class="card ftool">
-  <div class="frow"><input id="sr_q" data-ph="client, number, amount, project" style="flex:2;min-width:220px"><select id="sr_type"></select><select id="sr_project"></select><select id="sr_cat"></select>
-   <button class="ghost" id="sr_more" data-t>More filters</button><button class="ghost" id="sr_reset" data-t>Clear filters</button><span class="msg" id="sr_count"></span><span style="flex:1"></span><button class="btn" id="ar_toggle" data-t>Add an invoice or expense</button></div>
+  <div class="frow"><h2 style="margin:0"><span id="ar_ttl" data-t>Invoices</span> <span id="sr_count" style="color:var(--glacier);font-weight:400"></span></h2><span style="flex:1"></span>
+   <button class="btn" id="ar_mkdoc" style="display:none" data-t>Make a document</button><button class="btn" id="ar_toggle" data-t>Add an invoice or expense</button><button class="ghost" id="ar_excel" data-t>Excel</button><button class="ghost" id="ar_zip" data-t>Zip for the accountant</button><button class="ghost" id="ar_alist" data-t>Accountant's list</button></div>
+  <p class="hint" id="ar_hint" style="margin:6px 0 10px"></p>
+  <div class="frow"><select id="sr_year" style="width:auto"></select><select id="sr_month" style="width:auto"></select><select id="sr_type"></select><select id="sr_project"></select><select id="sr_cat"></select>
+   <input id="sr_q" data-ph="client, number, amount, project" style="flex:2;min-width:200px"><button class="ghost" id="sr_more" data-t>More filters</button><button class="ghost" id="sr_reset" data-t>Clear filters</button></div>
   <div class="frow" id="sr_extra" style="display:none;margin-top:10px"><div><label data-t>Client or supplier</label><input id="sr_party"></div><div><label data-t>Currency</label><input id="sr_cur" list="cur_list" maxlength="3" style="text-transform:uppercase;width:90px"></div>
    <div><label data-t>From</label><input type="date" id="sr_from"></div><div><label data-t>To</label><input type="date" id="sr_to"></div>
-   <label class="chk"><input type="checkbox" id="sr_every"><span data-t>Everyday only</span></label><label class="chk"><input type="checkbox" id="sr_norec"><span data-t>No receipt</span></label><button class="ghost" id="ar_folder" data-t>Show archive folder</button></div>
+   <label class="chk"><input type="checkbox" id="sr_every"><span data-t>Everyday only</span></label><label class="chk"><input type="checkbox" id="sr_norec"><span data-t>No receipt</span></label><select id="sr_sent" style="width:auto"><option value="" data-t>Accountant: any</option><option value="unsent" data-t>Not sent to the accountant</option><option value="sent" data-t>Sent to the accountant</option></select><button class="ghost" id="ar_folder" data-t>Show archive folder</button></div>
+  <div class="frow ar_strip" id="ar_strip" style="margin-top:10px"><span class="hint" style="margin:0;flex:1" data-t>Tick the invoices the accountant asked for. The ticks stay while you search for others.</span><button class="ghost" id="ar_msent" data-t>Mark as sent</button><button class="ghost" id="ar_munsent" data-t>Mark as not sent</button><label class="chk"><input type="checkbox" id="ar_only"><span data-t>Only the ticked</span></label><span class="msg" id="ar_xmsg"></span><button class="ghost" id="ar_xopen" style="display:none" data-t>Show exports folder</button></div>
+  <div class="kpis" id="ar_kpi"></div>
  </div>
  <div class="card" id="ar_card" style="display:none;max-width:780px"><h2 id="ar_h" data-t>Add an invoice or expense</h2>
     <input type="hidden" id="ar_id">
@@ -333,15 +343,8 @@ header{gap:14px;padding:10px 28px}
     <div class="actions"><button class="btn" id="al_read" data-t>Read the list</button><button class="ghost" id="al_close" data-t>Close the list</button><span class="msg" id="al_msg"></span></div>
     <div id="al_res"></div>
    </div><div class="arsplit" id="ar_split"><div style="min-width:0"><div class="card" id="ar_list"><div class="chips" id="ar_chips"></div>
-    <div class="actions" style="margin-bottom:10px"><button class="ghost" id="ar_excel" data-t>Excel</button><button class="ghost" id="ar_zip" data-t>Zip for the accountant</button><button class="ghost" id="ar_alist" data-t>Accountant's list</button><label class="chk"><input type="checkbox" id="ar_only"><span data-t>Only the ticked</span></label><span class="msg" id="ar_xmsg"></span><button class="ghost" id="ar_xopen" style="display:none" data-t>Show exports folder</button></div>
     <div style="overflow-x:auto"><table class="tidy"><thead><tr><th><input type="checkbox" id="sr_all" style="width:auto"></th><th class="sortable" data-s="date" data-t>Date</th><th class="sortable" data-s="type" data-t>Type</th><th class="sortable" data-s="party" data-t>Name</th><th class="sortable" data-s="number" data-t>Number</th><th class="r sortable" data-s="amount" data-t>Amount</th><th class="paid sortable" data-s="paid" data-t>Paid</th><th class="sortable" data-s="project" data-t>Project</th><th></th></tr></thead><tbody id="sr_rows"></tbody></table></div>
     <div class="actions" style="margin-top:10px"><button class="ghost" id="ar_more" style="display:none" data-t>Show more</button></div></div></div><div class="arpv" id="ar_pv"><div class="arpvh"><b id="ar_pvt"></b><span class="actions" id="ar_pva"></span></div><div class="qpv" id="ar_pvw"></div><div class="arinfo" id="ar_info"></div></div></div>
- <details class="card" id="ax_det"><summary style="cursor:pointer;font-weight:700" data-t>Export for the accounting firm</summary>
-    <p class="hint" data-t>Only invoices: income and expenses, in folders by month, with an Excel list.</p>
-    <div class="row" style="grid-template-columns:1fr 1fr 1fr"><div><label data-t>From</label><input type="date" id="ax_from"></div><div><label data-t>To</label><input type="date" id="ax_to"></div><div><label data-t>Include</label><select id="ax_dir"><option value="both" data-t>Both</option><option value="income" data-t>Income</option><option value="expense" data-t>Expenses</option></select></div></div>
-    <div class="actions"><button class="btn" id="ax_go" data-t>Create accountant zip</button><button class="ghost" id="ax_open" style="display:none" data-t>Show exports folder</button></div>
-    <div class="msg" id="ax_msg"></div>
-   </details>
  <div class="arfs" id="ar_fs"><div class="arfst"><b id="ar_fst" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></b><button class="ghost" id="ar_fsp">Previous</button><button class="ghost" id="ar_fsn">Next</button><button class="btn" id="ar_fsx">Close</button></div><div class="qpv" id="ar_fsw"></div></div>
  <div class="mdl" id="pa_mdl"><div class="box" id="pa_box"></div></div>
  <datalist id="dl_cats"></datalist><datalist id="dl_all"></datalist><datalist id="dl_clients"></datalist><datalist id="dl_suppliers"></datalist><datalist id="dl_rn"></datalist>
@@ -588,7 +591,22 @@ header{gap:14px;padding:10px 28px}
  </div>
  </div>
  <div id="st_clients" style="display:none">
- <div class="grid" style="grid-template-columns:minmax(420px,520px) 1fr">
+ <div class="grid" style="grid-template-columns:1fr minmax(380px,480px)">
+  <div><div class="card"><h2 data-t>Saved clients</h2><table class="cl_tbl"><thead><tr><th data-t>Name</th><th data-t>Registration number</th><th data-t>Town</th><th></th></tr></thead><tbody id="c_list"></tbody></table></div><div class="card"><h2 data-t>Suppliers</h2>
+     <div class="actions"><input id="pa_q" data-ph="Search by name or tax number" style="width:260px"><span class="msg" id="pa_count"></span></div>
+     <div style="overflow-x:auto"><table class="sp_tbl"><thead><tr><th data-t>Name</th><th data-t>Tax number</th><th data-t>Country</th><th data-t>Usual category</th><th class="r" data-t>Invoices</th></tr></thead><tbody id="pa_rows"></tbody></table></div>
+    </div><div class="card"><h2 data-t>Rename or merge a client or supplier</h2>
+    <p class="hint" data-t>If the new name already exists, the two become one and the files move to its folder.</p>
+    <div class="row c2"><div><label data-t>Kind</label><select id="rn_kind"><option value="client" data-t>Client</option><option value="supplier" data-t>Supplier</option></select></div><div></div></div>
+    <div class="row c2"><div><label data-t>Current name</label><input id="rn_old" list="dl_rn"></div><div><label data-t>New name</label><input id="rn_new"></div></div>
+    <div class="actions"><button class="ghost" id="rn_go" data-t>Rename</button><span class="msg" id="rn_msg"></span></div>
+   </div><div class="card" id="pi_card"><h2 data-t>Bring in clients and suppliers from another program</h2>
+     <p class="hint" data-t>Drop a file here, for example the archive.db of your Invoice Archive program (folder _archive), or an Excel, CSV, JSON or Word list. It is read and converted, you check the list, and only then it is saved in this program. The file you drop is not kept and your original is never changed or deleted.</p>
+     <div id="pi_drop" data-owndrop="1" style="border:2px dashed var(--shadow);padding:22px;text-align:center;cursor:pointer"><span data-t>Drop the file here or click to choose it</span><input type="file" id="pi_file" multiple style="display:none"></div>
+     <div class="msg" id="pi_msg"></div>
+     <div id="pi_plan"></div>
+     <div class="actions" id="pi_go_row" style="display:none"><button class="btn" id="pi_go" data-t>Save the ticked entries</button><button class="ghost" id="pi_all" data-t>Tick all new</button><button class="ghost" id="pi_cancel" data-t>Cancel</button></div>
+    </div></div>
   <div><div class="card"><h2 id="cl_title" data-t>New client</h2>
     <input type="hidden" id="c_id">
     <div class="row"><div><label data-t>Company name</label><input id="c_name"></div></div>
@@ -605,21 +623,6 @@ header{gap:14px;padding:10px 28px}
      <div class="row"><div><label data-t>Email</label><input id="pa_email"></div></div>
      <div class="actions"><button class="btn" id="pa_save" data-t>Save</button><button class="ghost" id="pa_new" data-t>New supplier</button><button class="ghost" id="pa_all" data-t>See all of this one</button><span class="msg" id="pa_msg"></span></div>
      <p class="hint" data-t>The name and tax number fill in invoices by themselves.</p>
-    </div></div>
-  <div><div class="card"><h2 data-t>Saved clients</h2><table class="cl_tbl"><thead><tr><th data-t>Name</th><th data-t>Registration number</th><th data-t>Town</th><th></th></tr></thead><tbody id="c_list"></tbody></table></div><div class="card"><h2 data-t>Suppliers</h2>
-     <div class="actions"><input id="pa_q" data-ph="Search by name or tax number" style="width:260px"><span class="msg" id="pa_count"></span></div>
-     <div style="overflow-x:auto"><table class="sp_tbl"><thead><tr><th data-t>Name</th><th data-t>Tax number</th><th data-t>Country</th><th data-t>Usual category</th><th class="r" data-t>Invoices</th></tr></thead><tbody id="pa_rows"></tbody></table></div>
-    </div><div class="card"><h2 data-t>Rename or merge a client or supplier</h2>
-    <p class="hint" data-t>If the new name already exists, the two become one and the files move to its folder.</p>
-    <div class="row c2"><div><label data-t>Kind</label><select id="rn_kind"><option value="client" data-t>Client</option><option value="supplier" data-t>Supplier</option></select></div><div></div></div>
-    <div class="row c2"><div><label data-t>Current name</label><input id="rn_old" list="dl_rn"></div><div><label data-t>New name</label><input id="rn_new"></div></div>
-    <div class="actions"><button class="ghost" id="rn_go" data-t>Rename</button><span class="msg" id="rn_msg"></span></div>
-   </div><div class="card" id="pi_card"><h2 data-t>Bring in clients and suppliers from another program</h2>
-     <p class="hint" data-t>Drop a file here, for example the archive.db of your Invoice Archive program (folder _archive), or an Excel, CSV, JSON or Word list. It is read and converted, you check the list, and only then it is saved in this program. The file you drop is not kept and your original is never changed or deleted.</p>
-     <div id="pi_drop" data-owndrop="1" style="border:2px dashed var(--shadow);padding:22px;text-align:center;cursor:pointer"><span data-t>Drop the file here or click to choose it</span><input type="file" id="pi_file" multiple style="display:none"></div>
-     <div class="msg" id="pi_msg"></div>
-     <div id="pi_plan"></div>
-     <div class="actions" id="pi_go_row" style="display:none"><button class="btn" id="pi_go" data-t>Save the ticked entries</button><button class="ghost" id="pi_all" data-t>Tick all new</button><button class="ghost" id="pi_cancel" data-t>Cancel</button></div>
     </div></div>
  </div>
  </div>
@@ -1747,6 +1750,7 @@ $("ar_dir").onchange = arDir; $("ar_clear").onclick = () => { $("ar_date").value
 $("ar_project").onchange = () => { if ($("ar_project").value) $("ar_every").checked = false; };
 $("ar_every").onchange = () => { if ($("ar_every").checked) $("ar_project").value = ""; };
 function arShow(on) { $("ar_card").style.display = on ? "" : "none"; if (on) $("ar_card").scrollIntoView({block: "nearest", behavior: "smooth"}); }
+$("ar_mkdoc").onclick = () => goTo($("sr_type").value === "LSA" ? {tab: "doc", type: "LSA"} : GROUPS[1].subs[0][1]);
 $("ar_toggle").onclick = () => arShow($("ar_card").style.display === "none");
 async function editRecord(id) {
   document.querySelector('nav button[data-tab="inbox"]').click(); iaView("arch"); await loadMeta();
@@ -2003,10 +2007,12 @@ function ibCatFill() {}
 function ibState(f) { const v = ibVals(f); return f.filed ? "filed" : !f.suggest ? "wait" : ibDone(v) ? "ready" : "check"; }
 function ibSteps() {
   const c = {wait: 0, check: 0, ready: 0, filed: 0}; INB.files.forEach(f => c[ibState(f)]++);
-  const defs = [["all", "All", INB.files.length], ["wait", "Waiting to read", c.wait], ["check", "To check", c.check, c.check ? "red" : ""], ["ready", "Ready", c.ready], ["filed", "Already filed", c.filed]];
-  $("ib_steps").innerHTML = ""; $("ib_steps").style.display = INB.files.length ? "" : "none";
-  defs.forEach(([k, label, n, cls]) => { const b = el("button", (INB.step === k || (!INB.step && k === "all") ? "on " : "") + (cls || "")); b.innerHTML = '<b>' + n + '</b>' + esc(tr(label)); b.onclick = () => { INB.step = k === "all" ? "" : k; ibDrawRows(); }; $("ib_steps").appendChild(b); });
+  const defs = [["all", "All", INB.files.length], ["wait", "Waiting to read", c.wait], ["check", "To check", c.check], ["ready", "Ready", c.ready], ["filed", "Already filed", c.filed]];
+  const sel = $("ib_filter"), cur = INB.step || "all";
+  sel.innerHTML = defs.map(([k, label, n]) => '<option value="' + k + '"' + (k === cur ? " selected" : "") + '>' + esc(tr(label)) + " (" + n + ")</option>").join("");
+  $("ib_tcount").textContent = INB.files.filter(f => !f.filed).length || "";
 }
+$("ib_filter").onchange = () => { INB.step = $("ib_filter").value === "all" ? "" : $("ib_filter").value; ibDrawRows(); };
 function ibLabel(f, v) {
   const k = kindOf(v), kn = tr(KIND_NAMES[k]);
   if (!f.suggest) return [tr("Reading..."), ""];
@@ -2059,7 +2065,7 @@ function ibGroups() {
   });
   const nf = INB.files.filter(f => f.filed).length, nr = INB.files.filter(f => ibVals(f).kind === "invoice" && ibDone(ibVals(f)) && !f.filed).length;
   $("ib_dropfiled").style.display = nf ? "" : "none"; $("ib_dropfiled").textContent = tr("Discard the ones already filed") + " (" + nf + ")";
-  $("ib_fileready").disabled = !nr; $("ib_fileready").textContent = tr("File all ready") + (nr ? " (" + nr + ")" : "");
+  $("ib_fileready").style.display = nr ? "" : "none"; $("ib_fileready").textContent = tr("File all ready ones") + " (" + nr + ")";
 }
 function ibFillForm(f, v, soft) {
   const act = document.activeElement, put = (id, val) => { const e = $(id); if (e && e !== act) e.value = val; };
@@ -2289,7 +2295,7 @@ function ibMulti() {
   const key = names.join("|"); if (key === IBMK) { ibMultiStatus(); return; } IBMK = key;
   const box = $("ib_multi"); box.innerHTML = "";
   const head = el("div", "mh"); head.innerHTML = "<b>" + names.length + " " + esc(tr("documents together")) + "</b><span class='hint' style='margin:0'>" + esc(tr("Change each one here. The fields in the bar below are applied to all of them.")) + "</span>"; box.appendChild(head);
-  const t = el("table"); t.innerHTML = "<tr><th></th><th>" + esc(tr("Supplier")) + "</th><th>" + esc(tr("Invoice number")) + "</th><th>" + esc(tr("Date")) + "</th><th>" + esc(tr("Amount")) + "</th><th style=\"white-space:nowrap\">" + esc(tr("Paid")) + "</th><th></th><th></th></tr>"; box.appendChild(t);
+  const t = el("table"); t.innerHTML = "<tr><th></th><th>" + esc(tr("Supplier")) + "</th><th>" + esc(tr("Number")) + "</th><th>" + esc(tr("Date")) + "</th><th>" + esc(tr("Amount")) + "</th><th style=\"white-space:nowrap\">" + esc(tr("Paid")) + "</th><th></th><th></th></tr>"; box.appendChild(t);
   names.forEach(n => { const f = INB.files.find(x => x.name === n), v = ibVals(f), tr_ = el("tr"); tr_.dataset.n = n;
     const mk = (k, cls, type) => { const td = el("td", cls || ""), i = el("input"); if (type) i.type = type; if (k === "party") i.setAttribute("list", "dl_suppliers"); i.autocomplete = "off"; i.value = v[k] || ""; i.dataset.k = k;
       i.addEventListener("input", () => { (INB.edit[n] = INB.edit[n] || {})[k] = i.value; INB.auto.add(n); ibDraftSave(); ibMultiStatus(); ibCardUpdate(f); ibBarCounts(); }); td.appendChild(i); return td; };
@@ -2309,7 +2315,7 @@ function ibMultiStatus() {
 }
 function ibBar() {
   const n = INB.tick.size, tot = INB.files.length;
-  $("ib_bar").style.display = tot ? "" : "none"; $("ib_bar").classList.toggle("bulk", n > 1); $("ib_nsel").textContent = n; $("ib_ntot").textContent = tot;
+  $("ib_nsel").textContent = n; $("ib_ntot").textContent = tot;
   $("ib_nready").textContent = INB.files.filter(f => !f.filed && ibDone(ibVals(f))).length; $("ib_all").checked = n > 0 && n === tot;
   ibMulti();
   $("ib_file_many").disabled = !n; $("ib_discard_many").disabled = !n; $("ib_file_many").textContent = tr("File the selected") + (n ? " (" + n + ")" : "");
@@ -2378,16 +2384,43 @@ setInterval(() => { if (!document.hidden && $("tab-inbox").classList.contains("o
 let srTimer = null;
 const AR = {items: [], sort: "date", desc: true, check: "", shown: 200, list: null, counts: {}};
 const CHECK_NAMES = [["", "All"], ["no_amount", "No amount"], ["no_tax", "No tax number"], ["no_number", "No number"], ["no_file", "No file"], ["unpaid", "Not paid"], ["repeated", "Repeated"], ["unassigned", "No project"]];
+function srRange() {
+  const y = $("sr_year").value, m = $("sr_month").value; let from = $("sr_from").value, to = $("sr_to").value;
+  if (!from && !to && y) { const mm = m ? String(m).padStart(2, "0") : ""; from = y + "-" + (mm || "01") + "-01"; const last = mm ? new Date(+y, +m, 0).getDate() : 31; to = y + "-" + (mm || "12") + "-" + String(last).padStart(2, "0"); }
+  else if (!from && !to && m) { /* a month alone: every year */ }
+  return [from, to];
+}
+function srYears() {
+  const now = new Date().getFullYear(), ys = new Set(); for (let y = now + 1; y >= now - 8; y--) ys.add(String(y)); AR.items.forEach(i => i.date && ys.add(i.date.slice(0, 4)));
+  const cur = $("sr_year").value; $("sr_year").innerHTML = '<option value="">' + esc(tr("All years")) + '</option>' + [...ys].sort().reverse().map(y => '<option value="' + y + '">' + y + '</option>').join(""); $("sr_year").value = cur;
+  if (!$("sr_month").options.length) { const lang = (settings && settings.ui_lang) || "en"; $("sr_month").innerHTML = '<option value="">' + esc(tr("All months")) + '</option>' + [...Array(12).keys()].map(k => '<option value="' + (k + 1) + '">' + new Date(2000, k, 1).toLocaleString(lang, {month: "long"}) + '</option>').join(""); }
+}
+function arKpi(items) {
+  const g = {}; items.filter(i => i.kind === "invoice").forEach(i => { const c = g[i.currency] = g[i.currency] || {inc: 0, exp: 0, vi: 0, ve: 0}, a = +i.amount || 0, v = +i.vat || 0; if (i.direction === "income") { c.inc += a; c.vi += v; } else { c.exp += a; c.ve += v; } });
+  const cs = Object.keys(g), line = f => cs.length ? cs.map(c => esc(c) + " " + fm(f(g[c]))).join("<br>") : "0.00";
+  const card = (l, v, n) => '<div class="k"><span>' + esc(tr(l)) + '</span><b>' + v + '</b>' + (n ? '<i>' + esc(tr(n)) + '</i>' : "") + '</div>';
+  $("ar_kpi").innerHTML = card("Income", line(c => c.inc)) + card("Expenses", line(c => c.exp)) + card("Left", line(c => c.inc - c.exp)) + card("VAT to pay (estimate)", line(c => c.vi - c.ve), "From the VAT filled in on each invoice");
+}
 function srParams() {
+  const [rf, rt] = srRange();
   return {q: $("sr_q").value, type: $("sr_type").value, party: $("sr_party").value, project: $("sr_project").value, category: $("sr_cat").value,
-    currency: $("sr_cur").value, from: $("sr_from").value, to: $("sr_to").value, everyday: $("sr_every").checked ? "1" : "", no_receipt: $("sr_norec").checked ? "1" : ""};
+    currency: $("sr_cur").value, from: rf, to: rt, everyday: $("sr_every").checked ? "1" : "", no_receipt: $("sr_norec").checked ? "1" : "", sent: $("sr_sent").value};
+}
+function arDocMode() { return !["", "income", "expense", "invoices"].includes($("sr_type").value); }
+function arMode() {
+  const d = arDocMode(), c = $("sr_type").value === "LSA"; $("ar_ttl").textContent = tr(c ? "Contracts" : d ? "Documents" : "Invoices");
+  ["ar_toggle", "ar_zip", "ar_alist", "ar_strip", "ar_kpi", "ar_chips"].forEach(k => $(k).style.display = d ? "none" : "");
+  $("ar_excel").style.display = c || !d ? "" : "none"; $("ar_excel").textContent = tr(c ? "Register of contracts (Excel)" : "Excel");
+  $("ar_mkdoc").style.display = d ? "" : "none"; $("ar_mkdoc").textContent = tr(c ? "Write a contract" : "Make a document");
+  $("ar_hint").textContent = c ? tr("Service and license agreements made here or filed from outside. A contract written for a client comes with the clauses already written, so only the client, project, fee and dates are filled in.") : tr(d ? "Every document made here or filed from outside: proposals, call sheets, releases, contracts and uploaded files. Link each one to a project." : "Every filed invoice, expense and income. Search, check what is missing, tick what the accountant asked for and send it in a zip. Each one can be linked to a project.");
+  $("sr_sent").style.display = d ? "none" : "";
 }
 function runSearch(keepShown) {
   const p = new URLSearchParams(Object.assign(srParams(), {check: AR.check, sort: AR.sort, desc: AR.desc ? "1" : "0"}));
   if (!keepShown) AR.shown = 200;
   return Promise.all([J("/api/search?" + p.toString()), J("/api/check-counts")]).then(([items, counts]) => {
     AR.items = items; AR.counts = counts; const keep = new Set([...BT].filter(id => items.some(i => i.id === id))); BT.clear(); keep.forEach(id => BT.add(id));
-    btDraw(); arChips(); arDraw();
+    btDraw(); arChips(); arDraw(); arMode();
   });
 }
 function arChips() {
@@ -2402,12 +2435,12 @@ const FLAG_NAMES = {no_amount: "No amount", no_tax: "No tax number", no_number: 
 function arDraw() {
   let items = AR.items; if ($("ar_only").checked) items = items.filter(i => BT.has(i.id));
   const tbody = $("sr_rows"); tbody.innerHTML = items.length ? "" : '<tr><td colspan="9" class="hint">' + esc(tr(AR.check ? "Nothing to check here." : "Nothing found.")) + '</td></tr>';
-  $("sr_count").textContent = items.length + " " + tr("found");
+  $("sr_count").textContent = items.length; arKpi(items); srYears();
   items.slice(0, AR.shown).forEach(it => {
     const r = el("tr"), exp = it.kind === "invoice" && it.direction === "expense", inv = it.kind === "invoice";
     const type = inv ? tr(it.type) : (it.kind === "file" ? tr("Uploaded file") : tr(it.type));
     const fl = inv ? (it.flags || []).filter(f => f !== "unpaid" && f !== "unassigned" && f !== "no_file") : [];
-    const badges = (it.everyday ? ' <span class="badge off">' + esc(tr("everyday")) + '</span>' : "") + (exp && !it.has_file ? ' <span class="badge">' + esc(tr("no receipt")) + '</span>' : "");
+    const badges = (it.everyday ? ' <span class="badge off">' + esc(tr("everyday")) + '</span>' : "") + (exp && !it.has_file ? ' <span class="badge">' + esc(tr("no receipt")) + '</span>' : "") + (inv ? (it.sent ? ' <span class="badge off" title="' + esc(tr("Sent to the accountant")) + '">' + esc(tr("sent")) + ' ' + esc(fmtD(it.sent)) + '</span>' : "") : "");
     r.innerHTML = '<td></td><td>' + esc(fmtD(it.date)) + '</td><td>' + esc(type) + badges + '</td><td></td><td>' + esc(it.number) + (fl.length ? ' <span class="badge" title="' + esc(fl.map(f => tr(FLAG_NAMES[f])).join(", ")) + '">!</span>' : "") + '</td><td class="r">' + esc(amt(it.amount, it.currency)) + '</td><td class="paid"></td><td></td><td></td>';
     const c = r.children;
     if (inv) { const cb = el("input"); cb.type = "checkbox"; cb.style.width = "auto"; cb.checked = BT.has(it.id); cb.dataset.id = it.id; cb.onchange = () => { cb.checked ? BT.add(it.id) : BT.delete(it.id); btDraw(); }; c[0].appendChild(cb); }
@@ -2431,9 +2464,9 @@ function arDraw() {
 $("ar_more").onclick = () => { AR.shown += 200; arDraw(); };
 $("ar_only").onchange = arDraw;
 ["sr_q", "sr_party", "sr_cur"].forEach(k => $(k).oninput = () => { clearTimeout(srTimer); srTimer = setTimeout(() => runSearch(), 250); });
-["sr_type", "sr_project", "sr_cat", "sr_from", "sr_to", "sr_every", "sr_norec"].forEach(k => $(k).onchange = () => runSearch());
+["sr_year", "sr_month", "sr_type", "sr_project", "sr_cat", "sr_from", "sr_to", "sr_every", "sr_norec", "sr_sent"].forEach(k => $(k).onchange = () => runSearch());
 $("sr_more").onclick = () => { $("sr_extra").style.display = $("sr_extra").style.display === "none" ? "flex" : "none"; };
-$("sr_reset").onclick = () => { ["sr_q", "sr_type", "sr_party", "sr_project", "sr_cat", "sr_cur", "sr_from", "sr_to"].forEach(k => $(k).value = ""); $("sr_every").checked = $("sr_norec").checked = false; AR.check = ""; runSearch(); };
+$("sr_reset").onclick = () => { ["sr_q", "sr_year", "sr_month", "sr_type", "sr_party", "sr_project", "sr_cat", "sr_cur", "sr_from", "sr_to"].forEach(k => $(k).value = ""); $("sr_every").checked = $("sr_norec").checked = false; $("sr_sent").value = ""; AR.check = ""; runSearch(); };
 $("ar_folder").onclick = () => openFile(null, "archive");
 $("ar_date").value = iso(new Date());
 
@@ -2441,13 +2474,13 @@ $("ar_date").value = iso(new Date());
 const GROUPS = [
   {id: "projects", label: "Projects", subs: [], go: {tab: "projects"}},
   {id: "docs", label: "Documents", subs: [["Proposal", {tab: "doc", type: "PROP"}], ["Call sheet", {tab: "doc", type: "CLSHT"}], ["Shotlist", {tab: "doc", type: "SHTLST"}], ["Report", {tab: "doc", type: "PRPT"}], ["Release", {tab: "doc", type: "RLS"}], ["Agreement", {tab: "doc", type: "LSA"}], ["Audio", {tab: "doc", type: "AUD"}]]},
-  {id: "money", label: "Archive", badge: true, subs: [["Inbox", {tab: "inbox", view: "inbox"}, true], ["Invoices", {tab: "inbox", view: "arch", preset: "invoices"}], ["Documents", {tab: "inbox", view: "arch", preset: "documents"}], ["New invoice", {tab: "new"}], ["Clients and suppliers", {tab: "settings", view: "clients"}], ["Categories and check", {tab: "inbox", view: "cats"}], ["Import from Invoice Archive", {tab: "inbox", view: "imp"}]]},
+  {id: "money", label: "Archive", badge: true, subs: [["Inbox", {tab: "inbox", view: "inbox"}, true], ["Invoices", {tab: "inbox", view: "arch", preset: "invoices"}], ["Documents", {tab: "inbox", view: "arch", preset: "documents"}], ["Contracts", {tab: "inbox", view: "arch", preset: "contracts"}], ["New invoice", {tab: "new"}], ["Clients and suppliers", {tab: "settings", view: "clients"}], ["Categories and check", {tab: "inbox", view: "cats"}], ["Import from Invoice Archive", {tab: "inbox", view: "imp"}]]},
   {id: "taxes", label: "Taxes", subs: [], go: {tab: "taxes"}},
   {id: "settings", label: "Settings", subs: [["Settings", {tab: "settings", view: "main"}], ["Price list", {tab: "settings", view: "price"}], ["Storage", {tab: "settings", view: "storage"}], ["Help", {tab: "settings", view: "help"}]]}
 ];
 function legacyFor(g) { return document.querySelector('#legacy_nav button[data-tab="' + g.tab + '"]' + (g.type ? '[data-type="' + g.type + '"]' : '')); }
 function goTo(g) { const b = legacyFor(g); if (!b) return; if (g.view) b.dataset.view = g.view; else delete b.dataset.view; b.click();
-  if (g.preset) setTimeout(() => { if ($("sr_type").value !== g.preset) { $("sr_type").value = g.preset; AR.check = ""; runSearch(); } syncNav(); }, 80); }
+  if (g.preset) setTimeout(() => { const pv = g.preset === "contracts" ? "LSA" : g.preset; if ($("sr_type").value !== pv) { $("sr_type").value = pv; AR.check = ""; runSearch(); } syncNav(); }, 80); }
 function curState() {
   const on = document.querySelector("#legacy_nav button.on"); if (!on) return {};
   const t = on.dataset.tab; let view = "";
@@ -2456,7 +2489,7 @@ function curState() {
   return {tab: t, type: on.dataset.type || "", view};
 }
 function inGroup(g, st) { return g.subs.length ? g.subs.some(x => subOn(x, st)) : g.go.tab === st.tab; }
-const presetOf = v => (v === "documents" || v === "files" || (v && !["income", "expense", "invoices"].includes(v))) ? "documents" : "invoices";
+const presetOf = v => v === "LSA" ? "contracts" : (v === "documents" || v === "files" || (v && !["income", "expense", "invoices"].includes(v))) ? "documents" : "invoices";
 function subOn(x, st) { if (x[1].preset) return st.tab === "inbox" && st.view === "arch" && presetOf($("sr_type").value) === x[1].preset; return x[1].tab === st.tab && (!x[1].type || x[1].type === st.type) && (!x[1].view || x[1].view === st.view); }
 function syncNav() {
   const st = curState(), setup = getComputedStyle(document.querySelector('#legacy_nav button[data-tab="setup"]')).display !== "none", badge = $("ib_badge").textContent;
@@ -2473,8 +2506,8 @@ function syncNav() {
   active.subs.forEach(x => { const b = el("button", subOn(x, st) ? "on" : ""); b.innerHTML = esc(tr(x[0])) + (x[2] && badge ? '<span class="bdg">' + esc(badge) + '</span>' : ""); b.onclick = () => goTo(x[1]); bar.appendChild(b); });
   if (active.id === "money") {
     bar.appendChild(el("span", "sp"));
-    const r = el("button"); r.textContent = tr("Refresh"); r.onclick = () => { st.view === "arch" ? runSearch() : loadInbox(false, true); }; bar.appendChild(r);
-    const o = el("button"); o.textContent = tr(st.view === "inbox" ? "Open inbox folder" : "Open the folder"); o.onclick = () => J("/api/open", {dir: st.view === "inbox" ? "inbox" : "archive"}); bar.appendChild(o);
+    const r = el("button", "lnk"); r.textContent = tr("Refresh"); r.onclick = () => { st.view === "arch" ? runSearch() : loadInbox(false, true); }; bar.appendChild(r);
+    const o = el("button", "lnk"); o.textContent = tr(st.view === "inbox" ? "Open inbox folder" : "Open the folder"); o.onclick = () => J("/api/open", {dir: st.view === "inbox" ? "inbox" : "archive"}); bar.appendChild(o);
   }
 }
 document.querySelectorAll("#legacy_nav button").forEach(b => b.addEventListener("click", () => setTimeout(syncNav, 0)));
@@ -2485,16 +2518,20 @@ syncNav(); $("sr_type").addEventListener("change", syncNav);
 // --- V2.8.0: Excel, accountant zip and list, everything of one client or supplier
 $("ar_excel").onclick = async () => {
   $("ar_xmsg").className = "msg"; $("ar_xmsg").textContent = tr("Creating...");
-  const f = srParams(), body = {filters: {q: f.q, type: f.type, party: f.party, project: f.project, category: f.category, currency: f.currency, from: f.from, to: f.to, everyday: !!f.everyday, no_receipt: !!f.no_receipt, check: AR.check}};
+  const f = srParams(), body = {filters: {q: f.q, type: f.type, party: f.party, project: f.project, category: f.category, currency: f.currency, from: f.from, to: f.to, everyday: !!f.everyday, no_receipt: !!f.no_receipt, sent: f.sent, check: AR.check}};
   if (BT.size) body.ids = [...BT];
   const r = await J("/api/records/excel", body); if (r.error) { $("ar_xmsg").className = "msg err"; $("ar_xmsg").textContent = r.error; return; }
   $("ar_xmsg").textContent = tr("Created: ") + r.file; $("ar_xopen").style.display = ""; $("ar_xopen").onclick = () => openFile(null, "exports");
 };
+const arMark = on => async () => { if (!BT.size) { $("ar_xmsg").className = "msg err"; $("ar_xmsg").textContent = tr("Tick the invoices first."); return; }
+  await J("/api/accountant/mark", {ids: [...BT], sent: on}); $("ar_xmsg").className = "msg"; $("ar_xmsg").textContent = BT.size + " " + tr(on ? "marked as sent" : "marked as not sent"); runSearch(true); };
+$("ar_msent").onclick = arMark(true); $("ar_munsent").onclick = arMark(false);
 $("ar_zip").onclick = async () => {
-  if (!BT.size) { $("ar_xmsg").className = "msg err"; $("ar_xmsg").textContent = tr("Tick the invoices first."); return; }
+  let ids = [...BT];
+  if (!ids.length) { ids = AR.items.filter(i => i.kind === "invoice").map(i => i.id); if (!ids.length || !confirm(tr("Nothing is ticked. Send all the invoices in the list?") + " (" + ids.length + ")")) return; }
   $("ar_xmsg").className = "msg"; $("ar_xmsg").textContent = tr("Creating...");
-  const r = await J("/api/accountant/zip", {ids: [...BT], token: AR.list ? AR.list.token : ""}); if (r.error) { $("ar_xmsg").className = "msg err"; $("ar_xmsg").textContent = r.error; return; }
-  $("ar_xmsg").textContent = tr("Created: ") + r.file + "  |  " + r.count + " " + tr("files") + (r.no_file.length ? "  |  " + r.no_file.length + " " + tr("without a file") : ""); $("ar_xopen").style.display = ""; $("ar_xopen").onclick = () => openFile(null, "exports");
+  const r = await J("/api/accountant/zip", {ids, token: AR.list ? AR.list.token : ""}); if (r.error) { $("ar_xmsg").className = "msg err"; $("ar_xmsg").textContent = r.error; return; }
+  runSearch(true); $("ar_xmsg").textContent = tr("Created: ") + r.file + "  |  " + r.count + " " + tr("files") + (r.no_file.length ? "  |  " + r.no_file.length + " " + tr("without a file") : ""); $("ar_xopen").style.display = ""; $("ar_xopen").onclick = () => openFile(null, "exports");
 };
 $("ar_alist").onclick = () => { $("al_card").style.display = $("al_card").style.display === "none" ? "" : "none"; };
 function alClose() { if (AR.list) { AR.list.found.forEach(f => BT.delete(f.doc.id)); } AR.list = null; $("al_res").innerHTML = ""; $("al_file").value = ""; $("al_text").value = ""; $("al_msg").textContent = ""; $("al_card").style.display = "none"; btDraw(); arDraw(); }
@@ -2537,14 +2574,6 @@ $("pa_mdl").onclick = e => { if (e.target === $("pa_mdl")) $("pa_mdl").style.dis
 document.addEventListener("keydown", e => { if (e.key === "Escape" && $("pa_mdl").style.display === "flex") $("pa_mdl").style.display = "none"; });
 
 // --- exports and rename
-$("ax_from").value = iso(new Date()).slice(0, 4) + "-01-01"; $("ax_to").value = iso(new Date());
-$("ax_go").onclick = async () => {
-  $("ax_msg").className = "msg"; $("ax_msg").textContent = tr("Creating...");
-  const r = await J("/api/export/accounting", {from: $("ax_from").value, to: $("ax_to").value, direction: $("ax_dir").value});
-  if (r.error) { $("ax_msg").className = "msg err"; $("ax_msg").textContent = r.error; return; }
-  $("ax_msg").textContent = tr("Created: ") + r.file + "  |  " + r.count + " " + tr("invoices") + (r.problems.length ? "  |  " + r.problems.length + " " + tr("invoice(s) have no file or the file changed. See the Check sheet in the Excel list.") : "");
-  $("ax_open").style.display = "inline-block"; $("ax_open").onclick = () => openFile(null, "exports");
-};
 $("rn_go").onclick = async () => {
   if (!$("rn_old").value.trim() || !$("rn_new").value.trim()) { $("rn_msg").className = "msg err"; $("rn_msg").textContent = tr("Enter both names."); return; }
   const r = await J("/api/party/rename", {kind: $("rn_kind").value, old: $("rn_old").value.trim(), new: $("rn_new").value.trim()});

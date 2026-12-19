@@ -30,7 +30,7 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "2.16.5"
+VERSION = "2.16.6"
 try:
     from build_info import BUILD
 except ImportError:
@@ -357,6 +357,7 @@ def get_settings():
     saved = load("settings.json", {})
     s.update(saved)
     records.DATE_FMT = s.get("date_format") or "DD/MM/YYYY"
+    records.COMPANY = s.get("company_legal", "")
     num = json.loads(json.dumps(DEFAULT_NUMBERING))
     for code, v in (saved.get("numbering") or {}).items():
         if code in num:
@@ -1784,6 +1785,15 @@ def inbox_file_many():
     return jsonify(done=done, failed=failed, files=files, pending=pending)
 
 
+@app.route("/api/accountant/mark", methods=["POST"])
+def accountant_mark():
+    """Mark invoices as sent (or not) to the accountant by hand."""
+    d = jbody()
+    with lock:
+        n = records.mark_sent(d.get("ids") or [], bool(d.get("sent", True)))
+    return jsonify(ok=True, count=n)
+
+
 @app.route("/api/inbox/discard", methods=["POST"])
 def inbox_discard():
     d = jbody()
@@ -2137,7 +2147,7 @@ def search_api():
     a = request.args
     return jsonify(records.search(q=a.get("q", ""), typ=a.get("type", ""), party=a.get("party", ""), project=a.get("project", ""),
                                   category=a.get("category", ""), date_from=a.get("from", ""), date_to=a.get("to", ""),
-                                  everyday=a.get("everyday") == "1", no_receipt=a.get("no_receipt") == "1",
+                                  everyday=a.get("everyday") == "1", no_receipt=a.get("no_receipt") == "1", sent=a.get("sent", ""),
                                   currency=a.get("currency", ""), check=a.get("check", ""), sort=a.get("sort", "date"),
                                   desc=a.get("desc", "1") != "0"))
 
@@ -2163,7 +2173,7 @@ def records_excel_api():
         data, name = records.list_excel(ids=d.get("ids") or None, q=f.get("q", ""), typ=f.get("type", ""), party=f.get("party", ""),
                                         project=f.get("project", ""), category=f.get("category", ""), date_from=f.get("from", ""), date_to=f.get("to", ""),
                                         everyday=bool(f.get("everyday")), no_receipt=bool(f.get("no_receipt")), currency=f.get("currency", ""),
-                                        check=f.get("check", ""))
+                                        check=f.get("check", ""), sent=f.get("sent", ""))
         return jsonify(file=name, path=_write_export(data, name), folder=EXPORTS)
     except records.RecordError as e:
         return _fail(e)
