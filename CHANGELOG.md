@@ -2,6 +2,11 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V3.2.2
+Main: one red for every button, badge and active tab in the whole program.
+
+- The program had several reds (#FF0000, a crimson in the shell, salmon tones in alerts) and the bright red looked pink on screen next to the dark hover. All action reds are now one deeper red (#DC0000) with a darker hover (#B00000), in Settings, Taxes, Archive, Documents and the Calendar. Alert text and dots use a matching red instead of salmon.
+
 ## V3.2.1
 Main: the calendar is now dynamic. Click any day to add something, right-click for more, link it to a project or leave it alone.
 
