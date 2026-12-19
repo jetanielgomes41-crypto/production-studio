@@ -186,7 +186,17 @@ def link_document(number, pid):
 
 
 # ---------------------------------------------------------------- records
+# V3.0.0: the invoices live in the archive (arc_core). Production Studio sets this to read them there, so the Taxes
+# tab (VAT worksheet, deadlines) keeps working on the new archive.
+LIST_HOOK = None
+
+
 def list_records():
+    if LIST_HOOK:
+        try:
+            return LIST_HOOK()
+        except Exception as e:
+            print("archive invoices not readable, using the old list:", repr(e), flush=True)
     return _load("records.json", [])
 
 

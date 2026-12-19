@@ -62,7 +62,7 @@ jobs:
       - name: Stamp the build
         run: python tools/stamp.py
       - name: Build
-        run: python -m PyInstaller --noconfirm --onefile --noconsole --name ProductionStudio --icon icon.ico --version-file version_info.txt --add-data "templates;templates" --add-data "static;static" --add-data "languages;languages" --collect-all pypdfium2 --collect-all pypdfium2_raw --collect-all rapidocr_onnxruntime --collect-all onnxruntime --hidden-import cv2 --collect-all pillow_heif --hidden-import xlrd --collect-all zxingcpp --collect-all pypdf --hidden-import readers --collect-all qrbill --collect-all segno --collect-all svglib --collect-all reportlab --collect-all certifi --collect-all docx --collect-all openpyxl --collect-all webview --hidden-import truststore --hidden-import studio --hidden-import build_info app.py
+        run: python -m PyInstaller --noconfirm --onefile --noconsole --name ProductionStudio --icon icon.ico --version-file version_info.txt --add-data "templates;templates" --add-data "static;static" --add-data "languages;languages" --collect-all pypdfium2 --collect-all pypdfium2_raw --collect-all rapidocr_onnxruntime --collect-all onnxruntime --hidden-import cv2 --collect-all pillow_heif --hidden-import xlrd --collect-all zxingcpp --collect-all pypdf --hidden-import readers --collect-all qrbill --collect-all segno --collect-all svglib --collect-all reportlab --collect-all certifi --collect-all docx --collect-all openpyxl --collect-all webview --hidden-import truststore --hidden-import studio --hidden-import arc_app --hidden-import arc_core --hidden-import arc_readers --hidden-import arc_lookup --hidden-import arc_contracts --hidden-import arc_agreements --hidden-import build_info app.py
       - name: Build the installer
         continue-on-error: true
         run: |
@@ -103,7 +103,7 @@ jobs:
       - name: Stamp the build
         run: python tools/stamp.py
       - name: Build
-        run: python -m PyInstaller --noconfirm --onedir --windowed --name ProductionStudio --add-data "templates:templates" --add-data "static:static" --add-data "languages:languages" --collect-all pypdfium2 --collect-all pypdfium2_raw --collect-all rapidocr_onnxruntime --collect-all onnxruntime --hidden-import cv2 --collect-all pillow_heif --hidden-import xlrd --collect-all zxingcpp --collect-all pypdf --hidden-import readers --collect-all qrbill --collect-all segno --collect-all svglib --collect-all reportlab --collect-all certifi --collect-all docx --collect-all openpyxl --collect-all webview --hidden-import truststore --hidden-import studio --hidden-import build_info app.py
+        run: python -m PyInstaller --noconfirm --onedir --windowed --name ProductionStudio --add-data "templates:templates" --add-data "static:static" --add-data "languages:languages" --collect-all pypdfium2 --collect-all pypdfium2_raw --collect-all rapidocr_onnxruntime --collect-all onnxruntime --hidden-import cv2 --collect-all pillow_heif --hidden-import xlrd --collect-all zxingcpp --collect-all pypdf --hidden-import readers --collect-all qrbill --collect-all segno --collect-all svglib --collect-all reportlab --collect-all certifi --collect-all docx --collect-all openpyxl --collect-all webview --hidden-import truststore --hidden-import studio --hidden-import arc_app --hidden-import arc_core --hidden-import arc_readers --hidden-import arc_lookup --hidden-import arc_contracts --hidden-import arc_agreements --hidden-import build_info app.py
       - name: Zip one folder with the app inside
         run: |
           mkdir "ProductionStudio-V${VER}-Mac"
@@ -125,9 +125,10 @@ jobs:
           python3 tools/stamp.py
           mkdir -p pkg
           cp studio.py clauses_i18n.py docs_schema.py pricelist.py invoice_pdf.py docs_build.py records.py readers.py BUILD.txt pkg/
+          cp arc_readers.py arc_lookup.py arc_core.py arc_contracts.py arc_agreements.py arc_app.py pkg/
           cp -r templates pkg/
           mkdir -p pkg/templates/languages && cp languages/*.json pkg/templates/languages/
-          mkdir -p pkg/static && cp -r static/manual pkg/static/
+          mkdir -p pkg/static && cp -r static/manual pkg/static/ && cp static/arc_i18n.js pkg/static/ && cp -r static/fonts pkg/static/
           VER=$(grep -E '^VERSION = ' studio.py | sed -E 's/VERSION = "(.*)"/\1/')
           echo "V${VER}" > pkg/VERSION.txt
           (cd pkg && zip -qr "../ProductionStudio-V${VER}-UPDATE.zip" .)

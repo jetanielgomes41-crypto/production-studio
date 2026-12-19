@@ -52,7 +52,8 @@ def load_updates():
     loaded = []
     if not update_allowed():
         return loaded
-    for name in ("clauses_i18n", "docs_schema", "pricelist", "invoice_pdf", "docs_build", "records", "readers"):
+    for name in ("clauses_i18n", "docs_schema", "pricelist", "invoice_pdf", "docs_build", "records", "readers",
+                 "arc_readers", "arc_lookup", "arc_core", "arc_contracts", "arc_agreements", "arc_app"):
         f = os.path.join(UPDATE_DIR, name + ".py")
         if not os.path.exists(f):
             continue
@@ -142,7 +143,8 @@ def version_api():
 # ---------------------------------------------------------------- installing an update zip from inside the program
 
 WINDOW = {"w": None}
-UPDATE_FILES = ("studio.py", "clauses_i18n.py", "docs_schema.py", "pricelist.py", "invoice_pdf.py", "docs_build.py", "records.py", "readers.py", "BUILD.txt", "VERSION.txt")
+UPDATE_FILES = ("studio.py", "clauses_i18n.py", "docs_schema.py", "pricelist.py", "invoice_pdf.py", "docs_build.py", "records.py", "readers.py",
+                "arc_readers.py", "arc_lookup.py", "arc_core.py", "arc_contracts.py", "arc_agreements.py", "arc_app.py", "BUILD.txt", "VERSION.txt")
 
 
 def _update_members(files):
@@ -506,6 +508,7 @@ def settings_api():
                 if err:
                     return jsonify(error=err), 400
             save("settings.json", s)
+            arc_sync(s)
         s = get_settings()
         out = dict(s)
         for k in LIST_KEYS:
@@ -855,7 +858,14 @@ def invoice_create():
                            "original_no": d.get("original_no", ""), "file": fname, "saved": datetime.now().isoformat(timespec="seconds"),
                            "merged": bool(orig_bytes), "project_id": str(d.get("project_id") or ""), "form": {k: v for k, v in d.items() if k != "original_pdf"}})
         save("invoices.json", history)
-        records.register_generated(history[0], out_path)
+        if ARC["port"]:                  # V3.0.0: an income invoice of the archive, in its project and in the client's folder
+            h = history[0]
+            arc_file_copy(out_path, {"family": "invoice", "kind": "income", "doc_type": "invoice", "company_id": arc_company_id(),
+                                     "doc_date": h["date"], "party_name": h["client"], "party_short": h["client"], "party_tax": client.get("vat") or client.get("uid") or "",
+                                     "total": str(h["total"]), "currency": h.get("currency") or "", "property_id": arc_pid(h.get("project_id")) or None,
+                                     "note": ("Payment notice, original invoice " + h["original_no"]) if h.get("original_no") else ""}, h["number"])
+        else:
+            records.register_generated(history[0], out_path)
         clients = load("clients.json", [])
         client_id = client["id"]
         if d.get("save_client"):
@@ -1066,11 +1076,22 @@ def doc_create(code):
             return jsonify(error=f"The document could not be built: {e}"), 400
         bump(s, code, number)
         project_id = str(d.get("project_id") or "")
-        if project_id and not records.get_project(project_id):
-            project_id = ""
-        if code == "PROP" and not project_id:       # a proposal starts a project
-            pr = records.ensure_project(d.get("project_title") or label, d.get("client") or "")
-            project_id = pr["id"] if pr else ""
+        if ARC["port"]:                              # V3.0.0: the project is a project of the archive (a12)
+            if project_id and not any(p["id"] == project_id for p in arc_projects()):
+                project_id = ""
+            if code == "PROP" and not project_id:     # a proposal starts its project
+                try:
+                    project_id = "a%d" % arc_new_project(d.get("project_title") or label, d.get("client") or "", d.get("client_tax") or d.get("tax_id") or "",
+                                                         number, str(d.get("total") or ""), d.get("currency") or "")
+                except Exception as e:
+                    print("archive: project not created:", repr(e), flush=True)
+                    project_id = ""
+        else:
+            if project_id and not records.get_project(project_id):
+                project_id = ""
+            if code == "PROP" and not project_id:       # a proposal starts a project
+                pr = records.ensure_project(d.get("project_title") or label, d.get("client") or "")
+                project_id = pr["id"] if pr else ""
         old = next((h for h in load("docs.json", []) if h["number"] == number), None)
         if old and not project_id:
             project_id = old.get("project_id", "")
@@ -1078,6 +1099,11 @@ def doc_create(code):
         hist.insert(0, {"number": number, "code": code, "label": label, "file": fname, "project_id": project_id,
                         "saved": datetime.now().isoformat(timespec="seconds"), "form": d})
         save("docs.json", hist)
+        if arc_pid(project_id) and code in ARC_DOC_TYPES:     # the document is filed in its project, as made (Word)
+            for k, fn in enumerate([fname] + extra_files):
+                arc_file_copy(os.path.join(DOCS, fn), {"family": "property", "property_id": arc_pid(project_id), "doc_type": ARC_DOC_TYPES[code],
+                                                       "doc_date": date.today().isoformat(), "party_name": d.get("client") or "",
+                                                       "note": label}, number + ("" if not k else "-%d" % k))
         return jsonify(file=fname, files=[fname] + extra_files, number=number, project_id=project_id,
                        counters=get_settings()["numbering"])
 
@@ -1159,6 +1185,11 @@ def meta_api():
 
 @app.route("/api/projects")
 def projects_api():
+    if ARC["port"]:                                 # V3.0.0: projects live in the archive
+        try:
+            return jsonify(arc_projects())
+        except Exception as e:
+            print("archive projects:", repr(e), flush=True)
     out = []
     for p in records.list_projects():
         sm = records.project_summary(p["id"])
@@ -3158,6 +3189,335 @@ def pdf(name):
 
 
 # ---------- window ----------
+# ---------------------------------------------------------------- V3.0.0: Projects and Archive (the Property Investor engine)
+# The archive engine (arc_app, arc_core) runs in this program on its own local port and is shown in a frame of the window,
+# on the Projects and Archive tabs. It files into the same archive and inbox folders, takes the company, the language
+# and the date format from Settings here, and asks this window to open Documents or Billing for a project.
+ARC = {"port": 0, "error": ""}
+ARC_DATE = {"DD/MM/YYYY": "DMY", "MM/DD/YYYY": "MDY", "YYYY-MM-DD": "YMD", "DD.MM.YYYY": "DMY"}
+
+
+def arc_env():
+    os.environ.update(PS_HOME=APP_DIR, PS_RES=RES_DIR, PS_ARCHIVE=ARCHIVE, PS_INBOX=INBOX)
+
+
+def arc_sync(s=None):
+    """Settings of this program that the archive uses: company, language, date format, where the files go."""
+    if not ARC["port"]:
+        return
+    try:
+        import arc_core
+        s = s or get_settings()
+        a = arc_core.get_settings()
+        lang = (s.get("ui_lang") or "en")[:2]
+        lang = lang if lang in ("pt", "en") else "en"
+        comp = dict(a.get("company") or {})
+        if s.get("company_legal"):
+            comp["name"] = s["company_legal"]
+        if s.get("tax_id"):
+            comp["nipc"] = s["tax_id"]
+        if s.get("legal_address"):
+            comp["hq"] = s["legal_address"]
+        want = {"ui_lang": lang, "date_format": ARC_DATE.get(s.get("date_format") or "", "DMY"), "setup_done": True, "company_done": True,
+                "starter_done": True, "uses_mediator": False, "impic_quarter_alert": False, "company": comp, "library": ARCHIVE, "inbox": INBOX,
+                "export_dir": EXPORTS}
+        if not a.get("folder_lang"):
+            want["folder_lang"] = lang
+        if any(a.get(k) != v for k, v in want.items()):
+            a.update(want)
+            arc_core.save_settings(a)
+        con = arc_core.db(a)
+        try:
+            arc_core.ensure_default_company(con, lang)
+            arc_core.sync_company(con, a)
+            row = con.execute("SELECT id, country, currency FROM companies ORDER BY id LIMIT 1").fetchone()
+            ctry = (s.get("reg_country") or "").upper()
+            ctry = ctry if ctry in ("PT", "CH") else ("CH" if s.get("issuer_region") == "CH" else "PT" if ctry in ("", "XX") else "EU")
+            cur = (s.get("default_currency") or "EUR").upper()
+            if row and (row["country"] != ctry or row["currency"] != cur):
+                con.execute("UPDATE companies SET country=?, currency=? WHERE id=?", (ctry, cur, row["id"]))
+                con.commit()
+        finally:
+            con.close()
+    except Exception as e:
+        print("archive settings sync:", repr(e), flush=True)
+
+
+def arc_start():
+    arc_env()
+    import arc_app
+    port = 0
+    for p in (47321, 47322, 47323):       # the same port every time, so the archive's screen remembers its choices
+        try:
+            sk = socket.socket()
+            sk.bind(("127.0.0.1", p))
+            sk.close()
+            port = p
+            break
+        except OSError:
+            continue
+    port = port or free_port()
+    threading.Thread(target=arc_app.serve, args=(port,), daemon=True).start()
+    if not wait_ready(port, 20):
+        ARC["error"] = "not ready"
+        return
+    ARC["port"] = port
+    records.LIST_HOOK = arc_records
+    import arc_core
+    arc_core.EXTRA_ALERTS = arc_tax_alerts
+    arc_sync()
+    threading.Thread(target=arc_migrate, daemon=True).start()
+
+
+ARC_DOC_TYPES = {"PROP": "proposta", "CLSHT": "call_sheet", "SHTLST": "shotlist", "PRPT": "relatorio_producao", "RLS": "release",
+                 "LSA": "contrato", "AUD": "notas_audio"}
+ARC_STATUS = {"open": "Open", "done": "Done", "withdrawn": "Archived"}
+
+
+def arc_pid(project_id):
+    """A project of the archive is written "a12" in the screens of this program (Documents, Billing)."""
+    m = re.fullmatch(r"a(\d+)", str(project_id or "").strip())
+    return int(m.group(1)) if m else 0
+
+
+def arc_projects():
+    if not ARC["port"]:
+        return []
+    import arc_core
+    con = arc_core.db()
+    try:
+        out = []
+        for p in arc_core.list_properties(con, include_closed=True):
+            st = "Archived" if p.get("archived_year") and p["state"] == "done" else ARC_STATUS.get(p["state"], "Open")
+            out.append({"id": "a%d" % p["id"], "ref": p["ref"], "title": p.get("address") or p["ref"], "client": p.get("owner_name") or "",
+                        "client_tax": p.get("owner_tax") or "", "status": st, "stage": p.get("stage") or "", "currency": p.get("currency") or ""})
+        return out
+    finally:
+        con.close()
+
+
+def arc_new_project(title, client="", client_tax="", proposal_ref="", fee="", currency=""):
+    """A proposal made in Documents starts its project in the archive, at the stage Proposal sent."""
+    import arc_core
+    body = {"ref": arc_core.next_ref(), "address": (title or client or proposal_ref or "Project")[:120], "owner_name": client or "", "owner_tax": client_tax or "",
+            "proposal_ref": proposal_ref or "", "price": fee or "", "currency": (currency or "").upper()[:3], "business": "flip", "stage": "proposta"}
+    pid = arc_core.save_property_and_move(body)
+    con = arc_core.db()
+    try:
+        p = arc_core.get_property(con, pid)
+    finally:
+        con.close()
+    if p:
+        arc_core.make_process_folders(arc_core.get_settings(), p)
+    return pid
+
+
+def arc_records():
+    """The invoices of the archive in the shape of the earlier records (for Taxes)."""
+    import arc_core
+    con = arc_core.db()
+    try:
+        cur = (con.execute("SELECT currency FROM companies ORDER BY id LIMIT 1").fetchone() or ["EUR"])[0] or "EUR"
+        out = []
+        for d in arc_core.rows(con.execute("SELECT * FROM documents WHERE removed=0 AND family='invoice'")):
+            amt = arc_core._num(d.get("total"))
+            if amt is None:
+                continue
+            vat = arc_core._num(d.get("vat"))
+            out.append({"id": "a%d" % d["id"], "direction": "income" if d["kind"] == "income" else "expense", "date": d["doc_date"],
+                        "party": d.get("party_name") or "", "party_tax": d.get("party_tax") or "", "number": d.get("number") or "",
+                        "amount": "%.2f" % amt, "currency": (d.get("currency") or cur).upper(), "vat": "%.2f" % vat if vat is not None else "",
+                        "category": d.get("category") or "", "project_id": "a%d" % d["property_id"] if d.get("property_id") else "",
+                        "paid": bool(d.get("paid")), "sent": d.get("sent_at") or "", "file": d.get("rel_path") or "", "atcud": d.get("atcud") or ""})
+        return out
+    finally:
+        con.close()
+
+
+def arc_tax_alerts():
+    """Tax deadlines of the next 14 days on the list of projects (they open the Taxes tab)."""
+    s = get_settings()
+    if not records.tax_profile_ok(s):
+        return []
+    if not s.get("tax_start"):
+        s["tax_start"] = date.today().replace(day=1).isoformat()
+    return [{"property_id": None, "kind": "tax", "ref": r["title"], "address": r["period"], "expires": r["due"], "left": r["days"],
+             "state": "expired" if r["overdue"] else "soon"} for r in records.tax_upcoming(s)]
+
+
+def arc_company_id():
+    import arc_core
+    con = arc_core.db()
+    try:
+        r = con.execute("SELECT id FROM companies ORDER BY id LIMIT 1").fetchone()
+        return r[0] if r else None
+    finally:
+        con.close()
+
+
+def arc_file_copy(path, f, number=""):
+    """Files a copy of a file made by this program (a document from Documents, a payment notice from Billing) in the
+    archive. The same number filed again (the document was made again) replaces the earlier copy."""
+    if not ARC["port"] or not path or not os.path.exists(path):
+        return None
+    import arc_core
+    import tempfile
+    try:
+        if number:
+            con = arc_core.db()
+            try:
+                olds = [r[0] for r in con.execute("SELECT id FROM documents WHERE removed=0 AND number=? AND source='production-studio' AND "
+                                                  "COALESCE(doc_type,'')=? AND family=?", (number, f.get("doc_type") or "", f.get("family") or "property"))]
+            finally:
+                con.close()
+            for i in olds:
+                try:
+                    arc_core.remove_document(i, "replaced by a new version")
+                except Exception as e:
+                    print("archive: old copy not removed:", repr(e), flush=True)
+        tmpd = tempfile.mkdtemp(prefix="ps_file_")
+        tmp = os.path.join(tmpd, os.path.basename(path))
+        shutil.copy2(path, tmp)
+        r = arc_core.file_document(tmp, dict(f, number=number or f.get("number") or "", source="production-studio"), force=True)
+        shutil.rmtree(tmpd, ignore_errors=True)
+        return r
+    except Exception as e:
+        print("archive: could not file", os.path.basename(path), repr(e), flush=True)
+        return None
+
+
+def arc_migrate():
+    """Once, on the first start of V3.0.0: everything the earlier Archive kept moves into the new one. The old folders
+    are first set aside in "_Before V3.0.0" inside the archive folder (nothing is deleted), then every invoice, payment
+    receipt, project, project file and generated document is filed again from there, with its project, supplier or
+    client. A report of what moved and what could not is written next to the old folders."""
+    import arc_core
+    a = arc_core.get_settings()
+    if a.get("ps_migrated"):
+        return
+    recs, projects = load("records.json", []), load("projects.json", [])
+    docs, pfiles = load("docs.json", []), load("project_files.json", [])
+    report, n = [], {"projects": 0, "invoices": 0, "receipts": 0, "files": 0, "docs": 0, "skipped": 0}
+    old_root = os.path.join(ARCHIVE, "_Before V3.0.0")
+    try:
+        if recs or projects or pfiles:
+            os.makedirs(old_root, exist_ok=True)
+            for name in os.listdir(ARCHIVE):
+                if name.startswith("_"):
+                    continue
+                shutil.move(os.path.join(ARCHIVE, name), os.path.join(old_root, name))
+        old = lambda rel: os.path.join(old_root, *str(rel).split("/")) if rel else ""
+        ids = {}
+        st_map = {"Open": ("open", ""), "Done": ("done", ""), "Archived": ("done", "x")}
+        for p in sorted(projects, key=lambda x: x.get("created") or ""):
+            try:
+                body = {"ref": arc_core.next_ref(), "address": p.get("title") or "Project", "owner_name": p.get("client") or "", "business": "flip",
+                        "stage": "proposta", "note": p.get("notes") or "", "budget_total": p.get("budget") or "", "currency": p.get("currency") or ""}
+                pid = arc_core.save_property_and_move(body)
+                ids[p["id"]] = pid
+                state, arch = st_map.get(p.get("status"), ("open", ""))
+                if state == "done":
+                    try:
+                        arc_core.archive_process(pid, "done", (get_settings().get("ui_lang") or "en")[:2])
+                    except Exception as e:
+                        report.append("project %s: not closed (%r)" % (p.get("title"), e))
+                n["projects"] += 1
+            except Exception as e:
+                report.append("project %s: %r" % (p.get("title"), e))
+        cid = arc_company_id()
+        by_rec = {}
+        for r in recs:
+            path = old(r.get("file"))
+            if not path or not os.path.exists(path):
+                n["skipped"] += 1
+                report.append("invoice %s %s %s: no file, kept only in the old list" % (r.get("date"), r.get("party"), r.get("number")))
+                continue
+            f = {"family": "invoice", "kind": "income" if r.get("direction") == "income" else "expense", "doc_type": "invoice", "company_id": cid,
+                 "doc_date": r.get("date") or date.today().isoformat(), "party_name": r.get("party") or "?", "party_short": r.get("party") or "?",
+                 "party_tax": r.get("party_tax") or "", "number": r.get("number") or "", "total": r.get("amount") or "", "currency": r.get("currency") or "",
+                 "vat": r.get("vat") or "", "category": r.get("category") or "", "paid": bool(r.get("paid")), "note": r.get("description") or "",
+                 "atcud": r.get("atcud") or "", "property_id": ids.get(r.get("project_id")) or None}
+            res = arc_file_copy(path, f)
+            if not res or not res.get("id"):
+                report.append("invoice %s %s %s: could not be filed" % (r.get("date"), r.get("party"), r.get("number")))
+                continue
+            by_rec[r["id"]] = res["id"]
+            n["invoices"] += 1
+            if r.get("sent"):
+                con = arc_core.db()
+                try:
+                    con.execute("UPDATE documents SET sent_at=? WHERE id=?", (r["sent"], res["id"]))
+                    con.commit()
+                finally:
+                    con.close()
+            pp = old(r.get("payment_file"))
+            if pp and os.path.exists(pp):
+                g = {"family": "property", "doc_type": "comprovativo", "pay_dir": "in" if r.get("direction") == "income" else "out", "company_id": cid,
+                     "party_name": r.get("party") or "?", "party_short": r.get("party") or "?", "party_tax": r.get("party_tax") or "", "total": r.get("amount") or "",
+                     "currency": r.get("currency") or "", "doc_date": r.get("paid_date") or r.get("date"), "pays_id": res["id"],
+                     "property_id": ids.get(r.get("project_id")) or None}
+                if arc_file_copy(pp, g):
+                    n["receipts"] += 1
+                else:
+                    report.append("payment receipt of %s %s: could not be filed" % (r.get("party"), r.get("number")))
+        for f0 in pfiles:
+            pid = ids.get(f0.get("project_id"))
+            path = old(f0.get("file"))
+            if not pid or not path or not os.path.exists(path):
+                report.append("project file %s: no project or no file" % f0.get("name"))
+                continue
+            ext = os.path.splitext(path)[1].lower()
+            if ext not in (".pdf", ".docx", ".jpg", ".jpeg", ".png", ".heic", ".heif", ".webp", ".tif", ".tiff"):
+                report.append("project file %s: kind of file not kept by the archive (it stays in _Before V3.0.0)" % f0.get("name"))
+                continue
+            if arc_file_copy(path, {"family": "property", "property_id": pid, "doc_type": "prop_other", "doc_date": (f0.get("added") or "")[:10] or date.today().isoformat(),
+                                    "note": f0.get("note") or f0.get("name") or ""}):
+                n["files"] += 1
+        for d in docs:
+            pid = ids.get(d.get("project_id"))
+            if pid:
+                d["project_id"] = "a%d" % pid
+                path = os.path.join(DOCS, d.get("file") or "")
+                if d.get("code") in ARC_DOC_TYPES and os.path.exists(path):
+                    if arc_file_copy(path, {"family": "property", "property_id": pid, "doc_type": ARC_DOC_TYPES[d["code"]],
+                                            "doc_date": (d.get("saved") or "")[:10] or date.today().isoformat(), "note": d.get("label") or ""}, d.get("number") or ""):
+                        n["docs"] += 1
+        save("docs.json", docs)
+        inv = load("invoices.json", [])
+        for h in inv:
+            if ids.get(h.get("project_id")):
+                h["project_id"] = "a%d" % ids[h["project_id"]]
+        save("invoices.json", inv)
+        con = arc_core.db()
+        try:
+            for c in load("clients.json", []) + load("suppliers.json", []):
+                tax = c.get("vat") or c.get("uid") or c.get("tax") or ""
+                if c.get("name") and tax and arc_core.normalize_tax(tax):
+                    try:
+                        arc_core.party_save(arc_core._party_key(tax, c["name"]), c["name"], tax=tax, apply=False)
+                    except Exception:
+                        pass
+        finally:
+            con.close()
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        report.append("stopped: %r" % e)
+    a = arc_core.get_settings()
+    a["ps_migrated"] = date.today().isoformat()
+    a["ps_migration"] = n
+    arc_core.save_settings(a)
+    if os.path.isdir(old_root):
+        with open(os.path.join(old_root, "migration-report.txt"), "w", encoding="utf-8") as fh:
+            fh.write("Production Studio V3.0.0 moved the archive on %s\n%s\n\n%s\n" % (date.today().isoformat(), json.dumps(n), "\n".join(report) or "Everything moved."))
+    print("archive migration:", n, len(report), "notes", flush=True)
+
+
+@app.route("/api/arc")
+def arc_api():
+    return jsonify(port=ARC["port"], error=ARC["error"])
+
+
 def free_port():
     sock = socket.socket()
     sock.bind(("127.0.0.1", 0))
@@ -3170,6 +3530,12 @@ def serve(port):
     import logging
     logging.getLogger("werkzeug").setLevel(logging.ERROR)
     auto_home()
+    try:
+        arc_start()
+    except Exception as e:             # the rest of the program works without the archive
+        import traceback
+        print("archive engine did not start:", repr(e), flush=True)
+        traceback.print_exc()
     app.run(host="127.0.0.1", port=port, debug=False, use_reloader=False, threaded=True)
 
 
@@ -3230,6 +3596,8 @@ def main():
     try:
         import webview
         WINDOW["w"] = webview.create_window("Production Studio V" + VERSION, url, width=1400, height=900, min_size=(1000, 650), maximized=True, background_color="#000000")
+        if "arc_app" in sys.modules:          # the archive asks this window for its save and open dialogs
+            sys.modules["arc_app"].WINDOW["w"] = WINDOW["w"]
         webview.start(gui="edgechromium" if os.name == "nt" else None)
         shown = True
     except Exception as e:

@@ -1,0 +1,6512 @@
+"""Archive engine: settings, database, tax numbers, file names, filing, export, backup, verification."""
+import csv
+import hashlib
+import io
+import json
+import os
+import re
+import shutil
+import sqlite3
+import stat
+import sys
+import threading
+import time
+import unicodedata
+import zipfile
+from datetime import date, datetime
+
+# Production Studio's archive: the same engine as Property Investor, with production projects in place of properties.
+# It lives inside Production Studio: the program folder, the data folder and the archive folder are Production Studio's
+# own (studio.py sets PS_HOME, PS_RES, PS_ARCHIVE and PS_INBOX before it starts this engine).
+APP_DIR = os.environ.get("PS_HOME") or os.path.dirname(os.path.abspath(__file__))
+RES_DIR = os.environ.get("PS_RES") or os.path.dirname(os.path.abspath(__file__))
+DATA = os.path.join(APP_DIR, "data")
+USER_FONTS = os.path.join(APP_DIR, "fonts")
+for _d in (APP_DIR, DATA, USER_FONTS):
+    os.makedirs(_d, exist_ok=True)
+
+lock = threading.RLock()
+FILE_TYPES = (".pdf", ".jpg", ".jpeg", ".png", ".tif", ".tiff", ".heic", ".heif", ".webp")
+
+try:                                   # V3.2: iPhone photos (HEIC) open like any other picture
+    from pillow_heif import register_heif_opener
+    register_heif_opener()
+    HEIC_OK = True
+except Exception:
+    HEIC_OK = False
+
+# ---------------------------------------------------------------- settings
+
+def documents_dir():
+    """The real Documents folder. On Windows it can be moved (for example into OneDrive), so ask Windows."""
+    if os.name == "nt":
+        try:
+            import ctypes
+            from ctypes import wintypes
+
+            class GUID(ctypes.Structure):
+                _fields_ = [("d1", wintypes.DWORD), ("d2", wintypes.WORD), ("d3", wintypes.WORD), ("d4", ctypes.c_ubyte * 8)]
+            g = GUID(0xFDD39AD0, 0x238F, 0x46AF, (ctypes.c_ubyte * 8)(0xAD, 0xB4, 0x6C, 0x85, 0x48, 0x03, 0x69, 0xC7))
+            p = ctypes.c_wchar_p()
+            if ctypes.windll.shell32.SHGetKnownFolderPath(ctypes.byref(g), 0, None, ctypes.byref(p)) == 0:
+                path = p.value
+                ctypes.windll.ole32.CoTaskMemFree(p)
+                if path:
+                    return path
+        except Exception:
+            pass
+    return os.path.join(os.path.expanduser("~"), "Documents")
+
+
+DEFAULT_LIBRARY = os.environ.get("PS_ARCHIVE") or os.path.join(documents_dir(), "Production Studio", "Archive")
+
+DEFAULT_SETTINGS = {
+    "ui_lang": "",                  # empty: the program picks the computer language on first start
+    "library": DEFAULT_LIBRARY,
+    "inbox": "",                     # empty: <library>/_Inbox
+    "export_dir": "",                # empty: Downloads
+    "backup_dir": "",
+    "last_backup": "",
+    "name_pattern": "{name}_{number}_{date}",
+    "replace_char": "-",
+    "folder_lang": "",               # language of the folder names; fixed at the first filing so folders never move
+    "layout": 2,                     # 2 = Contabilidade + Fornecedores/Clientes
+    "date_format": "DMY",            # DMY 31/12/2026, MDY 12/31/2026, YMD 2026-12-31: screen and file names
+    "month_folder": "number_name",   # number_name: "11. Novembro" (calendar order); name: "Novembro"
+    "month_folders_v": 2,            # Property Investor starts with numbered month folders, nothing to move
+    "prop_name_pattern": "{type}_{ref}_{date}",
+    "auto_file": True,               # V3: a document the program is sure about is filed at once
+    "custom_types": [],
+    "company": {},                   # V3.1: the agency's own data, entered once, used by every contract and form
+    "ref_prefix": "EV",              # letters of the process reference (MM-REVENDA-2026-001); empty: initials of the company name
+    "biz_codes": {},                 # V3.2: the word of each kind of process in the reference ({"rent": "ARRENDAMENTO"})
+    "report_header": True,           # V4.1: the agency header on the owner report (when the template has none of its own)
+    "rental_code": "UNIDADE",        # the word in a unit reference (MM-UNIDADE-2026-001)
+    "biz_custom": [],                # V3.2: kinds of process added in Settings: [{key, name, code, base}]
+    "listing_portals": ["Idealista", "Imovirtual", "Casa Sapo", "Supercasa", "OLX", "Site próprio"],
+    "video_warn_gb": 2,
+    "templates": [],                 # contract and form templates uploaded in Settings (see contracts.py)
+    "clause_library": [],            # the company's own clauses, offered when writing a lease or works contract (agreements.py)
+    "starter_done": False,
+    "cmi_done": True,                # Property Investor is not a mediator: the official mediation contract is never added
+    "uses_mediator": False,          # a mediation company works on some stages (finding, negotiating, selling)
+    "handlers_default": {},          # {stage: company|mediator|both}; empty: DEFAULT_HANDLERS (all "company" without a mediator)
+    "imt_resale_months": 12,         # CIMT art. 7 and 11(5): resale term of a property bought for resale (Lei 56/2023: one year)
+    "siba_days": 3,                  # alojamento local: days after check-in to report the guests (SIBA)
+    "impic_quarter_alert": False,     # remind the quarterly IMPIC report
+    "company_done": False,           # the company step was shown once              # kinds of document added by the user: [{"key": "c_...", "name": "...", "stage": ""}]
+    "ui_scale": "auto",              # size of the screen: "auto" or a number (0.8 .. 1.4)
+    "ia_inbox": "",                  # Invoice Archive's inbox (empty: found by itself)
+    "ia_auto": False,                # copy every expense receipt to Invoice Archive when it is filed
+    "ia_auto_income": False,         # V3.2: the same for commission invoices (income in Invoice Archive)
+    "alert_days": 30,                # a document that expires within this many days is shown as "expires soon"
+    "stage_docs": None,              # None: the default lists (STAGE_DOCS); else {stage: [document kinds]}
+    "stage_tasks": None,             # None: the default starting tasks (STAGE_TASKS); else {stage: [titles]}
+    "users": [],                     # the people who work in the program (same computer); empty: nobody is asked
+    "current_user": "",
+    "layout_v": 2,                   # 2: Processos / Arquivo folders. Set by migrate_v1 on the first start of V2
+    "online_lookup": True,
+    "nifpt_key": "",
+    "setup_done": False,
+    "backup_warn_hidden_until": "",
+    "backup_reminder": True,
+    "install_declined": False,       # Windows: the user said no to installing, do not ask again on start
+}
+
+
+def settings_path():
+    return os.path.join(DATA, "archive_settings.json")
+
+
+def get_settings():
+    s = dict(DEFAULT_SETTINGS)
+    try:
+        with open(settings_path(), encoding="utf-8") as f:
+            saved = json.load(f)
+        if saved.get("layout") != 2:          # settings from the first version: new naming defaults
+            saved.update(name_pattern=DEFAULT_SETTINGS["name_pattern"], replace_char=DEFAULT_SETTINGS["replace_char"], layout=2)
+        s.update(saved)
+    except (OSError, json.JSONDecodeError):
+        pass
+    return s
+
+
+def save_settings(s):
+    tmp = settings_path() + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(s, f, ensure_ascii=False, indent=2)
+    os.replace(tmp, settings_path())
+
+
+def library(s=None):
+    s = s or get_settings()
+    return os.path.abspath(os.path.expanduser(s["library"] or DEFAULT_LIBRARY))
+
+
+def inbox_dir(s=None):
+    s = s or get_settings()
+    if s["inbox"]:
+        return os.path.abspath(os.path.expanduser(s["inbox"]))
+    return os.environ.get("PS_INBOX") or os.path.join(library(s), "_Inbox")
+
+
+def removed_dir(s=None):
+    return os.path.join(library(s), "_Removed")
+
+
+# ---- Entrada drafts: what was typed for a file not filed yet, kept on disk so it survives switching documents, tabs
+# or closing the program. Tied to the file's name and modification time: a file replaced or changed starts clean.
+_draft_lock = threading.Lock()
+
+
+# ---- Entrada files already filed whose original could not be deleted (Windows keeps a file that is open in another
+# program, or held by OneDrive or the antivirus for a moment). They are hidden from Entrada and deleted once free.
+_pend_lock = threading.Lock()
+
+
+def remove_retry(path, tries=6, wait=0.25):
+    import time as _t
+    for i in range(tries):
+        try:
+            if os.path.exists(path):
+                make_writable(path)
+                os.remove(path)
+            return True
+        except OSError:
+            _t.sleep(wait)
+    return not os.path.exists(path)
+
+
+def _pend_path():
+    return os.path.join(library(), "_archive", "pending_delete.json")
+
+
+def pending_delete_add(path):
+    with _pend_lock:
+        d = _pend_load()
+        try:
+            st = os.stat(path)
+            d[os.path.basename(path)] = {"size": st.st_size, "mtime": int(st.st_mtime)}
+        except OSError:
+            return
+        _pend_save(d)
+
+
+def _pend_load():
+    try:
+        with open(_pend_path(), encoding="utf-8") as fh:
+            d = json.load(fh)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _pend_save(d):
+    p = _pend_path()
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p + ".tmp", "w", encoding="utf-8") as fh:
+        json.dump(d, fh)
+    os.replace(p + ".tmp", p)
+
+
+def pending_delete_sweep():
+    """Tries again to delete the filed originals still in Entrada; returns the names still waiting (hidden from Entrada).
+    A file put back with other content (another size or date) is not touched: it is a new document."""
+    with _pend_lock:
+        d = _pend_load()
+        if not d:
+            return set()
+        inbox = inbox_dir()
+        left = {}
+        for name, meta in d.items():
+            p = os.path.join(inbox, name)
+            try:
+                st = os.stat(p)
+            except OSError:
+                continue
+            if st.st_size != meta.get("size") or int(st.st_mtime) != meta.get("mtime"):
+                continue
+            if not remove_retry(p, tries=1):
+                left[name] = meta
+        if left != d:
+            _pend_save(left)
+        return set(left)
+
+
+def drafts_path(s=None):
+    return os.path.join(library(s), "_archive", "inbox_drafts.json")
+
+
+def drafts_load(s=None):
+    try:
+        with open(drafts_path(s), encoding="utf-8") as fh:
+            d = json.load(fh)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _drafts_save(d, s=None):
+    p = drafts_path(s)
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    tmp = p + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(d, fh, ensure_ascii=False)
+    os.replace(tmp, p)
+
+
+def draft_set(name, modified, fields):
+    """Saves (or with no fields, forgets) what was typed for one Entrada file. Returns the time it was saved."""
+    name = os.path.basename(str(name or ""))
+    if not name:
+        raise ValueError("err_value")
+    with _draft_lock:
+        d = drafts_load()
+        if fields:
+            at = datetime.now().strftime("%Y-%m-%d %H:%M")
+            d[name] = {"modified": int(modified or 0), "f": fields, "at": at}
+        else:
+            d.pop(name, None)
+            at = ""
+        _drafts_save(d)
+    return at
+
+
+def drafts_prune(live_names):
+    """Drafts of files no longer in Entrada (filed, discarded, moved) are dropped."""
+    with _draft_lock:
+        d = drafts_load()
+        gone = [k for k in d if k not in live_names]
+        if gone:
+            for k in gone:
+                d.pop(k, None)
+            _drafts_save(d)
+
+
+def export_dir(s=None):
+    s = s or get_settings()
+    if s["export_dir"]:
+        return os.path.abspath(os.path.expanduser(s["export_dir"]))
+    d = os.path.join(os.path.expanduser("~"), "Downloads")
+    return d if os.path.isdir(d) else library(s)
+
+
+def library_problem(s=None):
+    """'' when the archive folder can be written to, else the reason (for example Windows Controlled folder access)."""
+    s = s or get_settings()
+    try:
+        ensure_dirs(s)
+        test = os.path.join(library(s), "_archive", ".write_test")
+        with open(test, "w") as f:
+            f.write("ok")
+        os.remove(test)
+        return ""
+    except OSError as e:
+        return f"{e.strerror or e} ({getattr(e, 'filename', '') or library(s)})"
+
+
+def ensure_dirs(s=None):
+    s = s or get_settings()
+    for d in (library(s), inbox_dir(s), os.path.join(library(s), "_archive")):
+        os.makedirs(d, exist_ok=True)
+
+
+# ---------------------------------------------------------------- database
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS companies(
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL, short TEXT NOT NULL, tax_id TEXT, country TEXT,
+  currency TEXT, accountant_name TEXT, accountant_email TEXT, created TEXT);
+CREATE TABLE IF NOT EXISTS suppliers(
+  tax_key TEXT PRIMARY KEY, legal_name TEXT, short_name TEXT, address TEXT, country TEXT,
+  source TEXT, updated TEXT);
+CREATE TABLE IF NOT EXISTS documents(
+  id INTEGER PRIMARY KEY, company_id INTEGER NOT NULL, kind TEXT NOT NULL, doc_date TEXT NOT NULL,
+  number TEXT, party_tax TEXT, party_name TEXT, total TEXT, currency TEXT, vat TEXT, category TEXT,
+  paid INTEGER DEFAULT 0, note TEXT, rel_path TEXT NOT NULL, sha256 TEXT NOT NULL, original_name TEXT,
+  source TEXT, atcud TEXT, filed_at TEXT, updated_at TEXT, removed INTEGER DEFAULT 0, rel_path2 TEXT);
+CREATE TABLE IF NOT EXISTS audit(
+  id INTEGER PRIMARY KEY, ts TEXT, doc_id INTEGER, action TEXT, detail TEXT);
+CREATE INDEX IF NOT EXISTS ix_docs_company ON documents(company_id, doc_date);
+CREATE TABLE IF NOT EXISTS properties(
+  id INTEGER PRIMARY KEY, ref TEXT NOT NULL, address TEXT, place TEXT, business TEXT, status TEXT, typology TEXT,
+  owner_name TEXT, owner_tax TEXT, artigo TEXT, descricao TEXT, price TEXT, note TEXT, na TEXT DEFAULT '[]',
+  folder TEXT, created TEXT, updated TEXT, closed_at TEXT);
+CREATE TABLE IF NOT EXISTS tasks(id INTEGER PRIMARY KEY, property_id INTEGER, stage TEXT, title TEXT, due TEXT, done_at TEXT,
+  done_by TEXT, created TEXT, sort INTEGER);
+CREATE TABLE IF NOT EXISTS notes(id INTEGER PRIMARY KEY, property_id INTEGER, ts TEXT, user TEXT, text TEXT);
+CREATE TABLE IF NOT EXISTS people(id INTEGER PRIMARY KEY, name TEXT, tax TEXT, phone TEXT, email TEXT, address TEXT, note TEXT, created TEXT);
+CREATE TABLE IF NOT EXISTS process_people(property_id INTEGER, person_id INTEGER, role TEXT);
+CREATE TABLE IF NOT EXISTS contracts(id INTEGER PRIMARY KEY, template_id TEXT, template_name TEXT, number INTEGER, year INTEGER,
+  property_id INTEGER, doc_id INTEGER, parties TEXT, created TEXT, user TEXT);
+CREATE TABLE IF NOT EXISTS listings(id INTEGER PRIMARY KEY, property_id INTEGER, portal TEXT, code TEXT, url TEXT, published TEXT,
+  active INTEGER DEFAULT 1, note TEXT, created TEXT, user TEXT, removed INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS media_batches(id INTEGER PRIMARY KEY, property_id INTEGER, author TEXT, hired INTEGER DEFAULT 0,
+  expense_id INTEGER, note TEXT, created TEXT);
+CREATE TABLE IF NOT EXISTS rentals(id INTEGER PRIMARY KEY, ref TEXT, property_id INTEGER, owner_id INTEGER, tenant_id INTEGER,
+  address TEXT, place TEXT, rent TEXT, due_day INTEGER DEFAULT 8, start TEXT, end_date TEXT, notice_days INTEGER DEFAULT 120,
+  deposit TEXT, fee_kind TEXT DEFAULT 'pct', fee_value TEXT, fee_vat TEXT DEFAULT '23', rent_to_me INTEGER DEFAULT 1,
+  active INTEGER DEFAULT 1, note TEXT, folder TEXT, created TEXT, ended TEXT);
+CREATE TABLE IF NOT EXISTS rental_months(rental_id INTEGER, period TEXT, due TEXT, paid TEXT, paid_date TEXT,
+  receipt INTEGER DEFAULT 0, note TEXT, PRIMARY KEY(rental_id, period));
+CREATE TABLE IF NOT EXISTS rental_moves(id INTEGER PRIMARY KEY, rental_id INTEGER, mdate TEXT, kind TEXT, category TEXT,
+  description TEXT, amount TEXT, doc_id INTEGER, created TEXT, user TEXT, removed INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS rental_reports(id INTEGER PRIMARY KEY, number INTEGER, year INTEGER, owner_id INTEGER,
+  date_from TEXT, date_to TEXT, rel_docx TEXT, rel_pdf TEXT, totals TEXT, created TEXT, user TEXT);
+CREATE TABLE IF NOT EXISTS budgets(property_id INTEGER, category TEXT, amount TEXT, PRIMARY KEY(property_id, category));
+CREATE TABLE IF NOT EXISTS al_bookings(id INTEGER PRIMARY KEY, rental_id INTEGER, guest TEXT, nationality TEXT, guests INTEGER DEFAULT 1,
+  checkin TEXT, checkout TEXT, channel TEXT, gross TEXT, fees TEXT, cleaning TEXT, tourist_tax TEXT, siba_done TEXT DEFAULT '',
+  invoiced INTEGER DEFAULT 0, note TEXT, created TEXT, user TEXT, removed INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS impic_reports(period TEXT PRIMARY KEY, sent_at TEXT, rel_path TEXT, user TEXT, note TEXT);
+CREATE TABLE IF NOT EXISTS expenses(id INTEGER PRIMARY KEY, property_id INTEGER, exp_date TEXT, category TEXT, supplier TEXT,
+  supplier_tax TEXT, amount TEXT, note TEXT, doc_id INTEGER, sent_ia TEXT DEFAULT '', created TEXT, user TEXT, removed INTEGER DEFAULT 0);
+"""
+
+
+def db_path(s=None):
+    return os.path.join(library(s), "_archive", "archive.db")
+
+
+def db(s=None):
+    ensure_dirs(s)
+    con = sqlite3.connect(db_path(s), timeout=10)
+    con.row_factory = sqlite3.Row
+    con.create_function("plain", 1, lambda v: plain(v) if v is not None else "", deterministic=True)
+    con.create_function("typename", 1, type_names_all, deterministic=True)
+    con.executescript(SCHEMA)
+    cols = [r[1] for r in con.execute("PRAGMA table_info(documents)")]
+    if "rel_path2" not in cols:                       # archive made by the first version
+        con.execute("ALTER TABLE documents ADD COLUMN rel_path2 TEXT")
+        con.commit()
+    if "doc_type" not in cols:                        # invoice, credit note, receipt, bank transfer...
+        con.execute("ALTER TABLE documents ADD COLUMN doc_type TEXT")
+        con.commit()
+    if "sent_at" not in cols:                         # when it went to the accountant (the accounting copy is then cleared)
+        con.execute("ALTER TABLE documents ADD COLUMN sent_at TEXT")
+        con.commit()
+    if "family" not in cols:                          # invoice: expense or income; property: a document of a property
+        con.execute("ALTER TABLE documents ADD COLUMN family TEXT DEFAULT 'invoice'")
+        con.execute("ALTER TABLE documents ADD COLUMN property_id INTEGER")
+        con.execute("ALTER TABLE documents ADD COLUMN expires TEXT")
+        con.commit()
+    if "stage" not in cols:                           # V2: the stage of the process a document belongs to
+        con.execute("ALTER TABLE documents ADD COLUMN stage TEXT")
+        con.commit()
+    pcols = [r[1] for r in con.execute("PRAGMA table_info(properties)")]
+    for c in ("stage", "state", "archived_year", "commission", "cpcv_date", "deed_date") + INVEST_FIELDS:
+        if c not in pcols:
+            con.execute(f"ALTER TABLE properties ADD COLUMN {c} TEXT")
+    tcols = [r[1] for r in con.execute("PRAGMA table_info(tasks)")]
+    if "doc_type" not in tcols:                       # V2.1: the document a task waits for, and the key of automatic tasks
+        con.execute("ALTER TABLE tasks ADD COLUMN doc_type TEXT DEFAULT ''")
+        con.execute("ALTER TABLE tasks ADD COLUMN auto_key TEXT DEFAULT ''")
+        for t in rows(con.execute("SELECT id, stage, title FROM tasks")):
+            k = task_doc(t["stage"], t["title"])
+            if k:
+                con.execute("UPDATE tasks SET doc_type=? WHERE id=?", (k, t["id"]))
+    pecols = [r[1] for r in con.execute("PRAGMA table_info(people)")]
+    for c in PERSON_EXTRA:                            # V3.1: what a contract asks about a person
+        if c not in pecols:
+            con.execute(f"ALTER TABLE people ADD COLUMN {c} TEXT DEFAULT ''")
+    dcols = [r[1] for r in con.execute("PRAGMA table_info(documents)")]
+    if "body" not in dcols:                           # V2.2: the words of the document, for searching
+        con.execute("ALTER TABLE documents ADD COLUMN body TEXT DEFAULT NULL")
+    if "rental_id" not in dcols:                      # V4.1: a document or invoice of a managed rental
+        con.execute("ALTER TABLE documents ADD COLUMN rental_id INTEGER")
+    if "provider" not in dcols:                       # who handed the document to the company (mediator, notary...)
+        con.execute("ALTER TABLE documents ADD COLUMN provider TEXT DEFAULT ''")
+    rcols = [r[1] for r in con.execute("PRAGMA table_info(rentals)")]
+    for c in ("unit_kind", "unit_name", "unit_fracao", "unit_artigo", "unit_descricao", "unit_lic"):   # a unit of a property; V1.5: its own registry data
+        if c not in rcols:
+            con.execute(f"ALTER TABLE rentals ADD COLUMN {c} TEXT DEFAULT ''")
+    ccols = [r[1] for r in con.execute("PRAGMA table_info(contracts)")]
+    if "rel_path" not in ccols:                       # V3.4: a contract made without a process lives in Contratos
+        con.execute("ALTER TABLE contracts ADD COLUMN rel_path TEXT DEFAULT ''")
+        con.execute("ALTER TABLE contracts ADD COLUMN title TEXT DEFAULT ''")
+    if "data" not in ccols:                           # Property Investor V1.1: contracts written from the clause library
+        con.execute("ALTER TABLE contracts ADD COLUMN data TEXT DEFAULT ''")
+        con.execute("ALTER TABLE contracts ADD COLUMN rental_id INTEGER")
+    if "sent_ia" not in dcols:                        # V3.2: a commission invoice copied to Invoice Archive; the batch of a photo or video
+        con.execute("ALTER TABLE documents ADD COLUMN sent_ia TEXT DEFAULT ''")
+        con.execute("ALTER TABLE documents ADD COLUMN media_id INTEGER")
+    if "pays_id" not in dcols:                        # Property Investor V1.5.8: the invoice a payment receipt pays
+        con.execute("ALTER TABLE documents ADD COLUMN pays_id INTEGER")
+    if con.execute("PRAGMA user_version").fetchone()[0] < 2:      # V2.1.1: the "close and archive" task ticks itself
+        for t in rows(con.execute("SELECT id, stage, title FROM tasks WHERE doc_type IS NULL OR doc_type=''")):
+            k = task_doc(t["stage"], t["title"])
+            if k:
+                con.execute("UPDATE tasks SET doc_type=? WHERE id=?", (k, t["id"]))
+        con.execute("PRAGMA user_version=2")
+    con.commit()
+    return con
+
+
+def now():
+    return datetime.now().isoformat(timespec="seconds")
+
+
+def log(con, doc_id, action, detail):
+    con.execute("INSERT INTO audit(ts, doc_id, action, detail) VALUES(?,?,?,?)",
+                (now(), doc_id, action, json.dumps(detail, ensure_ascii=False) if not isinstance(detail, str) else detail))
+
+
+def rows(cur):
+    return [dict(r) for r in cur.fetchall()]
+
+
+# ---------------------------------------------------------------- tax numbers
+
+def pt_nif_ok(n):
+    if not re.fullmatch(r"\d{9}", n or ""):
+        return False
+    total = sum(int(n[i]) * (9 - i) for i in range(8))
+    check = 11 - total % 11
+    return (0 if check >= 10 else check) == int(n[8])
+
+
+def ch_uid_ok(n):
+    if not re.fullmatch(r"\d{9}", n or ""):
+        return False
+    w = (5, 4, 3, 2, 7, 6, 5, 4)
+    check = 11 - sum(int(n[i]) * w[i] for i in range(8)) % 11
+    if check == 11:
+        check = 0
+    return check != 10 and check == int(n[8])
+
+
+def normalize_tax(raw, default_country="PT"):
+    """Returns {key, country, number, display, valid} or None. key is what the supplier list is indexed by."""
+    t = (raw or "").upper().strip()
+    if not t:
+        return None
+    t = re.sub(r"\b(MWST|TVA|IVA|VAT|HR|RC)\b", "", t)
+    m = re.search(r"CHE[\s.\-]*(\d{3})[\s.\-]*(\d{3})[\s.\-]*(\d{3})", t)
+    if m:
+        n = "".join(m.groups())
+        return {"key": "CH" + n, "country": "CH", "number": n,
+                "display": f"CHE-{n[:3]}.{n[3:6]}.{n[6:]}", "valid": ch_uid_ok(n)}
+    t = re.sub(r"[\s.\-/]", "", t)
+    m = re.fullmatch(r"([A-Z]{2})([0-9A-Z]{2,14})", t)
+    if m and m.group(1) != "CH":
+        cc, n = m.groups()
+        cc = "EL" if cc == "GR" else cc
+        return {"key": cc + n, "country": cc, "number": n, "display": cc + n,
+                "valid": pt_nif_ok(n) if cc == "PT" else True}
+    if re.fullmatch(r"\d{9}", t):
+        cc = default_country if default_country in ("PT", "CH") else "PT"
+        if cc == "CH":
+            return {"key": "CH" + t, "country": "CH", "number": t, "display": f"CHE-{t[:3]}.{t[3:6]}.{t[6:]}", "valid": ch_uid_ok(t)}
+        return {"key": "PT" + t, "country": "PT", "number": t, "display": t, "valid": pt_nif_ok(t)}
+    if re.fullmatch(r"[0-9A-Z]{4,16}", t):
+        return {"key": "XX" + t, "country": "", "number": t, "display": t, "valid": True}
+    return None
+
+
+def same_tax(a, b):
+    na, nb = normalize_tax(a), normalize_tax(b)
+    return bool(na and nb and na["number"] == nb["number"] and (na["country"] == nb["country"] or not na["country"] or not nb["country"]))
+
+
+# ---------------------------------------------------------------- file names
+
+WIN_RESERVED = {"CON", "PRN", "AUX", "NUL"} | {f"COM{i}" for i in range(1, 10)} | {f"LPT{i}" for i in range(1, 10)}
+BAD_CHARS = '<>:"/\\|?*'
+
+
+def clean_part(text, rep=" "):
+    """Makes one piece of a file or folder name safe on Windows and Mac."""
+    rep = rep if rep in (" ", "-", "_", "") else " "
+    t = unicodedata.normalize("NFC", str(text or ""))
+    t = re.sub(r'[<>:"/\\|?*]+(?=\s)', "", t)          # "Lda: Lisboa" -> "Lda Lisboa", no stray separator
+    t = "".join(rep if (c in BAD_CHARS or ord(c) < 32) else c for c in t)
+    t = re.sub(r"\s+", " ", t)
+    if rep and rep != " ":
+        t = re.sub(re.escape(rep) + r"{2,}", rep, t)
+    t = t.strip(" ." + (rep if rep else ""))
+    if t.upper().split(".")[0] in WIN_RESERVED:
+        t += "_"
+    return t
+
+
+def date_display(iso):
+    return iso or ""
+
+
+def format_date(iso, fmt="YMD", sep="-"):
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", iso or ""):
+        return iso or ""
+    y, m, d = iso[:4], iso[5:7], iso[8:10]
+    return sep.join({"DMY": (d, m, y), "MDY": (m, d, y)}.get(fmt, (y, m, d)))
+
+
+def build_name(pattern, fields, rep=" ", max_len=140, date_fmt="YMD"):
+    values = {
+        "date": format_date(fields.get("doc_date", ""), date_fmt),
+        "name": fields.get("party_short") or fields.get("party_name") or "",
+        "number": fields.get("number", ""),
+        "total": fields.get("total", ""),
+        "currency": fields.get("currency", ""),
+        "kind": fields.get("kind_label", ""),
+        "category": fields.get("category", ""),
+    }
+    parts = re.split(r"(\{[a-z]+\})", pattern or "{date}_{name}_{number}")
+    out = []
+    for p in parts:
+        m = re.fullmatch(r"\{([a-z]+)\}", p)
+        if m:
+            out.append(clean_part(values.get(m.group(1), ""), rep))
+        else:
+            out.append(p if re.fullmatch(r"[ _\-.]*", p) else clean_part(p, rep))
+    name = "".join(out)
+    name = re.sub(r"(^[_\- ]+|[_\- ]+$)", "", name)
+    name = re.sub(r"([_\-])[_\- ]*\1+", r"\1", name)       # empty fields leave no double separators
+    name = re.sub(r" {2,}", " ", name)
+    name = clean_part(name, rep) or "invoice"
+    return name[:max_len].rstrip(" .")
+
+
+def unique_path(folder, base, ext, skip=None):
+    p = os.path.join(folder, base + ext)
+    n = 2
+    while os.path.exists(p) and (skip is None or os.path.normcase(os.path.abspath(p)) != os.path.normcase(os.path.abspath(skip))):
+        p = os.path.join(folder, f"{base} ({n}){ext}")
+        n += 1
+    return p
+
+
+FOLDER_WORDS = {
+    "pt": {"acc": "Contabilidade", "expense": "Despesas", "income": "Receitas", "suppliers": "Fornecedores", "clients": "Clientes",
+           "months": ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"]},
+    "en": {"acc": "Accounting", "expense": "Expenses", "income": "Income", "suppliers": "Suppliers", "clients": "Clients",
+           "months": ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]},
+    "es": {"acc": "Contabilidad", "expense": "Gastos", "income": "Ingresos", "suppliers": "Proveedores", "clients": "Clientes",
+           "months": ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"]},
+    "fr": {"acc": "Comptabilité", "expense": "Dépenses", "income": "Recettes", "suppliers": "Fournisseurs", "clients": "Clients",
+           "months": ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"]},
+}
+KIND_FOLDERS = {k: {"expense": v["expense"], "income": v["income"]} for k, v in FOLDER_WORDS.items()}
+
+
+def folder_words(s, lang=None):
+    """Folder names stay in the language used at the first filing, so changing the screen language never moves folders."""
+    lang = lang or s.get("folder_lang") or s.get("ui_lang") or "en"
+    return FOLDER_WORDS.get(lang, FOLDER_WORDS["en"])
+
+
+def fix_folder_lang(s):
+    if not s.get("folder_lang"):
+        s["folder_lang"] = s.get("ui_lang") if s.get("ui_lang") in FOLDER_WORDS else "en"
+        save_settings(s)
+    return s
+
+
+def month_folder(w, doc_date, s=None):
+    """One folder per month; every invoice dated in that month goes in it, whatever the day."""
+    m = int(doc_date[5:7])
+    if (s or {}).get("month_folder", "number_name") == "number_name":
+        return f"{m:02d}. {w['months'][m - 1]}"          # 01. Janeiro ... 12. Dezembro: always in calendar order
+    return w["months"][m - 1]
+
+
+def company_root(s, company, con):
+    """The first company files straight into the archive folder; any further company gets its own sub-folder."""
+    first = con.execute("SELECT MIN(id) FROM companies").fetchone()[0]
+    if company["id"] == first:
+        return library(s)
+    return os.path.join(library(s), clean_part(company["short"] or company["name"], " ") or f"Company {company['id']}")
+
+
+def accounting_folder(s, company, kind, doc_date, con):
+    w = folder_words(s)
+    return os.path.join(company_root(s, company, con), w["acc"], doc_date[:4], month_folder(w, doc_date, s), w[kind])
+
+
+# a document of a supplier, client or person that belongs to no process: Fornecedores, Clientes or Pessoas / name / Documentos / year
+PARTY_DOC_WORDS = {"pt": ("Pessoas", "Documentos"), "en": ("People", "Documents"), "es": ("Personas", "Documentos"), "fr": ("Personnes", "Documents")}
+PARTY_ROLES = ("supplier", "client", "person")
+
+
+def party_doc_folder(s, company, role, party, doc_date, con):
+    w = folder_words(s)
+    pw = PARTY_DOC_WORDS.get(s.get("folder_lang") or "pt", PARTY_DOC_WORDS["pt"])
+    group = {"supplier": w["suppliers"], "client": w["clients"]}.get(role, pw[0])
+    return os.path.join(company_root(s, company, con), group, clean_part(party, " ") or "-", pw[1], doc_date[:4])
+
+
+def party_folder(s, company, kind, party, doc_date, con):
+    w = folder_words(s)
+    group = w["suppliers"] if kind == "expense" else w["clients"]
+    return os.path.join(company_root(s, company, con), group, clean_part(party, " ") or "-", doc_date[:4], month_folder(w, doc_date, s))
+
+
+def target_folder(s, company, kind, doc_date):        # kept for older update files
+    y, m = doc_date[:4], doc_date[5:7]
+    return os.path.join(library(s), clean_part(company["short"] or company["name"], " "), y, m)
+
+
+def sha256_file(p):
+    h = hashlib.sha256()
+    with open(p, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def make_readonly(p):
+    try:
+        os.chmod(p, stat.S_IREAD | stat.S_IRGRP | stat.S_IROTH)
+    except OSError:
+        pass
+
+
+def make_writable(p):
+    try:
+        os.chmod(p, stat.S_IREAD | stat.S_IWRITE | stat.S_IRGRP | stat.S_IROTH)
+    except OSError:
+        pass
+
+
+def image_to_pdf(src, dst):
+    from PIL import Image, ImageOps
+    frames = []
+    with Image.open(src) as im:
+        i = 0
+        while True:
+            try:
+                im.seek(i)
+            except EOFError:
+                break
+            fr = ImageOps.exif_transpose(im.copy()).convert("RGB")
+            frames.append(fr)
+            i += 1
+    if not frames:
+        raise ValueError("The image could not be read.")
+    frames[0].save(dst, "PDF", resolution=300.0, save_all=True, append_images=frames[1:])
+
+
+# ---------------------------------------------------------------- companies and suppliers
+
+def companies(con):
+    return rows(con.execute("SELECT * FROM companies ORDER BY name COLLATE NOCASE"))
+
+
+def save_company(con, c):
+    name = str(c.get("name", "")).strip()
+    if not name:
+        raise ValueError("err_company_name")
+    short = clean_part(c.get("short") or name, " ")
+    vals = (name, short, str(c.get("tax_id", "")).strip(), str(c.get("country", "PT")).upper(),
+            str(c.get("currency", "EUR")).upper(), str(c.get("accountant_name", "")).strip(),
+            str(c.get("accountant_email", "")).strip())
+    if c.get("id"):
+        old = con.execute("SELECT * FROM companies WHERE id=?", (c["id"],)).fetchone()
+        if not old:
+            raise ValueError("err_not_found")
+        con.execute("UPDATE companies SET name=?, short=?, tax_id=?, country=?, currency=?, accountant_name=?, accountant_email=? WHERE id=?",
+                    vals + (c["id"],))
+        return int(c["id"])
+    cur = con.execute("INSERT INTO companies(name, short, tax_id, country, currency, accountant_name, accountant_email, created) VALUES(?,?,?,?,?,?,?,?)",
+                      vals + (now(),))
+    return cur.lastrowid
+
+
+DEFAULT_COMPANY = {"pt": "A minha empresa", "en": "My business", "es": "Mi empresa", "fr": "Mon entreprise"}
+
+
+def ensure_default_company(con, lang="en"):
+    """The program works from the first start: one profile exists, the user can rename it and add the tax number later."""
+    if con.execute("SELECT COUNT(*) FROM companies").fetchone()[0]:
+        return
+    name = DEFAULT_COMPANY.get(lang, DEFAULT_COMPANY["en"])
+    con.execute("INSERT INTO companies(name, short, tax_id, country, currency, accountant_name, accountant_email, created) VALUES(?,?,?,?,?,?,?,?)",
+                (name, name, "", "PT" if lang in ("pt", "") else ("CH" if lang == "fr" else "PT"), "EUR" if lang != "fr" else "CHF", "", "", now()))
+    con.commit()
+
+
+def sync_company(con, s=None):
+    """V4.1.1: one company. The agency's details (Settings > Your company) are the only place to type the name, the tax
+    number and the accountant; the company that files the invoices follows them. Its folder never moves: the first
+    company files straight into the archive folder."""
+    s = s or get_settings()
+    c = s.get("company") or {}
+    row = con.execute("SELECT * FROM companies ORDER BY id LIMIT 1").fetchone()
+    if not row:
+        return
+    row = dict(row)
+    want = {}
+    if str(c.get("name") or "").strip():
+        want["name"] = c["name"].strip()
+        if row["short"] == row["name"] or row["short"] in DEFAULT_COMPANY.values():
+            want["short"] = c["name"].strip()
+    if str(c.get("nipc") or "").strip():
+        want["tax_id"] = c["nipc"].strip()
+    for k_set, k_row in (("acc_name", "accountant_name"), ("acc_email", "accountant_email")):
+        if k_set in c:
+            want[k_row] = str(c.get(k_set) or "").strip()
+    changed = {k: v for k, v in want.items() if (row.get(k) or "") != v}
+    if changed:
+        con.execute("UPDATE companies SET " + ", ".join(f"{k}=?" for k in changed) + " WHERE id=?", list(changed.values()) + [row["id"]])
+        log(con, None, "company_synced", changed)
+        con.commit()
+
+
+def rename_company_folder(con, old, new_short):
+    s = get_settings()
+    a = os.path.join(library(s), old["short"])
+    b = os.path.join(library(s), new_short)
+    if os.path.isdir(a) and not os.path.exists(b):
+        os.rename(a, b)
+        prefix = old["short"] + "/"
+        for d in rows(con.execute("SELECT id, rel_path FROM documents WHERE company_id=?", (old["id"],))):
+            rp = d["rel_path"].replace("\\", "/")
+            if rp.startswith(prefix):
+                con.execute("UPDATE documents SET rel_path=? WHERE id=?", (new_short + "/" + rp[len(prefix):], d["id"]))
+        log(con, None, "company_folder_renamed", {"from": old["short"], "to": new_short})
+
+
+def supplier(con, tax_key):
+    r = con.execute("SELECT * FROM suppliers WHERE tax_key=?", (tax_key,)).fetchone()
+    return dict(r) if r else None
+
+
+def save_supplier(con, tax_key, legal_name=None, short_name=None, address=None, country=None, source=None):
+    old = supplier(con, tax_key) or {}
+    con.execute("INSERT OR REPLACE INTO suppliers(tax_key, legal_name, short_name, address, country, source, updated) VALUES(?,?,?,?,?,?,?)",
+                (tax_key,
+                 legal_name if legal_name is not None else old.get("legal_name", ""),
+                 short_name if short_name is not None else old.get("short_name", ""),
+                 address if address is not None else old.get("address", ""),
+                 country if country is not None else old.get("country", ""),
+                 source if source is not None else old.get("source", ""),
+                 now()))
+
+
+def suggest_short(legal):
+    """EDP COMERCIAL - COMERCIALIZACAO DE ENERGIA, S.A. -> EDP Comercial SA (only a first proposal, the user can change it)."""
+    t = re.split(r"\s+[-–]\s+|,", legal or "")[0].strip()
+    t = re.sub(r"\b(SOCIEDADE|UNIPESSOAL)\b.*$", "", t, flags=re.I).strip() or t
+    tail = ""
+    m = re.search(r"\b(S\.?\s?A\.?|LDA\.?|SÀRL|SARL|S\.?A\.?R\.?L\.?|AG|GMBH|SA)\s*$", legal or "", re.I)
+    if m:
+        tail = " " + m.group(1).replace(".", "").replace(" ", "").upper().replace("LDA", "Lda").replace("SÀRL", "Sàrl").replace("SARL", "Sàrl").replace("GMBH", "GmbH")
+        t = re.sub(r"\b(S\.?\s?A\.?|LDA\.?|SÀRL|SARL|AG|GMBH)\s*$", "", t, flags=re.I).strip()
+    words = []
+    for w in t.split():
+        words.append(w if (len(w) <= 4 and w.isupper()) else w.capitalize())
+    out = " ".join(words) + tail
+    return out.strip()[:60]
+
+
+# ---------------------------------------------------------------- filing
+
+KIND_LABELS = {"en": {"expense": "Expense", "income": "Income"},
+               "pt": {"expense": "Despesa", "income": "Receita"},
+               "es": {"expense": "Gasto", "income": "Ingreso"},
+               "fr": {"expense": "Dépense", "income": "Recette"}}
+
+
+def kind_label(s, kind):
+    return KIND_LABELS.get(s.get("ui_lang"), KIND_LABELS["en"]).get(kind, kind)
+
+
+# Kinds of document. Invoice-like ones have an invoice number; the others a document number or reference.
+DOC_TYPES = ["invoice", "invoice_receipt", "simplified", "receipt", "credit_note", "debit_note", "sale_slip",
+             "state_payment", "bank_transfer", "direct_debit", "bank_statement", "proforma", "contract", "other"]
+AT_DOC_CODES = {"FT": "invoice", "FR": "invoice_receipt", "FS": "simplified", "NC": "credit_note", "ND": "debit_note",
+                "RC": "receipt", "RG": "receipt", "VD": "sale_slip", "TV": "sale_slip", "TD": "sale_slip"}
+
+
+def doc_type_of(code_or_type):
+    c = (code_or_type or "").strip()
+    if c in DOC_TYPES:
+        return c
+    return AT_DOC_CODES.get(c.upper()[:2], "invoice")
+
+
+def plain(v):
+    """Lower case, without accents: Café -> cafe, São -> sao (for searching and comparing)."""
+    import unicodedata
+    return "".join(c for c in unicodedata.normalize("NFKD", str(v)) if not unicodedata.combining(c)).casefold()
+
+
+def name_key(n):
+    """The same supplier written differently: 'STUDIO LIGHTS, LDA.' = 'Studio Lights Lda' = 'studio lights lda'."""
+    t = plain(n)
+    t = re.sub(r"[^\w\s]", " ", t)
+    t = re.sub(r"\b(s a r l|s a|s l|l d a)\b", lambda m: m.group(0).replace(" ", ""), t)
+    return re.sub(r"\s+", " ", t).strip()
+
+
+def best_spelling(names, prefer=""):
+    """The spelling to keep: the name you set yourself (prefer) if it is one of them; otherwise normal capitals
+    (Studio Lights Lda) before ALL CAPS before all small letters, then the one used most, then without stray dots."""
+    from collections import Counter
+    c = Counter(n.strip() for n in names if n and n.strip())
+    if not c:
+        return ""
+    def style(n):
+        has_up, has_low = any(ch.isupper() for ch in n), any(ch.islower() for ch in n)
+        return 0 if has_up and has_low else (1 if has_up else 2)
+    if prefer and prefer.strip() in c and style(prefer.strip()) == 0:
+        return prefer.strip()
+    return sorted(c.items(), key=lambda kv: (style(kv[0]), -kv[1], kv[0].endswith((".", ",")), len(kv[0])))[0][0]
+
+
+def canonical_party(con, name, tax):
+    """Before filing: if this supplier/client is already in the archive (same tax number, or the same name in other
+    capitals or accents), use the spelling and tax number already there. Returns (name, tax)."""
+    name, tax = (name or "").strip(), (tax or "").strip()
+    docs = rows(con.execute("SELECT party_name, party_tax FROM documents WHERE removed=0 AND family='invoice' AND party_name<>''"))
+    same = []
+    if tax:
+        same = [d for d in docs if d["party_tax"] and same_tax(d["party_tax"], tax)]
+    if not same and name:
+        k = name_key(name)
+        same = [d for d in docs if name_key(d["party_name"]) == k]
+        taxes = {d["party_tax"] for d in same if d["party_tax"]}
+        if tax and taxes and not any(same_tax(t, tax) for t in taxes):
+            return name, tax                                # same name but a different tax number: a different party
+        if not tax and len(taxes) == 1:
+            tax = taxes.pop()
+    if same:
+        pref = ""
+        t2 = normalize_tax(tax, "PT") if tax else None
+        if t2:
+            pref = (supplier(con, t2["key"]) or {}).get("short_name") or ""
+        name = best_spelling([d["party_name"] for d in same], pref) or name
+    return name, tax
+
+
+def numbered_month_folders():
+    """Once: move every filed invoice into numbered month folders (11. Novembro), so months sort in calendar order.
+    The files stay the same; only their folder changes, and each move is in the history."""
+    s = get_settings()
+    if s.get("month_folders_v") == 2:
+        return 0
+    s["month_folder"] = "number_name"
+    save_settings(s)
+    con = db(s)
+    try:
+        ids = [r[0] for r in con.execute("SELECT id FROM documents WHERE removed=0")]
+    finally:
+        con.close()
+    moved = 0
+    for i in ids:
+        try:
+            r = update_document(i, {})
+            moved += 1 if r else 0
+        except Exception as e:
+            print("month folders: could not move", i, repr(e), flush=True)
+    s = get_settings()
+    s["month_folders_v"] = 2
+    save_settings(s)
+    return moved
+
+
+def unify_parties():
+    """Merges suppliers/clients written in different ways (capitals, accents, dots) or found once with and once without
+    their tax number: one name, one tax number, one folder. Every change goes through update_document, so files are
+    renamed and moved properly and each change is in the history. Returns what was merged."""
+    s = get_settings()
+    con = db(s)
+    try:
+        docs = rows(con.execute("SELECT id, party_name, party_tax FROM documents WHERE removed=0 AND family='invoice' AND party_name<>''"))
+    finally:
+        con.close()
+    groups, by_tax, by_name = [], {}, {}
+    for d in docs:                                          # 1. by tax number
+        k = normalize_tax(d["party_tax"], "PT")["key"] if d["party_tax"] and normalize_tax(d["party_tax"], "PT") else ""
+        if k:
+            by_tax.setdefault(k, []).append(d)
+    name_to_tax = {}
+    for k, ds in by_tax.items():
+        for d in ds:
+            name_to_tax.setdefault(name_key(d["party_name"]), set()).add(k)
+    for d in docs:                                          # 2. no tax number: join the one tax group with that name
+        if d["party_tax"] and normalize_tax(d["party_tax"], "PT"):
+            continue
+        nk = name_key(d["party_name"])
+        ks = name_to_tax.get(nk, set())
+        if len(ks) == 1:
+            by_tax[next(iter(ks))].append(d)
+        else:
+            by_name.setdefault(nk, []).append(d)
+    groups = list(by_tax.values()) + list(by_name.values())
+    merged = []
+    for g in groups:
+        names = {d["party_name"] for d in g}
+        taxes = [d["party_tax"] for d in g if d["party_tax"]]
+        if len(names) < 2 and not (taxes and len(taxes) < len(g)):
+            continue
+        tax = max(set(taxes), key=taxes.count) if taxes else ""
+        pref = ""
+        if tax:
+            t2 = normalize_tax(tax, "PT")
+            con = db(s)
+            try:
+                sup = supplier(con, t2["key"]) if t2 else None
+            finally:
+                con.close()
+            pref = (sup or {}).get("short_name") or ""
+        name = best_spelling([d["party_name"] for d in g], pref)
+        changed = 0
+        for d in g:
+            want = {}
+            if d["party_name"] != name:
+                want["party_name"] = name
+            if tax and not d["party_tax"]:
+                want["party_tax"] = tax
+            if want:
+                try:
+                    update_document(d["id"], want)
+                    changed += 1
+                except Exception as e:
+                    print("unify: could not change", d["id"], repr(e), flush=True)
+        if changed:
+            merged.append({"name": name, "tax": tax, "variants": sorted(names - {name}), "changed": changed})
+            t2 = normalize_tax(tax, "PT") if tax else None
+            if t2:
+                con = db(s)
+                try:
+                    save_supplier(con, t2["key"], short_name=name)
+                    con.commit()
+                finally:
+                    con.close()
+    # categories written in other capitals or accents: one spelling (no files move, only the label)
+    with lock:
+        con = db(s)
+        try:
+            cats = {}
+            for r in con.execute("SELECT category, COUNT(*) FROM documents WHERE removed=0 AND family='invoice' AND category<>'' GROUP BY category"):
+                cats.setdefault(plain(r[0]).strip(), []).extend([r[0]] * r[1])
+            for k, spellings in cats.items():
+                if len(set(spellings)) > 1:
+                    keep = best_spelling(spellings)
+                    con.execute("UPDATE documents SET category=? WHERE removed=0 AND category<>? AND category IN (%s)"
+                                % ",".join("?" * len(set(spellings))), (keep, keep, *set(spellings)))
+            con.commit()
+        finally:
+            con.close()
+    return merged
+
+
+def parse_amount(v):
+    """1.250,00 / 1 250,00 / 1'250.00 / 1250.5 / € 12,30 / -12,30 -> '1250.00' style text; None when it is not an amount."""
+    t = re.sub(r"[^\d,.\-]", "", str(v).replace("\u2212", "-"))
+    if not re.search(r"\d", t):
+        return None
+    neg = t.startswith("-")
+    t = t.lstrip("-")
+    if "," in t and "." in t:
+        dec = "," if t.rfind(",") > t.rfind(".") else "."
+        t = t.replace("." if dec == "," else ",", "").replace(dec, ".")
+    elif "," in t:
+        t = t.replace(",", ".") if re.search(r",\d{1,2}$", t) or t.count(",") == 1 and not re.search(r",\d{3}$", t) else t.replace(",", "")
+    elif t.count(".") > 1:
+        t = t.replace(".", "")
+    if not re.fullmatch(r"\d+(\.\d{1,4})?", t):
+        return None
+    return ("-" if neg else "") + t
+
+
+def validate_fields(f):
+    if not f.get("company_id"):
+        raise ValueError("err_company")
+    if f.get("kind") not in ("expense", "income"):
+        raise ValueError("err_kind")
+    try:
+        date.fromisoformat(f.get("doc_date", ""))
+    except ValueError:
+        raise ValueError("err_date")
+    if not str(f.get("party_name", "")).strip():
+        raise ValueError("err_party")
+    for k in ("total", "vat"):
+        if f.get(k):
+            t = parse_amount(f[k])
+            if t is None:
+                if k == "vat":
+                    continue                                  # VAT may be a free note such as "isento"
+                raise ValueError("err_total")
+            f[k] = t
+
+
+def find_duplicates(con, company_id, party_tax, number, digest):
+    out = rows(con.execute("SELECT id, rel_path FROM documents WHERE removed=0 AND sha256=?", (digest,)))
+    if number:
+        for r in rows(con.execute("SELECT id, rel_path, party_tax, number FROM documents WHERE removed=0 AND family='invoice' AND company_id=? AND number=?",
+                                  (company_id, number))):
+            if (not party_tax or not r["party_tax"] or same_tax(party_tax, r["party_tax"])) and r["id"] not in [o["id"] for o in out]:
+                out.append({"id": r["id"], "rel_path": r["rel_path"]})
+    return out
+
+
+def _place_copy(source_file, folder, base, digest, skip=None, ext=".pdf"):
+    """Copies (or keeps) one archived copy, checks it against the fingerprint and locks it. Returns the path."""
+    os.makedirs(folder, exist_ok=True)
+    dest = unique_path(folder, base, ext, skip=skip)
+    if skip and os.path.normcase(os.path.abspath(dest)) == os.path.normcase(os.path.abspath(skip)):
+        return dest
+    shutil.copy2(source_file, dest)
+    if sha256_file(dest) != digest:
+        os.remove(dest)
+        raise ValueError("err_copy_check")
+    make_readonly(dest)
+    return dest
+
+
+def _rel(s, p):
+    return os.path.relpath(p, library(s)).replace("\\", "/")
+
+
+def invoice_property(f):
+    """The property an invoice belongs to (commission, certificate fee...): its id, or None. Never required."""
+    try:
+        pid = int(f.get("property_id") or 0)
+    except (TypeError, ValueError):
+        return None
+    if not pid:
+        return None
+    con = db()
+    try:
+        if not con.execute("SELECT 1 FROM properties WHERE id=?", (pid,)).fetchone():
+            raise ValueError("err_prop_missing")
+    finally:
+        con.close()
+    return pid
+
+
+INVOICE_PROP_TYPES = ("despesa", "fatura_comissao", "comprovativo")    # chosen in Entrada, filed in the accountant's tree
+# A payment or transfer receipt is kept as family "payment": filed with the invoices (accountant's tree, the person's or
+# supplier's folder) but never counted in the totals, since the invoice it pays is already counted.
+
+
+def as_invoice(f):
+    """V4: an expense or an invoice issued by the agency, chosen in To identify, becomes an invoice: in the accountant's
+    tree and the supplier or client tree, linked to its process when it has one (a general cost has none)."""
+    g = dict(f)
+    g["family"] = "invoice"
+    g["kind"] = "income" if f.get("doc_type") == "fatura_comissao" else "expense"
+    g["doc_type"] = f.get("inv_doc_type") or "invoice"
+    if f.get("doc_type") == "comprovativo":
+        g["family"] = "payment"
+        g["kind"] = "income" if f.get("pay_dir") == "in" else "expense"
+        g["doc_type"] = "bank_transfer"
+        g["category"] = ""
+    if not g.get("company_id"):
+        con = db()
+        try:
+            g["company_id"] = first_company_id(con)
+        finally:
+            con.close()
+    g["party_name"] = g["party_short"] = str(f.get("party_short") or f.get("party_name") or "").strip()
+    if g["kind"] == "expense" and f.get("exp_cat") and not f.get("category"):
+        names = EXP_CAT_NAMES.get(get_settings().get("ui_lang") or "pt", EXP_CAT_NAMES["pt"])
+        g["category"] = names.get(f["exp_cat"], f["exp_cat"])
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", g.get("doc_date") or ""):
+        g["doc_date"] = date.today().isoformat()
+    return g
+
+
+def file_document(src_path, f, force=False):
+    """Files one inbox file twice: in the accounting tree (by month) and in the supplier or client tree (by name).
+    Both copies are checked against the original, locked and recorded; then the inbox file is removed.
+    A document of a property (family "property") goes to that property's folder instead (file_property_doc)."""
+    rid = _int(f.get("rental_id"))
+    if rid and f.get("family") == "property" and f.get("doc_type") == "despesa":
+        # an expense of a unit is the company's own cost: an invoice for the accountant, linked to the unit and its property
+        con = db()
+        try:
+            r = con.execute("SELECT property_id FROM rentals WHERE id=?", (rid,)).fetchone()
+        finally:
+            con.close()
+        f = dict(f, property_id=(r[0] if r else None) or f.get("property_id"))
+    elif rid and f.get("family") == "property" and f.get("doc_type") != "fatura_comissao":
+        return file_rental_doc(src_path, f, force)          # a document of a unit: lease, identification, inventory
+    if f.get("family") == "property" and f.get("to_party") and f.get("doc_type") not in INVOICE_PROP_TYPES \
+            and not _int(f.get("property_id")) and not rid:
+        return file_party_doc(src_path, f, force)
+    if f.get("family") == "property" and f.get("doc_type") in INVOICE_PROP_TYPES:
+        f = as_invoice(f)
+    if f.get("family") == "property":
+        return file_property_doc(src_path, f, force)
+    s = fix_folder_lang(get_settings())
+    validate_fields(f)
+    pid = invoice_property(f)
+    with lock:
+        con = db(s)
+        made = []
+        tmp_pdf = None
+        try:
+            company = con.execute("SELECT * FROM companies WHERE id=?", (f["company_id"],)).fetchone()
+            if not company:
+                raise ValueError("err_company")
+            company = dict(company)
+            ext = os.path.splitext(src_path)[1].lower()
+            if ext != ".pdf":
+                tmp_pdf = src_path + ".converting.pdf"
+                image_to_pdf(src_path, tmp_pdf)
+                source_file = tmp_pdf
+            else:
+                source_file = src_path
+            digest = sha256_file(source_file)
+            cname, ctax = canonical_party(con, f.get("party_short") or f.get("party_name"), f.get("party_tax", ""))
+            if cname:
+                f["party_short"] = f["party_name"] = cname
+            f["party_tax"] = ctax
+            if f.get("category"):
+                f["category"] = canonical_category(con, f["category"])
+            tax = normalize_tax(f.get("party_tax", ""), company["country"])
+            party_tax = tax["display"] if tax else str(f.get("party_tax", "")).strip()
+            dups = find_duplicates(con, company["id"], party_tax, str(f.get("number", "")).strip(), digest)
+            if dups and not force:
+                return {"duplicate": dups}
+            party = str(f.get("party_short") or f.get("party_name")).strip()
+            if tax and party:
+                save_supplier(con, tax["key"], legal_name=f.get("party_legal") or f.get("party_name"),
+                              short_name=f.get("party_short") or None, country=tax["country"],
+                              source=f.get("lookup_source") or None)
+            base = build_name(s["name_pattern"], dict(f, party_short=party, kind_label=kind_label(s, f["kind"])), s["replace_char"],
+                              date_fmt=s.get("date_format", "DMY"))
+            p1 = _place_copy(source_file, accounting_folder(s, company, f["kind"], f["doc_date"], con), base, digest)
+            made.append(p1)
+            p2 = _place_copy(source_file, party_folder(s, company, f["kind"], party, f["doc_date"], con), base, digest)
+            made.append(p2)
+            rel, rel2 = _rel(s, p1), _rel(s, p2)
+            cur = con.execute(
+                "INSERT INTO documents(company_id, kind, doc_date, number, party_tax, party_name, total, currency, vat, category, paid, note, "
+                "rel_path, sha256, original_name, source, atcud, filed_at, updated_at, rel_path2, doc_type, family, property_id) "
+                "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (company["id"], f["kind"], f["doc_date"], str(f.get("number", "")).strip(), party_tax,
+                 party, str(f.get("total", "")), str(f.get("currency", "")).upper(),
+                 str(f.get("vat", "")).replace(",", "."), str(f.get("category", "")).strip(), 1 if f.get("paid") else 0,
+                 str(f.get("note", "")).strip(), rel, digest, os.path.basename(src_path), f.get("source", "manual"),
+                 f.get("atcud", ""), now(), now(), rel2, doc_type_of(f.get("doc_type")), "payment" if f.get("family") == "payment" else "invoice", pid))
+            doc_id = cur.lastrowid
+            pays = _int(f.get("pays_id"))
+            if f.get("family") == "payment" and pays:      # the invoice it pays is marked paid, and both are linked
+                con.execute("UPDATE documents SET pays_id=? WHERE id=?", (pays, doc_id))
+                con.execute("UPDATE documents SET paid=1, updated_at=? WHERE id=? AND family='invoice'", (now(), pays))
+                log(con, pays, "paid_by", {"proof": doc_id})
+            if rid:                                        # the management fee invoice of a rental
+                con.execute("UPDATE documents SET rental_id=? WHERE id=?", (rid, doc_id))
+            log(con, doc_id, "filed", {"file": rel, "file2": rel2, "sha256": digest, "from": os.path.basename(src_path), "forced_duplicate": bool(dups)})
+            if pid and f["kind"] == "income":                # the commission invoice of a process
+                tick_tasks(con, pid, "fatura_comissao")
+            con.commit()
+        except Exception:
+            for m in made:                                 # never leave half a filing behind
+                try:
+                    make_writable(m)
+                    os.remove(m)
+                except OSError:
+                    pass
+            raise
+        finally:
+            con.close()
+            if tmp_pdf and os.path.exists(tmp_pdf):
+                os.remove(tmp_pdf)
+        gone = remove_retry(src_path)
+        if not gone:                       # open in another program (or synced): hidden now, deleted once it is free
+            pending_delete_add(src_path)
+        return {"id": doc_id, "rel_path": rel, "rel_path2": rel2, "pending_delete": not gone}
+
+
+def doc_abs(s, d, which=1):
+    """which=1: the file to open (the accounting copy, or the supplier/client copy once the accounting copy was
+    cleared after sending). which=2: the supplier/client copy. which=0: only the accounting copy, '' when cleared."""
+    if which == 2:
+        rp = d.get("rel_path2") or ""
+    elif which == 0:
+        rp = d.get("rel_path") or ""
+    else:
+        rp = d.get("rel_path") or d.get("rel_path2") or ""
+    return os.path.join(library(s), rp.replace("/", os.sep)) if rp else ""
+
+
+def _move_locked(src, folder, base, stop):
+    os.makedirs(folder, exist_ok=True)
+    dest = unique_path(folder, base, os.path.splitext(src)[1] or ".pdf", skip=src)
+    if os.path.normcase(os.path.abspath(dest)) != os.path.normcase(os.path.abspath(src)):
+        make_writable(src)
+        shutil.move(src, dest)
+        make_readonly(dest)
+        cleanup_empty(os.path.dirname(src), stop)
+    return dest
+
+
+def update_document(doc_id, f):
+    """Changes the details of a filed document. File content never changes; both copies are renamed or moved if needed."""
+    s = fix_folder_lang(get_settings())
+    with lock:
+        con = db(s)
+        try:
+            old = con.execute("SELECT * FROM documents WHERE id=? AND removed=0", (doc_id,)).fetchone()
+            if not old:
+                raise ValueError("err_not_found")
+            old = dict(old)
+            if old.get("family") == "property":
+                con.close()
+                return update_property_doc(doc_id, f)
+            if old.get("family") == "partydoc":            # a supplier's, client's or person's document: its details only, the file stays
+                upd = {k: str(f[k]).strip() for k in ("doc_date", "number", "party_tax", "party_name", "note", "expires") if k in f and f[k] is not None}
+                if "doc_type" in f and f["doc_type"] in PROP_TYPE_KEYS:
+                    upd["doc_type"] = f["doc_type"]
+                if upd.get("doc_date") and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", upd["doc_date"]):
+                    raise ValueError("err_date")
+                if upd:
+                    con.execute("UPDATE documents SET " + ", ".join(k + "=?" for k in upd) + ", updated_at=? WHERE id=?", (*upd.values(), now(), doc_id))
+                    log(con, doc_id, "edited", upd)
+                    con.commit()
+                return {"id": doc_id}
+            merged = dict(old)
+            merged.update({k: v for k, v in f.items() if k in ("company_id", "kind", "doc_date", "number", "party_tax", "party_name",
+                                                                 "total", "currency", "vat", "category", "paid", "note", "doc_type", "property_id")})
+            merged["doc_type"] = doc_type_of(merged.get("doc_type"))
+            merged["property_id"] = invoice_property(merged)
+            merged["party_short"] = merged["party_name"]
+            validate_fields(merged)
+            company = dict(con.execute("SELECT * FROM companies WHERE id=?", (merged["company_id"],)).fetchone())
+            tax = normalize_tax(merged.get("party_tax", ""), company["country"])
+            if tax:
+                merged["party_tax"] = tax["display"]
+                save_supplier(con, tax["key"], short_name=merged["party_name"], country=tax["country"])
+            base = build_name(s["name_pattern"], dict(merged, kind_label=kind_label(s, merged["kind"])), s["replace_char"],
+                              date_fmt=s.get("date_format", "DMY"))
+            lib = library(s)
+            folder2 = party_folder(s, company, merged["kind"], merged["party_name"], merged["doc_date"], con)
+            src2 = doc_abs(s, old, 2)
+            if not old.get("rel_path"):                     # already sent: the accounting copy was cleared on purpose
+                if not (src2 and os.path.exists(src2)):
+                    raise ValueError("err_file_missing")
+                dest2 = _move_locked(src2, folder2, base, lib)
+                rel, rel2 = "", _rel(s, dest2)
+            else:
+                src = doc_abs(s, old, 0)
+                if not os.path.exists(src):
+                    raise ValueError("err_file_missing")
+                dest = _move_locked(src, accounting_folder(s, company, merged["kind"], merged["doc_date"], con), base, lib)
+                if src2 and os.path.exists(src2):
+                    dest2 = _move_locked(src2, folder2, base, lib)
+                else:                                       # filed by the first version: make the second copy now
+                    dest2 = _place_copy(dest, folder2, base, old["sha256"])
+                rel, rel2 = _rel(s, dest), _rel(s, dest2)
+            changes = {k: [old.get(k), merged.get(k)] for k in ("company_id", "kind", "doc_date", "number", "party_tax", "party_name", "total",
+                                                                 "currency", "vat", "category", "paid", "note", "doc_type", "property_id") if str(old.get(k) or "") != str(merged.get(k) or "")}
+            if rel != (old["rel_path"] or ""):
+                changes["file"] = [old["rel_path"], rel]
+            if rel2 != (old.get("rel_path2") or ""):
+                changes["file2"] = [old.get("rel_path2") or "", rel2]
+            con.execute("UPDATE documents SET company_id=?, kind=?, doc_date=?, number=?, party_tax=?, party_name=?, total=?, currency=?, vat=?, "
+                        "category=?, paid=?, note=?, rel_path=?, rel_path2=?, updated_at=?, doc_type=?, property_id=? WHERE id=?",
+                        (merged["company_id"], merged["kind"], merged["doc_date"], merged.get("number", ""), merged.get("party_tax", ""),
+                         merged["party_name"], str(merged.get("total", "")), str(merged.get("currency", "")).upper(), str(merged.get("vat", "")),
+                         merged.get("category", ""), 1 if merged.get("paid") else 0, merged.get("note", ""), rel, rel2, now(),
+                         merged["doc_type"], merged["property_id"], doc_id))
+            if changes:
+                log(con, doc_id, "edited", changes)
+            con.commit()
+            return {"id": doc_id, "rel_path": rel, "rel_path2": rel2}
+        finally:
+            con.close()
+
+
+def cleanup_empty(folder, stop):
+    folder, stop = os.path.abspath(folder), os.path.abspath(stop)
+    while folder.startswith(stop) and folder != stop:
+        try:
+            if os.listdir(folder):
+                return
+            os.rmdir(folder)
+        except OSError:
+            return
+        folder = os.path.dirname(folder)
+
+
+def remove_document(doc_id, reason=""):
+    """Nothing is deleted: both copies move to _Removed and the record stays, marked as removed."""
+    s = get_settings()
+    with lock:
+        con = db(s)
+        try:
+            d = con.execute("SELECT * FROM documents WHERE id=? AND removed=0", (doc_id,)).fetchone()
+            if not d:
+                raise ValueError("err_not_found")
+            d = dict(d)
+            out = []
+            for which, key in ((0, "rel_path"), (2, "rel_path2")):
+                src = doc_abs(s, d, which)
+                rel = d.get(key) or ""
+                if src and os.path.exists(src):
+                    dest_dir = os.path.join(removed_dir(s), os.path.dirname(rel))
+                    os.makedirs(dest_dir, exist_ok=True)
+                    base, ext = os.path.splitext(os.path.basename(src))
+                    dest = unique_path(dest_dir, base, ext)
+                    make_writable(src)
+                    shutil.move(src, dest)
+                    make_readonly(dest)
+                    cleanup_empty(os.path.dirname(src), library(s))
+                    rel = _rel(s, dest)
+                out.append(rel)
+            con.execute("UPDATE documents SET removed=1, rel_path=?, rel_path2=?, updated_at=? WHERE id=?", (out[0], out[1], now(), doc_id))
+            log(con, doc_id, "removed", {"moved_to": out, "reason": reason})
+            con.commit()
+        finally:
+            con.close()
+
+
+def restore_document(doc_id):
+    """Undo of Remove: the copies come back from _Removed to their folders and the record is active again."""
+    s = fix_folder_lang(get_settings())
+    with lock:
+        con = db(s)
+        try:
+            d = con.execute("SELECT * FROM documents WHERE id=? AND removed=1", (doc_id,)).fetchone()
+            if not d:
+                raise ValueError("err_not_found")
+            d = dict(d)
+            if d.get("family") == "property":
+                p = get_property(con, d["property_id"])
+                if not p:
+                    raise ValueError("err_prop_missing")
+                src = doc_abs(s, d, 0)
+                if not (src and os.path.exists(src)):
+                    raise ValueError("err_file_missing")
+                d["stage"] = d.get("stage") or type_stage(d["doc_type"], p)
+                folder = doc_folder(s, p, d)
+                base = photo_base(folder, p["ref"], s["replace_char"]) if d["doc_type"] == "photos" else prop_doc_name(s, p, d)
+                rel = _rel(s, _move_locked(src, folder, base, library(s)))
+                con.execute("UPDATE documents SET removed=0, rel_path=?, updated_at=? WHERE id=?", (rel, now(), doc_id))
+                log(con, doc_id, "restored", {"file": rel})
+                con.commit()
+                return {"id": doc_id, "rel_path": rel, "rel_path2": ""}
+            company = dict(con.execute("SELECT * FROM companies WHERE id=?", (d["company_id"],)).fetchone())
+            base = build_name(s["name_pattern"], dict(d, party_short=d["party_name"], kind_label=kind_label(s, d["kind"])),
+                              s["replace_char"], date_fmt=s.get("date_format", "DMY"))
+            lib = library(s)
+            rel = rel2 = ""
+            p2 = doc_abs(s, d, 2)
+            if p2 and os.path.exists(p2):
+                rel2 = _rel(s, _move_locked(p2, party_folder(s, company, d["kind"], d["party_name"], d["doc_date"], con), base, lib))
+            p1 = doc_abs(s, d, 0)
+            if p1 and os.path.exists(p1) and not d.get("sent_at"):
+                rel = _rel(s, _move_locked(p1, accounting_folder(s, company, d["kind"], d["doc_date"], con), base, lib))
+            if not rel and not rel2:
+                raise ValueError("err_file_missing")
+            con.execute("UPDATE documents SET removed=0, rel_path=?, rel_path2=?, updated_at=? WHERE id=?", (rel, rel2, now(), doc_id))
+            log(con, doc_id, "restored", {"file": rel, "file2": rel2})
+            con.commit()
+            return {"id": doc_id, "rel_path": rel, "rel_path2": rel2}
+        finally:
+            con.close()
+
+
+def known_parties(con):
+    """Everyone already met: saved supplier names and every supplier/client in the archive, with the last category used."""
+    out = {}
+    def add(name, tax, cat=""):
+        name, tax = (name or "").strip(), (tax or "").strip()
+        if not name:
+            return
+        k = (normalize_tax(tax, "PT") or {}).get("key") or name_key(name)
+        old = out.get(k, {})
+        out[k] = {"name": name, "tax": tax or old.get("tax", ""), "category": cat or old.get("category", "")}
+    # whoever was ever typed in somewhere else: process expenses, contracts (contractor, tenant, other party, guarantor)
+    try:
+        for r in con.execute("SELECT supplier, supplier_tax FROM expenses WHERE COALESCE(removed,0)=0 AND COALESCE(supplier,'')<>''"):
+            add(r[0], r[1])
+    except sqlite3.Error:
+        pass
+    try:
+        for (data,) in con.execute("SELECT data FROM contracts WHERE COALESCE(data,'')<>''"):
+            try:
+                d = json.loads(data)
+            except ValueError:
+                continue
+            for p in ("c", "t", "o", "g"):
+                add(d.get(p + "_name"), d.get(p + "_tax"))
+    except sqlite3.Error:
+        pass
+    # invoices, payment receipts and documents kept in someone's folder: the most recent name wins
+    for r in rows(con.execute("SELECT party_name, party_tax, category, doc_date FROM documents WHERE removed=0 "
+                              "AND family IN ('invoice','payment','partydoc') AND party_name<>'' ORDER BY doc_date")):
+        add(r["party_name"], r["party_tax"], r["category"] if r.get("category") else "")
+    for r in rows(con.execute("SELECT tax_key, short_name, legal_name FROM suppliers")):
+        name = r["short_name"] or r["legal_name"] or ""
+        if not name:
+            continue
+        hit = next((v for v in out.values() if v["tax"] and same_tax(v["tax"], r["tax_key"])), None)
+        if hit:
+            hit["name"] = name                        # the name saved in Fornecedores wins over the one on old invoices
+        else:
+            out[r["tax_key"].upper()] = {"name": name, "tax": r["tax_key"], "category": ""}
+    return sorted(out.values(), key=lambda x: x["name"].lower())
+
+
+_NAME_STOP = {"lda", "sa", "unipessoal", "limitada", "sociedade", "de", "da", "do", "das", "dos", "e", "s", "a", "ltd", "sarl", "sl"}
+
+
+def _name_words(n):
+    return {w for w in re.sub(r"[^a-z0-9 ]+", " ", plain(n or "")).split() if len(w) >= 2 and w not in _NAME_STOP}
+
+
+def match_party_name(con, name):
+    """A name as a bank writes it ("RUI CANALIZACOES UNIPESSOAL LDA", "Joao M Ferreira") to a saved supplier, client or
+    person: all the important words of the shorter name in the longer one. One clear match, or nothing."""
+    w = _name_words(name)
+    if not w:
+        return None
+    cands = list(known_parties(con))
+    for r in con.execute("SELECT name, tax FROM people WHERE COALESCE(name,'')<>''"):
+        cands.append({"name": r[0], "tax": r[1] or "", "category": ""})
+    hits = {}
+    for c in cands:
+        cw = _name_words(c["name"])
+        if not cw:
+            continue
+        small, big = (w, cw) if len(w) <= len(cw) else (cw, w)
+        if small <= big and len(small) >= min(2, len(big)):
+            hits[(normalize_tax(c["tax"], "PT") or {}).get("key") or name_key(c["name"])] = c
+    return next(iter(hits.values())) if len(hits) == 1 else None
+
+
+def invoices_for_payment(con, amount, tax="", name="", kind="expense"):
+    """Invoices a payment of this amount may pay: not paid yet, same direction (paid out pays an expense), same amount;
+    those of the same supplier or client first."""
+    try:
+        amount = round(float(amount), 2)
+    except (TypeError, ValueError):
+        return []
+    tkey = (normalize_tax(tax or "", "PT") or {}).get("key")
+    nw = _name_words(name)
+    out = []
+    for d in rows(con.execute("SELECT id, party_name, party_tax, number, doc_date, total, kind, paid FROM documents "
+                              "WHERE removed=0 AND family='invoice' AND kind=? AND COALESCE(paid,0)=0", (kind,))):
+        if _num(d.get("total")) is None or abs(round(_num(d["total"]), 2) - amount) > 0.005:
+            continue
+        same = (tkey and (normalize_tax(d.get("party_tax") or "", "PT") or {}).get("key") == tkey) or \
+               (nw and _name_words(d.get("party_name")) and (nw <= _name_words(d["party_name"]) or _name_words(d["party_name"]) <= nw))
+        d["same_party"] = bool(same)
+        out.append(d)
+    out.sort(key=lambda d: (not d["same_party"], d.get("doc_date") or ""))
+    return out
+
+
+def link_payment(proof_id, invoice_id):
+    """A receipt already filed says which invoice it pays (or none): the invoice is marked paid."""
+    con = db()
+    try:
+        p = con.execute("SELECT id, family, pays_id FROM documents WHERE id=? AND removed=0", (int(proof_id),)).fetchone()
+        if not p or p["family"] != "payment":
+            raise ValueError("err_value")
+        inv = _int(invoice_id)
+        old = p["pays_id"]
+        if old and old != inv and not con.execute("SELECT 1 FROM documents WHERE removed=0 AND family='payment' AND pays_id=? AND id<>?", (old, p["id"])).fetchone():
+            con.execute("UPDATE documents SET paid=0, updated_at=? WHERE id=?", (now(), old))     # it was paid by this receipt only
+            log(con, old, "unpaid", {"proof": p["id"]})
+        if inv:
+            d = con.execute("SELECT id, family FROM documents WHERE id=? AND removed=0", (inv,)).fetchone()
+            if not d or d["family"] != "invoice":
+                raise ValueError("err_value")
+            con.execute("UPDATE documents SET pays_id=?, updated_at=? WHERE id=?", (inv, now(), p["id"]))
+            con.execute("UPDATE documents SET paid=1, updated_at=? WHERE id=?", (now(), inv))
+            log(con, inv, "paid_by", {"proof": p["id"]})
+        else:
+            con.execute("UPDATE documents SET pays_id=NULL, updated_at=? WHERE id=?", (now(), p["id"]))
+        log(con, p["id"], "edited", {"pays_id": inv or None})
+        con.commit()
+        return {"ok": True}
+    finally:
+        con.close()
+
+
+def related_docs(tax="", name=""):
+    """Everything about one supplier, client or person: invoices, payment receipts, documents in their folder, the
+    documents of the processes they are part of, and any filed document whose text has their NIF."""
+    tkey = (normalize_tax(tax or "", "PT") or {}).get("key")
+    digits = re.sub(r"\D", "", tax or "")[-9:]
+    nw = _name_words(name)
+    con = db()
+    try:
+        docs = rows(con.execute("SELECT d.id, d.family, d.kind, d.doc_type, d.doc_date, d.number, d.party_name, d.party_tax, d.total, d.paid, "
+                                "d.pays_id, d.property_id, d.rel_path, d.expires, p.ref AS prop_ref, COALESCE(d.body,'') AS body FROM documents d "
+                                "LEFT JOIN properties p ON p.id=d.property_id WHERE d.removed=0"))
+        procs = set()
+        if len(digits) == 9 or nw:
+            for r in con.execute("SELECT pp.property_id, pe.name, pe.tax FROM process_people pp JOIN people pe ON pe.id=pp.person_id"):
+                if (len(digits) == 9 and re.sub(r"\D", "", r[2] or "")[-9:] == digits) or (nw and _name_words(r[1]) == nw):
+                    procs.add(r[0])
+        refs = {r[0]: r[1] for r in con.execute("SELECT id, ref FROM properties")}
+    finally:
+        con.close()
+    out = []
+    for d in docs:
+        mine = (tkey and (normalize_tax(d.get("party_tax") or "", "PT") or {}).get("key") == tkey) or \
+               (not tkey and nw and _name_words(d.get("party_name")) == nw)
+        why = "party" if mine else ""
+        if not why and d.get("property_id") in procs:
+            why = "process"
+        if not why and len(digits) == 9 and digits in re.sub(r"[\s.]", "", d.get("body") or ""):
+            why = "text"
+        if why:
+            d.pop("body", None)
+            d["why"] = why
+            d["amount"] = _num(d.get("total"))
+            out.append(d)
+    out.sort(key=lambda d: d.get("doc_date") or "", reverse=True)
+    return {"docs": out, "processes": [{"id": i, "ref": refs.get(i, "")} for i in sorted(procs)]}
+
+
+def canonical_category(con, cat):
+    """'electricity' when 'Electricity' already exists -> 'Electricity'."""
+    k = plain(cat).strip()
+    same = [c for c in known_categories(con) if plain(c).strip() == k]
+    return best_spelling(same) if same else cat.strip()
+
+
+def known_categories(con):
+    return [r[0] for r in con.execute("SELECT category, COUNT(*) n FROM documents WHERE removed=0 AND category<>'' GROUP BY category ORDER BY n DESC")]
+
+
+def type_names_all(k):
+    """Every language's name of a kind of document, so a search for "CPCV", "certidão" or "photos" finds it."""
+    if not k:
+        return ""
+    return " ".join(PROP_TYPE_NAMES.get(l, {}).get(k, "") for l in PROP_TYPE_NAMES) + " " + k.replace("_", " ")
+
+
+def list_documents(company_id=None, year="", month="", kind="", q="", removed=False, family="", property_id=None, person_id=None,
+                   date_from="", date_to=""):
+    s = get_settings()
+    sql = ("SELECT d.*, c.short AS company_short, p.ref AS prop_ref, p.address AS prop_address FROM documents d "
+           "JOIN companies c ON c.id=d.company_id LEFT JOIN properties p ON p.id=d.property_id WHERE d.removed=?")
+    args = [1 if removed else 0]
+    if company_id:
+        sql += " AND d.company_id=?"
+        args.append(int(company_id))
+    if family in ("invoice", "property"):
+        sql += " AND d.family=?"
+        args.append(family)
+    if property_id:
+        sql += " AND d.property_id=?"
+        args.append(int(property_id))
+    if year:
+        sql += " AND substr(d.doc_date,1,4)=?"
+        args.append(str(year))
+    if month:
+        sql += " AND substr(d.doc_date,6,2)=?"
+        args.append(f"{int(month):02d}")
+    if kind in ("expense", "income"):
+        sql += " AND d.kind=?"
+        args.append(kind)
+    elif kind in PROP_TYPE_KEYS:
+        sql += " AND d.family='property' AND d.doc_type=?"
+        args.append(kind)
+    if person_id:
+        # the person's processes, and documents in the person's name or NIF (a transfer made to them, for example)
+        sql += (" AND (d.property_id IN (SELECT property_id FROM process_people WHERE person_id=?)"
+                " OR (d.family IN ('invoice','payment','partydoc') AND EXISTS (SELECT 1 FROM people pe WHERE pe.id=? AND ("
+                "(COALESCE(pe.tax,'')<>'' AND REPLACE(COALESCE(d.party_tax,''),' ','') LIKE '%' || REPLACE(pe.tax,' ','')) "
+                "OR LOWER(TRIM(d.party_name))=LOWER(TRIM(pe.name))))))")
+        args += [int(person_id), int(person_id)]
+    if date_from:
+        sql += " AND d.doc_date>=?"
+        args.append(date_from)
+    if date_to:
+        sql += " AND d.doc_date<=?"
+        args.append(date_to)
+    if q:
+        # Every word must be found somewhere: the kind of document (in any language), the process, its people,
+        # the number, the issuer, the note, the file name, or the words inside the document.
+        hay = ("plain(COALESCE(d.party_name,'') || ' ' || COALESCE(d.number,'') || ' ' || COALESCE(d.party_tax,'') || ' ' || COALESCE(d.category,'') || ' ' || "
+               "COALESCE(d.note,'') || ' ' || COALESCE(p.ref,'') || ' ' || COALESCE(p.address,'') || ' ' || COALESCE(p.place,'') || ' ' || "
+               "COALESCE(p.artigo,'') || ' ' || COALESCE(d.original_name,'') || ' ' || COALESCE(d.rel_path,'') || ' ' || typename(d.doc_type) || ' ' || "
+               "COALESCE((SELECT group_concat(pe.name || ' ' || COALESCE(pe.tax,''), ' ') FROM process_people pp JOIN people pe ON pe.id=pp.person_id "
+               "WHERE pp.property_id=d.property_id),'') || ' ' || COALESCE(d.body,''))")
+        for w in plain(q).split():
+            sql += f" AND {hay} LIKE ?"
+            args.append(f"%{w}%")
+    sql += " ORDER BY d.doc_date DESC, d.id DESC"
+    con = db(s)
+    try:
+        out = rows(con.execute(sql, args))
+        if person_id:
+            # the documents about this person first: identification in their role, and every document naming them
+            pe = con.execute("SELECT name, tax FROM people WHERE id=?", (int(person_id),)).fetchone()
+            roles = {r[0]: r[1] for r in con.execute("SELECT property_id, role FROM process_people WHERE person_id=?", (int(person_id),))}
+            name, tax = plain(pe["name"] if pe else ""), (pe["tax"] if pe else "") or ""
+            for r in out:
+                body = plain(r.get("body") or "") + " " + plain(r.get("party_name") or "")
+                role = roles.get(r.get("property_id"), "")
+                own_id = (r["doc_type"] == "id_owner" and role == "owner") or (r["doc_type"] == "id_client" and role in ("buyer", "tenant"))
+                r["mine"] = bool(own_id or (name and name in body) or (tax and tax in body))
+            out.sort(key=lambda r: not r["mine"])
+        for r in out:
+            r.pop("body", None)
+        return out
+    finally:
+        con.close()
+
+
+def years_available(con):
+    return [r[0] for r in con.execute("SELECT DISTINCT substr(doc_date,1,4) FROM documents WHERE removed=0 ORDER BY 1 DESC")]
+
+
+# ---------------------------------------------------------------- processes (V2): one mediation process per property
+
+# The stages of a production project. Production Studio has one kind of project; its internal key stays "flip" (the
+# key of the first kind of process in Property Investor, whose engine this is), so the engine needs no other change.
+STAGES = {
+    "flip": ["proposta", "confirmado", "preproducao", "rodagem", "posproducao", "entrega", "pagamento"],
+}
+BUSINESSES = ["flip"]
+# the word in the reference: EV-PROJ-2026-001. Changed in Settings.
+BIZ_CODES = {"flip": "PROJ"}
+ALL_STAGES = ["proposta", "confirmado", "preproducao", "rodagem", "posproducao", "entrega", "pagamento"]
+HOME_MAP = {}
+STATES = ["open", "done", "withdrawn"]
+
+# Who works on a stage: in a production company always the company itself (the "mediator" of Property Investor does not exist here).
+HANDLERS = ["company", "mediator", "both"]
+INVEST_FIELDS = ("handlers", "client_contact", "shoot_from", "shoot_to", "delivery_date", "currency", "proposal_ref", "budget_total")
+DEFAULT_HANDLERS = {k: "company" for k in ALL_STAGES}
+# Who handed a document to the company. The checklist says who to ask for what is missing.
+PROVIDERS = ["company", "client", "supplier", "other"]
+
+# Every kind of document of a project: (key, stage it belongs to, default validity in months, own folder or "").
+# Photos (stills, behind the scenes) and videos (deliverables, references) have their own folders.
+PROP_TYPES = [
+    ("brief", "proposta", 0, ""), ("proposta", "proposta", 0, ""), ("orcamento_fornecedor", "proposta", 0, ""),
+    ("contrato", "confirmado", 0, ""), ("adjudicacao", "confirmado", 0, ""), ("nda", "confirmado", 0, ""),
+    ("guiao", "preproducao", 0, ""), ("shotlist", "preproducao", 0, ""), ("call_sheet", "preproducao", 0, ""),
+    ("autorizacao_local", "preproducao", 0, ""), ("seguro", "preproducao", 12, ""), ("reserva_material", "preproducao", 0, ""),
+    ("release", "rodagem", 0, ""), ("relatorio_producao", "rodagem", 0, ""), ("backup_log", "rodagem", 0, ""),
+    ("notas_audio", "posproducao", 0, ""), ("licenca_musica", "posproducao", 0, ""), ("aprovacao", "posproducao", 0, ""),
+    ("entrega", "entrega", 0, ""), ("photos", "", 0, "photos"), ("videos", "", 0, "videos"),
+    ("fatura_comissao", "", 0, ""), ("despesa", "", 0, "expenses"), ("comprovativo", "", 0, ""),
+    ("prop_other", "", 0, ""),
+]
+PROP_TYPE_KEYS = [t[0] for t in PROP_TYPES]
+PROP_HOME = {t[0]: t[1] for t in PROP_TYPES}
+PROP_VALIDITY = {t[0]: t[2] for t in PROP_TYPES}
+PROP_SPECIAL = {t[0]: t[3] for t in PROP_TYPES}
+IMAGE_EXT = (".jpg", ".jpeg", ".png", ".tif", ".tiff", ".heic", ".heif", ".webp")
+VIDEO_EXT = (".mp4", ".mov", ".m4v", ".avi", ".mkv", ".mts", ".m2ts", ".wmv", ".webm", ".3gp")
+RAW_EXT = (".cr2", ".cr3", ".nef", ".arw", ".raf", ".dng", ".orf", ".rw2")
+BUY_TWIN = {}
+
+# What each stage needs before it can be called complete.
+STAGE_DOCS = {
+    "proposta": ["proposta"],
+    "confirmado": ["contrato"],
+    "preproducao": ["call_sheet"],
+    "rodagem": [],
+    "posproducao": [],
+    "entrega": ["entrega"],
+    "pagamento": [],
+}
+CHECK_KEYS = list(PROP_TYPE_KEYS)
+
+STAGE_TASKS = {
+    "pt": {"proposta": ["Receber o briefing", "Enviar a proposta", "Acompanhar a proposta"],
+           "confirmado": ["Assinar o contrato", "Receber o sinal", "Reservar as datas"],
+           "preproducao": ["Fazer o reconhecimento dos locais", "Reservar a equipa e o material", "Escrever a shotlist", "Enviar a folha de serviço",
+                           "Preparar autorizações e releases"],
+           "rodagem": ["Filmar", "Fazer o backup dos cartões", "Recolher as releases assinadas", "Escrever o relatório de produção"],
+           "posproducao": ["Montagem", "Cor e som", "Enviar a primeira versão", "Aplicar as alterações do cliente"],
+           "entrega": ["Exportar os ficheiros finais", "Enviar a entrega", "Receber a aprovação"],
+           "pagamento": ["Emitir a fatura", "Receber o pagamento", "Fechar e arquivar o projeto"]},
+    "en": {"proposta": ["Receive the brief", "Send the proposal", "Follow up the proposal"],
+           "confirmado": ["Sign the agreement", "Receive the deposit", "Book the dates"],
+           "preproducao": ["Scout the locations", "Book the crew and the gear", "Write the shotlist", "Send the call sheet",
+                           "Get permits and releases ready"],
+           "rodagem": ["Shoot", "Back up the cards", "Collect the signed releases", "Write the production report"],
+           "posproducao": ["Edit", "Colour and sound", "Send the first version", "Apply the client's changes"],
+           "entrega": ["Export the final files", "Send the delivery", "Get the approval"],
+           "pagamento": ["Issue the invoice", "Receive the payment", "Close and archive the project"]},
+}
+
+PROP_TYPE_NAMES = {
+    "pt": {"brief": "Briefing e referências do cliente", "proposta": "Proposta", "orcamento_fornecedor": "Orçamento de fornecedor",
+           "contrato": "Contrato ou acordo", "adjudicacao": "Adjudicação ou nota de encomenda", "nda": "Acordo de confidencialidade",
+           "guiao": "Guião, storyboard ou tratamento", "shotlist": "Shotlist", "call_sheet": "Folha de serviço (call sheet)",
+           "autorizacao_local": "Autorização de local ou licença de filmagem", "seguro": "Apólice de seguro", "reserva_material": "Reserva ou aluguer de material",
+           "release": "Release (imagem ou local)", "relatorio_producao": "Relatório de produção", "backup_log": "Registo de backup",
+           "notas_audio": "Notas de áudio", "licenca_musica": "Licença de música", "aprovacao": "Aprovação ou comentários do cliente",
+           "entrega": "Comprovativo de entrega", "photos": "Fotografias", "videos": "Vídeos",
+           "fatura_comissao": "Fatura ou recibo emitido (receita)", "despesa": "Despesa (fatura ou recibo)",
+           "prop_other": "Outro documento", "comprovativo": "Comprovativo de pagamento ou transferência"},
+    "en": {"brief": "Client brief and references", "proposta": "Proposal", "orcamento_fornecedor": "Supplier quote",
+           "contrato": "Agreement or contract", "adjudicacao": "Purchase order or confirmation", "nda": "Confidentiality agreement (NDA)",
+           "guiao": "Script, storyboard or treatment", "shotlist": "Shotlist", "call_sheet": "Call sheet",
+           "autorizacao_local": "Location agreement or filming permit", "seguro": "Insurance policy", "reserva_material": "Gear booking or rental",
+           "release": "Release (talent or location)", "relatorio_producao": "Production report", "backup_log": "Backup log",
+           "notas_audio": "Audio notes", "licenca_musica": "Music licence", "aprovacao": "Client approval or feedback",
+           "entrega": "Delivery receipt", "photos": "Photos", "videos": "Videos",
+           "fatura_comissao": "Invoice or receipt issued (income)", "despesa": "Expense (invoice or receipt)",
+           "prop_other": "Other document", "comprovativo": "Payment or transfer receipt"},
+}
+STAGE_NAMES = {
+    "pt": {"proposta": "Proposta enviada", "confirmado": "Confirmado", "preproducao": "Pré-produção", "rodagem": "Rodagem",
+           "posproducao": "Pós-produção", "entrega": "Entregue", "pagamento": "Pago"},
+    "en": {"proposta": "Proposal sent", "confirmado": "Confirmed", "preproducao": "Pre-production", "rodagem": "Shoot",
+           "posproducao": "Post-production", "entrega": "Delivered", "pagamento": "Paid"},
+}
+PROP_WORDS = {
+    "pt": {"processes": "Projetos", "archive": "Arquivo", "videos": "Vídeos", "photos": "Fotografias", "ids": "Identificação", "invoices": "Faturas", "expenses": "Despesas",
+           "checklist": "Lista de documentos", "withdrawn": "Cancelados"},
+    "en": {"processes": "Projects", "archive": "Archive", "videos": "Videos", "photos": "Photos", "ids": "Identification", "invoices": "Invoices", "expenses": "Expenses",
+           "checklist": "Document checklist", "withdrawn": "Cancelled"},
+}
+for _l in ("es", "fr"):            # the archive speaks Portuguese and English; other codes fall back to English
+    for _d in (STAGE_TASKS, PROP_TYPE_NAMES, STAGE_NAMES, PROP_WORDS):
+        _d.setdefault(_l, _d["en"])
+ROLES = ["client", "supplier", "other"]
+
+
+def flang(s):
+    return s.get("folder_lang") or s.get("ui_lang") or "pt"
+
+
+def prop_words(s):
+    return PROP_WORDS.get(flang(s), PROP_WORDS["en"])
+
+
+def prop_type_name(key, lang):
+    return PROP_TYPE_NAMES.get(lang, PROP_TYPE_NAMES["en"]).get(key, key)
+
+
+def stage_name(key, lang):
+    return STAGE_NAMES.get(lang, STAGE_NAMES["en"]).get(key, key)
+
+
+def base_business(b, s=None):
+    """The built-in kind a business follows: a type made in Settings (PERMUTA, TERRENO...) borrows the stages of one."""
+    if b in STAGES:
+        return b
+    for x in ((s or get_settings()).get("biz_custom") or []):
+        if x.get("key") == b and x.get("base") in STAGES:
+            return x["base"]
+    return "flip"
+
+
+def biz_code(x):
+    return re.sub(r"[^A-Z0-9]", "", plain(str(x or "")).upper())[:16]
+
+
+def businesses(s=None):
+    """Every kind of process: [{key, code, base, custom, name}]."""
+    s = s or get_settings()
+    codes = s.get("biz_codes") or {}
+    out = [{"key": b, "code": biz_code(codes.get(b)) or BIZ_CODES[b], "base": b, "custom": False, "name": ""} for b in BUSINESSES]
+    for x in (s.get("biz_custom") or []):
+        if x.get("key") and x.get("base") in STAGES:
+            out.append({"key": x["key"], "code": biz_code(x.get("code") or x.get("name")), "base": x["base"], "custom": True,
+                        "name": x.get("name") or ""})
+    return out
+
+
+def stages_of(p):
+    return STAGES[base_business((p or {}).get("business"))]
+
+
+def stage_docs(s, stage):
+    """What a stage needs: the list from Settings, or the default one."""
+    want = (s.get("stage_docs") or {}).get(stage)
+    if not isinstance(want, list):
+        want = STAGE_DOCS.get(stage, [])
+    return [k for k in want if k in CHECK_KEYS]
+
+
+# The starting tasks that wait for a document: filing that document ticks the task. Position in STAGE_TASKS -> kind.
+# The document a starting task waits for: filing it ticks the task (index of the task in STAGE_TASKS).
+TASK_DOCS = {
+    "proposta": {0: "brief", 1: "proposta"},
+    "confirmado": {0: "contrato"},
+    "preproducao": {2: "shotlist", 3: "call_sheet", 4: "autorizacao_local"},
+    "rodagem": {1: "backup_log", 2: "release", 3: "relatorio_producao"},
+    "posproducao": {},
+    "entrega": {1: "entrega", 2: "aprovacao"},
+    "pagamento": {0: "fatura_comissao", 2: "__archive"},
+}
+
+
+def task_doc(stage, title):
+    """The kind of document a task waits for: found by its title in any language (a task renamed in Settings has none)."""
+    t = plain(title)
+    for lang in STAGE_TASKS.values():
+        for i, x in enumerate(lang.get(stage, [])):
+            if plain(x) == t:
+                return TASK_DOCS.get(stage, {}).get(i, "")
+    return ""
+
+
+def tick_tasks(con, pid, doc_type):
+    """Filing a document ticks the open tasks of the process that wait for that kind of document."""
+    n = 0
+    for t in rows(con.execute("SELECT id, title FROM tasks WHERE property_id=? AND doc_type=? AND (done_at IS NULL OR done_at='')", (pid, doc_type))):
+        con.execute("UPDATE tasks SET done_at=?, done_by=? WHERE id=?", (now(), "auto", t["id"]))
+        plog(con, pid, "task_done", {"task": t["title"], "auto": True})
+        n += 1
+    return n
+
+
+def renewal_tasks(s=None, today=None):
+    """A document of an open process that expires within 15 days (or has expired) and has no newer one gets a task
+    "Renovar ..." in its stage, due on the expiry day. Filing the new document ticks it."""
+    s = s or get_settings()
+    today = today or date.today()
+    lang = s.get("ui_lang") or "pt"
+    word = {"pt": "Renovar", "en": "Renew", "fr": "Renouveler", "es": "Renovar"}.get(lang, "Renew")
+    made = 0
+    with lock:
+        con = db(s)
+        try:
+            for p in list_properties(con, include_closed=False):
+                newest = {}
+                for d in property_docs(con, p["id"]):
+                    if d["doc_type"] == "prop_other":
+                        continue
+                    if d["doc_type"] not in newest or (d.get("expires") or "9999") > (newest[d["doc_type"]].get("expires") or "9999"):
+                        newest[d["doc_type"]] = d
+                for k, d in newest.items():
+                    if not d.get("expires") or (date.fromisoformat(d["expires"]) - today).days > 15:
+                        continue
+                    key = f"renew:{d['id']}"
+                    if con.execute("SELECT 1 FROM tasks WHERE property_id=? AND auto_key=?", (p["id"], key)).fetchone():
+                        continue
+                    stage = d.get("stage") if d.get("stage") in stages_of(p) else type_stage(k, p)
+                    con.execute("INSERT INTO tasks(property_id, stage, title, due, done_at, done_by, created, sort, doc_type, auto_key) "
+                                "VALUES(?,?,?,?,?,?,?,?,?,?)",
+                                (p["id"], stage, f"{word}: {prop_type_name(k, lang)}", d["expires"], "", "", now(), 99, k, key))
+                    plog(con, p["id"], "task_added", {"task": f"{word}: {prop_type_name(k, lang)}", "auto": True})
+                    made += 1
+            con.commit()
+        finally:
+            con.close()
+    return made
+
+
+def stage_tasks(s, stage):
+    want = (s.get("stage_tasks") or {}).get(stage)
+    if isinstance(want, list):
+        return [str(x).strip() for x in want if str(x).strip()]
+    lang = s.get("ui_lang") or "pt"
+    return STAGE_TASKS.get(lang, STAGE_TASKS["en"]).get(stage, [])
+
+
+def type_stage(doc_type, p, current=None):
+    """The stage a kind of document belongs to in this process. A document that fits nowhere goes to the current stage."""
+    st = stages_of(p)
+    home = PROP_HOME.get(doc_type) or ""
+    if home in st:
+        return home
+    home = HOME_MAP.get(base_business((p or {}).get("business")), {}).get(home, home)
+    if home in st:
+        return home
+    if home in ("reserva", "escritura") and "arrendamento" in st:
+        return "arrendamento"
+    if home == "arrendamento" and "reserva" in st:
+        return "reserva"
+    cur = current or (p or {}).get("stage")
+    return cur if cur in st else st[0]
+
+
+def stage_folder_name(p, stage, lang):
+    st = stages_of(p)
+    n = st.index(stage) + 1 if stage in st else 99
+    return f"{n:02d} {stage_name(stage, lang)}"
+
+
+def checklist_types(s, business):                     # kept for older screens: every document the process needs
+    out = []
+    for st in STAGES[base_business(business)]:
+        out += [k for k in stage_docs(s, st) if k not in out]
+    return out
+
+
+def add_months(iso, months):
+    import calendar
+    y, m, d = int(iso[:4]), int(iso[5:7]), int(iso[8:10])
+    m0 = m - 1 + months
+    y, m = y + m0 // 12, m0 % 12 + 1
+    d = min(d, calendar.monthrange(y, m)[1])
+    return f"{y:04d}-{m:02d}-{d:02d}"
+
+
+def default_expiry(doc_type, doc_date):
+    m = PROP_VALIDITY.get(doc_type, 0)
+    if not m or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", doc_date or ""):
+        return ""
+    return add_months(doc_date, m)
+
+
+def prop_folder_name(p):
+    """REF-0123 - Rua da Liberdade 23. The reference comes first so folders sort by it."""
+    ref = clean_part(p.get("ref") or "", " ")
+    addr = clean_part(p.get("address") or "", " ")
+    name = f"{ref} - {addr}" if addr else ref
+    return clean_part(name[:60], " ") or f"Process {p.get('id')}"      # short: Windows paths stop at 260 characters
+
+
+def property_root(s, p=None):
+    w = prop_words(s)
+    if p and p.get("archived_year"):
+        return os.path.join(library(s), w["archive"], str(p["archived_year"]))
+    return os.path.join(library(s), w["processes"])
+
+
+def property_folder(s, p, stage=None, doc_type=None):
+    """The process folder, or the folder of one document inside it."""
+    base = os.path.join(property_root(s, p), prop_folder_name(p))
+    if doc_type and PROP_SPECIAL.get(doc_type):
+        return os.path.join(base, prop_words(s)[PROP_SPECIAL[doc_type]])
+    if stage:
+        return os.path.join(base, stage_folder_name(p, stage, flang(s)))
+    return base
+
+
+def get_property(con, pid):
+    r = con.execute("SELECT * FROM properties WHERE id=?", (pid,)).fetchone()
+    if not r:
+        return None
+    p = dict(r)
+    try:
+        p["na"] = json.loads(p.get("na") or "[]")
+    except ValueError:
+        p["na"] = []
+    p["stage"] = p.get("stage") if p.get("stage") in stages_of(p) else stages_of(p)[0]
+    p["state"] = p.get("state") if p.get("state") in STATES else "open"
+    return p
+
+
+def list_properties(con, include_closed=True):
+    out = []
+    codes = {}
+    for r in con.execute("SELECT property_id, code FROM listings WHERE removed=0 AND code<>''"):
+        codes.setdefault(r[0], []).append(r[1])
+    for r in con.execute("SELECT id FROM properties ORDER BY ref COLLATE NOCASE"):
+        p = get_property(con, r[0])
+        if include_closed or (p["state"] == "open" and not p.get("archived_year")):
+            p["listing_codes"] = codes.get(p["id"], [])
+            out.append(p)
+    return out
+
+
+# ---------------------------------------------------------------- listings (V3.2): where a process is advertised
+def list_listings(con, pid):
+    return rows(con.execute("SELECT * FROM listings WHERE property_id=? AND removed=0 ORDER BY active DESC, published DESC, id DESC", (pid,)))
+
+
+def save_listing(b):
+    """A listing of a process on a portal: portal, the portal's own ad code (what callers quote), link, date, active."""
+    pid = int(b.get("property_id") or 0)
+    portal = str(b.get("portal") or "").strip()[:40]
+    code = re.sub(r"\s+", "", str(b.get("code") or ""))[:40]
+    url = str(b.get("url") or "").strip()[:500]
+    if url and not re.match(r"https?://", url, re.I):
+        url = "https://" + url
+    if not code and url:                     # the ad code is usually the last number of the link
+        m = re.findall(r"(\d{5,})", url)
+        code = m[-1] if m else ""
+    pub = str(b.get("published") or "").strip()[:10]
+    if pub:
+        try:
+            date.fromisoformat(pub)
+        except ValueError:
+            raise ValueError("err_date")
+    if not portal and not code and not url:
+        raise ValueError("err_listing_empty")
+    s = get_settings()
+    with lock:
+        con = db(s)
+        try:
+            if not con.execute("SELECT 1 FROM properties WHERE id=?", (pid,)).fetchone():
+                raise ValueError("err_not_found")
+            if b.get("id"):
+                con.execute("UPDATE listings SET portal=?, code=?, url=?, published=?, active=?, note=? WHERE id=? AND property_id=?",
+                            (portal, code, url, pub, 1 if b.get("active", True) else 0, str(b.get("note") or "")[:300], int(b["id"]), pid))
+                lid = int(b["id"])
+                plog(con, pid, "listing_edited", {"to": f"{portal} {code}".strip()})
+            else:
+                lid = con.execute("INSERT INTO listings(property_id, portal, code, url, published, active, note, created, user) VALUES(?,?,?,?,?,?,?,?,?)",
+                                  (pid, portal, code, url, pub or date.today().isoformat(), 1, str(b.get("note") or "")[:300], now(),
+                                   current_user(s))).lastrowid
+                plog(con, pid, "listing_added", {"to": f"{portal} {code}".strip()})
+            con.commit()
+            return {"id": lid}
+        finally:
+            con.close()
+
+
+def delete_listing(lid):
+    with lock:
+        con = db()
+        try:
+            r = con.execute("SELECT property_id, portal, code FROM listings WHERE id=?", (lid,)).fetchone()
+            if r:
+                con.execute("UPDATE listings SET removed=1 WHERE id=?", (lid,))
+                plog(con, r[0], "listing_removed", {"to": f"{r[1]} {r[2]}".strip()})
+                con.commit()
+        finally:
+            con.close()
+
+
+def find_by_listing(q):
+    """The process of an ad code (or part of a portal link)."""
+    q = re.sub(r"\s+", "", str(q or ""))
+    if len(q) < 4:
+        return []
+    con = db()
+    try:
+        return [r[0] for r in con.execute("SELECT DISTINCT property_id FROM listings WHERE removed=0 AND (code LIKE ? OR url LIKE ?)",
+                                          (f"%{q}%", f"%{q}%"))]
+    finally:
+        con.close()
+
+
+def norm_ref(x):
+    return re.sub(r"[^0-9a-z]", "", plain(x or ""))
+
+
+def current_user(s=None):
+    s = s or get_settings()
+    u = s.get("current_user") or ""
+    return u if u in (s.get("users") or []) else ""
+
+
+def plog(con, pid, action, detail=None):
+    """History line of a process, with who did it."""
+    d = dict(detail or {})
+    d["property"] = pid
+    u = current_user()
+    if u:
+        d["user"] = u
+    log(con, None, action, d)
+
+
+PROP_FIELDS = ("ref", "address", "place", "business", "typology", "owner_name", "owner_tax", "artigo", "descricao", "price", "note",
+               "commission", "cpcv_date", "deed_date") + INVEST_FIELDS
+# A project uses the columns of a property: address = the project title, place = where it is shot, owner_name and
+# owner_tax = the client and their tax number, price = the fee agreed with the client.
+MONEY_FIELDS = ("price", "budget_total")
+DATE_FIELDS = ("shoot_from", "shoot_to", "delivery_date")
+IMT_MODES = ("", "exempt", "refund", "paid")      # exempt: no IMT at purchase (habitual reseller); refund: paid, refunded after resale; paid: no resale regime
+PAYMENT_MEANS = ("", "transfer", "cheque", "loan", "mixed", "other")
+
+
+def handlers_of(p, s=None):
+    """Who handles each stage of a process: its own choice, else the default from Settings."""
+    s = s or get_settings()
+    if not s.get("uses_mediator", True):
+        base = {k: "company" for k in ALL_STAGES}
+    else:
+        base = dict(DEFAULT_HANDLERS)
+        base.update({k: v for k, v in (s.get("handlers_default") or {}).items() if v in HANDLERS})
+    try:
+        own = json.loads((p or {}).get("handlers") or "{}")
+    except (TypeError, ValueError):
+        own = {}
+    base.update({k: v for k, v in (own or {}).items() if v in HANDLERS})
+    return {k: base.get(k, "company") for k in stages_of(p)}
+
+
+def _money_field(v):
+    raw = re.sub(r"[\s€%]|eur", "", str(v or ""), flags=re.I)
+    if not raw:
+        return ""
+    if re.fullmatch(r"\d{1,3}([.\s']\d{3})+(,\d{1,2})?", raw):      # 185.000 or 1.250.000,00: dots are thousands
+        raw = re.sub(r"[.\s']", "", raw)
+    a = parse_amount(raw)
+    if a is None:
+        raise ValueError("err_total")
+    return a
+
+
+def save_property(con, p):
+    """Creates or changes a process. Returns (id, old_folder_name or None when the folder name stays).
+    A field left out of p keeps its value, so a form that shows only some fields never clears the others."""
+    ref = str(p.get("ref") or "").strip()
+    if not ref or not clean_part(ref, " "):
+        raise ValueError("err_prop_ref")
+    keys = [b["key"] for b in businesses()]
+    business = p.get("business") if p.get("business") in keys else "flip"
+    same = [r for r in con.execute("SELECT id, ref FROM properties")
+            if norm_ref(r["ref"]) == norm_ref(ref) and r["id"] != (int(p["id"]) if p.get("id") else -1)]
+    if same:
+        raise ValueError("err_prop_ref_used")
+    given = [k for k in PROP_FIELDS if k in p] if p.get("id") else list(PROP_FIELDS)
+    vals = {}
+    for k in given:
+        v = p.get(k)
+        if k == "handlers":
+            if isinstance(v, dict):
+                v = json.dumps({a: b for a, b in v.items() if a in ALL_STAGES and b in HANDLERS})
+            vals[k] = str(v or "")
+            continue
+        vals[k] = str(v if v is not None else "").strip()
+    vals["ref"], vals["business"] = ref, business
+    for k in MONEY_FIELDS:                            # the commission stays as typed: "5%" or "9 000 €"
+        if vals.get(k):
+            vals[k] = _money_field(vals[k])
+    for k in DATE_FIELDS:
+        if vals.get(k):
+            try:
+                date.fromisoformat(vals[k])
+            except ValueError:
+                raise ValueError("err_date")
+    if "imt_mode" in vals and vals["imt_mode"] not in IMT_MODES:
+        vals["imt_mode"] = ""
+    for k in ("buy_payment", "sale_payment"):
+        if k in vals and vals[k] not in PAYMENT_MEANS:
+            vals[k] = "other"
+    if p.get("id"):
+        old = get_property(con, int(p["id"]))
+        if not old:
+            raise ValueError("err_not_found")
+        if business != old["business"] and old["stage"] not in STAGES[base_business(business)]:
+            con.execute("UPDATE properties SET stage=? WHERE id=?", (STAGES[base_business(business)][-2], old["id"]))
+        sets = ", ".join(f"{k}=?" for k in vals)
+        con.execute(f"UPDATE properties SET {sets}, updated=? WHERE id=?", tuple(vals.values()) + (now(), old["id"]))
+        changes = {k: [old.get(k), v] for k, v in vals.items() if str(old.get(k) or "") != str(v)}
+        if changes:
+            plog(con, old["id"], "property_edited", {"ref": ref, "changes": changes})
+        if business != old["business"]:
+            add_stage_tasks(con, dict(old, business=business))
+        moved = prop_folder_name(old) != prop_folder_name(dict(old, **vals)) or business != old["business"]
+        return old["id"], (prop_folder_name(old) if moved else None)
+    bst = STAGES[base_business(business)]
+    stage = p.get("stage") if p.get("stage") in bst else bst[0]
+    cols = list(vals) + ["stage", "state", "na", "created", "updated", "closed_at", "status"]
+    cur = con.execute(f"INSERT INTO properties({', '.join(cols)}) VALUES({', '.join('?' * len(cols))})",
+                      tuple(vals.values()) + (stage, "open", "[]", now(), now(), "", "open"))
+    pid = cur.lastrowid
+    pr = get_property(con, pid)
+    add_stage_tasks(con, pr, done_before=stage)
+    plog(con, pid, "property_created", {"ref": ref, "stage": stage})
+    return pid, None
+
+
+def add_stage_tasks(con, p, done_before=None):
+    """The starting tasks of every stage of the process that has none yet. Tasks of stages before done_before are
+    marked done: an old process organized now has already been through them."""
+    s = get_settings()
+    st = stages_of(p)
+    have = {r[0] for r in con.execute("SELECT DISTINCT stage FROM tasks WHERE property_id=?", (p["id"],))}
+    cut = st.index(done_before) if done_before in st else 0
+    for i, stage in enumerate(st):
+        if stage in have:
+            continue
+        for n, title in enumerate(stage_tasks(s, stage)):
+            done = now() if i < cut else ""
+            con.execute("INSERT INTO tasks(property_id, stage, title, due, done_at, done_by, created, sort, doc_type) VALUES(?,?,?,?,?,?,?,?,?)",
+                        (p["id"], stage, title, "", done, "" if not done else "-", now(), n, task_doc(stage, title)))
+
+
+def save_property_and_move(p):
+    """Saves the process; when its reference, address or business changed, every document of it moves to the new folder
+    and gets the new reference in its name (through update_document, so each move is in the history)."""
+    s = get_settings()
+    with lock:
+        con = db(s)
+        try:
+            pid, old_folder = save_property(con, p)
+            con.commit()
+            pr = get_property(con, pid)
+            prefix = _rel(s, property_folder(s, pr)) + "/"
+            ids = [r[0] for r in con.execute("SELECT id, rel_path FROM documents WHERE removed=0 AND property_id=? AND family='property'", (pid,))
+                   if not (r[1] or "").startswith(prefix)]     # also files left behind by an earlier rename
+        finally:
+            con.close()
+        failed = []
+        for i in ids:
+            try:
+                update_document(i, {})
+            except (OSError, ValueError) as e:            # a file open in another program stays where it is
+                print("process move: document", i, repr(e), flush=True)
+                failed.append(i)
+        if old_folder:
+            old_dir = os.path.join(property_root(s, pr), old_folder)
+            if os.path.isdir(old_dir):
+                cleanup_tree(old_dir)
+    if failed:
+        raise PartialMove(pid, failed)
+    return pid
+
+
+class PartialMove(Exception):
+    """The process was saved, but some of its files could not move (open in another program). Saving it again retries."""
+    def __init__(self, pid, failed):
+        super().__init__("err_prop_move_partial")
+        self.pid, self.failed = pid, failed
+
+
+def delete_property(pid):
+    s = get_settings()
+    with lock:
+        con = db(s)
+        try:
+            n = con.execute("SELECT COUNT(*) FROM documents WHERE property_id=? AND removed=0", (pid,)).fetchone()[0]
+            if n:
+                raise ValueError("err_prop_has_docs")
+            p = get_property(con, pid)
+            if not p:
+                raise ValueError("err_not_found")
+            con.execute("UPDATE documents SET property_id=NULL WHERE property_id=?", (pid,))
+            for t in ("tasks", "notes", "process_people"):
+                con.execute(f"DELETE FROM {t} WHERE property_id=?", (pid,))
+            con.execute("DELETE FROM properties WHERE id=?", (pid,))
+            plog(con, pid, "property_deleted", {"ref": p["ref"]})
+            con.commit()
+            d = property_folder(s, p)
+            if os.path.isdir(d):
+                cleanup_tree(d)
+        finally:
+            con.close()
+
+
+def cleanup_tree(folder):
+    """Removes empty folders inside folder (and folder itself when it ends up empty). Never removes a file."""
+    for root, dirs, files in os.walk(folder, topdown=False):
+        try:
+            if not os.listdir(root):
+                os.rmdir(root)
+        except OSError:
+            pass
+
+
+def make_process_folders(s, p):
+    """All folders of a process exist from the start, so documents can also be dropped in from Explorer or Finder."""
+    lang = flang(s)
+    try:
+        for st in stages_of(p):
+            os.makedirs(os.path.join(property_folder(s, p), stage_folder_name(p, st, lang)), exist_ok=True)
+        for k in ("photos", "ids"):
+            os.makedirs(os.path.join(property_folder(s, p), prop_words(s)[k]), exist_ok=True)
+    except OSError:
+        pass
+
+
+# ---- stage, state, archive
+
+def set_stage(pid, stage):
+    with lock:
+        con = db()
+        try:
+            p = get_property(con, pid)
+            if not p:
+                raise ValueError("err_not_found")
+            if stage not in stages_of(p):
+                raise ValueError("err_stage")
+            if p.get("archived_year"):
+                raise ValueError("err_archived")
+            con.execute("UPDATE properties SET stage=?, updated=? WHERE id=?", (stage, now(), pid))
+            plog(con, pid, "stage", {"from": p["stage"], "to": stage})
+            con.commit()
+        finally:
+            con.close()
+
+
+def _move_process_folder(s, con, p, new_p):
+    """Moves the whole process folder (open process <-> archive) and rewrites the paths of its documents."""
+    src, dst = property_folder(s, p), property_folder(s, new_p)
+    if os.path.normcase(src) == os.path.normcase(dst):
+        return
+    if os.path.exists(dst) and os.listdir(dst):
+        raise ValueError("err_folder_exists")
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    if os.path.isdir(src):
+        try:
+            if os.path.isdir(dst):
+                os.rmdir(dst)
+            shutil.move(src, dst)
+        except PermissionError:
+            raise ValueError("err_file_locked")
+    old_rel, new_rel = _rel(s, src) + "/", _rel(s, dst) + "/"
+    for d in rows(con.execute("SELECT id, rel_path FROM documents WHERE property_id=? AND family='property' AND removed=0", (p["id"],))):
+        if (d["rel_path"] or "").startswith(old_rel):
+            con.execute("UPDATE documents SET rel_path=? WHERE id=?", (new_rel + d["rel_path"][len(old_rel):], d["id"]))
+    cleanup_empty(os.path.dirname(src), library(s))
+
+
+def archive_process(pid, state="done", lang="pt"):
+    """Closes the process: the folder moves to Arquivo/<year>, the final dossier zip is written inside it."""
+    s = get_settings()
+    if state not in ("done", "withdrawn"):
+        state = "done"
+    with lock:
+        con = db(s)
+        try:
+            p = get_property(con, pid)
+            if not p:
+                raise ValueError("err_not_found")
+            if p.get("archived_year"):
+                raise ValueError("err_archived")
+            year = str(date.today().year)
+            new_p = dict(p, archived_year=year)
+            _move_process_folder(s, con, p, new_p)
+            con.execute("UPDATE properties SET state=?, archived_year=?, closed_at=?, updated=? WHERE id=?", (state, year, now(), now(), pid))
+            tick_tasks(con, pid, "__archive")
+            plog(con, pid, "archived", {"state": state, "year": year})
+            con.commit()
+        finally:
+            con.close()
+    try:
+        r = export_dossier(pid, lang, into_process=True)
+        return {"dossier": r["path"]}
+    except ValueError:
+        return {"dossier": ""}
+
+
+def reopen_process(pid):
+    s = get_settings()
+    with lock:
+        con = db(s)
+        try:
+            p = get_property(con, pid)
+            if not p or not p.get("archived_year"):
+                raise ValueError("err_not_found")
+            new_p = dict(p, archived_year="")
+            _move_process_folder(s, con, p, new_p)
+            con.execute("UPDATE properties SET state='open', archived_year='', closed_at='', updated=? WHERE id=?", (now(), pid))
+            con.execute("UPDATE tasks SET done_at='', done_by='' WHERE property_id=? AND doc_type='__archive' AND done_by='auto'", (pid,))
+            plog(con, pid, "reopened", {})
+            con.commit()
+        finally:
+            con.close()
+
+
+# ---- tasks, notes, people
+
+def process_tasks(con, pid):
+    return rows(con.execute("SELECT * FROM tasks WHERE property_id=? ORDER BY sort, id", (pid,)))
+
+
+def save_task(t):
+    with lock:
+        con = db()
+        try:
+            pid = int(t.get("property_id") or 0)
+            p = get_property(con, pid)
+            if not p:
+                raise ValueError("err_not_found")
+            due = (t.get("due") or "").strip()
+            if due:
+                try:
+                    date.fromisoformat(due)
+                except ValueError:
+                    raise ValueError("err_date")
+            if t.get("id"):
+                old = con.execute("SELECT * FROM tasks WHERE id=? AND property_id=?", (int(t["id"]), pid)).fetchone()
+                if not old:
+                    raise ValueError("err_not_found")
+                old = dict(old)
+                title = str(t.get("title", old["title"]) or "").strip() or old["title"]
+                done = old["done_at"]
+                by = old["done_by"]
+                if "done" in t:
+                    if t["done"] and not done:
+                        done, by = now(), current_user() or "-"
+                    elif not t["done"]:
+                        done, by = "", ""
+                con.execute("UPDATE tasks SET title=?, due=?, done_at=?, done_by=? WHERE id=?",
+                            (title, due if "due" in t else old["due"], done, by, old["id"]))
+                if "done" in t and bool(t["done"]) != bool(old["done_at"]):
+                    plog(con, pid, "task_done" if t["done"] else "task_undone", {"task": title})
+                tid = old["id"]
+            else:
+                title = str(t.get("title") or "").strip()
+                if not title:
+                    raise ValueError("err_task_title")
+                stage = t.get("stage") if t.get("stage") in stages_of(p) else p["stage"]
+                n = con.execute("SELECT COALESCE(MAX(sort),0)+1 FROM tasks WHERE property_id=? AND stage=?", (pid, stage)).fetchone()[0]
+                tid = con.execute("INSERT INTO tasks(property_id, stage, title, due, done_at, done_by, created, sort) VALUES(?,?,?,?,?,?,?,?)",
+                                  (pid, stage, title, due, "", "", now(), n)).lastrowid
+                plog(con, pid, "task_added", {"task": title})
+            moved = complete_stages(con, get_property(con, pid)) if t.get("done") else ""
+            con.commit()
+            LAST_MOVE["stage"] = moved
+            return tid
+        finally:
+            con.close()
+
+
+def delete_task(tid):
+    with lock:
+        con = db()
+        try:
+            t = con.execute("SELECT * FROM tasks WHERE id=?", (tid,)).fetchone()
+            if t:
+                con.execute("DELETE FROM tasks WHERE id=?", (tid,))
+                plog(con, t["property_id"], "task_deleted", {"task": t["title"]})
+                con.commit()
+        finally:
+            con.close()
+
+
+def add_note(pid, text):
+    text = str(text or "").strip()
+    if not text:
+        raise ValueError("err_note_empty")
+    with lock:
+        con = db()
+        try:
+            if not get_property(con, pid):
+                raise ValueError("err_not_found")
+            con.execute("INSERT INTO notes(property_id, ts, user, text) VALUES(?,?,?,?)", (pid, now(), current_user(), text))
+            con.commit()
+        finally:
+            con.close()
+
+
+def list_people(con, q=""):
+    out = rows(con.execute("SELECT * FROM people ORDER BY name COLLATE NOCASE"))
+    if q:
+        pq = plain(q)
+        out = [x for x in out if pq in plain(" ".join(str(x.get(k) or "") for k in ("name", "tax", "phone", "email", "note")))]
+    for x in out:
+        x["processes"] = rows(con.execute("SELECT pp.role, p.id, p.ref, p.address FROM process_people pp JOIN properties p ON p.id=pp.property_id "
+                                          "WHERE pp.person_id=? ORDER BY p.ref", (x["id"],)))
+        x["rentals"] = rows(con.execute("SELECT id, ref, address, active, CASE WHEN owner_id=? THEN 'owner' ELSE 'tenant' END AS role FROM rentals "
+                                        "WHERE owner_id=? OR tenant_id=? ORDER BY ref", (x["id"], x["id"], x["id"])))
+    return out
+
+
+PERSON_EXTRA = ["marital", "regime", "spouse", "id_number", "id_valid", "nationality", "profession", "birth",
+                "id_type", "pep", "beneficial_owner", "fund_source", "kyc_date"]     # the last five: identification for IMPIC (BC/FT)
+
+
+def save_person(c):
+    name = str(c.get("name") or "").strip()
+    if not name:
+        raise ValueError("err_person_name")
+    tax = str(c.get("tax") or "").strip()
+    vals = (name, tax, str(c.get("phone") or "").strip(), str(c.get("email") or "").strip(), str(c.get("address") or "").strip(),
+            str(c.get("note") or "").strip())
+    with lock:
+        con = db()
+        try:
+            if tax:
+                same = con.execute("SELECT id FROM people WHERE tax<>'' AND id<>? ", (int(c.get("id") or 0),)).fetchall()
+                for r in same:
+                    if same_tax(con.execute("SELECT tax FROM people WHERE id=?", (r[0],)).fetchone()[0], tax):
+                        raise ValueError("err_person_tax_used")
+            if c.get("id"):
+                con.execute("UPDATE people SET name=?, tax=?, phone=?, email=?, address=?, note=? WHERE id=?", vals + (int(c["id"]),))
+                pid = int(c["id"])
+            else:
+                pid = con.execute("INSERT INTO people(name, tax, phone, email, address, note, created) VALUES(?,?,?,?,?,?,?)", vals + (now(),)).lastrowid
+            for k in PERSON_EXTRA:
+                if k in c:
+                    con.execute(f"UPDATE people SET {k}=? WHERE id=?", (str(c.get(k) or "").strip()[:200], pid))
+            con.commit()
+            return pid
+        finally:
+            con.close()
+
+
+def delete_person(person_id):
+    with lock:
+        con = db()
+        try:
+            if con.execute("SELECT 1 FROM process_people WHERE person_id=?", (person_id,)).fetchone():
+                raise ValueError("err_person_linked")
+            con.execute("DELETE FROM people WHERE id=?", (person_id,))
+            con.commit()
+        finally:
+            con.close()
+
+
+def link_person(pid, person_id, role, on=True):
+    role = role if role in ROLES else "other"
+    with lock:
+        con = db()
+        try:
+            p = get_property(con, pid)
+            who = con.execute("SELECT name FROM people WHERE id=?", (person_id,)).fetchone()
+            if not p or not who:
+                raise ValueError("err_not_found")
+            con.execute("DELETE FROM process_people WHERE property_id=? AND person_id=? AND role=?", (pid, person_id, role))
+            if on:
+                con.execute("INSERT INTO process_people(property_id, person_id, role) VALUES(?,?,?)", (pid, person_id, role))
+            plog(con, pid, "person_linked" if on else "person_unlinked", {"person": who[0], "role": role})
+            con.commit()
+        finally:
+            con.close()
+
+
+def process_people(con, pid):
+    return rows(con.execute("SELECT pp.role, x.* FROM process_people pp JOIN people x ON x.id=pp.person_id WHERE pp.property_id=? "
+                            "ORDER BY pp.role, x.name", (pid,)))
+
+
+# ---- documents of a process
+
+def build_prop_name(pattern, values, rep=" ", date_fmt="YMD", max_len=140):
+    vals = {"type": values.get("type", ""), "ref": values.get("ref", ""), "date": format_date(values.get("doc_date", ""), date_fmt),
+            "number": values.get("number", ""), "address": values.get("address", ""), "issuer": values.get("issuer", "")}
+    out = []
+    for part in re.split(r"(\{[a-z]+\})", pattern or "{type}_{ref}_{date}"):
+        m = re.fullmatch(r"\{([a-z]+)\}", part)
+        if m:
+            out.append(clean_part(vals.get(m.group(1), ""), rep))
+        else:
+            out.append(part if re.fullmatch(r"[ _\-.]*", part) else clean_part(part, rep))
+    name = "".join(out)
+    name = re.sub(r"(^[_\- ]+|[_\- ]+$)", "", name)
+    name = re.sub(r"([_\-])[_\- ]*\1+", r"\1", name)
+    name = re.sub(r" {2,}", " ", name)
+    name = clean_part(name, rep) or "document"
+    return name[:max_len].rstrip(" .")
+
+
+def prop_doc_name(s, p, f):
+    if f.get("doc_type") == "photos":
+        return clean_part(p["ref"], s["replace_char"]) + "_001"        # unique_path counts on: _001, _001 (2)... see photo_base
+    return build_prop_name(s.get("prop_name_pattern") or DEFAULT_SETTINGS["prop_name_pattern"],
+                           {"type": prop_type_name(f["doc_type"], flang(s)), "ref": p["ref"], "doc_date": f["doc_date"],
+                            "number": f.get("number", ""), "address": p.get("address", ""), "issuer": f.get("party_name", "")},
+                           s["replace_char"], date_fmt=s.get("date_format", "DMY"))
+
+
+def photo_base(folder, ref, rep):
+    """REF-0123_001, _002... the next free number in the photos folder."""
+    stem = clean_part(ref, rep) + "_"
+    n = 0
+    if os.path.isdir(folder):
+        for f in os.listdir(folder):
+            m = re.fullmatch(re.escape(stem) + r"(\d{3,})(?: \(\d+\))?\.[A-Za-z]+", f)
+            if m:
+                n = max(n, int(m.group(1)))
+    return f"{stem}{n + 1:03d}"
+
+
+def validate_prop_fields(con, f):
+    try:
+        pid = int(f.get("property_id") or 0)
+    except (TypeError, ValueError):
+        pid = 0
+    p = get_property(con, pid) if pid else None
+    if not p:
+        raise ValueError("err_prop_missing")
+    f["property_id"] = pid
+    if f.get("doc_type") not in PROP_TYPE_KEYS:
+        raise ValueError("err_prop_type")
+    if not f.get("doc_date"):                 # no date on the document: today's date, never a reason to refuse it
+        f["doc_date"] = date.today().isoformat()
+    try:
+        date.fromisoformat(f.get("doc_date", ""))
+    except ValueError:
+        raise ValueError("err_date")
+    exp = (f.get("expires") or "").strip()
+    if exp:
+        try:
+            date.fromisoformat(exp)
+        except ValueError:
+            raise ValueError("err_expires")
+        if exp < f["doc_date"]:
+            raise ValueError("err_expires_before")
+    f["expires"] = exp
+    st = f.get("stage")
+    f["stage"] = st if st in stages_of(p) and f["doc_type"] == "prop_other" else type_stage(f["doc_type"], p)
+    return p
+
+
+def first_company_id(con):
+    ensure_default_company(con, get_settings().get("ui_lang") or "pt")
+    return con.execute("SELECT MIN(id) FROM companies").fetchone()[0]
+
+
+def doc_folder(s, p, f):
+    return property_folder(s, p, f.get("stage"), f.get("doc_type"))
+
+
+def file_party_doc(src_path, f, force=False):
+    """A document that belongs to a supplier, a client or a person and to no process (a certificate, a declaration,
+    an ID, a bank detail...): one copy in that party's Documentos folder, checked and locked."""
+    s = fix_folder_lang(get_settings())
+    party = str(f.get("party_short") or f.get("party_name") or "").strip()
+    if not party:
+        raise ValueError("err_party")
+    if f.get("doc_type") and f["doc_type"] not in PROP_TYPE_KEYS:
+        raise ValueError("err_value")
+    role = f.get("party_role") if f.get("party_role") in PARTY_ROLES else "supplier"
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", f.get("doc_date") or ""):
+        f = dict(f, doc_date=date.today().isoformat())
+    with lock:
+        con = db(s)
+        made = None
+        tmp_pdf = None
+        try:
+            company = con.execute("SELECT * FROM companies WHERE id=?", (first_company_id(con),)).fetchone()
+            if not company:
+                raise ValueError("err_company")
+            company = dict(company)
+            ext = os.path.splitext(src_path)[1].lower()
+            keep_image = ext == ".docx" or (f.get("doc_type") == "photos" and ext in IMAGE_EXT)
+            if ext != ".pdf" and not keep_image:
+                tmp_pdf = src_path + ".converting.pdf"
+                image_to_pdf(src_path, tmp_pdf)
+                source_file = tmp_pdf
+            else:
+                source_file = src_path
+            digest = sha256_file(source_file)
+            dups = rows(con.execute("SELECT id, rel_path FROM documents WHERE removed=0 AND sha256=?", (digest,)))
+            if dups and not force:
+                return {"duplicate": dups}
+            folder = party_doc_folder(s, company, role, party, f["doc_date"], con)
+            base = build_prop_name(s.get("prop_name_pattern") or DEFAULT_SETTINGS["prop_name_pattern"],
+                                   {"type": prop_type_name(f.get("doc_type") or "prop_other", flang(s)), "ref": party, "doc_date": f["doc_date"],
+                                    "number": f.get("number", ""), "address": "", "issuer": party},
+                                   s["replace_char"], date_fmt=s.get("date_format", "DMY"))
+            made = _place_copy(source_file, folder, base, digest, ext=(".jpg" if ext == ".jpeg" else ext) if keep_image else ".pdf")
+            rel = _rel(s, made)
+            cur = con.execute(
+                "INSERT INTO documents(company_id, kind, doc_date, number, party_tax, party_name, total, currency, vat, category, paid, note, "
+                "rel_path, sha256, original_name, source, atcud, filed_at, updated_at, rel_path2, doc_type, family, property_id, expires, stage, provider) "
+                "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (company["id"], role, f["doc_date"], str(f.get("number", "")).strip(), str(f.get("party_tax") or "").strip(), party,
+                 "", "", "", "", 0, str(f.get("note", "")).strip(), rel, digest, os.path.basename(src_path), f.get("source", "manual"),
+                 "", now(), now(), "", f.get("doc_type") or "prop_other", "partydoc", None, f.get("expires") or "", "",
+                 f.get("provider") if f.get("provider") in PROVIDERS else ""))
+            doc_id = cur.lastrowid
+            try:
+                import arc_readers as readers
+                con.execute("UPDATE documents SET body=? WHERE id=?", (readers.pdf_text(made), doc_id))
+            except Exception:
+                pass
+            log(con, doc_id, "filed", {"file": rel, "sha256": digest, "from": os.path.basename(src_path), "party": party, "role": role,
+                                       "user": current_user(s), "forced_duplicate": bool(dups)})
+            con.commit()
+        except Exception:
+            if made:
+                try:
+                    make_writable(made)
+                    os.remove(made)
+                except OSError:
+                    pass
+            raise
+        finally:
+            con.close()
+            if tmp_pdf and os.path.exists(tmp_pdf):
+                os.remove(tmp_pdf)
+        if not remove_retry(src_path):
+            pending_delete_add(src_path)
+        return {"id": doc_id, "rel_path": rel, "rel_path2": ""}
+
+
+def file_property_doc(src_path, f, force=False):
+    """Files one inbox file as a document of a process: one copy, in the process folder, checked and locked.
+    Photos keep their image format; every other image becomes a PDF."""
+    s = fix_folder_lang(get_settings())
+    with lock:
+        con = db(s)
+        made = None
+        tmp_pdf = None
+        try:
+            p = validate_prop_fields(con, f)
+            ext = os.path.splitext(src_path)[1].lower()
+            keep_image = (f["doc_type"] == "photos" and ext in IMAGE_EXT) or ext == ".docx"     # contracts stay Word files
+            if ext != ".pdf" and not keep_image:
+                tmp_pdf = src_path + ".converting.pdf"
+                image_to_pdf(src_path, tmp_pdf)
+                source_file = tmp_pdf
+            else:
+                source_file = src_path
+            digest = sha256_file(source_file)
+            dups = rows(con.execute("SELECT id, rel_path FROM documents WHERE removed=0 AND sha256=?", (digest,)))
+            if dups and not force:
+                return {"duplicate": dups}
+            folder = doc_folder(s, p, f)
+            base = photo_base(folder, p["ref"], s["replace_char"]) if f["doc_type"] == "photos" else prop_doc_name(s, p, f)
+            made = _place_copy(source_file, folder, base, digest, ext=(".jpg" if ext == ".jpeg" else ext) if keep_image else ".pdf")
+            rel = _rel(s, made)
+            cur = con.execute(
+                "INSERT INTO documents(company_id, kind, doc_date, number, party_tax, party_name, total, currency, vat, category, paid, note, "
+                "rel_path, sha256, original_name, source, atcud, filed_at, updated_at, rel_path2, doc_type, family, property_id, expires, stage, provider) "
+                "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (first_company_id(con), "doc", f["doc_date"], str(f.get("number", "")).strip(), "", str(f.get("party_name") or "").strip(),
+                 "", "", "", "", 0, str(f.get("note", "")).strip(), rel, digest, os.path.basename(src_path), f.get("source", "manual"),
+                 "", now(), now(), "", f["doc_type"], "property", p["id"], f["expires"], f["stage"],
+                 f.get("provider") if f.get("provider") in PROVIDERS else default_provider(con, p["id"], f["doc_type"], f["stage"])))
+            doc_id = cur.lastrowid
+            try:
+                import arc_readers as readers
+                con.execute("UPDATE documents SET body=? WHERE id=?", (readers.pdf_text(made), doc_id))
+            except Exception:
+                pass
+            log(con, doc_id, "filed", {"file": rel, "sha256": digest, "from": os.path.basename(src_path), "property": p["id"],
+                                       "ref": p["ref"], "user": current_user(s), "forced_duplicate": bool(dups)})
+            tick_tasks(con, p["id"], f["doc_type"])
+            learn_numbers(con, p, f)
+            exp_id = None
+            if f["doc_type"] == "despesa":
+                exp_id = add_expense(con, {"property_id": p["id"], "exp_date": f["doc_date"], "category": f.get("exp_cat") or guess_exp_cat(f),
+                                           "supplier": f.get("party_short") or f.get("party_name") or "", "supplier_tax": f.get("party_tax") or "",
+                                           "amount": f.get("total") or "", "note": f.get("note") or "", "doc_id": doc_id}, s)
+            advanced = auto_advance(con, p, f)
+            advanced = complete_stages(con, p, s) or advanced
+            con.commit()
+        except Exception:
+            if made:
+                try:
+                    make_writable(made)
+                    os.remove(made)
+                except OSError:
+                    pass
+            raise
+        finally:
+            con.close()
+            if tmp_pdf and os.path.exists(tmp_pdf):
+                os.remove(tmp_pdf)
+        if not remove_retry(src_path):               # held open by Windows: hidden from Entrada, deleted once free
+            pending_delete_add(src_path)
+        if exp_id and s.get("ia_auto"):
+            try:
+                send_to_ia([exp_id])
+            except Exception as e:
+                print("Invoice Archive copy failed:", repr(e), flush=True)
+        if f["doc_type"] == "fatura_comissao" and s.get("ia_auto_income"):
+            try:
+                send_docs_to_ia([doc_id])
+            except Exception as e:
+                print("Invoice Archive copy failed:", repr(e), flush=True)
+        return {"id": doc_id, "rel_path": rel, "rel_path2": "", "advanced": advanced, "expense": exp_id}
+
+
+def auto_advance(con, p, f):
+    """A document that belongs to a later stage moves the process to that stage (a CPCV: Reserva e CPCV).
+    Never backwards, and never for photos, identification or other documents, which belong to every stage."""
+    if p.get("archived_year") or p.get("state", "open") != "open":
+        return ""
+    if f["doc_type"] == "prop_other" or PROP_SPECIAL.get(f["doc_type"]):
+        return ""
+    st = stages_of(p)
+    to = f.get("stage")
+    if to not in st or st.index(to) <= st.index(p["stage"]):
+        return ""
+    con.execute("UPDATE properties SET stage=?, updated=? WHERE id=?", (to, now(), p["id"]))
+    plog(con, p["id"], "stage", {"from": p["stage"], "to": to, "auto": True})
+    p["stage"] = to
+    return to
+
+
+def update_property_doc(doc_id, f):
+    s = fix_folder_lang(get_settings())
+    with lock:
+        con = db(s)
+        try:
+            old = con.execute("SELECT * FROM documents WHERE id=? AND removed=0", (doc_id,)).fetchone()
+            if not old:
+                raise ValueError("err_not_found")
+            old = dict(old)
+            merged = dict(old)
+            keys = ("doc_date", "number", "party_name", "note", "doc_type", "property_id", "expires", "stage", "provider")
+            merged.update({k: v for k, v in f.items() if k in keys})
+            if merged.get("provider") not in PROVIDERS:
+                merged["provider"] = ""
+            p = validate_prop_fields(con, merged)
+            src = doc_abs(s, old, 0)
+            if not (src and os.path.exists(src)):
+                raise ValueError("err_file_missing")
+            folder = doc_folder(s, p, merged)
+            if merged["doc_type"] == "photos":
+                same_place = os.path.normcase(os.path.dirname(os.path.abspath(src))) == os.path.normcase(os.path.abspath(folder))
+                base = os.path.splitext(os.path.basename(src))[0] if same_place and re.fullmatch(
+                    re.escape(clean_part(p["ref"], s["replace_char"])) + r"_\d{3,}( \(\d+\))?", os.path.splitext(os.path.basename(src))[0]) \
+                    else photo_base(folder, p["ref"], s["replace_char"])
+            else:
+                base = prop_doc_name(s, p, merged)
+            dest = _move_locked(src, folder, base, library(s))
+            rel = _rel(s, dest)
+            changes = {k: [old.get(k), merged.get(k)] for k in keys if str(old.get(k) or "") != str(merged.get(k) or "")}
+            if rel != old["rel_path"]:
+                changes["file"] = [old["rel_path"], rel]
+            con.execute("UPDATE documents SET doc_date=?, number=?, party_name=?, note=?, doc_type=?, property_id=?, expires=?, stage=?, rel_path=?, "
+                        "updated_at=?, provider=? WHERE id=?",
+                        (merged["doc_date"], str(merged.get("number") or "").strip(), str(merged.get("party_name") or "").strip(),
+                         str(merged.get("note") or "").strip(), merged["doc_type"], p["id"], merged["expires"], merged["stage"], rel, now(),
+                         merged["provider"], doc_id))
+            if changes:
+                log(con, doc_id, "edited", dict(changes, user=current_user(s)) if current_user(s) else changes)
+            con.commit()
+            return {"id": doc_id, "rel_path": rel, "rel_path2": ""}
+        finally:
+            con.close()
+
+
+def property_docs(con, pid):
+    return rows(con.execute("SELECT * FROM documents WHERE removed=0 AND family='property' AND property_id=? ORDER BY doc_date DESC, id DESC", (pid,)))
+
+
+def property_invoices(con, pid):
+    return rows(con.execute("SELECT * FROM documents WHERE removed=0 AND family='invoice' AND property_id=? ORDER BY doc_date DESC, id DESC", (pid,)))
+
+
+def doc_state(d, today, alert_days):
+    """ok, soon (expires within alert_days) or expired, from the document's valid-until date."""
+    exp = d.get("expires") or ""
+    if not exp:
+        return "ok", None
+    left = (date.fromisoformat(exp) - today).days
+    if left < 0:
+        return "expired", left
+    if left <= alert_days:
+        return "soon", left
+    return "ok", left
+
+
+def checklist(s, p, docs, today=None, invoices=None):
+    """One line per document the process needs, stage by stage: its newest document of that kind and how it stands.
+    Stages after the current one show their documents as "later"."""
+    today = today or date.today()
+    days = int(s.get("alert_days") or 30)
+    st = stages_of(p)
+    cur = st.index(p["stage"]) if p.get("stage") in st else 0
+    hand = handlers_of(p, s)
+    out = []
+    for i, stage in enumerate(st):
+        for k in stage_docs(s, stage):
+            if k == "fatura_comissao":
+                mine = [d for d in docs if d["doc_type"] == k] + [d for d in (invoices or []) if d.get("kind") == "income"]
+            else:
+                mine = [d for d in docs if d["doc_type"] == k]
+            best = max(mine, key=lambda d: (d.get("expires") or "9999", d["doc_date"], d["id"])) if mine else None
+            item = {"type": k, "stage": stage, "doc": {"id": best["id"], "doc_date": best["doc_date"], "expires": best.get("expires") or "",
+                                                       "provider": best.get("provider") or ""} if best else None,
+                    "count": len(mine), "left": None, "ask": ask_whom(k, hand.get(stage, "company"))}
+            if k in (p.get("na") or []):
+                item["state"] = "na"
+            elif best:
+                item["state"], item["left"] = doc_state(best, today, days)
+            elif i > cur and not p.get("archived_year"):
+                item["state"] = "later"
+            else:
+                item["state"] = "missing"
+            out.append(item)
+    return out
+
+
+def task_flags(tasks, p, today):
+    st = stages_of(p)
+    cur = st.index(p["stage"]) if p["stage"] in st else 0
+    open_ = [t for t in tasks if not t["done_at"]]
+    overdue = [t for t in open_ if t["due"] and t["due"] < today.isoformat()]
+    now_open = [t for t in open_ if t["stage"] in st and st.index(t["stage"]) <= cur]
+    nxt = sorted([t for t in open_ if t["due"]], key=lambda t: t["due"])
+    # with no dated task: the first open task of the current stage, then of the stages before it (latest first)
+    here = sorted(now_open, key=lambda t: (-st.index(t["stage"]), t.get("sort") or 0, t["id"]))
+    return overdue, now_open, (nxt[0] if nxt else (here[0] if here else None))
+
+
+def property_summary(s, con, p, today=None):
+    today = today or date.today()
+    docs = property_docs(con, p["id"])
+    inv = property_invoices(con, p["id"])
+    cl = checklist(s, p, docs, today, inv)
+    need = [c for c in cl if c["state"] not in ("na", "later")]
+    have = [c for c in need if c["state"] in ("ok", "soon")]
+    open_ = p["state"] == "open" and not p.get("archived_year")
+    tasks = process_tasks(con, p["id"])
+    overdue, now_open, nxt = task_flags(tasks, p, today)
+    stage_need = [c for c in cl if c["stage"] == p["stage"] and c["state"] not in ("na", "later")]
+    return {"done": len(have), "needed": len(need),
+            "missing": len([c for c in need if c["state"] == "missing"]),
+            "soon": len([c for c in cl if c["state"] == "soon"]) if open_ else 0,
+            "expired": len([c for c in cl if c["state"] == "expired"]) if open_ else 0,
+            "overdue": len(overdue) if open_ else 0, "tasks_open": len(now_open),
+            "stage_done": len([c for c in stage_need if c["state"] in ("ok", "soon")]), "stage_needed": len(stage_need),
+            "next_task": {"title": nxt["title"], "due": nxt["due"]} if nxt else None,
+            "deed_days": (date.fromisoformat(p["deed_date"]) - today).days if p.get("deed_date") and open_ else None,
+            "docs": len(docs),
+            "owners": [x["name"] for x in process_people(con, p["id"]) if x["role"] == "owner"],
+            "buyers": [x["name"] for x in process_people(con, p["id"]) if x["role"] == "buyer"]}
+
+
+def alerts(s=None, today=None):
+    """What needs attention in open processes, most urgent first: expired or expiring documents (every document with a
+    valid-until date, not only the checklist ones), overdue tasks, a deed within 7 days."""
+    s = s or get_settings()
+    today = today or date.today()
+    days = int(s.get("alert_days") or 30)
+    con = db(s)
+    try:
+        out = []
+        for p in list_properties(con, include_closed=False):
+            base = {"property_id": p["id"], "ref": p["ref"], "address": p["address"]}
+            newest = {}
+            for d in property_docs(con, p["id"]):           # an older document replaced by a newer one of the same kind is not an alert
+                if d.get("expires") and (d["doc_type"] not in newest or d["expires"] > newest[d["doc_type"]]["expires"]):
+                    newest[d["doc_type"]] = d
+            for d in newest.values():
+                st, left = doc_state(d, today, days)
+                if st in ("soon", "expired"):
+                    out.append(dict(base, kind="doc", doc_id=d["id"], doc_type=d["doc_type"], expires=d["expires"], left=left, state=st))
+            for t in process_tasks(con, p["id"]):
+                if not t["done_at"] and t["due"]:
+                    left = (date.fromisoformat(t["due"]) - today).days
+                    if left < 0 or left <= 2:
+                        out.append(dict(base, kind="task", task=t["title"], expires=t["due"], left=left, state="expired" if left < 0 else "soon"))
+        out += investor_alerts(con, s, today)
+        if EXTRA_ALERTS:                    # Production Studio adds its tax deadlines
+            try:
+                out += EXTRA_ALERTS() or []
+            except Exception as e:
+                print("extra alerts:", repr(e), flush=True)
+        return sorted(out, key=lambda a: a["left"])
+    finally:
+        con.close()
+
+
+def match_property(con, hints):
+    """Finds the process a document belongs to from what the reader found: matrix article, land registry number,
+    the reference or the address. Only open processes. Returns (id, how) or (None, '')."""
+    props = list_properties(con, include_closed=False)
+    art, desc = hints.get("artigo") or "", hints.get("descricao") or ""
+    if art:
+        hit = [p for p in props if p.get("artigo") and re.sub(r"\D", "", p["artigo"]) == re.sub(r"\D", "", art)]
+        if len(hit) == 1:
+            return hit[0]["id"], "artigo"
+    if desc:
+        hit = [p for p in props if p.get("descricao") and re.sub(r"\D", "", p["descricao"]) == re.sub(r"\D", "", desc)]
+        if len(hit) == 1:
+            return hit[0]["id"], "descricao"
+    hay = norm_ref((hints.get("filename") or "") + " " + (hints.get("text") or "")[:4000])
+    hit = [p for p in props if len(norm_ref(p["ref"])) >= 3 and norm_ref(p["ref"]) in hay]
+    if len(hit) == 1:
+        return hit[0]["id"], "ref"
+    text = plain(hints.get("text") or "")[:20000]
+    if text:
+        hit = []
+        for p in props:
+            a = re.split(r",", plain(p.get("address") or ""))[0].strip()
+            if len(a) >= 8 and a in text:
+                hit.append(p)
+        if len(hit) == 1:
+            return hit[0]["id"], "address"
+    return match_by_party(con, props, hints)
+
+
+def match_by_party(con, props, hints):
+    """Nothing about the property on the paper: the people and suppliers say it. A person of exactly one open process
+    whose NIF is on the document (an ID, a contract, a transfer), or a supplier whose earlier documents all went to one
+    open process. Only a suggestion: the screen says how it was found."""
+    open_ids = {p["id"] for p in props}
+    if not open_ids:
+        return None, ""
+    text = hints.get("text") or ""
+    nifs = set(re.findall(r"(?<!\d)(\d{9})(?!\d)", re.sub(r"(?<=\d)[ .](?=\d)", "", text[:20000])))
+    tax = re.sub(r"\D", "", hints.get("tax") or "")[-9:]
+    if len(tax) == 9:
+        nifs.add(tax)
+    if nifs:
+        hit = set()
+        for r in con.execute("SELECT pp.property_id, REPLACE(REPLACE(COALESCE(pe.tax,''),' ',''),'PT','') FROM process_people pp "
+                             "JOIN people pe ON pe.id=pp.person_id WHERE COALESCE(pe.tax,'')<>''"):
+            if r[0] in open_ids and r[1][-9:] in nifs:
+                hit.add(r[0])
+        if len(hit) == 1:
+            return hit.pop(), "person"
+    name = plain(hints.get("name") or "").strip()
+    if len(tax) == 9 or len(name) >= 4:
+        seen = {}
+        for r in con.execute("SELECT property_id, party_tax, party_name FROM documents WHERE removed=0 AND property_id>0 "
+                             "AND family IN ('invoice','payment','property')"):
+            same = (len(tax) == 9 and re.sub(r"\D", "", r[1] or "")[-9:] == tax) or (not tax and name and plain(r[2] or "").strip() == name)
+            if same and r[0] in open_ids:
+                seen[r[0]] = seen.get(r[0], 0) + 1
+        if len(seen) == 1:
+            return next(iter(seen)), "supplier"
+    return None, ""
+
+
+def build_checklist_xlsx(s, p, cl, docs, invoices, lang):
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill
+    W = {"pt": ["Etapa", "Documento", "Estado", "Data", "Válido até", "Ficheiro"], "en": ["Stage", "Document", "Status", "Date", "Valid until", "File"],
+         "es": ["Etapa", "Documento", "Estado", "Fecha", "Válido hasta", "Archivo"], "fr": ["Étape", "Document", "Statut", "Date", "Valable jusqu'au", "Fichier"]}
+    ST = {"pt": {"ok": "OK", "soon": "Expira em breve", "expired": "Expirado", "missing": "Em falta", "na": "Não se aplica", "later": "Mais tarde"},
+          "en": {"ok": "OK", "soon": "Expires soon", "expired": "Expired", "missing": "Missing", "na": "Not applicable", "later": "Later"},
+          "es": {"ok": "OK", "soon": "Caduca pronto", "expired": "Caducado", "missing": "Falta", "na": "No aplica", "later": "Más adelante"},
+          "fr": {"ok": "OK", "soon": "Expire bientôt", "expired": "Expiré", "missing": "Manquant", "na": "Sans objet", "later": "Plus tard"}}
+    head, st = W.get(lang, W["en"]), ST.get(lang, ST["en"])
+    by_id = {d["id"]: d for d in docs + list(invoices or [])}
+    wb = Workbook()
+    ws = wb.active
+    ws.title = PROP_WORDS.get(lang, PROP_WORDS["en"])["checklist"][:31]
+    ws.append([p["ref"], p.get("address") or "", p.get("place") or ""])
+    ws["A1"].font = Font(bold=True, size=13)
+    ws.append([])
+    ws.append(head)
+    for c in ws[3]:
+        c.font = Font(bold=True, color="FFFFFF")
+        c.fill = PatternFill("solid", fgColor="000000")
+    for c in cl:
+        d = by_id.get(c["doc"]["id"]) if c["doc"] else None
+        f = d.get("rel_path") or d.get("rel_path2") or "" if d else ""
+        ws.append([stage_name(c["stage"], lang), prop_type_name(c["type"], lang), st.get(c["state"], c["state"]),
+                   date.fromisoformat(d["doc_date"]) if d else None,
+                   date.fromisoformat(d["expires"]) if d and d.get("expires") else None, os.path.basename(f)])
+    listed = {c["doc"]["id"] for c in cl if c["doc"]}
+    for d in docs:
+        if d["id"] not in listed:
+            ws.append([stage_name(d.get("stage") or "", lang), prop_type_name(d["doc_type"], lang), "", date.fromisoformat(d["doc_date"]),
+                       date.fromisoformat(d["expires"]) if d.get("expires") else None, os.path.basename(d["rel_path"])])
+    for row in ws.iter_rows(min_row=4):
+        for c in (row[3], row[4]):
+            c.number_format = "yyyy-mm-dd"
+    for col, w in zip("ABCDEF", (22, 34, 16, 12, 14, 60)):
+        ws.column_dimensions[col].width = w
+    if invoices:
+        ws2 = wb.create_sheet(PROP_WORDS.get(lang, PROP_WORDS["en"])["invoices"][:31])
+        ws2.append(SUMMARY_HEAD.get(lang, SUMMARY_HEAD["en"])[:9])
+        for c in ws2[1]:
+            c.font = Font(bold=True, color="FFFFFF")
+            c.fill = PatternFill("solid", fgColor="000000")
+        for d in invoices:
+            ws2.append([date.fromisoformat(d["doc_date"]), kind_label(dict(s, ui_lang=lang), d["kind"]), doc_type_name(d.get("doc_type"), lang),
+                        d["party_name"], d["party_tax"], d["number"], signed_total(d), d["currency"], d["vat"]])
+        for row in ws2.iter_rows(min_row=2):
+            row[0].number_format = "yyyy-mm-dd"
+            row[6].number_format = "#,##0.00"
+        for col, w in zip("ABCDEFGHI", (12, 11, 20, 34, 18, 22, 12, 9, 10)):
+            ws2.column_dimensions[col].width = w
+    bio = io.BytesIO()
+    brand_xlsx(wb)
+    wb.save(bio)
+    return bio.getvalue()
+
+
+def export_dossier(pid, lang="pt", with_invoices=True, into_process=False):
+    """One zip with everything about a process: its documents in their folders, its invoices, and the checklist.
+    into_process: the zip is written into the (archived) process folder itself, as its final dossier."""
+    s = get_settings()
+    con = db(s)
+    try:
+        p = get_property(con, pid)
+        if not p:
+            raise ValueError("err_not_found")
+        docs = property_docs(con, pid)
+        invoices = property_invoices(con, pid) if with_invoices else []
+    finally:
+        con.close()
+    if not docs and not invoices:
+        raise ValueError("err_nothing_to_export")
+    w = PROP_WORDS.get(lang, PROP_WORDS["en"])
+    cl = checklist(s, p, docs, invoices=invoices)
+    stamp = date.today().isoformat()
+    if into_process:
+        out_dir = property_folder(s, p)
+        out = unique_path(out_dir, clean_part(f"Dossier {p['ref']} {stamp}", " "), ".zip")
+    else:
+        out_dir = export_dir(s)
+        out = unique_path(out_dir, clean_part(f"{prop_folder_name(p)} {stamp}", " "), ".zip")
+    os.makedirs(out_dir, exist_ok=True)
+    missing = []
+    used = set()
+
+    def arc(folder, path):
+        name = folder + "/" + os.path.basename(path)
+        b, e = os.path.splitext(name)
+        n = 2
+        while name in used:
+            name = f"{b} ({n}){e}"
+            n += 1
+        used.add(name)
+        return name
+    base = property_folder(s, p)
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for d in docs:
+            pth = doc_abs(s, d)
+            if os.path.exists(pth):
+                rel = os.path.relpath(os.path.dirname(pth), base).replace("\\", "/")
+                z.write(pth, arc(rel if not rel.startswith("..") else "Outros", pth))
+            else:
+                missing.append(d["rel_path"])
+        for d in invoices:
+            pth = doc_abs(s, d)
+            if os.path.exists(pth):
+                z.write(pth, arc(w["invoices"], pth))
+            else:
+                missing.append(d.get("rel_path") or d.get("rel_path2") or "")
+        z.writestr(clean_part(w["checklist"], " ") + ".xlsx", build_checklist_xlsx(s, p, cl, docs, invoices, lang))
+    if into_process:
+        make_readonly(out)
+    con = db(s)
+    try:
+        plog(con, pid, "dossier_exported", {"ref": p["ref"], "zip": out, "count": len(docs) + len(invoices), "missing": missing})
+        con.commit()
+    finally:
+        con.close()
+    return {"path": out, "count": len(docs) + len(invoices), "missing": missing}
+
+
+# ---- V1 to V2
+
+V1_STATUS_STAGE = {"prospect": "angariacao", "active": "comercializacao", "reserved": "reserva", "closed": "fecho", "withdrawn": "comercializacao"}
+
+
+def migrate_v1():
+    """Once: V1 properties become processes (stage from their status, owner as a person, starting tasks), and their
+    documents move from Imóveis/REF/01 Imóvel/... to Processos/REF/<stage folder>/..."""
+    s = get_settings()
+    if s.get("layout_v", 0) >= 2:
+        return {"moved": 0}
+    moved = 0
+    with lock:
+        con = db(s)
+        try:
+            for r in rows(con.execute("SELECT * FROM properties")):
+                if r.get("stage"):
+                    continue
+                stage = V1_STATUS_STAGE.get(r.get("status") or "", "comercializacao")
+                if r.get("business") == "rent" and stage == "reserva":
+                    stage = "arrendamento"
+                state = "withdrawn" if r.get("status") == "withdrawn" else "open"
+                con.execute("UPDATE properties SET stage=?, state=? WHERE id=?", (stage, state, r["id"]))
+                p = get_property(con, r["id"])
+                add_stage_tasks(con, p, done_before=stage)
+                if r.get("owner_name"):
+                    pe = con.execute("INSERT INTO people(name, tax, phone, email, address, note, created) VALUES(?,?,?,?,?,?,?)",
+                                     (r["owner_name"], r.get("owner_tax") or "", "", "", "", "", now())).lastrowid
+                    con.execute("INSERT INTO process_people(property_id, person_id, role) VALUES(?,?,?)", (r["id"], pe, "owner"))
+            for d in rows(con.execute("SELECT id, doc_type, property_id FROM documents WHERE family='property' AND (stage IS NULL OR stage='')")):
+                p = get_property(con, d["property_id"]) if d["property_id"] else None
+                if p:
+                    con.execute("UPDATE documents SET stage=? WHERE id=?", (type_stage(d["doc_type"], p), d["id"]))
+            con.commit()
+            ids = [r[0] for r in con.execute("SELECT id FROM documents WHERE family='property' AND removed=0")]
+        finally:
+            con.close()
+        for i in ids:
+            try:
+                update_document(i, {})
+                moved += 1
+            except (OSError, ValueError) as e:
+                print("V2 move: document", i, repr(e), flush=True)
+        old = os.path.join(library(s), {"pt": "Imóveis", "en": "Properties", "es": "Inmuebles", "fr": "Biens"}.get(flang(s), "Imóveis"))
+        if os.path.isdir(old):
+            cleanup_tree(old)
+        s = get_settings()
+        s["layout_v"] = 2
+        save_settings(s)
+    return {"moved": moved}
+
+
+# ---------------------------------------------------------------- export
+
+SUMMARY_HEAD = {
+    "en": ["Date", "Type", "Document", "Supplier / client", "Tax number", "Document number", "Total", "Currency", "VAT", "Category", "Paid", "File", "SHA-256"],
+    "pt": ["Data", "Tipo", "Documento", "Fornecedor / cliente", "NIF", "Número do documento", "Total", "Moeda", "IVA", "Categoria", "Pago", "Ficheiro", "SHA-256"],
+    "es": ["Fecha", "Tipo", "Documento", "Proveedor / cliente", "NIF", "Número de documento", "Total", "Moneda", "IVA", "Categoría", "Pagado", "Archivo", "SHA-256"],
+    "fr": ["Date", "Type", "Document", "Fournisseur / client", "N° fiscal", "N° de document", "Total", "Devise", "TVA", "Catégorie", "Payé", "Fichier", "SHA-256"],
+}
+DOC_TYPE_NAMES = {
+    "en": {"invoice": "Invoice", "invoice_receipt": "Invoice-receipt", "simplified": "Simplified invoice", "receipt": "Receipt",
+           "credit_note": "Credit note", "debit_note": "Debit note", "sale_slip": "Sales slip", "state_payment": "Payment to the State",
+           "bank_transfer": "Bank transfer", "direct_debit": "Direct debit", "bank_statement": "Bank statement",
+           "proforma": "Quote / pro forma", "contract": "Contract", "other": "Other document"},
+    "pt": {"invoice": "Fatura", "invoice_receipt": "Fatura-recibo", "simplified": "Fatura simplificada", "receipt": "Recibo",
+           "credit_note": "Nota de crédito", "debit_note": "Nota de débito", "sale_slip": "Talão de venda", "state_payment": "Pagamento ao Estado",
+           "bank_transfer": "Transferência bancária", "direct_debit": "Débito direto", "bank_statement": "Extrato bancário",
+           "proforma": "Orçamento / pró-forma", "contract": "Contrato", "other": "Outro documento"},
+    "es": {"invoice": "Factura", "invoice_receipt": "Factura-recibo", "simplified": "Factura simplificada", "receipt": "Recibo",
+           "credit_note": "Nota de crédito", "debit_note": "Nota de débito", "sale_slip": "Tique de venta", "state_payment": "Pago a Hacienda / Estado",
+           "bank_transfer": "Transferencia bancaria", "direct_debit": "Domiciliación", "bank_statement": "Extracto bancario",
+           "proforma": "Presupuesto / proforma", "contract": "Contrato", "other": "Otro documento"},
+    "fr": {"invoice": "Facture", "invoice_receipt": "Facture-reçu", "simplified": "Facture simplifiée", "receipt": "Reçu",
+           "credit_note": "Note de crédit", "debit_note": "Note de débit", "sale_slip": "Ticket de caisse", "state_payment": "Paiement à l'État",
+           "bank_transfer": "Virement bancaire", "direct_debit": "Prélèvement", "bank_statement": "Relevé bancaire",
+           "proforma": "Devis / pro forma", "contract": "Contrat", "other": "Autre document"},
+}
+
+
+def signed_total(d):
+    """Totals as numbers; a credit note is money coming back, so it counts negative."""
+    v = parse_amount(d.get("total") or "")
+    if v is None:
+        return None
+    x = float(v)
+    return -abs(x) if doc_type_of(d.get("doc_type")) == "credit_note" else x
+
+
+def doc_type_name(t, lang):
+    return DOC_TYPE_NAMES.get(lang, DOC_TYPE_NAMES["en"]).get(doc_type_of(t), "")
+
+
+YES = {"en": ("Yes", "No"), "pt": ("Sim", "Não"), "es": ("Sí", "No"), "fr": ("Oui", "Non")}
+
+
+def period_docs(company_id, date_from, date_to, kind="", unsent_only=False):
+    s = get_settings()
+    con = db(s)
+    try:
+        sql = "SELECT * FROM documents WHERE removed=0 AND family='invoice' AND company_id=? AND doc_date>=? AND doc_date<=?"
+        args = [int(company_id), date_from, date_to]
+        if unsent_only:
+            sql += " AND (sent_at IS NULL OR sent_at='')"
+        if kind in ("expense", "income"):
+            sql += " AND kind=?"
+            args.append(kind)
+        sql += " ORDER BY doc_date, id"
+        return rows(con.execute(sql, args))
+    finally:
+        con.close()
+
+
+def build_summary_xlsx(docs, lang, s):
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font, PatternFill
+    wb = Workbook()
+    ws = wb.active
+    ws.title = {"pt": "Faturas", "fr": "Factures"}.get(lang, "Invoices")
+    head = SUMMARY_HEAD.get(lang, SUMMARY_HEAD["en"])
+    ws.append(head)
+    for c in ws[1]:
+        c.font = Font(bold=True, color="FFFFFF", name="Calibri")
+        c.fill = PatternFill("solid", fgColor="000000")
+        c.alignment = Alignment(vertical="center")
+    yes, no = YES.get(lang, YES["en"])
+    for d in docs:
+        total = signed_total(d)
+        vat = float(d["vat"]) if d["vat"] and re.fullmatch(r"-?\d+(\.\d+)?", d["vat"]) else (d["vat"] or None)
+        ws.append([date.fromisoformat(d["doc_date"]), kind_label(dict(s, ui_lang=lang), d["kind"]), doc_type_name(d.get("doc_type"), lang), d["party_name"], d["party_tax"], d["number"],
+                   total, d["currency"], vat, d["category"], yes if d["paid"] else no, export_arcname(d, s, lang), d["sha256"]])
+    for row in ws.iter_rows(min_row=2):
+        row[0].number_format = "yyyy-mm-dd"
+        row[6].number_format = "#,##0.00"
+        if isinstance(row[8].value, float):
+            row[8].number_format = "#,##0.00"
+    widths = [12, 11, 20, 34, 18, 22, 12, 9, 10, 18, 7, 60, 20]
+    for i, w in enumerate(widths):
+        ws.column_dimensions[chr(65 + i)].width = w
+    ws.freeze_panes = "A2"
+    bio = io.BytesIO()
+    brand_xlsx(wb)
+    wb.save(bio)
+    return bio.getvalue()
+
+
+def build_summary_csv(docs, lang, s):
+    bio = io.StringIO()
+    w = csv.writer(bio, delimiter=";")
+    w.writerow(SUMMARY_HEAD.get(lang, SUMMARY_HEAD["en"]))
+    yes, no = YES.get(lang, YES["en"])
+    for d in docs:
+        w.writerow([d["doc_date"], kind_label(dict(s, ui_lang=lang), d["kind"]), doc_type_name(d.get("doc_type"), lang), d["party_name"], d["party_tax"], d["number"],
+                    ("" if signed_total(d) is None else (f"{signed_total(d):.2f}".replace(".", ",") if lang in ("pt", "es", "fr") else f"{signed_total(d):.2f}")), d["currency"],
+                    (d["vat"] or "").replace(".", ",") if lang in ("pt", "es", "fr") else d["vat"], d["category"],
+                    yes if d["paid"] else no, export_arcname(d, s, lang), d["sha256"]])
+    return ("﻿" + bio.getvalue()).encode("utf-8")
+
+
+def export_arcname(d, s, lang):
+    w = folder_words(s)
+    return "/".join([d["doc_date"][:4], month_folder(w, d["doc_date"], s), w[d["kind"]],
+                     os.path.basename(d.get("rel_path") or d.get("rel_path2") or "")])
+
+
+def export_zip(company_id, date_from, date_to, kind="", lang="en", label="", unsent_only=False, clear_after=False):
+    s = get_settings()
+    docs = period_docs(company_id, date_from, date_to, kind, unsent_only)
+    if not docs:
+        raise ValueError("err_nothing_to_export")
+    con = db(s)
+    try:
+        company = dict(con.execute("SELECT * FROM companies WHERE id=?", (company_id,)).fetchone())
+    finally:
+        con.close()
+    if label:
+        pass
+    elif date_from[:7] == date_to[:7]:
+        label = date_from[:7]
+    elif date_from[:4] == date_to[:4] and date_from[5:] == "01-01" and date_to[5:] == "12-31":
+        label = date_from[:4]
+    else:
+        label = {"pt": f"{date_from} a {date_to}", "es": f"{date_from} a {date_to}", "fr": f"{date_from} au {date_to}"}.get(lang, f"{date_from} to {date_to}")
+    kind_part = "" if kind not in ("expense", "income") else " " + kind_label(dict(s, ui_lang=lang), kind)
+    base = clean_part(f"{company['short']} {label}{kind_part}", " ")
+    out_dir = export_dir(s)
+    os.makedirs(out_dir, exist_ok=True)
+    out = unique_path(out_dir, base, ".zip")
+    missing = []
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for d in docs:
+            p = doc_abs(s, d)
+            if os.path.exists(p):
+                z.write(p, export_arcname(d, s, lang))
+            else:
+                missing.append(d["rel_path"] or d.get("rel_path2") or "")
+        sname = {"pt": "Resumo", "es": "Resumen", "fr": "Resume"}.get(lang, "Summary")
+        z.writestr(f"{sname}.xlsx", build_summary_xlsx(docs, lang, s))
+        z.writestr(f"{sname}.csv", build_summary_csv(docs, lang, s))
+    cleared = mark_sent(s, docs, out) if clear_after and not missing else 0
+    con = db(s)
+    try:
+        log(con, None, "exported", {"zip": out, "company": company["short"], "from": date_from, "to": date_to, "count": len(docs),
+                                    "missing": missing, "cleared": cleared})
+        con.commit()
+    finally:
+        con.close()
+    return {"path": out, "count": len(docs), "missing": missing, "company": company, "cleared": cleared}
+
+
+def mark_sent(s, docs, zip_path):
+    """After a zip for the accountant: each invoice is marked as sent and its accounting copy is cleared, so the
+    accounting folder only ever holds what still has to be sent. The supplier/client copy is checked first and stays;
+    a copy of the zip is kept in _archive/Sent as the record of what was sent."""
+    sent_dir = os.path.join(library(s), "_archive", "Sent")
+    os.makedirs(sent_dir, exist_ok=True)
+    keep = unique_path(sent_dir, os.path.splitext(os.path.basename(zip_path))[0], ".zip")
+    shutil.copy2(zip_path, keep)
+    cleared = 0
+    with lock:
+        con = db(s)
+        try:
+            for d in docs:
+                d = dict(con.execute("SELECT * FROM documents WHERE id=?", (d["id"],)).fetchone())
+                p1, p2 = doc_abs(s, d, 0), doc_abs(s, d, 2)
+                if not (p2 and os.path.exists(p2) and sha256_file(p2) == d["sha256"]):
+                    continue                                # never clear the only good copy
+                if p1 and os.path.exists(p1):
+                    make_writable(p1)
+                    os.remove(p1)
+                    cleanup_empty(os.path.dirname(p1), library(s))
+                con.execute("UPDATE documents SET rel_path='', sent_at=?, updated_at=? WHERE id=?", (now(), now(), d["id"]))
+                log(con, d["id"], "sent", {"zip": _rel(s, keep), "cleared": d.get("rel_path") or ""})
+                cleared += 1
+            con.commit()
+        finally:
+            con.close()
+    return cleared
+
+
+# ---------------------------------------------------------------- verification and backup
+
+def verify_all():
+    s = get_settings()
+    con = db(s)
+    bad, missing, ok = [], [], 0
+    try:
+        for d in rows(con.execute("SELECT * FROM documents WHERE removed=0")):
+            for which, key in ((0, "rel_path"), (2, "rel_path2")):
+                if not d.get(key):
+                    continue
+                p = doc_abs(s, d, which)
+                if not os.path.exists(p):
+                    missing.append(d[key])
+                elif sha256_file(p) != d["sha256"]:
+                    bad.append(d[key])
+                else:
+                    ok += 1
+        log(con, None, "verified", {"ok": ok, "changed": bad, "missing": missing})
+        con.commit()
+    finally:
+        con.close()
+    return {"ok": ok, "changed": bad, "missing": missing}
+
+
+def backup_now():
+    s = get_settings()
+    target = s.get("backup_dir", "").strip()
+    if not target:
+        raise ValueError("err_no_backup_dir")
+    target = os.path.abspath(os.path.expanduser(target))
+    lib = library(s)
+    if os.path.normcase(target).startswith(os.path.normcase(lib + os.sep)) or os.path.normcase(target) == os.path.normcase(lib):
+        raise ValueError("err_backup_inside")
+    os.makedirs(target, exist_ok=True)
+    copied = 0
+    with lock:
+        for root, dirs, files in os.walk(lib):
+            rel_root = os.path.relpath(root, lib)
+            if rel_root.split(os.sep)[0] in ("_Inbox",):
+                continue
+            for fn in files:
+                if fn.startswith("archive.db") or fn.endswith(".tmp"):
+                    continue
+                src = os.path.join(root, fn)
+                dst = os.path.join(target, rel_root, fn)
+                try:
+                    st = os.stat(src)
+                    if os.path.exists(dst):
+                        dt = os.stat(dst)
+                        if dt.st_size == st.st_size and int(dt.st_mtime) >= int(st.st_mtime):
+                            continue
+                        make_writable(dst)
+                    os.makedirs(os.path.dirname(dst), exist_ok=True)
+                    shutil.copy2(src, dst)
+                    copied += 1
+                except OSError:
+                    pass
+        os.makedirs(os.path.join(target, "_archive"), exist_ok=True)
+        src_con = db(s)
+        dst_con = sqlite3.connect(os.path.join(target, "_archive", "archive.db"))
+        try:
+            src_con.backup(dst_con)
+        finally:
+            dst_con.close()
+            src_con.close()
+    s["last_backup"] = now()
+    save_settings(s)
+    return {"copied": copied, "target": target, "when": s["last_backup"]}
+
+
+def backup_age_days(s=None):
+    s = s or get_settings()
+    if not s.get("last_backup"):
+        return None
+    try:
+        return (datetime.now() - datetime.fromisoformat(s["last_backup"])).days
+    except ValueError:
+        return None
+
+
+def index_bodies(limit=None):
+    """Reads once the words of documents filed before V2.2, so the search finds them too. Runs quietly in the background."""
+    import arc_readers as readers
+    s = get_settings()
+    if not library(s):
+        return 0
+    con = db(s)
+    try:
+        todo = rows(con.execute("SELECT id, rel_path FROM documents WHERE body IS NULL AND removed=0 ORDER BY id DESC"))
+    finally:
+        con.close()
+    n = 0
+    for d in todo[:limit] if limit else todo:
+        path = doc_abs(s, d)
+        txt = readers.pdf_text(path) if path and os.path.exists(path) else ""
+        with lock:
+            con = db(s)
+            try:
+                con.execute("UPDATE documents SET body=? WHERE id=?", (txt, d["id"]))
+                con.commit()
+            finally:
+                con.close()
+        n += 1
+    return n
+
+
+def zip_documents(ids, dest):
+    """A zip with the chosen documents, in folders by process (REF - address / file)."""
+    s = get_settings()
+    con = db(s)
+    try:
+        qs = ",".join("?" * len(ids))
+        docs = rows(con.execute(f"SELECT d.*, p.ref AS prop_ref, p.address AS prop_address FROM documents d LEFT JOIN properties p ON p.id=d.property_id "
+                                f"WHERE d.removed=0 AND d.id IN ({qs})", [int(i) for i in ids]))
+    finally:
+        con.close()
+    if not docs:
+        raise ValueError("err_nothing_to_export")
+    used = set()
+    with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED) as z:
+        for d in docs:
+            src = doc_abs(s, d)
+            if not src or not os.path.exists(src):
+                continue
+            folder = clean_part(" - ".join(x for x in (d.get("prop_ref"), d.get("prop_address")) if x) or "Documentos", s["replace_char"])
+            name = os.path.join(folder, os.path.basename(src))
+            base, ext = os.path.splitext(name)
+            k = 2
+            while name in used:
+                name = f"{base} ({k}){ext}"
+                k += 1
+            used.add(name)
+            z.write(src, name)
+    return {"path": dest, "count": len(used)}
+
+
+
+# ---------------------------------------------------------------- expenses of a process (internal control)
+# The costs of a property. VAT is part of the cost: a company that sells used homes (VAT exempt) usually cannot deduct it.
+# The cost categories of a production. Expense invoices are sorted into them by the supplier's name and the
+# category typed; the budget of a project is set per category.
+EXP_CATS = ["crew", "talent", "gear", "locations", "travel", "food", "post", "music", "insurance", "production", "other"]
+EXP_WORDS = [("crew", r"operador|camera operator|\bdop\b|director of photography|realizador|assistente de|gaffer|eletricista|som directo|sound recordist|maquilh|make ?up|cabeleireir|produtor|freelanc|\bcrew\b|equipa"),
+             ("talent", r"\bator\b|\batriz\b|\bactor\b|actress|modelo|\bmodel\b|figurant|locutor|voice ?over|voz off|talent"),
+             ("gear", r"aluguer de material|rental|camera rental|lentes|lens|iluminac|lighting|grip|drone|\bgear\b|equipamento|b&h|thomann|fnac|worten"),
+             ("locations", r"\blocal\b|location|estudio|studio hire|licenca de filmagem|filming permit|camara municipal|autorizac"),
+             ("travel", r"combustivel|gasoleo|gasolina|galp|\bbp\b|repsol|cepsa|prio|portagem|via verde|brisa|\bcp\b|comboio|tap air|ryanair|easyjet|hotel|booking|airbnb|uber|bolt|taxi|parque|parking|rent a car|europcar|hertz|sixt"),
+             ("food", r"restaurante|catering|refeic|almoco|jantar|cafe|pastelaria|padaria|continente|pingo doce|lidl|aldi|mercadona"),
+             ("post", r"montagem|edicao|editor|color|grading|vfx|motion|legendag|subtitl|mistura|mixing|frame\.io|adobe|blackmagic|davinci"),
+             ("music", r"musica|music|artlist|epidemic|musicbed|licenca de musica|spa\b|gda\b"),
+             ("insurance", r"seguro|fidelidade|tranquilidade|allianz|ageas|generali|zurich|liberty|insurance"),
+             ("production", r"impress|papelaria|adereco|guarda-roupa|wardrobe|props|cenografia|material de escritorio")]
+
+
+def guess_exp_cat(f):
+    txt = plain(" ".join(str(f.get(k) or "") for k in ("party_short", "party_name", "note", "category")))
+    for k, pat in EXP_WORDS:
+        if re.search(pat, txt):
+            return k
+    return "other"
+
+
+def add_expense(con, e, s=None):
+    cur = con.execute("INSERT INTO expenses(property_id, exp_date, category, supplier, supplier_tax, amount, note, doc_id, created, user) "
+                      "VALUES(?,?,?,?,?,?,?,?,?,?)",
+                      (int(e["property_id"]), e.get("exp_date") or date.today().isoformat(), e.get("category") if e.get("category") in EXP_CATS else "other",
+                       str(e.get("supplier") or "").strip(), str(e.get("supplier_tax") or "").strip(), money_str(e.get("amount")),
+                       str(e.get("note") or "").strip(), e.get("doc_id"), now(), current_user(s or get_settings())))
+    plog(con, int(e["property_id"]), "expense", {"supplier": e.get("supplier"), "amount": e.get("amount")})
+    return cur.lastrowid
+
+
+def money_str(v):
+    """'1.234,50', '1234.5' or 1234.5 -> '1234.50'."""
+    t = re.sub(r"[\s\u00a0\u202f\u2009']", "", str(v if v is not None else "").replace("\u20ac", ""))
+    if not t:
+        return ""
+    if "," in t and "." in t:                 # 1.234,50 or 1,234.50: the last mark is the decimal one
+        t = t.replace(".", "").replace(",", ".") if t.rfind(",") > t.rfind(".") else t.replace(",", "")
+    elif "," in t:
+        t = t.replace(",", ".") if re.fullmatch(r"-?\d+,\d{1,2}", t) else t.replace(",", "")
+    try:
+        return "%.2f" % float(t)
+    except ValueError:
+        return ""
+
+
+def list_expenses(con, pid):
+    return rows(con.execute("SELECT e.*, d.rel_path FROM expenses e LEFT JOIN documents d ON d.id=e.doc_id "
+                            "WHERE e.property_id=? AND e.removed=0 ORDER BY e.exp_date DESC, e.id DESC", (pid,)))
+
+
+def save_expense(e):
+    s = get_settings()
+    with lock:
+        con = db(s)
+        try:
+            if not con.execute("SELECT 1 FROM properties WHERE id=?", (int(e.get("property_id") or 0),)).fetchone():
+                raise ValueError("err_prop_missing")
+            if e.get("exp_date"):
+                date.fromisoformat(e["exp_date"])
+            if not money_str(e.get("amount")):
+                raise ValueError("err_amount")
+            if e.get("id"):
+                con.execute("UPDATE expenses SET exp_date=?, category=?, supplier=?, supplier_tax=?, amount=?, note=? WHERE id=?",
+                            (e.get("exp_date") or date.today().isoformat(), e.get("category") if e.get("category") in EXP_CATS else "other",
+                             str(e.get("supplier") or "").strip(), str(e.get("supplier_tax") or "").strip(), money_str(e.get("amount")),
+                             str(e.get("note") or "").strip(), int(e["id"])))
+                eid = int(e["id"])
+            else:
+                eid = add_expense(con, e, s)
+            con.commit()
+            return {"id": eid}
+        except ValueError as x:
+            if str(x).startswith("Invalid isoformat"):
+                raise ValueError("err_date")
+            raise
+        finally:
+            con.close()
+
+
+def delete_expense(eid):
+    s = get_settings()
+    with lock:
+        con = db(s)
+        try:
+            r = con.execute("SELECT property_id FROM expenses WHERE id=?", (eid,)).fetchone()
+            con.execute("UPDATE expenses SET removed=1 WHERE id=?", (eid,))
+            if r:
+                plog(con, r[0], "expense_removed", {"id": eid})
+            con.commit()
+        finally:
+            con.close()
+
+
+def expenses_xlsx(pid, lang="pt"):
+    """The expenses of a process in Excel: date, what, supplier, tax number, amount, receipt file."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Font
+    s = get_settings()
+    con = db(s)
+    try:
+        p = get_property(con, pid)
+        ex = list_expenses(con, pid)
+    finally:
+        con.close()
+    head = {"pt": ["Data", "Tipo", "Fornecedor", "NIF", "Valor (EUR)", "Nota", "Recibo"],
+            "en": ["Date", "Kind", "Supplier", "Tax number", "Amount (EUR)", "Note", "Receipt"],
+            "fr": ["Date", "Type", "Fournisseur", "N. fiscal", "Montant (EUR)", "Note", "Reçu"],
+            "es": ["Fecha", "Tipo", "Proveedor", "NIF", "Importe (EUR)", "Nota", "Recibo"]}.get(lang) or ["Date", "Kind", "Supplier", "Tax", "Amount", "Note", "Receipt"]
+    cats = EXP_CAT_NAMES.get(lang) or EXP_CAT_NAMES["en"]
+    wb = Workbook()
+    ws = wb.active
+    ws.title = (p["ref"] or "Despesas")[:30]
+    ws.append([f"{p['ref']} - {p.get('address') or ''}"])
+    ws["A1"].font = Font(bold=True, size=13)
+    ws.append([])
+    ws.append(head)
+    for c in ws[3]:
+        c.font = Font(bold=True)
+    total = 0.0
+    for e in ex:
+        v = float(e["amount"] or 0)
+        total += v
+        ws.append([e["exp_date"], cats.get(e["category"], e["category"]), e["supplier"], e["supplier_tax"], v, e["note"], (e.get("rel_path") or "").split("/")[-1]])
+        ws.cell(ws.max_row, 5).number_format = "#,##0.00"
+    ws.append([])
+    ws.append(["", "", "", "Total", total])
+    ws.cell(ws.max_row, 4).font = Font(bold=True)
+    ws.cell(ws.max_row, 5).font = Font(bold=True)
+    ws.cell(ws.max_row, 5).number_format = "#,##0.00"
+    for col, w in zip("ABCDEFG", (12, 20, 32, 14, 14, 30, 40)):
+        ws.column_dimensions[col].width = w
+    bio = io.BytesIO()
+    brand_xlsx(wb)
+    wb.save(bio)
+    return bio.getvalue(), p
+
+
+EXP_CAT_NAMES = {
+    "pt": {"crew": "Equipa técnica", "talent": "Talento e elenco", "gear": "Material e aluguer de equipamento", "locations": "Locais e licenças",
+           "travel": "Deslocações e alojamento", "food": "Alimentação e catering", "post": "Pós-produção", "music": "Música e licenças",
+           "insurance": "Seguros", "production": "Produção (adereços, guarda-roupa, impressões)", "other": "Outro"},
+    "en": {"crew": "Crew", "talent": "Talent and cast", "gear": "Gear and rentals", "locations": "Locations and permits",
+           "travel": "Travel and accommodation", "food": "Food and catering", "post": "Post-production", "music": "Music and licences",
+           "insurance": "Insurance", "production": "Production (props, wardrobe, prints)", "other": "Other"},
+}
+EXP_CAT_NAMES["es"] = EXP_CAT_NAMES["fr"] = EXP_CAT_NAMES["en"]
+
+
+# ---------------------------------------------------------------- link to Invoice Archive
+def ia_inbox(s=None):
+    """Invoice Archive's inbox folder: the one set here, or the one Invoice Archive uses on this computer."""
+    s = s or get_settings()
+    if s.get("ia_inbox"):
+        return os.path.abspath(os.path.expanduser(s["ia_inbox"]))
+    homes = []
+    if os.name == "nt":
+        base = os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), "AppData", "Local")
+        homes.append(os.path.join(base, "Programs", "InvoiceArchive"))
+    elif sys.platform == "darwin":
+        homes.append(os.path.expanduser("~/Library/Application Support/InvoiceArchive"))
+    for h in homes:
+        f = os.path.join(h, "data", "settings.json")
+        if os.path.isfile(f):
+            try:
+                with open(f, encoding="utf-8") as fh:
+                    st = json.load(fh)
+                if st.get("inbox"):
+                    return os.path.abspath(os.path.expanduser(st["inbox"]))
+                lib = st.get("library") or os.path.join(documents_dir(), "Invoice Archive")
+                return os.path.join(os.path.abspath(os.path.expanduser(lib)), "_Inbox")
+            except (OSError, ValueError):
+                pass
+    lib = os.path.join(documents_dir(), "Invoice Archive")
+    return os.path.join(lib, "_Inbox") if os.path.isdir(lib) else ""
+
+
+def send_to_ia(ids):
+    """Copies the receipts of these expenses into Invoice Archive's inbox (named REF_supplier_file)."""
+    s = get_settings()
+    dest = ia_inbox(s)
+    if not dest:
+        raise ValueError("err_ia_missing")
+    os.makedirs(dest, exist_ok=True)
+    sent = 0
+    with lock:
+        con = db(s)
+        try:
+            for eid in ids:
+                e = con.execute("SELECT e.*, d.rel_path, d.rel_path2, p.ref FROM expenses e LEFT JOIN documents d ON d.id=e.doc_id "
+                                "LEFT JOIN properties p ON p.id=e.property_id WHERE e.id=?", (int(eid),)).fetchone()
+                if not e or not e["rel_path"]:
+                    continue
+                src = doc_abs(s, dict(e))
+                if not os.path.exists(src):
+                    continue
+                base, ext = os.path.splitext(os.path.basename(src))
+                target = unique_path(dest, clean_part(base if (e["ref"] or "") in base else f"{e['ref']}_{base}", s["replace_char"]), ext)
+                shutil.copyfile(src, target)
+                make_writable(target)
+                con.execute("UPDATE expenses SET sent_ia=? WHERE id=?", (now(), int(eid)))
+                plog(con, e["property_id"], "expense_sent_ia", {"id": eid, "to": target})
+                sent += 1
+            con.commit()
+        finally:
+            con.close()
+    return {"sent": sent, "folder": dest}
+
+
+def send_docs_to_ia(ids):
+    """Copies documents of a process (the commission invoice) into Invoice Archive's inbox, where it is filed as income:
+    the issuer on its QR code is the agency itself."""
+    s = get_settings()
+    dest = ia_inbox(s)
+    if not dest:
+        raise ValueError("err_ia_missing")
+    os.makedirs(dest, exist_ok=True)
+    sent = 0
+    with lock:
+        con = db(s)
+        try:
+            for i in ids:
+                d = con.execute("SELECT d.*, p.ref FROM documents d LEFT JOIN properties p ON p.id=d.property_id WHERE d.id=? AND d.removed=0",
+                                (int(i),)).fetchone()
+                if not d:
+                    continue
+                src = doc_abs(s, dict(d))
+                if not os.path.exists(src):
+                    continue
+                base, ext = os.path.splitext(os.path.basename(src))
+                target = unique_path(dest, clean_part(base if (d["ref"] or "") in base else f"{d['ref'] or ''}_{base}".strip("_"), s["replace_char"]), ext)
+                shutil.copyfile(src, target)
+                make_writable(target)
+                con.execute("UPDATE documents SET sent_ia=? WHERE id=?", (now(), int(i)))
+                plog(con, d["property_id"], "doc_sent_ia", {"id": int(i), "to": target})
+                sent += 1
+            con.commit()
+        finally:
+            con.close()
+    return {"sent": sent, "folder": dest}
+
+
+
+LAST_MOVE = {"stage": ""}
+
+
+def complete_stages(con, p, s=None):
+    """When every document the current stage asks for is there (or not applicable) and every task of it is done,
+    the process moves on to the next stage, as many times as that holds. Fecho is the end: closing stays a choice."""
+    if not p or p.get("archived_year") or p.get("state", "open") != "open":
+        return ""
+    s = s or get_settings()
+    st = stages_of(p)
+    moved = ""
+    for _ in range(len(st)):
+        cur = st.index(p["stage"]) if p["stage"] in st else 0
+        if cur >= len(st) - 1:
+            break
+        docs = property_docs(con, p["id"])
+        cl = [c for c in checklist(s, p, docs, None, property_invoices(con, p["id"])) if c["stage"] == p["stage"]]
+        if any(c["state"] not in ("ok", "soon", "na") for c in cl):
+            break
+        open_tasks = con.execute("SELECT COUNT(*) FROM tasks WHERE property_id=? AND stage=? AND (done_at IS NULL OR done_at='')",
+                                 (p["id"], p["stage"])).fetchone()[0]
+        if open_tasks:
+            break
+        nxt = st[cur + 1]
+        con.execute("UPDATE properties SET stage=?, updated=? WHERE id=?", (nxt, now(), p["id"]))
+        plog(con, p["id"], "stage", {"from": p["stage"], "to": nxt, "auto": "complete"})
+        p["stage"] = nxt
+        moved = nxt
+    return moved
+
+
+
+def learn_numbers(con, p, f):
+    """A filed caderneta or certidão tells the process its article and registry numbers when it did not have them,
+    so the next documents of the same property are recognised by themselves."""
+    for k, types in (("artigo", ("caderneta", "certidao_permanente", "cpcv", "escritura")), ("descricao", ("certidao_permanente", "cpcv", "escritura"))):
+        v = str(f.get(k) or "").strip()
+        if v and not (p.get(k) or "").strip() and f.get("doc_type") in types:
+            con.execute(f"UPDATE properties SET {k}=?, updated=? WHERE id=?", (v, now(), p["id"]))
+            plog(con, p["id"], "learned", {k: v})
+            p[k] = v
+
+
+
+# ---------------------------------------------------------------- kinds of document added by the user
+def register_custom_types(s=None):
+    """Adds the user's own kinds of document to the lists every part of the program uses (in place, so every
+    reference sees them). Called at start and whenever the list changes."""
+    s = s or get_settings()
+    for lst in (PROP_TYPES,):
+        lst[:] = [x for x in lst if not x[0].startswith("c_")]
+    PROP_TYPE_KEYS[:] = [x for x in PROP_TYPE_KEYS if not x.startswith("c_")]
+    CHECK_KEYS[:] = [x for x in CHECK_KEYS if not x.startswith("c_")]
+    for names in PROP_TYPE_NAMES.values():
+        for k in [k for k in names if k.startswith("c_")]:
+            del names[k]
+    other = next(i for i, x in enumerate(PROP_TYPES) if x[0] == "prop_other")
+    for c in s.get("custom_types") or []:
+        k, name, stage = c.get("key"), str(c.get("name") or "").strip(), c.get("stage") or ""
+        if not (k and k.startswith("c_") and name):
+            continue
+        PROP_TYPES.insert(other, (k, stage if stage in ALL_STAGES else "", 0, ""))
+        other += 1
+        PROP_TYPE_KEYS.append(k)
+        CHECK_KEYS.append(k)
+        for names in PROP_TYPE_NAMES.values():
+            names[k] = name
+        PROP_HOME[k] = stage if stage in ALL_STAGES else ""
+        PROP_VALIDITY[k] = 0
+        PROP_SPECIAL[k] = ""
+
+
+def add_custom_type(name, stage=""):
+    name = re.sub(r"\s+", " ", str(name or "")).strip()[:60]
+    if not name:
+        raise ValueError("err_type_name")
+    s = get_settings()
+    for k in PROP_TYPE_KEYS:                      # an existing kind with that name: use it
+        if plain(prop_type_name(k, s.get("ui_lang") or "pt")) == plain(name):
+            return k
+    key = "c_" + (re.sub(r"[^a-z0-9]+", "_", plain(name)).strip("_")[:30] or "doc")
+    keys = {c.get("key") for c in s.get("custom_types") or []}
+    base, n = key, 2
+    while key in keys:
+        key, n = f"{base}_{n}", n + 1
+    s["custom_types"] = (s.get("custom_types") or []) + [{"key": key, "name": name, "stage": stage if stage in ALL_STAGES else ""}]
+    save_settings(s)
+    register_custom_types(s)
+    return key
+
+
+def remove_custom_type(key):
+    s = get_settings()
+    con = db(s)
+    try:
+        used = con.execute("SELECT COUNT(*) FROM documents WHERE doc_type=? AND removed=0", (key,)).fetchone()[0]
+    finally:
+        con.close()
+    if used:
+        raise ValueError("err_type_used")
+    s["custom_types"] = [c for c in s.get("custom_types") or [] if c.get("key") != key]
+    save_settings(s)
+    register_custom_types(s)
+
+
+
+# ---------------------------------------------------------------- process references made by the program
+def ref_prefix(s=None):
+    s = s or get_settings()
+    p = re.sub(r"[^A-Za-z0-9]", "", str(s.get("ref_prefix") or "")).upper()[:6]
+    if p:
+        return p
+    name = plain((s.get("company") or {}).get("name") or "")
+    con = db(s)
+    try:
+        if not name:
+            r = con.execute("SELECT short, name FROM companies ORDER BY id LIMIT 1").fetchone()
+            name = plain((r[0] or r[1]) if r else "")
+    finally:
+        con.close()
+    # the initials of the name: Martins & Marabuto - Gest, Lda gives MMG (set MM in Settings)
+    words = [w for w in re.split(r"[^a-z0-9]+", name) if w and w not in ("lda", "unipessoal", "sa", "de", "da", "do", "e")]
+    if len(words) >= 2:
+        return "".join(w[0] for w in words[:4]).upper()
+    return (words[0][:3].upper() if words else "REF")
+
+
+def next_ref(s=None, business="flip"):
+    """The next process reference of a kind of process: MM-REVENDA-2026-001, MM-REVENDA-2026-002... Each kind has its own
+    counter and the number starts again every year. A number already used, even typed by hand, is never given again."""
+    s = s or get_settings()
+    pre, year = ref_prefix(s), date.today().year
+    code = next((b["code"] for b in businesses(s) if b["key"] == business), "") or BIZ_CODES["flip"]
+    con = db(s)
+    try:
+        refs = [r[0] for r in con.execute("SELECT ref FROM properties")]
+    finally:
+        con.close()
+    n = 0
+    for r in refs:
+        m = re.fullmatch(re.escape(pre) + r"-" + re.escape(code) + r"-" + str(year) + r"-(\d+)", str(r or "").strip(), re.I)
+        if m:
+            n = max(n, int(m.group(1)))
+    return f"{pre}-{code}-{year}-{n + 1:03d}"
+
+
+def next_refs(s=None):
+    s = s or get_settings()
+    return {b["key"]: next_ref(s, b["key"]) for b in businesses(s)}
+
+
+
+# ---------------------------------------------------------------- photos and videos (V3.2)
+MEDIA_JOB = {"id": 0, "running": False}
+
+
+def media_kind(path):
+    ext = os.path.splitext(path)[1].lower()
+    if ext in VIDEO_EXT:
+        return "videos"
+    if ext in IMAGE_EXT or ext in RAW_EXT:
+        return "photos"
+    return ""
+
+
+def new_media_batch(pid, author="", hired=False, note=""):
+    with lock:
+        con = db()
+        try:
+            bid = con.execute("INSERT INTO media_batches(property_id, author, hired, note, created) VALUES(?,?,?,?,?)",
+                              (int(pid), str(author or "").strip()[:80], 1 if hired else 0, str(note or "").strip()[:300], now())).lastrowid
+            con.commit()
+            return bid
+        finally:
+            con.close()
+
+
+def import_media(pid, src, batch_id=None, keep_source=True, progress=None):
+    """One photo or video into the process: copied (never moved from the user's own folder) in one pass that also takes
+    its fingerprint, then locked. Photos go to Fotografias, videos to Vídeos. Returns {id} or {duplicate: id}."""
+    s = fix_folder_lang(get_settings())
+    kind = media_kind(src)
+    if not kind:
+        raise ValueError("err_media_type")
+    con = db(s)
+    try:
+        p = get_property(con, int(pid))
+    finally:
+        con.close()
+    if not p:
+        raise ValueError("err_prop_missing")
+    folder = property_folder(s, p, doc_type=kind)
+    os.makedirs(folder, exist_ok=True)
+    ext = os.path.splitext(src)[1].lower()
+    ext = ".jpg" if ext == ".jpeg" else ext
+    part = unique_path(folder, "._copying_" + str(int(time.time() * 1000)), ".part")
+    h = hashlib.sha256()
+    try:
+        with open(src, "rb") as fi, open(part, "wb") as fo:
+            while True:
+                chunk = fi.read(8 << 20)
+                if not chunk:
+                    break
+                h.update(chunk)
+                fo.write(chunk)
+                if progress:
+                    progress(len(chunk))
+        digest = h.hexdigest()
+        with lock:
+            con = db(s)
+            try:
+                dup = con.execute("SELECT id FROM documents WHERE removed=0 AND sha256=?", (digest,)).fetchone()
+                if dup:
+                    os.remove(part)
+                    return {"duplicate": dup[0]}
+                dest = unique_path(folder, photo_base(folder, p["ref"], s["replace_char"]), ext)
+                os.replace(part, dest)
+                if os.path.getsize(dest) != os.path.getsize(src):
+                    os.remove(dest)
+                    raise ValueError("err_copy_check")
+                make_readonly(dest)
+                rel = _rel(s, dest)
+                try:
+                    taken = datetime.fromtimestamp(os.path.getmtime(src)).date().isoformat()
+                except (OSError, ValueError):
+                    taken = date.today().isoformat()
+                cur = con.execute(
+                    "INSERT INTO documents(company_id, kind, doc_date, number, party_tax, party_name, total, currency, vat, category, paid, note, "
+                    "rel_path, sha256, original_name, source, atcud, filed_at, updated_at, rel_path2, doc_type, family, property_id, expires, stage, media_id) "
+                    "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (first_company_id(con), "doc", taken, "", "", "", "", "", "", "", 0, "", rel, digest, os.path.basename(src), "media",
+                     "", now(), now(), "", kind, "property", p["id"], "", "", batch_id))
+                doc_id = cur.lastrowid
+                log(con, doc_id, "filed", {"file": rel, "sha256": digest, "from": os.path.basename(src), "property": p["id"], "ref": p["ref"],
+                                           "user": current_user(s)})
+                tick_tasks(con, p["id"], kind)
+                con.commit()
+            finally:
+                con.close()
+    except BaseException:
+        if os.path.exists(part):
+            try:
+                os.remove(part)
+            except OSError:
+                pass
+        raise
+    if not keep_source:
+        try:
+            os.remove(src)
+        except OSError:
+            pass
+    return {"id": doc_id}
+
+
+def run_media_job(pid, paths, batch_id, keep_source=True):
+    """Copies a batch in the background; the screen follows it through MEDIA_JOB."""
+    sizes = []
+    for x in paths:
+        try:
+            sizes.append(os.path.getsize(x))
+        except OSError:
+            sizes.append(0)
+    job = {"id": MEDIA_JOB.get("id", 0) + 1, "running": True, "pid": pid, "total": sum(sizes), "done": 0, "files": len(paths),
+           "done_files": 0, "current": "", "dups": 0, "errors": [], "ids": []}
+    MEDIA_JOB.clear()
+    MEDIA_JOB.update(job)
+
+    def step(n):
+        MEDIA_JOB["done"] += n
+
+    def work():
+        for x in paths:
+            MEDIA_JOB["current"] = os.path.basename(x)
+            try:
+                r = import_media(pid, x, batch_id, keep_source=keep_source, progress=step)
+                if r.get("duplicate"):
+                    MEDIA_JOB["dups"] += 1
+                else:
+                    MEDIA_JOB["ids"].append(r["id"])
+            except Exception as e:
+                print("media import:", x, repr(e), flush=True)
+                MEDIA_JOB["errors"].append(os.path.basename(x) + ": " + (str(e) if isinstance(e, ValueError) else repr(e)))
+            MEDIA_JOB["done_files"] += 1
+        MEDIA_JOB["current"] = ""
+        MEDIA_JOB["running"] = False
+        with lock:
+            con = db()
+            try:
+                p = get_property(con, pid)
+                if p:
+                    complete_stages(con, p)
+                con.commit()
+            finally:
+                con.close()
+    threading.Thread(target=work, daemon=True).start()
+    return dict(MEDIA_JOB)
+
+
+
+# ---------------------------------------------------------------- invoices, reports (V4)
+def _num(v):
+    x = parse_amount(v or "")
+    return float(x) if x is not None else None
+
+
+def list_invoices(date_from="", date_to="", kind="", pid=None, q="", company_id=None):
+    """The invoices: expenses and invoices issued, with their process when they have one."""
+    s = get_settings()
+    con = db(s)
+    try:
+        sql = ("SELECT d.*, p.ref AS ref, p.address AS address FROM documents d LEFT JOIN properties p ON p.id=d.property_id "
+               "WHERE d.removed=0 AND d.family IN ('invoice','payment')")
+        args = []
+        if company_id:
+            sql += " AND d.company_id=?"
+            args.append(int(company_id))
+        if date_from:
+            sql += " AND d.doc_date>=?"
+            args.append(date_from)
+        if date_to:
+            sql += " AND d.doc_date<=?"
+            args.append(date_to)
+        if kind in ("expense", "income"):
+            sql += " AND d.kind=?"
+            args.append(kind)
+        if pid == "none":
+            sql += " AND (d.property_id IS NULL OR d.property_id=0)"
+        elif pid:
+            sql += " AND d.property_id=?"
+            args.append(int(pid))
+        sql += " ORDER BY d.doc_date DESC, d.id DESC"
+        out = rows(con.execute(sql, args))
+        proofs = {}
+        for r in con.execute("SELECT id, pays_id FROM documents WHERE removed=0 AND family='payment' AND pays_id>0"):
+            proofs.setdefault(r[1], r[0])
+        nums = {r[0]: r[1] for r in con.execute("SELECT id, number FROM documents WHERE id IN (SELECT pays_id FROM documents WHERE family='payment' AND pays_id>0)")}
+    finally:
+        con.close()
+    for d in out:
+        d["is_payment"] = d.get("family") == "payment"
+        d["proof_id"] = proofs.get(d["id"])
+        d["pays_number"] = nums.get(d.get("pays_id")) if d["is_payment"] else None
+        d["amount"] = signed_total(d)
+        v = _num(d.get("vat"))
+        d["vat_amount"] = -abs(v) if v is not None and d["amount"] is not None and d["amount"] < 0 else v
+    if q:
+        out = [d for d in out if invoice_matches(d, q)]
+    return out
+
+
+def _amt(v):
+    n = money_str(v)
+    return float(n) if n else None
+
+
+def _compact(v):
+    return re.sub(r"[^0-9a-z]", "", plain(v or ""))
+
+
+def invoice_matches(d, q):
+    """The search of Faturas: every word must be found in the supplier or client, the tax number, the number, the
+    category, the note, the process or the amount. A number is compared ignoring spaces and signs (FT 2025/123 finds
+    FT2025-123), and an amount is found written either way (84,20 or 84.20)."""
+    hay = plain(" ".join(str(d.get(k) or "") for k in ("party_name", "party_tax", "number", "category", "note", "ref", "address", "atcud", "doc_date")))
+    hay_c = _compact(" ".join(str(d.get(k) or "") for k in ("number", "party_tax", "atcud")))
+    amt = abs(d["amount"]) if d.get("amount") is not None else None
+    for w in plain(q).split():
+        if w in hay:
+            continue
+        if len(_compact(w)) >= 3 and _compact(w) in hay_c:
+            continue
+        if re.fullmatch(r"[0-9.,]+", w) and amt is not None:
+            n = _amt(w)
+            if n is not None and abs(n - amt) < 0.005:
+                continue
+        return False
+    return True
+
+
+# ---------------------------------------------------------------- invoices asked for by the accountant (V1.5)
+def picked_ids(s=None):
+    s = s or get_settings()
+    return [int(x) for x in (s.get("inv_picked") or []) if str(x).isdigit()]
+
+
+def picked_set(add=(), remove=(), clear=False):
+    """The invoices ticked in Faturas, kept in the settings: they stay ticked through other searches, other tabs and a
+    restart, until the zip is made or they are cleared."""
+    s = get_settings()
+    ids = [] if clear else picked_ids(s)
+    for x in add or ():
+        x = int(x)
+        if x not in ids:
+            ids.append(x)
+    rem = {int(x) for x in (remove or ())}
+    s["inv_picked"] = [x for x in ids if x not in rem]
+    save_settings(s)
+    return s["inv_picked"]
+
+
+def picked_list():
+    ids = picked_ids()
+    if not ids:
+        return []
+    by = {d["id"]: d for d in list_invoices()}
+    return [by[i] for i in ids if i in by]
+
+
+def invoices_xlsx(docs, title):
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill
+    lang = get_settings().get("ui_lang") or "pt"
+    head = (["Data", "Tipo", "Fornecedor ou cliente", "NIF", "Número", "Total (€)", "IVA (€)", "Categoria", "Processo", "Pago", "Ficheiro"] if lang == "pt" else
+            ["Date", "Kind", "Supplier or client", "Tax number", "Number", "Total (€)", "VAT (€)", "Category", "Process", "Paid", "File"])
+    wb = Workbook()
+    ws = wb.active
+    ws.title = title[:31]
+    ws.append(head)
+    for c in ws[1]:
+        c.font = Font(bold=True, color="FFFFFF")
+        c.fill = PatternFill("solid", fgColor="000000")
+    for d in docs:
+        try:
+            dd = datetime.strptime((d.get("doc_date") or "")[:10], "%Y-%m-%d")
+        except ValueError:
+            dd = d.get("doc_date") or ""
+        ws.append([dd, ("Despesa" if d.get("kind") == "expense" else "Receita") if lang == "pt" else d.get("kind"),
+                   d.get("party_name") or "", d.get("party_tax") or "", d.get("number") or "",
+                   abs(d["amount"]) if d.get("amount") is not None else None, abs(d["vat_amount"]) if d.get("vat_amount") is not None else None,
+                   d.get("category") or "", d.get("ref") or "", ("Sim" if lang == "pt" else "Yes") if d.get("paid") else "",
+                   d.get("_zipname") or d.get("rel_path") or ""])
+    for col, w in zip("ABCDEFGHIJK", (12, 10, 34, 13, 20, 12, 10, 20, 26, 7, 50)):
+        ws.column_dimensions[col].width = w
+    for r in ws.iter_rows(min_row=2, min_col=6, max_col=7):
+        for c in r:
+            c.number_format = "#,##0.00"
+    dfmt = {"MDY": "mm/dd/yyyy", "YMD": "yyyy-mm-dd"}.get(get_settings().get("date_format"), "dd/mm/yyyy")
+    for (c,) in ws.iter_rows(min_row=2, min_col=1, max_col=1):
+        c.number_format = dfmt
+    ws.freeze_panes = "A2"
+    return wb
+
+
+def invoices_bulk(ids, changes):
+    """The same change given to several filed invoices: kind, category, process, paid, supplier or client. Each invoice
+    keeps its own number, date and amounts. Returns how many changed and the ones that could not change."""
+    keep = {k: v for k, v in (changes or {}).items() if k in ("kind", "category", "property_id", "paid", "party_name", "party_tax")}
+    if not keep:
+        raise ValueError("err_nothing_changed")
+    if keep.get("kind") not in (None, "expense", "income"):
+        raise ValueError("err_value")
+    done, failed = 0, []
+    for i in [int(x) for x in ids or []]:
+        try:
+            update_document(i, dict(keep))
+            done += 1
+        except (ValueError, PermissionError) as e:
+            failed.append({"id": i, "error": str(e) if isinstance(e, ValueError) else "err_file_locked"})
+    return {"changed": done, "failed": failed}
+
+
+def invoices_list_xlsx(ids, label=""):
+    """An Excel list of the invoices shown or chosen, in the export folder."""
+    s = get_settings()
+    want = [int(x) for x in ids or []]
+    by = {d["id"]: d for d in list_invoices()}
+    docs = [by[i] for i in want if i in by]
+    if not docs:
+        raise ValueError("err_nothing_to_export")
+    lang = s.get("ui_lang") or "pt"
+    wb = invoices_xlsx(docs, "Faturas" if lang == "pt" else "Invoices")
+    brand_xlsx(wb)
+    base = clean_part(f"{'Lista de faturas' if lang == 'pt' else 'Invoice list'} {datetime.now().strftime('%Y-%m-%d %H%M')}{(' ' + label) if label else ''}", " ")
+    path = unique_path(export_dir(s), base, ".xlsx")
+    wb.save(path)
+    return {"path": path, "count": len(docs)}
+
+
+def invoices_zip(ids, label="", token=""):
+    """One zip with the PDFs of the chosen invoices and an Excel list of them, in the export folder, in a subfolder for
+    the accountant's requests. Returns its path, how many files went in and which invoices have no file."""
+    import zipfile
+    s = get_settings()
+    want = [int(x) for x in ids or []]
+    by = {d["id"]: d for d in list_invoices()}
+    docs = [by[i] for i in want if i in by]
+    if not docs:
+        raise ValueError("err_nothing_to_export")
+    lang = s.get("ui_lang") or "pt"
+    folder = os.path.join(export_dir(s), "Pedidos do contabilista" if lang == "pt" else "Accountant requests")
+    os.makedirs(folder, exist_ok=True)
+    stamp = datetime.now().strftime("%Y-%m-%d %H%M")
+    base = clean_part(f"{'Faturas pedidas' if lang == 'pt' else 'Requested invoices'} {stamp}{(' ' + label) if label else ''}", " ")
+    path = unique_path(folder, base, ".zip")
+    missing, used = [], set()
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+        for d in sorted(docs, key=lambda x: (x.get("doc_date") or "", x["id"])):
+            src = doc_abs(s, d)
+            if not src or not os.path.exists(src):
+                missing.append(d["id"])
+                d["_zipname"] = "-"
+                continue
+            name = os.path.basename(src)
+            stem, ext = os.path.splitext(name)
+            k = 2
+            while name.lower() in used:
+                name = f"{stem} ({k}){ext}"
+                k += 1
+            used.add(name.lower())
+            d["_zipname"] = name
+            z.write(src, name)
+        # one list only: with the accountant's list open, that list back with what was found (green) and what is still
+        # missing (red), plus any invoice sent that was not on it; otherwise a plain list of the invoices sent
+        reply = ""
+        if token and token in REQ:
+            ok = {d["id"] for d in docs if d.get("_zipname") not in (None, "-")}
+            on_list = {it.get("doc_id") for it in REQ[token]["items"]}
+            extra = [d for d in docs if d["id"] not in on_list and d["id"] in ok]
+            data, rname = request_reply(token, ok, {d["id"]: d.get("_zipname") for d in docs}, extra)
+            z.writestr(rname, data)
+            reply = rname
+        else:
+            wb = invoices_xlsx(docs, "Faturas" if lang == "pt" else "Invoices")
+            brand_xlsx(wb)
+            bio = io.BytesIO()
+            wb.save(bio)
+            z.writestr(("Lista de faturas" if lang == "pt" else "List of invoices") + ".xlsx", bio.getvalue())
+    return {"path": path, "files": len(docs) - len(missing), "missing": missing, "count": len(docs), "reply": reply}
+
+
+
+def report(year, date_from=None, date_to=None):
+    """Income, expenses and the result for a period, month by month, per process and per category, with the VAT on
+    both sides (from the invoices' tax QR code or typed in). The VAT figure is an estimate to check with the accountant,
+    not the tax return. Process expenses kept without an invoice (V3) are counted as expenses too."""
+    y = int(year)
+    a = date_from or f"{y}-01-01"
+    b = date_to or f"{y}-12-31"
+    inv = list_invoices(a, b)
+    s = get_settings()
+    con = db(s)
+    try:
+        old = rows(con.execute("SELECT e.*, p.ref AS ref, p.address AS address FROM expenses e LEFT JOIN properties p ON p.id=e.property_id "
+                               "WHERE e.removed=0 AND e.exp_date>=? AND e.exp_date<=?", (a, b))) if _has_table(con, "expenses") else []
+        props = {r["id"]: dict(r) for r in con.execute("SELECT id, ref, address, business FROM properties")}
+    finally:
+        con.close()
+    months = {}
+    per_proc, per_cat = {}, {}
+    tot = {"income": 0.0, "expense": 0.0, "vat_out": 0.0, "vat_in": 0.0, "count": 0, "no_amount": 0, "no_vat": 0}
+
+    def add(month, kind, amount, vat, pid, cat):
+        m = months.setdefault(month, {"income": 0.0, "expense": 0.0, "vat_out": 0.0, "vat_in": 0.0})
+        m[kind] += amount
+        tot[kind] += amount
+        if vat is not None:
+            m["vat_out" if kind == "income" else "vat_in"] += vat
+            tot["vat_out" if kind == "income" else "vat_in"] += vat
+        key = pid or 0
+        pp = per_proc.setdefault(key, {"property_id": pid, "ref": (props.get(pid) or {}).get("ref", ""), "address": (props.get(pid) or {}).get("address", ""),
+                                       "income": 0.0, "expense": 0.0})
+        pp[kind] += amount
+        if kind == "expense":
+            c = cat or "-"
+            per_cat[c] = per_cat.get(c, 0.0) + amount
+
+    for d in inv:
+        if d.get("rental_id") and d["kind"] == "income":   # a rent receipt: the rent is counted from the months marked paid
+            continue
+        tot["count"] += 1
+        if d["amount"] is None:
+            tot["no_amount"] += 1
+            continue
+        if d["vat_amount"] is None:
+            tot["no_vat"] += 1
+        net = d["amount"] - d["vat_amount"] if d["vat_amount"] is not None else d["amount"]   # VAT is the state's, not income
+        add(d["doc_date"][:7], d["kind"], net, d["vat_amount"], d.get("property_id"), d.get("category"))
+    names = EXP_CAT_NAMES.get(s.get("ui_lang") or "pt", EXP_CAT_NAMES["pt"])
+    rent_word = {"pt": "Rendas", "en": "Rents"}.get(s.get("ui_lang") or "pt", "Rents")
+    con = db(s)
+    try:                                             # rents, other unit income and costs kept by hand, alojamento local
+        for r in rows(con.execute("SELECT id, property_id FROM rentals")):
+            for m in rows(con.execute("SELECT * FROM rental_months WHERE rental_id=?", (r["id"],))):
+                v = _num(m.get("paid")) or 0
+                day = (m.get("paid_date") or (m["period"] + "-01"))[:10]
+                if v and a <= day <= b:
+                    tot["count"] += 1
+                    add(day[:7], "income", v, None, r["property_id"], rent_word)
+            for x in rows(con.execute("SELECT * FROM rental_moves WHERE rental_id=? AND removed=0 AND mdate>=? AND mdate<=?", (r["id"], a, b))):
+                v = _num(x["amount"]) or 0
+                if v:
+                    tot["count"] += 1
+                    add(x["mdate"][:7], "income" if x["kind"] == "income" else "expense", v, None, r["property_id"],
+                        rent_word if x["kind"] == "income" else {"pt": "Despesas das unidades", "en": "Unit costs"}.get(s.get("ui_lang") or "pt", "Unit costs"))
+            for bk in rows(con.execute("SELECT * FROM al_bookings WHERE rental_id=? AND removed=0 AND checkin>=? AND checkin<=?", (r["id"], a, b))):
+                v = (_num(bk["gross"]) or 0) - (_num(bk["fees"]) or 0)
+                if v:
+                    tot["count"] += 1
+                    add(bk["checkin"][:7], "income", v, None, r["property_id"], "AL")
+        lang_ = s.get("ui_lang") or "pt"
+        for p in rows(con.execute("SELECT id, sale_price, buy_price, deed_date FROM properties WHERE sale_price<>'' AND deed_date>=? AND deed_date<=?", (a, b))):
+            v = _num(p["sale_price"]) or 0
+            if v:                                    # the sale of a flip (no VAT: used homes are exempt)
+                tot["count"] += 1
+                add(p["deed_date"][:7], "income", v, None, p["id"], {"pt": "Vendas", "en": "Sales"}.get(lang_, "Sales"))
+                c = _num(p["buy_price"]) or 0
+                if c:                                # what the house sold cost to buy: a cost in the month it is sold
+                    add(p["deed_date"][:7], "expense", c, None, p["id"],
+                        {"pt": "Compra dos imóveis vendidos", "en": "Purchase of the homes sold"}.get(lang_, "Purchase of the homes sold"))
+    finally:
+        con.close()
+    for e in old:
+        amt = _num(e.get("amount"))
+        if amt is None:
+            continue
+        tot["count"] += 1
+        tot["no_vat"] += 1
+        add((e.get("exp_date") or a)[:7], "expense", amt, None, e.get("property_id"), names.get(e.get("category"), e.get("category")))
+    mlist = []
+    d0 = date.fromisoformat(a)
+    d1 = date.fromisoformat(b)
+    cur = date(d0.year, d0.month, 1)
+    while cur <= d1:
+        k = cur.strftime("%Y-%m")
+        m = months.get(k, {"income": 0.0, "expense": 0.0, "vat_out": 0.0, "vat_in": 0.0})
+        mlist.append(dict(m, month=k, result=round(m["income"] - m["expense"], 2)))
+        cur = date(cur.year + (cur.month == 12), cur.month % 12 + 1, 1)
+    quarters = []
+    for q in range(4):
+        ms = [m for m in mlist if m["month"][:4] == str(y) and (int(m["month"][5:]) - 1) // 3 == q]
+        if ms:
+            vo, vi = sum(m["vat_out"] for m in ms), sum(m["vat_in"] for m in ms)
+            quarters.append({"q": q + 1, "income": sum(m["income"] for m in ms), "expense": sum(m["expense"] for m in ms),
+                             "vat_out": round(vo, 2), "vat_in": round(vi, 2), "vat_due": round(vo - vi, 2)})
+    procs = sorted(per_proc.values(), key=lambda x: (x["property_id"] is None or x["property_id"] == 0, -(x["income"] - x["expense"])))
+    for x in procs:
+        x["result"] = round(x["income"] - x["expense"], 2)
+    tot["result"] = round(tot["income"] - tot["expense"], 2)
+    tot["vat_due"] = round(tot["vat_out"] - tot["vat_in"], 2)
+    return {"from": a, "to": b, "totals": tot, "months": mlist, "quarters": quarters, "processes": procs,
+            "categories": sorted(({"category": k, "amount": round(v, 2)} for k, v in per_cat.items()), key=lambda x: -x["amount"])}
+
+
+def _has_table(con, name):
+    return bool(con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)).fetchone())
+
+
+REPORT_WORDS = {
+    "pt": {"sheet": "Resumo", "month": "Mês", "income": "Receitas", "expense": "Despesas", "result": "Resultado", "vat_out": "IVA liquidado",
+           "vat_in": "IVA dedutível", "vat_due": "IVA a pagar (estimativa)", "quarter": "Trimestre", "process": "Processo", "address": "Morada",
+           "none": "Sem processo (geral)", "category": "Categoria", "amount": "Valor", "procs": "Por processo", "cats": "Despesas por categoria",
+           "note": "Valores sem IVA quando a fatura o indica. IVA: estimativa feita a partir das faturas arquivadas; confirmar com o contabilista, não substitui a declaração periódica.",
+           "total": "Total"},
+    "en": {"sheet": "Summary", "month": "Month", "income": "Income", "expense": "Expenses", "result": "Result", "vat_out": "VAT charged",
+           "vat_in": "VAT deductible", "vat_due": "VAT to pay (estimate)", "quarter": "Quarter", "process": "Process", "address": "Address",
+           "none": "No process (general)", "category": "Category", "amount": "Amount", "procs": "Per process", "cats": "Expenses by category",
+           "note": "Amounts without VAT when the invoice states it. VAT: estimate from the archived invoices; confirm with the accountant, it does not replace the VAT return.", "total": "Total"},
+}
+
+
+def report_xlsx(year, date_from=None, date_to=None, lang="pt"):
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill
+    r = report(year, date_from, date_to)
+    W = REPORT_WORDS.get(lang, REPORT_WORDS["en"])
+    wb = Workbook()
+    head = lambda ws: [setattr(c, "font", Font(bold=True, color="FFFFFF")) or setattr(c, "fill", PatternFill("solid", fgColor="000000")) for c in ws[ws.max_row]]
+    ws = wb.active
+    ws.title = W["sheet"]
+    ws.append([W["month"], W["income"], W["expense"], W["result"], W["vat_out"], W["vat_in"]])
+    head(ws)
+    for m in r["months"]:
+        ws.append([m["month"], round(m["income"], 2), round(m["expense"], 2), m["result"], round(m["vat_out"], 2), round(m["vat_in"], 2)])
+    t = r["totals"]
+    ws.append([W["total"], round(t["income"], 2), round(t["expense"], 2), t["result"], round(t["vat_out"], 2), round(t["vat_in"], 2)])
+    for c in ws[ws.max_row]:
+        c.font = Font(bold=True)
+    ws.append([])
+    ws.append([W["quarter"], W["income"], W["expense"], W["vat_out"], W["vat_in"], W["vat_due"]])
+    head(ws)
+    for q in r["quarters"]:
+        ws.append([f"Q{q['q']}", round(q["income"], 2), round(q["expense"], 2), q["vat_out"], q["vat_in"], q["vat_due"]])
+    ws.append([])
+    ws.append([W["note"]])
+    for row in ws.iter_rows(min_row=2):
+        for c in row[1:]:
+            if isinstance(c.value, float):
+                c.number_format = "#,##0.00"
+    for col, w in zip("ABCDEF", (14, 14, 14, 14, 16, 16)):
+        ws.column_dimensions[col].width = w
+    ws2 = wb.create_sheet(W["procs"][:31])
+    ws2.append([W["process"], W["address"], W["income"], W["expense"], W["result"]])
+    head(ws2)
+    for x in r["processes"]:
+        ws2.append([x["ref"] or W["none"], x["address"] or "", round(x["income"], 2), round(x["expense"], 2), x["result"]])
+    for col, w in zip("ABCDE", (28, 40, 14, 14, 14)):
+        ws2.column_dimensions[col].width = w
+    ws3 = wb.create_sheet(W["cats"][:31])
+    ws3.append([W["category"], W["amount"]])
+    head(ws3)
+    for c in r["categories"]:
+        ws3.append([c["category"], c["amount"]])
+    ws3.column_dimensions["A"].width = 30
+    bio = io.BytesIO()
+    brand_xlsx(wb)
+    wb.save(bio)
+    return bio.getvalue()
+
+
+# ---------------------------------------------------------------- import from Invoice Archive (V4)
+IMPORT_JOB = {"running": False}
+
+
+def ia_library():
+    """Invoice Archive's archive folder on this computer (its settings), or ''."""
+    homes = []
+    if os.name == "nt":
+        base = os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), "AppData", "Local")
+        homes.append(os.path.join(base, "Programs", "InvoiceArchive"))
+    elif sys.platform == "darwin":
+        homes.append(os.path.expanduser("~/Library/Application Support/InvoiceArchive"))
+    extra = os.environ.get("PA_IA_HOME")                 # tests
+    if extra:
+        homes.insert(0, extra)
+    for h in homes:
+        f = os.path.join(h, "data", "settings.json")
+        if os.path.isfile(f):
+            try:
+                with open(f, encoding="utf-8") as fh:
+                    st = json.load(fh)
+                lib = os.path.abspath(os.path.expanduser(st.get("library") or os.path.join(documents_dir(), "Invoice Archive")))
+                if os.path.isfile(os.path.join(lib, "_archive", "archive.db")):
+                    return lib
+            except (OSError, ValueError):
+                pass
+    lib = os.path.join(documents_dir(), "Invoice Archive")
+    return lib if os.path.isfile(os.path.join(lib, "_archive", "archive.db")) else ""
+
+
+def ia_find(path=""):
+    """The Invoice Archive to read: the one on this computer, or one brought from another computer as a folder (copied
+    to a pen or a shared drive) or as a zip of that folder. Returns the folder that holds _archive/archive.db, or ''."""
+    if not path:
+        return ia_library()
+    path = os.path.abspath(os.path.expanduser(path))
+    if os.path.isfile(path) and path.lower().endswith(".zip"):
+        import zipfile
+        dest = os.path.join(APP_DIR, "data", "tmp", "ia_zip")
+        shutil.rmtree(dest, ignore_errors=True)
+        os.makedirs(dest, exist_ok=True)
+        with zipfile.ZipFile(path) as z:
+            for m in z.infolist():
+                target = os.path.abspath(os.path.join(dest, m.filename))
+                if not target.startswith(os.path.abspath(dest) + os.sep):
+                    continue                              # never write outside the temporary folder
+                if m.is_dir():
+                    os.makedirs(target, exist_ok=True)
+                else:
+                    os.makedirs(os.path.dirname(target), exist_ok=True)
+                    with z.open(m) as src, open(target, "wb") as out:
+                        shutil.copyfileobj(src, out)
+        path = dest
+    if not os.path.isdir(path):
+        return ""
+    base = path.rstrip(os.sep)
+    for r, dirs, files in os.walk(base):
+        if r[len(base):].count(os.sep) > 4:
+            dirs[:] = []
+            continue
+        dirs[:] = [x for x in dirs if not x.startswith(".")]
+        if os.path.basename(r) == "_archive" and "archive.db" in files:
+            return os.path.dirname(r)
+    return ""
+
+
+def loose_files(path):
+    """Invoices in a folder that is not an Invoice Archive (or a zip of it): every PDF or picture in it, any depth."""
+    path = os.path.abspath(os.path.expanduser(path or ""))
+    if os.path.isfile(path) and path.lower().endswith(".zip"):
+        path = os.path.join(APP_DIR, "data", "tmp", "ia_zip")       # already unpacked by ia_find
+    out = []
+    if os.path.isdir(path):
+        for r, dirs, files in os.walk(path):
+            dirs[:] = [x for x in dirs if not x.startswith((".", "_archive"))]
+            for f in files:
+                if f.lower().endswith(FILE_TYPES) and not f.startswith("."):
+                    out.append(os.path.join(r, f))
+    return sorted(out), path
+
+
+def ia_preview(path=""):
+    lib = ia_find(path)
+    if not lib:
+        if path:
+            files, _ = loose_files(path)
+            return {"found": False, "path": path, "loose": len(files)}
+        return {"found": False}
+    import sqlite3
+    c = sqlite3.connect(os.path.join(lib, "_archive", "archive.db"))
+    try:
+        n = c.execute("SELECT COUNT(*) FROM documents WHERE removed=0").fetchone()[0]
+    finally:
+        c.close()
+    return {"found": True, "library": lib, "count": n, "path": path}
+
+
+def import_ia(path=""):
+    """Copies every invoice of Invoice Archive into this archive, filed the same way (accountant's tree, supplier or
+    client tree), with its data (date, number, supplier or client, total, VAT, category, paid). Invoice Archive itself is
+    only read, never changed. An invoice already here is skipped, so running it twice adds nothing."""
+    lib = ia_find(path)
+    if not lib:
+        raise ValueError("err_ia_none")
+    if IMPORT_JOB.get("running"):
+        raise ValueError("err_media_busy")
+    import sqlite3
+    c = sqlite3.connect(os.path.join(lib, "_archive", "archive.db"))
+    c.row_factory = sqlite3.Row
+    try:
+        docs = [dict(r) for r in c.execute("SELECT * FROM documents WHERE removed=0 ORDER BY doc_date, id")]
+    finally:
+        c.close()
+    IMPORT_JOB.clear()
+    IMPORT_JOB.update({"running": True, "total": len(docs), "done": 0, "added": 0, "dups": 0, "errors": []})
+
+    def work():
+        tmpd = os.path.join(APP_DIR, "data", "tmp", "ia_import")
+        os.makedirs(tmpd, exist_ok=True)
+        con = db()
+        try:
+            cid = first_company_id(con)
+        finally:
+            con.close()
+        for d in docs:
+            try:
+                rp = d.get("rel_path") or d.get("rel_path2") or ""
+                src = os.path.join(lib, rp.replace("/", os.sep)) if rp else ""
+                if not src or not os.path.exists(src):
+                    raise ValueError("err_file_missing")
+                tmp = unique_path(tmpd, "ia_" + str(d["id"]), os.path.splitext(src)[1] or ".pdf")
+                shutil.copyfile(src, tmp)
+                make_writable(tmp)
+                f = {"company_id": cid, "kind": d.get("kind") if d.get("kind") in ("expense", "income") else "expense",
+                     "doc_date": d.get("doc_date") or date.today().isoformat(), "number": d.get("number") or "",
+                     "party_tax": d.get("party_tax") or "", "party_name": d.get("party_name") or "-", "party_short": d.get("party_name") or "-",
+                     "total": d.get("total") or "", "currency": d.get("currency") or "EUR", "vat": d.get("vat") or "",
+                     "category": d.get("category") or "", "paid": d.get("paid") or 0, "note": d.get("note") or "",
+                     "atcud": d.get("atcud") or "", "doc_type": d.get("doc_type") or "invoice", "source": "invoice_archive"}
+                r = file_document(tmp, f)
+                if "duplicate" in r:
+                    IMPORT_JOB["dups"] += 1
+                    os.remove(tmp)
+                else:
+                    IMPORT_JOB["added"] += 1
+            except Exception as e:
+                IMPORT_JOB["errors"].append(f"{d.get('party_name') or ''} {d.get('number') or ''}: {e}")
+            IMPORT_JOB["done"] += 1
+        IMPORT_JOB["running"] = False
+    threading.Thread(target=work, daemon=True).start()
+    return dict(IMPORT_JOB)
+
+
+# ---------------------------------------------------------------- managed rentals (V4.1)
+# The agency looks after rentals for owners: rent month by month, expenses paid for the owner, its own fee, and a report
+# to the owner. The rent and the owner's expenses are the owner's money: they never count as the agency's income or costs.
+# Only the agency's fee is its income, and that comes from the fee invoices it issues (filed in Faturas).
+
+RENT_WORDS = {
+    "pt": {"root": "Arrendamentos", "docs": "Documentos", "expenses": "Despesas", "reports": "Relatórios", "code": "UNIDADE"},
+    "en": {"root": "Lettings", "docs": "Documents", "expenses": "Expenses", "reports": "Reports", "code": "UNIT"},
+    "fr": {"root": "Locations gérées", "docs": "Documents", "expenses": "Dépenses", "reports": "Rapports", "code": "GESTAO"},
+    "es": {"root": "Alquileres gestionados", "docs": "Documentos", "expenses": "Gastos", "reports": "Informes", "code": "GESTAO"},
+}
+RENT_MOVE_CATS = ["condominium", "repairs", "insurance", "imi", "utilities", "fees", "other_exp", "other_inc", "deposit"]
+
+
+def _int(v):
+    try:
+        return int(v or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def rent_words(s):
+    return RENT_WORDS.get(flang(s), RENT_WORDS["pt"])
+
+
+def rental_root(s):
+    return os.path.join(library(s), rent_words(s)["root"])
+
+
+def rental_folder(s, r, sub=""):
+    name = clean_part(f"{r.get('ref') or ''} - {r.get('unit_name') or r.get('address') or ''}"[:60], " ").strip(" -") or f"Rental {r.get('id')}"
+    base = os.path.join(rental_root(s), name)
+    return os.path.join(base, rent_words(s)[sub]) if sub else base
+
+
+def owner_reports_folder(s, owner_name):
+    return os.path.join(rental_root(s), rent_words(s)["reports"], clean_part(owner_name or "", " ")[:50] or "-")
+
+
+def next_rental_ref(con, s=None):
+    s = s or get_settings()
+    pre, year = ref_prefix(s), date.today().year
+    code = (s.get("rental_code") or "GESTAO").strip().upper() or "GESTAO"
+    n = 0
+    for (r,) in con.execute("SELECT ref FROM rentals"):
+        m = re.fullmatch(re.escape(pre) + "-" + re.escape(code) + "-" + str(year) + r"-(\d+)", str(r or ""), re.I)
+        if m:
+            n = max(n, int(m.group(1)))
+    return f"{pre}-{code}-{year}-{n + 1:03d}"
+
+
+def _month(iso):
+    return (iso or "")[:7] if re.fullmatch(r"\d{4}-\d{2}(-\d{2})?", iso or "") else ""
+
+
+def _months_between(a, b):
+    """'2026-03', '2026-06' -> ['2026-03', '2026-04', '2026-05', '2026-06']"""
+    out = []
+    if not a or not b or a > b:
+        return out
+    y, m = int(a[:4]), int(a[5:7])
+    while True:
+        p = f"{y:04d}-{m:02d}"
+        if p > b:
+            break
+        out.append(p)
+        m += 1
+        if m > 12:
+            y, m = y + 1, 1
+        if len(out) > 600:
+            break
+    return out
+
+
+def _clean_rental(d):
+    r = {}
+    r["address"] = str(d.get("address") or "").strip()[:200]
+    r["place"] = str(d.get("place") or "").strip()[:100]
+    for k in ("rent", "deposit", "fee_value", "fee_vat"):
+        v = str(d.get(k) or "").strip()
+        if v:
+            t = parse_amount(v)
+            if t is None:
+                raise ValueError("err_amount")
+            v = t
+        r[k] = v
+    r["unit_kind"] = d.get("unit_kind") if d.get("unit_kind") in UNIT_KINDS else "other"
+    r["unit_name"] = str(d.get("unit_name") or "").strip()[:80]
+    for k in UNIT_LEGAL:                              # a unit that is its own fração (a parking space, a flat): its own data
+        r[k] = str(d.get(k) or "").strip()[:60]
+    r["property_id"] = _int(d.get("property_id")) or None
+    if not r["address"] and not r["property_id"]:
+        raise ValueError("err_rent_address")
+    r["due_day"] = min(28, max(1, _int(d.get("due_day")) or 8))
+    r["notice_days"] = max(0, _int(d.get("notice_days")) if str(d.get("notice_days") or "") != "" else 120)
+    for k in ("start", "end_date"):
+        v = str(d.get(k) or "").strip()
+        if v and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", v):
+            raise ValueError("err_date")
+        r[k] = v
+    # a unit with no lease is vacant: no start, no months. Alojamento local has bookings instead of a monthly rent.
+    if r["start"] and r["unit_kind"] != "al" and not r["rent"]:
+        raise ValueError("err_rent")
+    if r["end_date"] and r["start"] and r["end_date"] < r["start"]:
+        raise ValueError("err_rent_end")
+    r["fee_kind"] = "none"
+    r["rent_to_me"] = 1
+    r["note"] = str(d.get("note") or "").strip()[:2000]
+    r["owner_id"] = _int(d.get("owner_id")) or None
+    r["tenant_id"] = _int(d.get("tenant_id")) or None
+    if r["fee_vat"] == "":
+        r["fee_vat"] = "0"
+    return r
+
+
+def save_rental(d):
+    """Creates or changes a managed rental. Its folder follows its reference and address."""
+    s = fix_folder_lang(get_settings())
+    r = _clean_rental(d)
+    with lock:
+        con = db(s)
+        try:
+            if r["property_id"]:                       # a unit of a property: its address unless another was typed
+                pr = get_property(con, r["property_id"])
+                if not pr:
+                    raise ValueError("err_not_found")
+                r["address"] = r["address"] or pr.get("address") or pr["ref"]
+                r["place"] = r["place"] or pr.get("place") or ""
+            for k in ("owner_id", "tenant_id"):
+                if r[k] and not con.execute("SELECT 1 FROM people WHERE id=?", (r[k],)).fetchone():
+                    raise ValueError("err_not_found")
+            rid = _int(d.get("id"))
+            if rid:
+                old = con.execute("SELECT * FROM rentals WHERE id=?", (rid,)).fetchone()
+                if not old:
+                    raise ValueError("err_not_found")
+                old = dict(old)
+                con.execute("UPDATE rentals SET property_id=?, owner_id=?, tenant_id=?, address=?, place=?, rent=?, due_day=?, start=?, "
+                            "end_date=?, notice_days=?, deposit=?, fee_kind=?, fee_value=?, fee_vat=?, rent_to_me=?, note=?, unit_kind=?, unit_name=? "
+                            "WHERE id=?",
+                            (r["property_id"], r["owner_id"], r["tenant_id"], r["address"], r["place"], r["rent"], r["due_day"], r["start"],
+                             r["end_date"], r["notice_days"], r["deposit"], r["fee_kind"], r["fee_value"], r["fee_vat"], r["rent_to_me"],
+                             r["note"], r["unit_kind"], r["unit_name"], rid))
+                new = dict(old, **r)
+                if old.get("folder"):                   # the address changed: the folder follows
+                    src = os.path.join(library(s), old["folder"].replace("/", os.sep))
+                    dst = rental_folder(s, new)
+                    if os.path.isdir(src) and os.path.normcase(src) != os.path.normcase(dst) and not os.path.exists(dst):
+                        _move_tree(con, s, src, dst)
+                    con.execute("UPDATE rentals SET folder=? WHERE id=?", (_rel(s, dst), rid))
+                # rent not yet paid follows the new rent
+                con.execute("UPDATE rental_months SET due=? WHERE rental_id=? AND (paid IS NULL OR paid='') AND period>=?",
+                            (r["rent"], rid, date.today().isoformat()[:7]))
+                log(con, None, "rental_changed", {"rental": rid, "user": current_user(s)})
+            else:
+                ref = str(d.get("ref") or "").strip() or next_rental_ref(con, s)
+                rid = con.execute("INSERT INTO rentals(ref, property_id, owner_id, tenant_id, address, place, rent, due_day, start, end_date, "
+                                  "notice_days, deposit, fee_kind, fee_value, fee_vat, rent_to_me, note, created, unit_kind, unit_name) "
+                                  "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                                  (ref, r["property_id"], r["owner_id"], r["tenant_id"], r["address"], r["place"], r["rent"], r["due_day"],
+                                   r["start"], r["end_date"], r["notice_days"], r["deposit"], r["fee_kind"], r["fee_value"], r["fee_vat"],
+                                   r["rent_to_me"], r["note"], now(), r["unit_kind"], r["unit_name"])).lastrowid
+                row = dict(con.execute("SELECT * FROM rentals WHERE id=?", (rid,)).fetchone())
+                folder = rental_folder(s, row)
+                for sub in ("docs", "expenses"):
+                    os.makedirs(rental_folder(s, row, sub), exist_ok=True)
+                con.execute("UPDATE rentals SET folder=? WHERE id=?", (_rel(s, folder), rid))
+                if r["property_id"] and not d.get("_bulk"):
+                    plog(con, r["property_id"], "rental_started", {"ref": ref})
+                    tick_tasks(con, r["property_id"], "__units")      # "Criar as unidades para arrendar"
+                log(con, None, "rental_created", {"rental": rid, "ref": ref, "user": current_user(s)})
+            con.execute("UPDATE rentals SET " + ", ".join(k + "=?" for k in UNIT_LEGAL) + " WHERE id=?", [r[k] for k in UNIT_LEGAL] + [rid])
+            con.commit()
+            return rid
+        finally:
+            con.close()
+
+
+UNIT_LEGAL = ("unit_fracao", "unit_artigo", "unit_descricao", "unit_lic")
+
+
+def bulk_units(d):
+    """Many units of one property at once: a name and a range of numbers (Lugar 1 to Lugar 15), one kind, an optional
+    rent. Names already used in the property are skipped. Returns the ids made."""
+    pid = _int(d.get("property_id"))
+    a, b = _int(d.get("from")), _int(d.get("to"))
+    name = str(d.get("name") or "").strip()[:60]
+    if not pid or not name or a is None or b is None or b < a or b - a > 199:
+        raise ValueError("err_value")
+    con = db()
+    try:
+        have = {plain(x[0]) for x in con.execute("SELECT unit_name FROM rentals WHERE property_id=?", (pid,))}
+    finally:
+        con.close()
+    made, skipped = [], 0
+    for n in range(a, b + 1):
+        nm = f"{name} {n}"
+        if plain(nm) in have:
+            skipped += 1
+            continue
+        made.append(save_rental({"property_id": pid, "unit_kind": d.get("unit_kind") or "other", "unit_name": nm, "_bulk": True,
+                                 "note": str(d.get("note") or "")}))
+    if made:
+        con = db()
+        try:
+            plog(con, pid, "rental_started", {"ref": f"{name} {a}-{b}"})
+            tick_tasks(con, pid, "__units")
+            con.commit()
+        finally:
+            con.close()
+    if d.get("rent") and made:                        # the usual rent, kept as a note until a lease starts
+        con = db()
+        try:
+            for rid in made:
+                con.execute("UPDATE rentals SET rent=? WHERE id=?", (parse_amount(str(d["rent"])) or "", rid))
+            con.commit()
+        finally:
+            con.close()
+    return {"made": made, "skipped": skipped}
+
+
+def _move_tree(con, s, src, dst):
+    """Moves a rental folder and keeps every recorded path right (the files stay locked)."""
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    for root, dirs, files in os.walk(src):
+        for fn in files:
+            make_writable(os.path.join(root, fn))
+    shutil.move(src, dst)
+    old_rel, new_rel = _rel(s, src) + "/", _rel(s, dst) + "/"
+    for d in rows(con.execute("SELECT id, rel_path FROM documents WHERE rel_path LIKE ?", (old_rel + "%",))):
+        con.execute("UPDATE documents SET rel_path=? WHERE id=?", (new_rel + d["rel_path"][len(old_rel):], d["id"]))
+    for root, dirs, files in os.walk(dst):
+        for fn in files:
+            make_readonly(os.path.join(root, fn))
+
+
+def end_rental(rid, on=True):
+    with lock:
+        con = db()
+        try:
+            con.execute("UPDATE rentals SET active=?, ended=? WHERE id=?", (0 if on else 1, now() if on else None, rid))
+            log(con, None, "rental_ended" if on else "rental_reopened", {"rental": rid, "user": current_user()})
+            con.commit()
+        finally:
+            con.close()
+
+
+def rental_from_process(pid):
+    """What a new managed rental takes from a rental process: address, place, owner, tenant, rent."""
+    con = db()
+    try:
+        p = get_property(con, pid)
+        if not p:
+            raise ValueError("err_not_found")
+        ppl = process_people(con, pid)
+        owner = next((x for x in ppl if x["role"] == "owner"), None)
+        tenant = next((x for x in ppl if x["role"] == "tenant"), None)
+        return {"property_id": pid, "address": p.get("address") or "", "place": p.get("place") or "", "rent": p.get("price") or "",
+                "owner_id": owner["id"] if owner else None, "tenant_id": tenant["id"] if tenant else None,
+                "start": (p.get("deed_date") or p.get("cpcv_date") or "")[:10]}
+    finally:
+        con.close()
+
+
+def _sync_months(con, r):
+    """One line per month from the start of the lease up to this month (or the end of the lease)."""
+    start = _month(r.get("start"))
+    if not start or r.get("unit_kind") == "al":       # a vacant unit or alojamento local: no monthly rent
+        return
+    last = date.today().isoformat()[:7]
+    if r.get("end_date"):
+        last = min(last, _month(r["end_date"]))
+    have = {x[0] for x in con.execute("SELECT period FROM rental_months WHERE rental_id=?", (r["id"],))}
+    for p in _months_between(start, last):
+        if p not in have:
+            con.execute("INSERT INTO rental_months(rental_id, period, due, paid, paid_date, receipt, note) VALUES(?,?,?,?,?,?,?)",
+                        (r["id"], p, r.get("rent") or "", "", "", 0, ""))
+
+
+def _month_state(m, due_day, today=None):
+    today = today or date.today()
+    due, paid = _num(m.get("due")) or 0, _num(m.get("paid")) or 0
+    if due <= 0 or paid >= due - 0.005:
+        return "paid" if paid > 0 or due <= 0 else "due"
+    cur = today.isoformat()[:7]
+    late = m["period"] < cur or (m["period"] == cur and today.day > (due_day or 8))
+    if paid > 0:
+        return "partial_late" if late else "partial"
+    return "late" if late else "due"
+
+
+def _lease_alert(r, today=None):
+    """'' or 'end' (the lease ends within 60 days) or 'notice' (the last day to give notice is within 30 days)."""
+    today = today or date.today()
+    if not r.get("end_date"):
+        return ""
+    try:
+        end = date.fromisoformat(r["end_date"])
+    except ValueError:
+        return ""
+    if end < today:
+        return "ended"
+    from datetime import timedelta
+    notice = end - timedelta(days=_int(r.get("notice_days")))
+    if today <= notice <= today + timedelta(days=30):
+        return "notice"
+    if (end - today).days <= 60:
+        return "end"
+    return ""
+
+
+def list_rentals(q="", owner_id=None, include_ended=False):
+    s = get_settings()
+    with lock:
+        con = db(s)
+        try:
+            out = []
+            for r in rows(con.execute("SELECT * FROM rentals ORDER BY ref")):
+                if not include_ended and not r["active"]:
+                    continue
+                if owner_id and r["owner_id"] != owner_id:
+                    continue
+                if r["active"]:
+                    _sync_months(con, r)
+                r["owner"] = (con.execute("SELECT name FROM people WHERE id=?", (r["owner_id"],)).fetchone() or [""])[0]
+                r["tenant"] = (con.execute("SELECT name FROM people WHERE id=?", (r["tenant_id"],)).fetchone() or [""])[0]
+                if q and plain(q) not in plain(" ".join(str(r.get(k) or "") for k in ("ref", "address", "place", "owner", "tenant"))):
+                    continue
+                months = rows(con.execute("SELECT * FROM rental_months WHERE rental_id=? ORDER BY period", (r["id"],)))
+                states = [_month_state(m, r["due_day"]) for m in months]
+                r["late"] = sum(1 for x in states if x in ("late", "partial_late"))
+                r["owed"] = round(sum((_num(m["due"]) or 0) - (_num(m["paid"]) or 0) for m, st in zip(months, states)
+                                      if st in ("late", "partial_late")), 2)
+                cur = date.today().isoformat()[:7]
+                r["this_month"] = next((st for m, st in zip(months, states) if m["period"] == cur), "")
+                r["lease_alert"] = _lease_alert(r) if r["active"] else ""
+                r["no_receipt"] = sum(1 for m in months if (_num(m["paid"]) or 0) > 0 and not m["receipt"])
+                if r.get("property_id"):
+                    pr = con.execute("SELECT ref, address FROM properties WHERE id=?", (r["property_id"],)).fetchone()
+                    r["process_ref"] = pr[0] if pr else ""
+                    r["process_address"] = pr[1] if pr else ""
+                r["vacant"] = bool(r.get("unit_kind") != "al" and (not r.get("start") or (r.get("end_date") and r["end_date"] < date.today().isoformat())))
+                if r.get("unit_kind") == "al":
+                    al = al_summary(con, r["id"])
+                    r["al"] = {"siba_late": al["totals"]["siba_late"], "siba_pending": al["totals"]["siba_pending"],
+                               "net": al["totals"]["net"], "nights": al["totals"]["nights"]}
+                    cur_m = date.today().month
+                    r["al"]["occ_month"] = al["occupancy"][cur_m - 1]["pct"]
+                out.append(r)
+            con.commit()
+            return out
+        finally:
+            con.close()
+
+
+def rental_alerts():
+    try:
+        rs = list_rentals()
+    except Exception:
+        return {"late": 0, "lease": 0}
+    return {"late": sum(1 for r in rs if r["late"]), "lease": sum(1 for r in rs if r["lease_alert"] in ("end", "notice"))}
+
+
+def get_rental(rid):
+    s = get_settings()
+    with lock:
+        con = db(s)
+        try:
+            r = con.execute("SELECT * FROM rentals WHERE id=?", (rid,)).fetchone()
+            if not r:
+                raise ValueError("err_not_found")
+            r = dict(r)
+            if r["active"]:
+                _sync_months(con, r)
+                con.commit()
+            for k in ("owner", "tenant"):
+                x = con.execute("SELECT * FROM people WHERE id=?", (r[k + "_id"],)).fetchone()
+                r[k] = dict(x) if x else None
+            months = rows(con.execute("SELECT * FROM rental_months WHERE rental_id=? ORDER BY period DESC", (rid,)))
+            for m in months:
+                m["state"] = _month_state(m, r["due_day"])
+            r["months"] = months
+            r["moves"] = rows(con.execute("SELECT m.*, d.rel_path FROM rental_moves m LEFT JOIN documents d ON d.id=m.doc_id "
+                                          "WHERE m.rental_id=? AND m.removed=0 ORDER BY m.mdate DESC, m.id DESC", (rid,)))
+            # invoices of the unit (the company's own costs, filed for the accountant) show with the hand-kept moves
+            for d in rows(con.execute("SELECT * FROM documents WHERE rental_id=? AND removed=0 AND family='invoice' AND kind='expense'", (rid,))):
+                v = signed_total(d)
+                r["moves"].append({"id": -d["id"], "rental_id": rid, "mdate": d["doc_date"], "kind": "income" if d["kind"] == "income" else "expense",
+                                   "category": "invoice", "description": d.get("party_name") or "", "amount": "%.2f" % abs(v or 0),
+                                   "doc_id": d["id"], "rel_path": d["rel_path"], "invoice": True})
+            r["moves"].sort(key=lambda m: (m.get("mdate") or "", m.get("id") or 0), reverse=True)
+            if r.get("unit_kind") == "al":
+                r["al"] = al_summary(con, rid)
+            r["docs"] = rows(con.execute("SELECT id, doc_type, doc_date, party_name, total, rel_path, family, kind FROM documents "
+                                         "WHERE rental_id=? AND removed=0 ORDER BY doc_date DESC, id DESC", (rid,)))
+            r["reports"] = rows(con.execute("SELECT * FROM rental_reports WHERE owner_id=? ORDER BY id DESC", (r["owner_id"],))) if r["owner_id"] else []
+            r["lease_alert"] = _lease_alert(r) if r["active"] else ""
+            if r.get("property_id"):
+                pr = con.execute("SELECT ref, address FROM properties WHERE id=?", (r["property_id"],)).fetchone()
+                r["process"] = {"id": r["property_id"], "ref": pr[0], "address": pr[1]} if pr else None
+            return r
+        finally:
+            con.close()
+
+
+def set_rent_month(rid, period, d):
+    if not re.fullmatch(r"\d{4}-\d{2}", period or ""):
+        raise ValueError("err_date")
+    vals = {}
+    for k in ("due", "paid"):
+        if k in d:
+            v = str(d.get(k) or "").strip()
+            if v:
+                t = parse_amount(v)
+                if t is None:
+                    raise ValueError("err_amount")
+                v = t
+            vals[k] = v
+    if "paid_date" in d:
+        v = str(d.get("paid_date") or "").strip()
+        if v and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", v):
+            raise ValueError("err_date")
+        vals["paid_date"] = v
+    if "receipt" in d:
+        vals["receipt"] = 1 if d.get("receipt") in (1, True, "1", "true", "on") else 0
+    if "note" in d:
+        vals["note"] = str(d.get("note") or "").strip()[:300]
+    with lock:
+        con = db()
+        try:
+            r = con.execute("SELECT * FROM rentals WHERE id=?", (rid,)).fetchone()
+            if not r:
+                raise ValueError("err_not_found")
+            if not con.execute("SELECT 1 FROM rental_months WHERE rental_id=? AND period=?", (rid, period)).fetchone():
+                con.execute("INSERT INTO rental_months(rental_id, period, due, paid, paid_date, receipt, note) VALUES(?,?,?,?,?,?,?)",
+                            (rid, period, r["rent"], "", "", 0, ""))
+            if vals.get("paid") and not vals.get("paid_date") and "paid_date" not in d:
+                old = con.execute("SELECT paid_date FROM rental_months WHERE rental_id=? AND period=?", (rid, period)).fetchone()
+                if not (old and old[0]):
+                    vals["paid_date"] = date.today().isoformat()
+            for k, v in vals.items():
+                con.execute(f"UPDATE rental_months SET {k}=? WHERE rental_id=? AND period=?", (v, rid, period))
+            log(con, None, "rent_month", {"rental": rid, "period": period, "values": vals, "user": current_user()})
+            con.commit()
+        finally:
+            con.close()
+
+
+def add_rental_move(rid, d, con=None):
+    kind = d.get("kind") if d.get("kind") in ("income", "expense") else "expense"
+    mdate = str(d.get("mdate") or "").strip() or date.today().isoformat()
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", mdate):
+        raise ValueError("err_date")
+    amt = parse_amount(str(d.get("amount") or ""))
+    if amt is None or float(amt) == 0:
+        raise ValueError("err_amount")
+    cat = d.get("category") if d.get("category") in RENT_MOVE_CATS else ("other_inc" if kind == "income" else "other_exp")
+    desc = str(d.get("description") or "").strip()[:200]
+    own = con is None
+    if own:
+        lock.acquire()
+        con = db()
+    try:
+        if not con.execute("SELECT 1 FROM rentals WHERE id=?", (rid,)).fetchone():
+            raise ValueError("err_not_found")
+        mid = con.execute("INSERT INTO rental_moves(rental_id, mdate, kind, category, description, amount, doc_id, created, user) "
+                          "VALUES(?,?,?,?,?,?,?,?,?)", (rid, mdate, kind, cat, desc, "%.2f" % abs(float(amt)),
+                                                       _int(d.get("doc_id")) or None, now(), current_user())).lastrowid
+        log(con, d.get("doc_id"), "rental_move", {"rental": rid, "kind": kind, "amount": amt, "user": current_user()})
+        if own:
+            con.commit()
+        return mid
+    finally:
+        if own:
+            con.close()
+            lock.release()
+
+
+def update_rental_move(mid, d):
+    with lock:
+        con = db()
+        try:
+            m = con.execute("SELECT * FROM rental_moves WHERE id=? AND removed=0", (mid,)).fetchone()
+            if not m:
+                raise ValueError("err_not_found")
+            if d.get("remove"):
+                con.execute("UPDATE rental_moves SET removed=1 WHERE id=?", (mid,))
+                log(con, m["doc_id"], "rental_move_removed", {"move": mid, "user": current_user()})
+            else:
+                vals = {}
+                if "amount" in d:
+                    a = parse_amount(str(d["amount"] or ""))
+                    if a is None or float(a) == 0:
+                        raise ValueError("err_amount")
+                    vals["amount"] = "%.2f" % abs(float(a))
+                if "mdate" in d:
+                    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(d["mdate"] or "")):
+                        raise ValueError("err_date")
+                    vals["mdate"] = d["mdate"]
+                if "description" in d:
+                    vals["description"] = str(d["description"] or "").strip()[:200]
+                if d.get("category") in RENT_MOVE_CATS:
+                    vals["category"] = d["category"]
+                for k, v in vals.items():
+                    con.execute(f"UPDATE rental_moves SET {k}=? WHERE id=?", (v, mid))
+            con.commit()
+        finally:
+            con.close()
+
+
+RENT_DOC_EXPENSE = ("despesa",)
+
+
+def file_rental_doc(src_path, f, force=False):
+    """A document of a managed rental: one locked copy in the rental's folder. An expense (condominium, a repair...)
+    goes to its Despesas folder and becomes an expense of the rental, with its amount, for the owner's report.
+    These are the owner's costs: they are not the agency's invoices and never go to the agency's accountant."""
+    s = fix_folder_lang(get_settings())
+    rid = _int(f.get("rental_id"))
+    with lock:
+        con = db(s)
+        made, tmp_pdf = None, None
+        try:
+            r = con.execute("SELECT * FROM rentals WHERE id=?", (rid,)).fetchone()
+            if not r:
+                raise ValueError("err_not_found")
+            r = dict(r)
+            dt = f.get("doc_type") or "prop_other"
+            ddate = f.get("doc_date") if re.fullmatch(r"\d{4}-\d{2}-\d{2}", f.get("doc_date") or "") else date.today().isoformat()
+            is_exp = dt in RENT_DOC_EXPENSE
+            amt = parse_amount(str(f.get("total") or "")) if f.get("total") else None
+            if is_exp and amt is None:
+                raise ValueError("err_total")
+            ext = os.path.splitext(src_path)[1].lower()
+            keep = ext in (".docx",) or (dt == "photos" and ext in IMAGE_EXT)
+            if ext != ".pdf" and not keep:
+                tmp_pdf = src_path + ".converting.pdf"
+                image_to_pdf(src_path, tmp_pdf)
+                source_file = tmp_pdf
+            else:
+                source_file = src_path
+            digest = sha256_file(source_file)
+            dups = rows(con.execute("SELECT id, rel_path FROM documents WHERE removed=0 AND sha256=?", (digest,)))
+            if dups and not force:
+                return {"duplicate": dups}
+            folder = rental_folder(s, r, "expenses" if is_exp else "docs")
+            party = str(f.get("party_short") or f.get("party_name") or "").strip()
+            lang = flang(s)
+            parts = [prop_type_name(dt, lang), r["ref"], ddate, party, str(f.get("number") or "")]
+            base = clean_part("_".join(x for x in parts if x), s.get("replace_char") or " ")[:140] or "document"
+            made = _place_copy(source_file, folder, base, digest, ext=(".jpg" if ext == ".jpeg" else ext) if keep else ".pdf")
+            rel = _rel(s, made)
+            doc_id = con.execute(
+                "INSERT INTO documents(company_id, kind, doc_date, number, party_tax, party_name, total, currency, vat, category, paid, note, "
+                "rel_path, sha256, original_name, source, atcud, filed_at, updated_at, rel_path2, doc_type, family, property_id, rental_id) "
+                "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (first_company_id(con), "doc", ddate, str(f.get("number") or "").strip(), str(f.get("party_tax") or ""), party,
+                 amt or "", "EUR" if amt else "", str(f.get("vat") or "").replace(",", "."), "", 0, str(f.get("note") or "").strip(),
+                 rel, digest, os.path.basename(src_path), f.get("source", "manual"), f.get("atcud", ""), now(), now(), "", dt,
+                 "rental", r.get("property_id"), rid)).lastrowid
+            try:
+                import arc_readers as readers
+                con.execute("UPDATE documents SET body=? WHERE id=?", (readers.pdf_text(made), doc_id))
+            except Exception:
+                pass
+            log(con, doc_id, "filed", {"file": rel, "sha256": digest, "from": os.path.basename(src_path), "rental": rid,
+                                       "user": current_user(s), "forced_duplicate": bool(dups)})
+            if is_exp:
+                cat = f.get("rent_cat") if f.get("rent_cat") in RENT_MOVE_CATS else guess_rent_cat(f)
+                add_rental_move(rid, {"kind": "expense", "mdate": ddate, "category": cat, "amount": amt,
+                                      "description": party + (" " + str(f.get("number")) if f.get("number") else ""), "doc_id": doc_id}, con)
+            con.commit()
+        except Exception:
+            if made:
+                try:
+                    make_writable(made)
+                    os.remove(made)
+                except OSError:
+                    pass
+            raise
+        finally:
+            con.close()
+            if tmp_pdf and os.path.exists(tmp_pdf):
+                os.remove(tmp_pdf)
+        if not remove_retry(src_path):               # held open by Windows: hidden from Entrada, deleted once free
+            pending_delete_add(src_path)
+        return {"id": doc_id, "rel_path": rel, "rental_id": rid}
+
+
+def guess_rent_cat(f):
+    t = plain(" ".join(str(f.get(k) or "") for k in ("party_name", "party_short", "note", "category")))
+    for cat, pat in (("condominium", r"condominio|administracao de condominios"), ("insurance", r"seguro|fidelidade|tranquilidade|allianz|ageas|generali"),
+                     ("imi", r"\bimi\b|autoridade tributaria|financas"), ("utilities", r"edp|agua|smas|epal|gas|galp|endesa|iberdrola|meo|nos\b|vodafone"),
+                     ("repairs", r"repara|canaliz|eletric|obras|pintura|serralh|manuten")):
+        if re.search(pat, t):
+            return cat
+    return "other_exp"
+
+
+def rental_fee(r, received, months_count):
+    """The agency's fee on rent received: a % of it, or a fixed amount per month with rent, plus VAT."""
+    v = _num(r.get("fee_value")) or 0
+    if r.get("fee_kind") == "none" or v <= 0:
+        net = 0.0
+    elif r.get("fee_kind") == "fixed":
+        net = v * months_count
+    else:
+        net = received * v / 100
+    vat = net * (_num(r.get("fee_vat")) or 0) / 100
+    return round(net, 2), round(vat, 2)
+
+
+def owner_statement(owner_id, date_from, date_to):
+    """Everything for an owner's report over a period: per rental, the rent of each month in the period, other income,
+    expenses, the agency's fee and the result."""
+    a, b = _month(date_from), _month(date_to)
+    if not a or not b or a > b:
+        raise ValueError("err_period")
+    with lock:
+        con = db()
+        try:
+            owner = con.execute("SELECT * FROM people WHERE id=?", (owner_id,)).fetchone()
+            if not owner:
+                raise ValueError("err_not_found")
+            out = {"owner": dict(owner), "date_from": date_from, "date_to": date_to, "rentals": []}
+            for r in rows(con.execute("SELECT * FROM rentals WHERE owner_id=? ORDER BY ref", (owner_id,))):
+                if r["start"] and _month(r["start"]) > b:
+                    continue
+                if r["end_date"] and _month(r["end_date"]) < a and not r["active"]:
+                    continue
+                if r["active"]:
+                    _sync_months(con, r)
+                tenant = con.execute("SELECT name FROM people WHERE id=?", (r["tenant_id"],)).fetchone()
+                months = rows(con.execute("SELECT * FROM rental_months WHERE rental_id=? AND period>=? AND period<=? ORDER BY period",
+                                          (r["id"], a, b)))
+                for m in months:
+                    m["state"] = _month_state(m, r["due_day"])
+                moves = rows(con.execute("SELECT * FROM rental_moves WHERE rental_id=? AND removed=0 AND substr(mdate,1,7)>=? "
+                                         "AND substr(mdate,1,7)<=? ORDER BY mdate, id", (r["id"], a, b)))
+                received = round(sum(_num(m["paid"]) or 0 for m in months), 2)
+                due = round(sum(_num(m["due"]) or 0 for m in months), 2)
+                with_rent = sum(1 for m in months if (_num(m["paid"]) or 0) > 0)
+                other_in = round(sum(_num(x["amount"]) or 0 for x in moves if x["kind"] == "income"), 2)
+                exp = round(sum(_num(x["amount"]) or 0 for x in moves if x["kind"] == "expense"), 2)
+                fee, fee_vat = rental_fee(r, received, with_rent)
+                if r["rent_to_me"]:
+                    result = round(received + other_in - exp - fee - fee_vat, 2)
+                else:                   # the tenant pays the owner: the owner owes the agency its expenses and fee
+                    result = round(-(exp + fee + fee_vat) + other_in, 2)
+                out["rentals"].append(dict(r, fee_vat_rate=r["fee_vat"], tenant=tenant[0] if tenant else "", months=months, moves=moves, received=received,
+                                           due=due, owed=round(due - received, 2), other_in=other_in, expenses=exp, fee=fee,
+                                           fee_vat=fee_vat, result=result))
+            con.commit()
+            rs = out["rentals"]
+            out["totals"] = {k: round(sum(x[k] for x in rs), 2) for k in ("received", "due", "owed", "other_in", "expenses", "fee", "fee_vat", "result")}
+            out["rent_to_me"] = all(x["rent_to_me"] for x in rs) if rs else True
+            return out
+        finally:
+            con.close()
+
+
+def owners_with_rentals():
+    con = db()
+    try:
+        return rows(con.execute("SELECT DISTINCT p.id, p.name FROM rentals r JOIN people p ON p.id=r.owner_id ORDER BY p.name COLLATE NOCASE"))
+    finally:
+        con.close()
+
+
+def next_report_number(con):
+    y = date.today().year
+    n = con.execute("SELECT MAX(number) FROM rental_reports WHERE year=?", (y,)).fetchone()[0] or 0
+    return n + 1, y
+
+
+# ================================================================ Property Investor
+# A property company: it buys, renovates and sells (flip), or buys and lets by units (hold). A mediation company may do
+# some stages; that never changes the process, only who is asked for what is missing.
+
+def buy_or_sell_type(k, pid, con):
+    """A CPCV, deed or deposit read while the process is still buying (Análise, Aquisição) is the purchase one, and in a
+    process bought to let it always is."""
+    if k not in BUY_TWIN or not pid:
+        return k
+    p = get_property(con, pid)
+    if not p:
+        return k
+    st = stages_of(p)
+    if base_business(p.get("business")) == "hold" and k not in ("id_client", "kyc_buyer"):
+        return BUY_TWIN[k]
+    if "aquisicao" in st and p.get("stage") in st and st.index(p["stage"]) <= st.index("aquisicao"):
+        return BUY_TWIN[k]
+    return k
+
+
+# who usually hands over each kind of document when the company does the stage itself
+# Who usually hands a document of a production over: the client (brief, approval, signed agreement, purchase order),
+# a supplier (quotes, gear rental, insurance, music licence) or the company itself (everything it makes).
+NATURAL_PROVIDER = {"brief": "client", "adjudicacao": "client", "aprovacao": "client", "nda": "client",
+                    "orcamento_fornecedor": "supplier", "reserva_material": "supplier", "seguro": "supplier", "licenca_musica": "supplier",
+                    "autorizacao_local": "supplier"}
+
+
+def ask_whom(doc_type, handler):
+    """Who to ask for a missing document: the mediator for a stage it handles, else whoever usually has it."""
+    if handler == "mediator":
+        return "mediator"
+    nat = NATURAL_PROVIDER.get(doc_type, "company")
+    if handler == "both" and nat in ("seller", "buyer"):
+        return "mediator"
+    return nat
+
+
+def default_provider(con, pid, doc_type, stage=None):
+    """Who most likely handed over a document that is being filed: the mediator when it handles that stage."""
+    if not pid:
+        return ""
+    p = get_property(con, pid)
+    if not p:
+        return ""
+    st = stage or type_stage(doc_type, p)
+    h = handlers_of(p).get(st, "company")
+    if h == "mediator" or (h == "both" and NATURAL_PROVIDER.get(doc_type) in ("seller", "buyer", "mediator")):
+        return "mediator"
+    return "company" if doc_type in ("photos", "videos", "estudo", "kyc_seller", "kyc_buyer", "impic", "imt_anulacao") else (NATURAL_PROVIDER.get(doc_type) or "company")
+
+
+def set_handler(pid, stage, handler):
+    if handler not in HANDLERS or stage not in ALL_STAGES:
+        raise ValueError("err_value")
+    s = get_settings()
+    with lock:
+        con = db(s)
+        try:
+            p = get_property(con, pid)
+            if not p:
+                raise ValueError("err_not_found")
+            try:
+                own = json.loads(p.get("handlers") or "{}") or {}
+            except ValueError:
+                own = {}
+            old = handlers_of(p, s).get(stage)
+            own[stage] = handler
+            con.execute("UPDATE properties SET handlers=?, updated=? WHERE id=?", (json.dumps(own), now(), pid))
+            plog(con, pid, "handler", {"stage": stage, "from": old, "to": handler})
+            con.commit()
+        finally:
+            con.close()
+
+
+def missing_requests(pid, lang="pt"):
+    """Every missing document of the stages up to the current one, grouped by who to ask. The mediator's list is the
+    one the company sends when the mediator keeps the papers."""
+    s = get_settings()
+    con = db(s)
+    try:
+        p = get_property(con, pid)
+        if not p:
+            raise ValueError("err_not_found")
+        docs = property_docs(con, pid)
+        cl = checklist(s, p, docs, invoices=property_invoices(con, pid))
+        st = stages_of(p)
+        cur = st.index(p["stage"])
+        groups = {}
+        for c in cl:
+            if c["state"] in ("missing", "expired") and st.index(c["stage"]) <= cur + 1:
+                groups.setdefault(c["ask"], []).append({"type": c["type"], "name": prop_type_name(c["type"], lang), "stage": c["stage"],
+                                                        "stage_name": stage_name(c["stage"], lang), "expired": c["state"] == "expired"})
+        people = process_people(con, pid)
+        med = next((x for x in people if x["role"] == "mediator"), None)
+        return {"ref": p["ref"], "address": p.get("address") or "", "groups": groups,
+                "mediator": {"id": med["id"], "name": med["name"], "email": med.get("email") or ""} if med else None}
+    finally:
+        con.close()
+
+
+# ---------------------------------------------------------------- money of a property
+def save_budget(pid, budgets):
+    s = get_settings()
+    with lock:
+        con = db(s)
+        try:
+            if not get_property(con, pid):
+                raise ValueError("err_not_found")
+            for k, v in (budgets or {}).items():
+                if k not in EXP_CATS:
+                    continue
+                raw, v = str(v or "").strip(), money_str(v)
+                if raw and not v:
+                    raise ValueError("err_amount")
+                if v:
+                    con.execute("INSERT OR REPLACE INTO budgets(property_id, category, amount) VALUES(?,?,?)", (pid, k, v))
+                else:
+                    con.execute("DELETE FROM budgets WHERE property_id=? AND category=?", (pid, k))
+            plog(con, pid, "budget", {"n": len(budgets or {})})
+            con.commit()
+        finally:
+            con.close()
+
+
+def _cat_key(text):
+    """An invoice keeps its category as words; this finds the cost category it stands for."""
+    if text in EXP_CATS:
+        return text
+    t = plain(text or "")
+    for lang in EXP_CAT_NAMES.values():
+        for k, v in lang.items():
+            if plain(v) == t:
+                return k
+    return guess_exp_cat({"category": text}) if t else "other"
+
+
+def resale_deadline(p, s=None):
+    return None                       # a property idea; a production project has no resale term
+
+
+def rent_income(con, pid, date_from="", date_to=""):
+    """Rent received from the units of a property (months marked paid), other unit income, unit expenses kept by hand,
+    and alojamento local bookings net of the channel fees."""
+    out = {"rent": 0.0, "other_in": 0.0, "moves_out": 0.0, "al": 0.0}
+    for r in rows(con.execute("SELECT id FROM rentals WHERE property_id=?", (pid,))):
+        for m in rows(con.execute("SELECT * FROM rental_months WHERE rental_id=?", (r["id"],))):
+            day = (m.get("paid_date") or (m["period"] + "-01"))[:10]
+            if (_num(m.get("paid")) or 0) and (not date_from or day >= date_from) and (not date_to or day <= date_to):
+                out["rent"] += _num(m["paid"]) or 0
+        for x in rows(con.execute("SELECT * FROM rental_moves WHERE rental_id=? AND removed=0", (r["id"],))):
+            if (date_from and x["mdate"] < date_from) or (date_to and x["mdate"] > date_to):
+                continue
+            out["other_in" if x["kind"] == "income" else "moves_out"] += _num(x["amount"]) or 0
+        for b in rows(con.execute("SELECT * FROM al_bookings WHERE rental_id=? AND removed=0", (r["id"],))):
+            if (date_from and (b["checkin"] or "") < date_from) or (date_to and (b["checkin"] or "") > date_to):
+                continue
+            out["al"] += (_num(b["gross"]) or 0) - (_num(b["fees"]) or 0)
+    return {k: round(v, 2) for k, v in out.items()}
+
+
+def property_finance(pid):
+    """The money of one project: the fee agreed with the client, the budget against what was spent per category, what
+    was invoiced and received, and the margin. Costs count without VAT when the invoice says how much VAT it has (a
+    production company deducts it); otherwise with the total."""
+    s = get_settings()
+    con = db(s)
+    try:
+        p = get_property(con, pid)
+        if not p:
+            raise ValueError("err_not_found")
+        budget = {r["category"]: _num(r["amount"]) or 0 for r in rows(con.execute("SELECT * FROM budgets WHERE property_id=?", (pid,)))}
+        actual, lines = {}, []
+        for e in list_expenses(con, pid):
+            if e.get("doc_id"):
+                continue                                   # its invoice is counted below
+            v = _num(e.get("amount")) or 0
+            k = e["category"] if e["category"] in EXP_CATS else "other"
+            actual[k] = actual.get(k, 0) + v
+            lines.append({"date": e["exp_date"], "category": k, "party": e.get("supplier") or "", "amount": v, "doc_id": None, "expense_id": e["id"],
+                          "note": e.get("note") or ""})
+        invoiced = received = 0.0
+        for d in property_invoices(con, pid):
+            v = signed_total(d)
+            if v is None:
+                continue
+            if d["kind"] == "income":
+                invoiced += v
+                if int(d.get("paid") or 0):
+                    received += v
+                continue
+            net = v - (_num(d.get("vat")) or 0) if _num(d.get("vat")) else v
+            k = _cat_key(d.get("category"))
+            actual[k] = actual.get(k, 0) + net
+            lines.append({"date": d["doc_date"], "category": k, "party": d.get("party_name") or "", "amount": round(net, 2), "doc_id": d["id"],
+                          "note": d.get("note") or ""})
+        costs = round(sum(actual.values()), 2)
+        fee = _num(p.get("price")) or 0
+        budget_total = round(sum(budget.values()), 2) or (_num(p.get("budget_total")) or 0)
+        income = round(invoiced, 2)
+        base = income or fee
+        margin = round(base - costs, 2) if base else None
+        plan_margin = round(fee - budget_total, 2) if fee and budget_total else None
+        cats = []
+        for k in EXP_CATS:
+            if k in budget or k in actual:
+                cats.append({"category": k, "budget": round(budget.get(k, 0), 2) if k in budget else None, "actual": round(actual.get(k, 0), 2)})
+        return {"fee": fee, "currency": p.get("currency") or "EUR", "budget_total": budget_total, "costs": costs, "income": income,
+                "received": round(received, 2), "to_receive": round(invoiced - received, 2), "to_invoice": round(fee - invoiced, 2) if fee else None,
+                "margin": margin, "margin_pct": round(margin / base * 100, 1) if margin is not None and base else None,
+                "plan_margin": plan_margin, "plan_margin_pct": round(plan_margin / fee * 100, 1) if plan_margin is not None and fee else None,
+                "over_budget": round(costs - budget_total, 2) if budget_total and costs > budget_total else 0,
+                "categories": cats, "lines": sorted(lines, key=lambda x: x["date"] or "", reverse=True)}
+    finally:
+        con.close()
+
+
+def finance_brief(con, p, s):
+    """The money figures shown on the list of projects."""
+    try:
+        f = property_finance(p["id"])
+    except Exception:
+        return {}
+    return {"fee": f["fee"], "costs": f["costs"], "margin": f["margin"], "income": f["income"], "to_receive": f["to_receive"]}
+
+
+# ---------------------------------------------------------------- units to let and alojamento local
+UNIT_KINDS = ["room", "flat", "house", "parking", "shop", "storage", "al", "other"]
+AL_CHANNELS = ["Airbnb", "Booking", "Direto", "Outro"]
+
+
+def save_booking(d):
+    s = get_settings()
+    rid = _int(d.get("rental_id"))
+    ci, co = str(d.get("checkin") or "").strip(), str(d.get("checkout") or "").strip()
+    for v in (ci, co):
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", v):
+            raise ValueError("err_date")
+    if co <= ci:
+        raise ValueError("err_al_dates")
+    vals = {"guest": str(d.get("guest") or "").strip()[:120], "nationality": str(d.get("nationality") or "").strip()[:60],
+            "guests": max(1, _int(d.get("guests")) or 1), "checkin": ci, "checkout": co, "channel": str(d.get("channel") or "").strip()[:40],
+            "note": str(d.get("note") or "").strip()[:1000], "invoiced": 1 if d.get("invoiced") in (1, True, "1", "true") else 0,
+            "siba_done": str(d.get("siba_done") or "").strip()[:10]}
+    if not vals["guest"]:
+        raise ValueError("err_al_guest")
+    for k in ("gross", "fees", "cleaning", "tourist_tax"):
+        v = str(d.get(k) or "").strip()
+        vals[k] = money_str(v) if v else ""
+        if v and not vals[k]:
+            raise ValueError("err_amount")
+    with lock:
+        con = db(s)
+        try:
+            r = con.execute("SELECT unit_kind FROM rentals WHERE id=?", (rid,)).fetchone()
+            if not r:
+                raise ValueError("err_not_found")
+            bid = _int(d.get("id"))
+            if bid:
+                sets = ", ".join(f"{k}=?" for k in vals)
+                con.execute(f"UPDATE al_bookings SET {sets} WHERE id=? AND rental_id=?", tuple(vals.values()) + (bid, rid))
+            else:
+                cols = list(vals) + ["rental_id", "created", "user"]
+                bid = con.execute(f"INSERT INTO al_bookings({', '.join(cols)}) VALUES({', '.join('?' * len(cols))})",
+                                  tuple(vals.values()) + (rid, now(), current_user(s))).lastrowid
+            log(con, None, "al_booking", {"rental": rid, "booking": bid, "user": current_user(s)})
+            con.commit()
+            return bid
+        finally:
+            con.close()
+
+
+def delete_booking(bid):
+    with lock:
+        con = db()
+        try:
+            con.execute("UPDATE al_bookings SET removed=1 WHERE id=?", (bid,))
+            con.commit()
+        finally:
+            con.close()
+
+
+def siba_late(b, s=None, today=None):
+    """Guests already arrived and not yet reported to SIBA: 'late' after siba_days, 'pending' before, '' when reported."""
+    s = s or get_settings()
+    today = today or date.today()
+    if b.get("siba_done") or not b.get("checkin"):
+        return ""
+    from datetime import timedelta
+    ci = date.fromisoformat(b["checkin"])
+    if ci > today:
+        return ""
+    return "late" if ci + timedelta(days=int(s.get("siba_days") or 3)) < today else "pending"
+
+
+def al_summary(con, rid, year=None):
+    year = year or date.today().year
+    bs = rows(con.execute("SELECT * FROM al_bookings WHERE rental_id=? AND removed=0 ORDER BY checkin DESC", (rid,)))
+    months = {}
+    for b in bs:
+        ci, co = date.fromisoformat(b["checkin"]), date.fromisoformat(b["checkout"])
+        b["nights"] = (co - ci).days
+        b["net"] = round((_num(b["gross"]) or 0) - (_num(b["fees"]) or 0), 2)
+        b["siba_late"] = siba_late(b)
+        from datetime import timedelta
+        d = ci
+        while d < co:
+            if d.year == year:
+                months.setdefault(d.month, 0)
+                months[d.month] += 1
+            d += timedelta(days=1)
+    import calendar
+    occ = [{"month": m, "nights": months.get(m, 0), "days": calendar.monthrange(year, m)[1],
+            "pct": round(months.get(m, 0) / calendar.monthrange(year, m)[1] * 100)} for m in range(1, 13)]
+    yb = [b for b in bs if b["checkin"][:4] == str(year)]
+    return {"bookings": bs, "occupancy": occ, "year": year,
+            "totals": {"nights": sum(b["nights"] for b in yb), "gross": round(sum(_num(b["gross"]) or 0 for b in yb), 2),
+                       "fees": round(sum(_num(b["fees"]) or 0 for b in yb), 2), "net": round(sum(b["net"] for b in yb), 2),
+                       "tourist_tax": round(sum(_num(b["tourist_tax"]) or 0 for b in yb), 2),
+                       "siba_late": sum(1 for b in bs if b["siba_late"] == "late"), "siba_pending": sum(1 for b in bs if b["siba_late"])}}
+
+
+# ---------------------------------------------------------------- IMPIC (Lei 83/2017): quarterly report of transactions
+def quarter_bounds(period):
+    """'2026-Q3' -> ('2026-07-01', '2026-09-30')."""
+    m = re.fullmatch(r"(\d{4})-Q([1-4])", period or "")
+    if not m:
+        raise ValueError("err_period")
+    y, q = int(m.group(1)), int(m.group(2))
+    import calendar
+    a = date(y, 3 * q - 2, 1)
+    b = date(y, 3 * q, calendar.monthrange(y, 3 * q)[1])
+    return a.isoformat(), b.isoformat()
+
+
+def current_quarter(today=None):
+    today = today or date.today()
+    return f"{today.year}-Q{(today.month - 1) // 3 + 1}"
+
+
+def previous_quarter(today=None):
+    today = today or date.today()
+    q = (today.month - 1) // 3 + 1
+    return f"{today.year - 1}-Q4" if q == 1 else f"{today.year}-Q{q - 1}"
+
+
+KYC_NEED = ("name", "tax", "id_type", "id_number", "nationality", "address")
+
+
+def impic_rows(period):
+    """The transactions of a quarter: purchases (purchase deed date), sales (sale deed date) and leases with a monthly rent
+    of 2 500 € or more that started in the quarter. Each row says which data is still missing."""
+    a, b = quarter_bounds(period)
+    s = get_settings()
+    con = db(s)
+    try:
+        out = []
+        for p in list_properties(con, include_closed=True):
+            ppl = process_people(con, p["id"])
+            for kind, day, value, pay, role in (("purchase", p.get("buy_date"), p.get("buy_price"), p.get("buy_payment"), "owner"),
+                                                ("sale", p.get("deed_date") if p.get("sale_price") else "", p.get("sale_price"), p.get("sale_payment"), "buyer")):
+                if not day or not (a <= day <= b):
+                    continue
+                parties = [x for x in ppl if x["role"] == role]
+                miss = []
+                if not value:
+                    miss.append("value")
+                if not pay:
+                    miss.append("payment")
+                if not p.get("artigo"):
+                    miss.append("artigo")
+                if not parties:
+                    miss.append("party")
+                for x in parties:
+                    full = con.execute("SELECT * FROM people WHERE id=?", (x["id"],)).fetchone()
+                    full = dict(full) if full else {}
+                    miss += [f"{x['name']}: {k}" for k in KYC_NEED if not str(full.get(k) or "").strip()]
+                kyc_doc = "kyc_seller" if kind == "purchase" else "kyc_buyer"
+                if not con.execute("SELECT 1 FROM documents WHERE property_id=? AND doc_type=? AND removed=0", (p["id"], kyc_doc)).fetchone() \
+                        and kyc_doc not in (p.get("na") or []):
+                    miss.append(kyc_doc)
+                out.append({"kind": kind, "date": day, "value": value or "", "payment": pay or "", "property_id": p["id"], "ref": p["ref"],
+                            "address": p.get("address") or "", "place": p.get("place") or "", "artigo": p.get("artigo") or "",
+                            "descricao": p.get("descricao") or "", "typology": p.get("typology") or "",
+                            "parties": [dict(con.execute("SELECT * FROM people WHERE id=?", (x["id"],)).fetchone()) for x in parties],
+                            "missing": miss})
+        for r in rows(con.execute("SELECT * FROM rentals WHERE start>=? AND start<=?", (a, b))):
+            if (_num(r.get("rent")) or 0) < 2500:
+                continue
+            t = con.execute("SELECT * FROM people WHERE id=?", (r["tenant_id"],)).fetchone() if r.get("tenant_id") else None
+            pr = get_property(con, r["property_id"]) if r.get("property_id") else {}
+            miss = [] if t else ["party"]
+            if t:
+                miss += [f"{t['name']}: {k}" for k in KYC_NEED if not str(dict(t).get(k) or "").strip()]
+            out.append({"kind": "lease", "date": r["start"], "value": r["rent"], "payment": "", "property_id": r.get("property_id"),
+                        "ref": r["ref"], "address": r.get("address") or "", "place": r.get("place") or "", "artigo": (pr or {}).get("artigo") or "",
+                        "descricao": (pr or {}).get("descricao") or "", "typology": r.get("unit_name") or "",
+                        "parties": [dict(t)] if t else [], "missing": miss})
+        sent = con.execute("SELECT * FROM impic_reports WHERE period=?", (period,)).fetchone()
+        return {"period": period, "from": a, "to": b, "rows": sorted(out, key=lambda x: x["date"]), "sent": dict(sent) if sent else None}
+    finally:
+        con.close()
+
+
+IMPIC_WORDS = {
+    "pt": {"sheet": "IMPIC", "kind": "Tipo", "purchase": "Compra", "sale": "Venda", "lease": "Arrendamento (renda 2 500 € ou mais)",
+           "date": "Data da escritura ou do contrato", "value": "Valor (€)", "payment": "Meio de pagamento", "ref": "Referência interna",
+           "address": "Morada", "place": "Localidade", "artigo": "Artigo matricial", "descricao": "Descrição predial", "party": "Contraparte",
+           "tax": "NIF", "id_type": "Documento de identificação", "id_number": "N.º do documento", "id_valid": "Validade",
+           "nationality": "Nacionalidade", "paddress": "Morada da contraparte", "pep": "Pessoa politicamente exposta", "bo": "Beneficiário efetivo",
+           "funds": "Origem dos fundos", "missing": "Em falta",
+           "note": "Dados reunidos pelo Property Investor para preencher a comunicação no portal do IMPIC. Confirme cada campo no formulário oficial."},
+    "en": {"sheet": "IMPIC", "kind": "Type", "purchase": "Purchase", "sale": "Sale", "lease": "Lease (rent 2,500 € or more)",
+           "date": "Deed or contract date", "value": "Value (€)", "payment": "Means of payment", "ref": "Internal reference",
+           "address": "Address", "place": "Town", "artigo": "Tax article", "descricao": "Land registry number", "party": "Counterparty",
+           "tax": "Tax number", "id_type": "Identity document", "id_number": "Document number", "id_valid": "Valid until",
+           "nationality": "Nationality", "paddress": "Counterparty address", "pep": "Politically exposed person", "bo": "Beneficial owner",
+           "funds": "Source of funds", "missing": "Missing",
+           "note": "Data gathered by Property Investor to fill in the report on the IMPIC portal. Check every field against the official form."},
+}
+PAY_WORDS = {"pt": {"transfer": "Transferência bancária", "cheque": "Cheque", "loan": "Crédito bancário", "mixed": "Misto", "other": "Outro"},
+             "en": {"transfer": "Bank transfer", "cheque": "Cheque", "loan": "Bank loan", "mixed": "Mixed", "other": "Other"}}
+
+
+def impic_xlsx(period, lang="pt"):
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill, Alignment
+    data = impic_rows(period)
+    w = IMPIC_WORDS.get(lang, IMPIC_WORDS["en"])
+    pw = PAY_WORDS.get(lang, PAY_WORDS["en"])
+    wb = Workbook()
+    ws = wb.active
+    ws.title = w["sheet"]
+    ws.append([f"IMPIC {period}  ({data['from']} - {data['to']})"])
+    ws["A1"].font = Font(bold=True, size=13)
+    ws.append([w["note"]])
+    ws.append([])
+    head = [w[k] for k in ("kind", "date", "value", "payment", "ref", "address", "place", "artigo", "descricao", "party", "tax", "id_type",
+                           "id_number", "id_valid", "nationality", "paddress", "pep", "bo", "funds", "missing")]
+    ws.append(head)
+    for c in ws[4]:
+        c.font = Font(bold=True, color="FFFFFF")
+        c.fill = PatternFill("solid", fgColor="000000")
+        c.alignment = Alignment(wrap_text=True, vertical="top")
+    yes = {"pt": ("Sim", "Não"), "en": ("Yes", "No")}.get(lang, ("Yes", "No"))
+    mw = {"value": w["value"], "payment": w["payment"], "artigo": w["artigo"], "party": w["party"], "name": w["party"], "tax": w["tax"],
+          "id_type": w["id_type"], "id_number": w["id_number"], "nationality": w["nationality"], "address": w["paddress"]}
+
+    def miss_word(m):
+        who, _, k = m.rpartition(": ")
+        word = mw.get(k) or prop_type_name(k, lang)
+        return f"{who}: {word}" if who else word
+    for r in data["rows"]:
+        parties = r["parties"] or [{}]
+        for x in parties:
+            ws.append([w[r["kind"]], r["date"], _num(r["value"]) or r["value"], pw.get(r["payment"], r["payment"]), r["ref"], r["address"], r["place"],
+                       r["artigo"], r["descricao"], x.get("name", ""), x.get("tax", ""), x.get("id_type", ""), x.get("id_number", ""),
+                       x.get("id_valid", ""), x.get("nationality", ""), x.get("address", ""),
+                       {"yes": yes[0], "no": yes[1]}.get(x.get("pep") or "", ""), x.get("beneficial_owner", ""), x.get("fund_source", ""),
+                       "; ".join(miss_word(m) for m in r["missing"])])
+    for col, width in zip("ABCDEFGHIJKLMNOPQRST", (16, 14, 12, 18, 22, 34, 14, 12, 12, 30, 13, 16, 16, 12, 14, 34, 12, 24, 22, 30)):
+        ws.column_dimensions[col].width = width
+    s = get_settings()
+    folder = os.path.join(library(s), "_archive", "IMPIC")
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, f"IMPIC {period}.xlsx")
+    brand_xlsx(wb)
+    wb.save(path)
+    return path
+
+
+def impic_mark(period, sent=True, note=""):
+    quarter_bounds(period)
+    s = get_settings()
+    with lock:
+        con = db(s)
+        try:
+            if sent:
+                con.execute("INSERT OR REPLACE INTO impic_reports(period, sent_at, rel_path, user, note) VALUES(?,?,?,?,?)",
+                            (period, date.today().isoformat(), "", current_user(s), str(note or "")[:500]))
+            else:
+                con.execute("DELETE FROM impic_reports WHERE period=?", (period,))
+            log(con, None, "impic", {"period": period, "sent": bool(sent), "user": current_user(s)})
+            con.commit()
+        finally:
+            con.close()
+
+
+EXTRA_ALERTS = None
+
+
+def investor_alerts(con, s, today):
+    """Alerts of a production company: a shoot or a delivery coming within 7 days, a delivered project not invoiced
+    in full, a project invoice still unpaid 30 days after its date."""
+    out = []
+    for p in list_properties(con, include_closed=False):
+        base = {"property_id": p["id"], "ref": p["ref"], "address": p.get("address") or ""}
+        for k, kind in (("shoot_from", "shoot"), ("delivery_date", "delivery")):
+            if p.get(k):
+                try:
+                    left = (date.fromisoformat(p[k]) - today).days
+                except ValueError:
+                    continue
+                if 0 <= left <= 7 and not (kind == "shoot" and p["stage"] in ALL_STAGES[ALL_STAGES.index("rodagem") + 1:]) \
+                        and not (kind == "delivery" and p["stage"] in ("entrega", "pagamento")):
+                    out.append(dict(base, kind=kind, expires=p[k], left=left, state="soon"))
+        for d in property_invoices(con, p["id"]):
+            if d["kind"] == "income" and not int(d.get("paid") or 0) and d.get("doc_date"):
+                try:
+                    left = (date.fromisoformat(d["doc_date"]) - today).days + 30
+                except ValueError:
+                    continue
+                if left < 0:
+                    out.append(dict(base, kind="unpaid", doc_id=d["id"], number=d.get("number") or "", expires=d["doc_date"], left=left, state="expired"))
+    return out
+
+
+def polish_xlsx(ws):
+    """The table of a sheet drawn as a clean list, not a grid: no gridlines, a black header band with white text,
+    a thin grey line under each row, roomy rows, Calibri, amounts with two decimals. Coloured cells (a status) keep
+    their colours."""
+    from openpyxl.styles import Font, Border, Side, Alignment
+    ws.sheet_view.showGridLines = False
+    line = Border(bottom=Side(style="thin", color="E3E3E3"))
+    started = False
+    isnum = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
+    cnt = {}
+    for row in ws.iter_rows(min_row=1, max_row=ws.max_row):
+        for c in row:
+            if c.value not in (None, ""):
+                k = cnt.setdefault(c.column, [0, 0])
+                k[0] += 1
+                k[1] += isnum(c.value)
+    numcol = {col for col, (n, k) in cnt.items() if k and k >= (n - 1) * 0.6}
+    for row in ws.iter_rows(min_row=1, max_row=ws.max_row):
+        vals = [c for c in row if c.value not in (None, "")]
+        first = row[0]
+        is_head = first.fill is not None and first.fill.fill_type == "solid" and (first.fill.fgColor.rgb or "")[-6:] == "000000"
+        if is_head:
+            started = True
+            ws.row_dimensions[first.row].height = 24
+            for c in row:
+                if c.value not in (None, "") or (c.fill is not None and c.fill.fill_type == "solid"):
+                    c.font = Font(name="Calibri", size=10, bold=True, color="FFFFFF")
+                    c.alignment = Alignment(vertical="center", indent=1, horizontal="right" if c.column in numcol else "left")
+            continue
+        if not started or not vals:
+            continue
+        if ws.row_dimensions[first.row].height in (None, 15):
+            ws.row_dimensions[first.row].height = 20
+        last = max(c.column for c in vals)
+        for c in row[:last]:
+            f = c.font
+            c.font = Font(name="Calibri", size=10, bold=f.bold if f else False, italic=f.italic if f else False,
+                          color=(f.color.rgb if f and f.color is not None and isinstance(f.color.rgb, str) and f.color.rgb[-6:] not in ("000000",) else "1A1A1A"))
+            c.border = line
+            h = "right" if isnum(c.value) else (c.alignment.horizontal if c.alignment and c.alignment.horizontal else "left")
+            c.alignment = Alignment(vertical="center", horizontal=h, indent=0 if h == "center" else 1)
+            if isinstance(c.value, float) and c.number_format == "General":
+                c.number_format = "#,##0.00"
+
+
+def brand_xlsx(wb, s=None):
+    """Every Excel file the program makes opens with the company's header: the logo on the left (or the name when there
+    is no logo yet) and the name, address and contacts on the right, like the Word documents. The table starts on row 5."""
+    try:
+        from openpyxl.styles import Font, Alignment
+        s = s or get_settings()
+        c = s.get("company") or {}
+        logo = os.path.join(library(s), "_archive", "logo.png")
+        has_logo = os.path.exists(logo)
+        info = [x for x in (c.get("name") or "", c.get("hq") or c.get("address") or "",
+                            " | ".join(x for x in (("Tel. " + c["phone"]) if c.get("phone") else "", c.get("email") or "") if x)) if x]
+        for ws in wb.worksheets:
+            try:
+                polish_xlsx(ws)
+            except Exception as e:
+                print("polish_xlsx:", repr(e), flush=True)
+        if not has_logo and not info:
+            return
+        for ws in wb.worksheets:
+            freeze = ws.freeze_panes
+            ws.insert_rows(1, 4)
+            if freeze:
+                col = re.match(r"([A-Z]+)(\d+)", freeze)
+                ws.freeze_panes = f"{col.group(1)}{int(col.group(2)) + 4}" if col else None
+            for r in (1, 2, 3):
+                ws.row_dimensions[r].height = 17
+            last = max(ws.max_column, 3)
+            if has_logo:
+                from openpyxl.drawing.image import Image as XLImage
+                img = XLImage(logo)
+                h = 48
+                img.width, img.height = int(img.width * h / max(img.height, 1)), h
+                if img.width > 200:
+                    img.height, img.width = int(img.height * 200 / img.width), 200
+                ws.add_image(img, "A1")
+                rows = info
+                for i, txt in enumerate(rows[:3], start=1):
+                    cell = ws.cell(i, last, txt)
+                    cell.alignment = Alignment(horizontal="right")
+                    cell.font = Font(name="Calibri", bold=(i == 1), size=10 if i == 1 else 8, color="000000" if i == 1 else "4D4D4D")
+            else:
+                ws.cell(1, 1, info[0]).font = Font(name="Calibri", bold=True, size=13)
+                for i, txt in enumerate(info[1:3], start=2):
+                    ws.cell(i, 1, txt).font = Font(name="Calibri", size=8, color="4D4D4D")
+            ws.oddHeader.left.text = (c.get("name") or "").replace("&", "&&")
+            ws.page_setup.orientation = "landscape"
+            ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 0
+            ws.sheet_properties.pageSetUpPr.fitToPage = True
+    except Exception as e:
+        print("brand_xlsx:", repr(e), flush=True)
+
+
+# ---------------------------------------------------------------- the accountant's list of missing invoices (V1.5)
+# The accountant sends a list (Excel, a Google Sheet downloaded as Excel or CSV, a CSV, or lines pasted from an e-mail).
+# The program reads it whatever its layout, finds each invoice in the archive, ticks the ones found, lists the ones
+# missing, and gives the list back with every row coloured: green sent, red still missing. A list sent back by the
+# accountant with those colours, or with colours of their own (green done, red or yellow still wanted), is read again:
+# rows already sent or marked done are left out.
+REQ = {}
+_REQ_HDR = (
+    ("atcud", ("atcud", "codigo unico", "cod unico", "codigo atcud", "unique code")),
+    ("nif", ("nif", "nipc", "contribuinte", "n contribuinte", "vat", "tax id", "tax number", "num contrib")),
+    ("date", ("data", "date", "emissao", "dt")),
+    ("amount", ("valor", "total", "montante", "amount", "importancia", "debito", "credito", "liquido", "a pagar")),
+    ("number", ("numero", "n doc", "n documento", "documento", "fatura", "factura", "invoice", "doc", "referencia", "ref", "n fatura", "no", "n")),
+    ("name", ("fornecedor", "entidade", "nome", "supplier", "cliente", "descricao", "designacao", "terceiro", "empresa", "vendor", "name", "emitente")),
+)
+STATUS_WORDS = ("estado", "status")
+# columns that look like a number or a name by their words but are not: the kind of document, the sector, the tax base
+REQ_SKIP = ("tipo", "type", "situacao", "setor", "sector", "base", "comunicacao", "iva", "vat amount", "serie", "series")
+REQ_KEYS = ("date", "nif", "number", "atcud", "name", "amount")
+# ATCUD: the series' validation code (8 or more letters and digits) a hyphen and the invoice's sequence number
+_ATCUD = re.compile(r"\b([A-Z0-9]{8,})-(\d+)\b")
+
+
+def _split_atcud(t, any_code=False):
+    """'FT 2026A1/1234 / JFB7X2KD-1234' gives ('FT 2026A1/1234', 'JFB7X2KD-1234'). A cell with only one of them gives
+    that one. The code needs a letter, unless the cell is from the ATCUD column (any_code)."""
+    t = (t or "").strip()
+    for m in _ATCUD.finditer(t.upper()):
+        if any_code or re.search(r"[A-Z]", m.group(1)):
+            rest = (t[:m.start()] + " " + t[m.end():]).strip(" /|;,-–")
+            return re.sub(r"\s+", " ", rest).strip(), m.group(0)
+    return t, ""
+
+
+def _req_name_nif(name, nif):
+    """e-Fatura writes the supplier as '504499777 - GALP ENERGIA SA' in one cell: the NIF and the name are split."""
+    m = re.match(r"^\s*(?:PT)?\s*(\d{9})\s*[-–:|]\s*(.+)$", name or "") or re.match(r"^(.+?)\s*[-–(|]\s*(?:PT)?\s*(\d{9})\)?\s*$", name or "")
+    if not m:
+        return name, nif
+    a, b = m.group(1), m.group(2)
+    num, nm = (a, b) if a.isdigit() else (b, a)
+    return nm.strip(), nif or num
+SENT_WORDS = ("enviada", "enviado", "sent", "tratada", "done before")
+GREEN, RED = "C6EFCE", "FFC7CE"
+
+
+def _req_cell_text(v):
+    if v is None:
+        return ""
+    if isinstance(v, datetime):
+        return v.date().isoformat()
+    if isinstance(v, date):
+        return v.isoformat()
+    if isinstance(v, float) and v.is_integer():
+        return str(int(v))
+    return str(v).strip()
+
+
+def _req_rows(name, data, text):
+    """Every sheet of the list as rows of cells: [([(sheet row number or None, [values], fill colour or '')], sheet name)]."""
+    import csv as _csv
+    ext = os.path.splitext(name or "")[1].lower()
+    if data and ext in (".xlsx", ".xlsm"):
+        from openpyxl import load_workbook
+        wb = load_workbook(io.BytesIO(data), data_only=True)
+        sheets = []
+        for ws in wb.worksheets:
+            if getattr(ws, "sheet_state", "visible") != "visible":
+                continue
+            out = []
+            for row in ws.iter_rows():
+                vals = [c.value for c in row]
+                fill = ""
+                for c in row:
+                    try:
+                        if c.fill is not None and c.fill.fill_type == "solid":
+                            rgb = c.fill.fgColor.rgb if c.fill.fgColor is not None and c.fill.fgColor.type == "rgb" else ""
+                            if isinstance(rgb, str) and len(rgb) >= 6 and rgb[-6:].upper() not in ("FFFFFF", "000000"):
+                                fill = rgb[-6:].upper()
+                                break
+                    except Exception:
+                        pass
+                out.append((row[0].row if row else None, vals, fill))
+            sheets.append((out, ws.title))
+        return sheets
+    if data and ext == ".xls":
+        try:
+            import xlrd
+        except ImportError:
+            raise ValueError("err_list_xls")
+        book = xlrd.open_workbook(file_contents=data)
+        sheets = []
+        for sh in book.sheets():
+            out = []
+            for r in range(sh.nrows):
+                vals = []
+                for c in range(sh.ncols):
+                    cell = sh.cell(r, c)
+                    if cell.ctype == xlrd.XL_CELL_DATE:
+                        try:
+                            vals.append(xlrd.xldate_as_datetime(cell.value, book.datemode))
+                            continue
+                        except Exception:
+                            pass
+                    vals.append(cell.value)
+                out.append((None, vals, ""))
+            sheets.append((out, sh.name))
+        return sheets
+    if data and ext in (".ods", ".numbers"):
+        raise ValueError("err_list_format")
+    if data:
+        for enc in ("utf-8-sig", "cp1252", "latin-1"):
+            try:
+                text = data.decode(enc)
+                break
+            except UnicodeDecodeError:
+                continue
+    text = (text or "").replace("\r\n", "\n").replace("\r", "\n").strip()
+    if not text:
+        return []
+    lines = [ln for ln in text.split("\n")]
+    sample = "\n".join(lines[:20])
+    delim = max(("\t", ";", ",", "|"), key=lambda d: sample.count(d))
+    if sample.count(delim) == 0:
+        rows_ = [re.split(r"\s{2,}|\s+[-–]\s+", ln.strip()) for ln in lines]
+    else:
+        rows_ = list(_csv.reader(lines, delimiter=delim))
+    return [([(None, r, "") for r in rows_], "")]
+
+
+def _req_kind_of(v):
+    t = _req_cell_text(v)
+    if not t:
+        return ""
+    if isinstance(v, (datetime, date)) or re.fullmatch(r"\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{4}-\d{2}-\d{2}", t):
+        return "date"
+    if re.fullmatch(r"(PT)?\d{9}", t.replace(" ", "")):
+        return "nif"
+    if re.fullmatch(r"[A-Z0-9]{8,}-\d+", t.upper()) and re.search(r"[A-Za-z]", t):
+        return "atcud"
+    if isinstance(v, (int, float)) or re.fullmatch(r"-?[\d.\s]*\d[,.]\d{2}\s*€?|€?\s*-?[\d.\s]*\d[,.]\d{2}", t):
+        return "amount"
+    if re.search(r"\d", t) and (re.search(r"[/\-]", t) or re.search(r"[A-Za-z]", t)) and len(t) <= 40:
+        return "number"
+    if re.search(r"[A-Za-zÀ-ÿ]{3}", t):
+        return "name"
+    return ""
+
+
+def _req_date(v):
+    t = _req_cell_text(v)
+    m = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})", t[:10])
+    if m:
+        return t[:10]
+    m = re.fullmatch(r"(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})", t)
+    if m:
+        d_, mo, y = int(m.group(1)), int(m.group(2)), int(m.group(3))
+        y = y + 2000 if y < 100 else y
+        try:
+            return date(y, mo, d_).isoformat()
+        except ValueError:
+            return ""
+    return ""
+
+
+def read_request_list(name="", data=b"", text="", cols=None, want_sheets=None):
+    """Reads the accountant's list in any layout: finds the header row by its words (data, fornecedor, NIF, número,
+    valor and their English names) or, without one, guesses each column from its values."""
+    if not data and text and not re.search(r"[\t;|]", text[:3000]):
+        items = [x for x in (_req_free_line(ln) for ln in text.replace("\r", "").split("\n")) if x]
+        if not items:
+            raise ValueError("err_list_empty")
+        for it in items:
+            it["cells"] = [it.pop("_line")]
+        return {"items": items, "sheet": "", "columns": {"name": 0}, "header": [""], "header_row": None, "width": 1}
+    parsed = []
+    for rows_, sheet in _req_rows(name, data, text):
+        try:
+            parsed.append(_req_parse_sheet(rows_, sheet, cols))
+        except ValueError:
+            continue                           # an empty tab, or one with nothing that looks like an invoice
+    if not parsed:
+        raise ValueError("err_list_empty")
+    # a tab is a list of invoices when its header names what identifies one (number, ATCUD or NIF) and something more;
+    # all such tabs are read (lists split by month). A summary or notes tab is left out. With none, the fullest tab.
+    ident = lambda p: sum(1 for it in p["items"] if it["number"] or it["atcud"] or it["nif"])
+    good = [p for p in parsed if p["hdr_n"] >= 2 and any(k in p["hdr_keys"] for k in ("number", "atcud", "nif")) and ident(p)]
+    keep = good or [max(parsed, key=lambda p: (ident(p), len(p["items"])))]
+    if want_sheets:
+        chosen = [p for p in parsed if p["sheet"] in want_sheets]
+        keep = chosen or keep
+    items = []
+    for p in keep:
+        for it in p["items"]:
+            it["sheet"] = p["sheet"]
+            items.append(it)
+    main = max(keep, key=lambda p: len(p["items"]))
+    return {"items": items, "sheet": main["sheet"], "columns": main["columns"], "header": main["header"], "header_row": main["header_row"],
+            "width": main["width"],
+            "sheets": [{"name": p["sheet"], "count": len(p["items"]), "used": any(p is q for q in keep), "columns": p["columns"], "header_row": p["header_row"],
+                        "width": p["width"]} for p in parsed]}
+
+
+def _req_parse_sheet(rows_, sheet, cols=None):
+    """One tab of the list: its header row, which column is what, and its rows as items."""
+    rows_ = [r for r in rows_ if any(_req_cell_text(x) for x in r[1])]
+    if not rows_:
+        raise ValueError("err_list_empty")
+    width = max(len(r[1]) for r in rows_)
+    best_h, best_n, best_map = None, 0, {}
+    for i, (_, vals, _) in enumerate(rows_[:15]):
+        cmap, n = {}, 0
+        for ci, v in enumerate(vals):
+            t = plain(_req_cell_text(v)).replace(".", " ").replace("º", "").replace("°", "")
+            t = re.sub(r"\s+", " ", t).strip()
+            if not t or len(t) > 40:
+                continue
+            if any(w in t for w in STATUS_WORDS):
+                cmap.setdefault("status", ci)
+                continue
+            if "atcud" in t and ("fatura" in t or "factura" in t or "numero" in t or "n doc" in t):
+                cmap.setdefault("number", ci)                  # one column with both: split cell by cell
+                cmap.setdefault("atcud", ci)
+                n += 2
+                continue
+            if any(t == w or t.startswith(w + " ") for w in REQ_SKIP):
+                continue
+            for key, words in _REQ_HDR:
+                if key in cmap:
+                    continue
+                if any(t == w or t.startswith(w + " ") or (" " + w) in (" " + t) for w in words):
+                    cmap[key] = ci
+                    n += 1
+                    break
+        if n > best_n:
+            best_h, best_n, best_map = i, n, cmap
+    if best_n < 2:
+        best_h, best_map = None, {}
+    body = rows_[best_h + 1:] if best_h is not None else rows_
+    hdr_keys = set(best_map) if best_h is not None else set()   # named by the header, not guessed from the values
+    fixed = set()
+    if cols:                                   # the user said which column is what: that wins, "-1" means none
+        for k, v in cols.items():
+            if k in REQ_KEYS:
+                fixed.add(k)
+                best_map.pop(k, None)
+                if v not in (None, "", -1, "-1") and 0 <= int(v) < width:
+                    best_map[k] = int(v)
+    # columns the header did not name: guessed from their values
+    for ci in range(width):
+        if ci in best_map.values():
+            continue
+        kinds = {}
+        for _, vals, _ in body[:40]:
+            k = _req_kind_of(vals[ci]) if ci < len(vals) else ""
+            if k:
+                kinds[k] = kinds.get(k, 0) + 1
+        if kinds:
+            k = max(kinds, key=kinds.get)
+            if k not in best_map and k not in fixed and kinds[k] >= max(1, len(body[:40]) // 3):
+                best_map[k] = ci
+    items = []
+    for r, vals, fill in body:
+        g = lambda k: vals[best_map[k]] if k in best_map and best_map[k] < len(vals) else None
+        it = {"row": r, "date": _req_date(g("date")), "nif": re.sub(r"\D", "", _req_cell_text(g("nif")))[-9:],
+              "number": _req_cell_text(g("number")), "name": _req_cell_text(g("name")),
+              "amount": _amt(_req_cell_text(g("amount"))) if not isinstance(g("amount"), (int, float)) else abs(float(g("amount"))),
+              "status": plain(_req_cell_text(g("status"))), "fill": fill, "cells": [_req_cell_text(x) for x in vals], "atcud": ""}
+        num, a1 = _split_atcud(it["number"])
+        rest, a2 = _split_atcud(_req_cell_text(g("atcud")), True) if best_map.get("atcud") != best_map.get("number") else ("", "")
+        it["number"], it["atcud"] = (num if "number" in best_map else "") or ("" if a1 or a2 else rest), a1 or a2
+        it["name"], it["nif"] = _req_name_nif(it["name"], it["nif"])
+        it["nif"] = re.sub(r"\D", "", it["nif"])[-9:]
+        if it["amount"] is not None:
+            it["amount"] = abs(it["amount"])
+        if not (it["number"] or it["atcud"] or it["nif"] or it["name"] or it["amount"]):
+            continue
+        if "total" in plain(it["name"]) and not (it["number"] or it["nif"] or it["atcud"]):
+            continue
+        items.append(it)
+    if not items:
+        raise ValueError("err_list_empty")
+    header = [_req_cell_text(x) for x in rows_[best_h][1]] if best_h is not None else []
+    return {"items": items, "sheet": sheet, "columns": best_map, "header": header, "header_row": rows_[best_h][0] if best_h is not None else None, "width": width,
+            "hdr_n": best_n if best_h is not None else 0, "hdr_keys": sorted(hdr_keys)}
+
+
+def _req_free_line(ln):
+    """A line typed or pasted from an e-mail: 'Galp FT 2025/1234 60,00 14/03/2025'. Each part is found by its shape."""
+    t = ln.strip()
+    if not t:
+        return None
+    it = {"row": None, "date": "", "nif": "", "number": "", "name": "", "amount": None, "status": "", "fill": "", "_line": t, "atcud": ""}
+    t, it["atcud"] = _split_atcud(t)
+    t = re.sub(r"(?i)\batcud\b:?", " ", t)
+    m = re.search(r"\b(\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{4}-\d{2}-\d{2})\b", t)
+    if m:
+        it["date"] = _req_date(m.group(1))
+        t = t.replace(m.group(1), " ")
+    m = re.search(r"\b(?:PT)?(\d{9})\b", t)
+    if m:
+        it["nif"] = m.group(1)
+        t = t.replace(m.group(0), " ")
+    m = re.search(r"\b([A-Z]{1,5}\s?[A-Z0-9]{0,6}\s?\d{0,4}\s?[/-]\s?\d+|[A-Z]{1,4}\s?\d{3,})\b", t)
+    if m:
+        it["number"] = m.group(1).strip()
+        t = t.replace(m.group(1), " ")
+    ms = re.findall(r"(?<![\d/])(\d{1,3}(?:[ .]\d{3})*,\d{2}|\d+\.\d{2})(?![\d/])\s*€?", t)
+    if ms:
+        it["amount"] = _amt(ms[-1])
+        t = t.replace(ms[-1], " ")
+    it["name"] = re.sub(r"\s{2,}", " ", re.sub(r"[€;:,|\-]+", " ", t)).strip()
+    if not (it["number"] or it["nif"] or it["name"] or it["amount"] or it["atcud"]):
+        return None
+    return it
+
+
+def _fill_state(rgb):
+    if not rgb:
+        return ""
+    try:
+        r, g, b = int(rgb[0:2], 16), int(rgb[2:4], 16), int(rgb[4:6], 16)
+    except ValueError:
+        return ""
+    if g > r + 25 and g > b + 10:
+        return "done"
+    if r > g + 25 or (r > 180 and g > 150 and b < 140):
+        return "wanted"
+    return ""
+
+
+def _req_score(it, d):
+    sc = 0
+    la, da = _compact(it.get("atcud")), _compact(d.get("atcud"))
+    if la and da:
+        if la == da:
+            sc += 8                                    # the ATCUD is unique: this is the invoice
+        else:
+            sc -= 6
+    elif la and not it["number"] and d.get("number"):
+        seq = re.sub(r"\D", "", (it.get("atcud") or "").rsplit("-", 1)[-1])
+        if seq and re.sub(r"\D", "", str(d["number"])).endswith(seq):
+            sc += 3                                    # the ATCUD ends with the invoice's sequence number
+    cn, cd = _compact(it["number"]), _compact(d.get("number"))
+    if cn and cd and (cn == cd or (len(cn) >= 4 and (cd.endswith(cn) or cn.endswith(cd)))):
+        sc += 5
+    elif cn and cd:
+        dn, dd = re.sub(r"\D", "", cn), re.sub(r"\D", "", cd)
+        if len(dn) >= 3 and (dn == dd or dd.endswith(dn)):
+            sc += 3
+    nd = re.sub(r"\D", "", str(d.get("party_tax") or ""))[-9:]
+    if it["nif"] and nd:
+        sc += 3 if it["nif"] == nd else -6
+    amt = abs(d["amount"]) if d.get("amount") is not None else None
+    if it["amount"] is not None and amt is not None:
+        sc += 3 if abs(it["amount"] - amt) < 0.015 else -2
+    if it["date"] and d.get("doc_date"):
+        try:
+            gap = abs((date.fromisoformat(it["date"]) - date.fromisoformat(d["doc_date"][:10])).days)
+            sc += 2 if gap == 0 else 1 if gap <= 3 else -1 if gap > 40 else 0
+        except ValueError:
+            pass
+    if it["name"] and d.get("party_name"):
+        a = {w for w in plain(it["name"]).split() if len(w) >= 3 and w not in ("lda", "sa", "unipessoal", "com", "das", "dos")}
+        b = {w for w in plain(d["party_name"]).split() if len(w) >= 3}
+        if a & b:
+            sc += 2
+    return sc
+
+
+def check_request(name="", data=b"", text="", cols=None, sheets=None):
+    """Reads the list and looks for every invoice in it. Found ones are ticked in Faturas."""
+    import secrets
+    parsed = read_request_list(name, data, text, cols, sheets)
+    docs = [d for d in list_invoices() if not d.get("is_payment")]   # the accountant asks for invoices: a receipt is not one
+    found, missing, skipped = [], [], {"sent": 0, "done": 0}
+    for i, it in enumerate(parsed["items"]):
+        it["i"] = i
+        if any(w in it["status"] for w in SENT_WORDS):
+            it["state"] = "sent_before"
+            skipped["sent"] += 1
+            continue
+        if not it["status"] and _fill_state(it["fill"]) == "done":
+            it["state"] = "done"
+            skipped["done"] += 1
+            continue
+        best, bs, tie = None, 0, False
+        for d in docs:
+            sc = _req_score(it, d)
+            if sc > bs:
+                best, bs, tie = d, sc, False
+            elif sc == bs and sc > 0:
+                tie = True
+        if best is not None and bs >= 5:
+            it["state"], it["doc_id"], it["sure"] = "found", best["id"], not tie and bs >= 6
+            found.append({"item": _req_pub(it), "doc": {k: best.get(k) for k in ("id", "doc_date", "party_name", "party_tax", "number", "atcud", "amount", "ref")}})
+        else:
+            it["state"] = "missing"
+            missing.append({"item": _req_pub(it)})
+    tok = secrets.token_hex(8)
+    REQ.clear()
+    REQ[tok] = dict(parsed, name=name or "Lista.xlsx", data=data, text=text)
+    if found:
+        picked_set(add=[f["doc"]["id"] for f in found])
+    return {"token": tok, "name": name or "", "sheet": parsed["sheet"], "total": len(parsed["items"]),
+            "sheets": [{k: x[k] for k in ("name", "count", "used")} for x in parsed.get("sheets") or []], "found": found, "missing": missing, "skipped": skipped,
+            "columns": sorted(k for k in parsed["columns"] if k in REQ_KEYS), "colmap": {k: v for k, v in parsed["columns"].items() if k in REQ_KEYS},
+            "header": parsed["header"] or [f"{_col_letter(i)}" for i in range(parsed["width"])], "width": parsed["width"],
+            "sample": [it["cells"] for it in parsed["items"][:3]]}
+
+
+def _col_letter(i):
+    s = ""
+    i += 1
+    while i:
+        i, r = divmod(i - 1, 26)
+        s = chr(65 + r) + s
+    return s
+
+
+def _req_pub(it):
+    return {k: it.get(k) for k in ("i", "row", "date", "nif", "number", "atcud", "name", "amount", "sure")}
+
+
+def request_reply(tok, sent_ids, names, extra=None):
+    """The answer to the accountant's list, as one clean list: every invoice asked for with its state (sent, with the
+    file name in the zip; still missing; sent before), the missing ones first, then the invoices sent that were not
+    on the list. Read back by the program, rows marked sent are left out. Returns the bytes of the .xlsx and its name."""
+    from openpyxl import Workbook
+    from openpyxl.styles import PatternFill, Font, Alignment
+    rq = REQ.get(tok)
+    if not rq:
+        raise ValueError("err_list_gone")
+    s = get_settings()
+    lang = s.get("ui_lang") or "pt"
+    pt = lang == "pt"
+    today = date.today()
+    sent_ids = {int(x) for x in sent_ids}
+    W = {"sent": ("Enviada" if pt else "Sent", "E6F4EA", "00873C"), "missing": ("Em falta" if pt else "Missing", "FDE7E7", "C00000"),
+         "before": ("Já tratada antes" if pt else "Done before", "F2F2F2", "4D4D4D"), "extra": ("Enviada, fora da lista" if pt else "Sent, not on the list", "E6F4EA", "00873C")}
+
+    def state_of(it):
+        if it.get("state") in ("sent_before", "done"):
+            return "before"
+        return "sent" if it.get("state") == "found" and it.get("doc_id") in sent_ids else "missing"
+    by = {d["id"]: d for d in list_invoices()} if any(it.get("doc_id") for it in rq["items"]) else {}
+    many = len({it.get("sheet") or "" for it in rq["items"]}) > 1
+    rows_ = []
+    for it in rq["items"]:
+        st = state_of(it)
+        d = by.get(it.get("doc_id")) or {}
+        rows_.append((st, [it.get("date") or (d.get("doc_date") or "")[:10], it.get("name") or d.get("party_name") or "", it.get("nif") or d.get("party_tax") or "",
+                           it.get("number") or d.get("number") or "", it.get("atcud") or d.get("atcud") or "",
+                           it.get("amount") if it.get("amount") is not None else _num(d.get("total")),
+                           names.get(it.get("doc_id")) or "" if st == "sent" else "", it.get("sheet") or ""]))
+    order = {"missing": 0, "sent": 1, "before": 2}
+    rows_.sort(key=lambda x: order[x[0]])
+    for d in extra or []:
+        rows_.append(("extra", [(d.get("doc_date") or "")[:10], d.get("party_name") or "", d.get("party_tax") or "", d.get("number") or "",
+                                d.get("atcud") or "", abs(_num(d.get("total")) or 0) or None, names.get(d["id"]) or "", ""]))
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Resposta" if pt else "Reply"
+    co = (s.get("company") or {}).get("name") or ""
+    n = {k: sum(1 for r in rows_ if r[0] == k) for k in W}
+    ws["A1"] = "Resposta à lista do contabilista" if pt else "Reply to the accountant's list"
+    ws["A1"].font = Font(name="Calibri", size=16, bold=True, color="000000")
+    ws["A2"] = " | ".join(x for x in (("Lista: " if pt else "List: ") + (rq.get("name") or "") if rq.get("name") else "", today.strftime("%d/%m/%Y")) if x)
+    ws["A2"].font = Font(name="Calibri", size=9, color="4D4D4D")
+    summ = [(f"{n['sent']} " + ("enviadas" if pt else "sent"), "00873C"), (f"{n['missing']} " + ("em falta" if pt else "missing"), "C00000")]
+    if n["before"]:
+        summ.append((f"{n['before']} " + ("já tratadas antes" if pt else "done before"), "4D4D4D"))
+    if n["extra"]:
+        summ.append((f"{n['extra']} " + ("fora da lista" if pt else "not on the list"), "00873C"))
+    for i, (txt, col) in enumerate(summ):
+        c = ws.cell(3, 1 + i * 2, txt)
+        c.font = Font(name="Calibri", size=11, bold=True, color=col)
+    ws.row_dimensions[3].height = 22
+    head = (["Estado", "Data", "Entidade", "NIF", "Nº Fatura", "ATCUD", "Valor (€)", "Ficheiro no zip"] if pt else
+            ["Status", "Date", "Party", "Tax no.", "Invoice no.", "ATCUD", "Amount (€)", "File in the zip"]) + ((["Folha"] if pt else ["Sheet"]) if many else [])
+    ws.append([])
+    ws.append(head)
+    hr = ws.max_row
+    for c in ws[hr]:
+        c.fill = PatternFill("solid", fgColor="000000")
+    dfmt = {"MDY": "mm/dd/yyyy", "YMD": "yyyy-mm-dd"}.get(s.get("date_format"), "dd/mm/yyyy")
+    for st, v in rows_:
+        try:
+            dv = datetime.strptime(str(v[0])[:10], "%Y-%m-%d")
+        except ValueError:
+            dv = v[0]
+        lab, bg, fg = W[st]
+        ws.append([lab, dv] + v[1:7] + ([v[7]] if many else []))
+        r = ws.max_row
+        c = ws.cell(r, 1)
+        c.fill = PatternFill("solid", fgColor=bg)
+        c.font = Font(name="Calibri", size=10, bold=True, color=fg)
+        ws.cell(r, 2).number_format = dfmt
+        ws.cell(r, 7).number_format = "#,##0.00"
+        if st == "missing":
+            ws.cell(r, 8).value = "-"
+    for i, w in enumerate((20, 12, 34, 13, 20, 18, 12, 44, 16), 1):
+        ws.column_dimensions[ws.cell(hr, i).column_letter].width = w
+    ws.freeze_panes = ws.cell(hr + 1, 1).coordinate
+    ws.page_setup.orientation = "landscape"
+    ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 0
+    ws.sheet_properties.pageSetUpPr.fitToPage = True
+    brand_xlsx(wb, s)
+    for row in ws.iter_rows(min_row=1, max_row=ws.max_row, max_col=1):
+        c = row[0]
+        if c.fill is not None and c.fill.fill_type == "solid" and (c.fill.fgColor.rgb or "")[-6:] in ("E6F4EA", "FDE7E7", "F2F2F2"):
+            c.alignment = Alignment(horizontal="center", vertical="center")
+    out_name = os.path.splitext(rq["name"] or ("Lista" if pt else "List"))[0] + (" - resposta " if pt else " - reply ") + today.isoformat() + ".xlsx"
+    bio = io.BytesIO()
+    wb.save(bio)
+    return bio.getvalue(), clean_part(out_name, " ") or "Lista.xlsx"
+
+
+# ---------------------------------------------------------------- suppliers and clients (V1.5.1)
+def _party_key(tax, name):
+    t = normalize_tax(tax or "")
+    return ("T" + t["key"]) if t else ("N" + plain(name or "").strip())
+
+
+def parties_list():
+    """Every supplier and client of the invoices: name, tax number, legal name, how many invoices, their total and
+    the last date. Grouped by tax number (or by name when there is none)."""
+    con = db()
+    try:
+        docs = rows(con.execute("SELECT id, kind, party_tax, party_name, total, doc_date FROM documents WHERE removed=0 AND family='invoice'"))
+        sup = {r["tax_key"]: r for r in rows(con.execute("SELECT * FROM suppliers"))}
+    finally:
+        con.close()
+    out = {}
+    for d in docs:
+        k = _party_key(d.get("party_tax"), d.get("party_name"))
+        if k == "N":
+            continue
+        g = out.setdefault(k, {"key": k, "tax": "", "names": {}, "count": 0, "total": 0.0, "last": "", "kinds": set()})
+        t = normalize_tax(d.get("party_tax") or "")
+        if t:
+            g["tax"] = t["display"]
+        nm = (d.get("party_name") or "").strip()
+        if nm:
+            g["names"][nm] = g["names"].get(nm, 0) + 1
+        g["count"] += 1
+        g["total"] += _num(d.get("total")) or 0
+        g["last"] = max(g["last"], d.get("doc_date") or "")
+        g["kinds"].add(d.get("kind"))
+    for tk, r in sup.items():
+        k = "T" + tk
+        if k not in out:
+            out[k] = {"key": k, "tax": normalize_tax(tk)["display"] if normalize_tax(tk) else tk, "names": {}, "count": 0, "total": 0.0, "last": "", "kinds": set()}
+    res = []
+    for k, g in out.items():
+        sp = sup.get(k[1:]) if k.startswith("T") else None
+        names = sorted(g["names"], key=lambda n: -g["names"][n])
+        res.append({"key": k, "tax": g["tax"], "name": (sp or {}).get("short_name") or (names[0] if names else ""), "legal": (sp or {}).get("legal_name") or "",
+                    "other_names": names[1:], "count": g["count"], "total": round(g["total"], 2), "last": g["last"],
+                    "kinds": sorted(x for x in g["kinds"] if x)})
+    res.sort(key=lambda x: plain(x["name"] or x["tax"]))
+    return res
+
+
+def party_save(key, name, legal="", tax="", apply=True):
+    """Changes a supplier or client: the name used from now on, the legal name and the tax number. With apply, the
+    invoices already filed take the new name and tax number in the program (their file names stay as they were)."""
+    name, legal, tax = str(name or "").strip()[:80], str(legal or "").strip()[:200], str(tax or "").strip()
+    if not name:
+        raise ValueError("err_party")
+    nt = normalize_tax(tax) if tax else None
+    if tax and not nt:
+        raise ValueError("err_tax")
+    with lock:
+        con = db()
+        try:
+            docs = rows(con.execute("SELECT id, party_tax, party_name FROM documents WHERE removed=0 AND family='invoice'"))
+            mine = [d["id"] for d in docs if _party_key(d.get("party_tax"), d.get("party_name")) == key]
+            old_tk = key[1:] if key.startswith("T") else ""
+            if nt:
+                if old_tk and old_tk != nt["key"]:
+                    con.execute("DELETE FROM suppliers WHERE tax_key=?", (old_tk,))
+                save_supplier(con, nt["key"], legal_name=legal or None, short_name=name, country=nt["country"])
+            elif old_tk:
+                con.execute("DELETE FROM suppliers WHERE tax_key=?", (old_tk,))
+            if apply and mine:
+                q = ",".join("?" * len(mine))
+                con.execute(f"UPDATE documents SET party_name=?, party_tax=?, updated_at=? WHERE id IN ({q})",
+                            [name, nt["display"] if nt else (tax or ""), now()] + mine)
+            log(con, None, "party_changed", {"key": key, "name": name, "tax": tax, "invoices": len(mine) if apply else 0, "user": current_user()})
+            con.commit()
+            return {"changed": len(mine) if apply else 0, "key": _party_key(tax, name)}
+        finally:
+            con.close()

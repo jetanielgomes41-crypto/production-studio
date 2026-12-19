@@ -21,6 +21,7 @@ main{padding:16px 22px;max-width:none;margin:0}
 .split{display:grid;grid-template-columns:minmax(0,1fr) minmax(360px,430px);gap:20px;align-items:start}.split .side{position:sticky;top:12px}.split .side .row{grid-template-columns:1fr}
 @media(max-width:1150px){.split{grid-template-columns:1fr}.cols{columns:1}}
 .tab{display:none}.tab.on{display:block}
+#tab-arc.on{display:block;margin:-16px -20px -30px}#arc_frame{display:block;width:100%;border:0;background:#000}
 .grid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(340px,1fr);gap:22px;align-items:start}
 .fgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:2px 16px;align-items:start}.fgrid>*{min-width:0}.fgrid>.wide,.fgrid>.head{grid-column:1/-1}
 .card{background:var(--panel);border:1px solid var(--shadow);padding:16px 18px;margin-bottom:16px}
@@ -241,6 +242,7 @@ td{padding:9px 12px;border-bottom:1px solid #161616}
     <button data-tab="inbox"><span data-t>Invoice Archive</span><b id="ib_badge" style="color:var(--red);margin-left:4px"></b></button>
     <button data-tab="taxes" data-t>Taxes</button>
     <button data-tab="settings" data-t>Settings</button>
+    <button data-tab="arc">Projects and Archive</button>
   </nav>
 </header>
 <div class="sbar" id="sbar"></div>
@@ -248,6 +250,7 @@ td{padding:9px 12px;border-bottom:1px solid #161616}
 <main>
 <datalist id="cur_list"></datalist><datalist id="client_names"></datalist>
 
+<section id="tab-arc" class="tab"><iframe id="arc_frame" title="Projects and Archive"></iframe><div id="arc_err" class="card" style="display:none"></div></section>
 <section id="tab-projects" class="tab on">
  <div id="pj_list_view">
   <div class="card" id="pj_due" style="display:none;border-color:var(--red)"><h2 data-t>Tax deadlines</h2><div id="pj_due_rows"></div></div>
@@ -759,6 +762,7 @@ document.querySelectorAll("nav button").forEach(b => b.onclick = async () => {
   if (b.dataset.tab === "inbox") { await loadMeta(); await loadProjects(); iaView(b.dataset.view || "inbox"); }
   if (b.dataset.tab === "new") { await loadProjects(); loadHistory(); }
   if (b.dataset.tab === "doc") openDoc(b.dataset.type);
+  if (b.dataset.tab === "arc") arcShow(b.dataset.view || "board");
 });
 
 // ---------- invoice ----------
@@ -1132,7 +1136,7 @@ $("su_save").onclick = async () => {
   if (r.ui_lang !== old) await loadLang(r.ui_lang);
   $("su_msg").className = "msg"; $("su_msg").textContent = tr("Saved.");
   await loadSettings(); gate(); await resetForm();
-  if (firstTime) document.querySelector('nav button[data-tab="projects"]').click();
+  if (firstTime) goTo({tab: "arc", view: "board"});
 };
 
 let sform = null;
@@ -2519,25 +2523,55 @@ $("ar_date").value = iso(new Date());
 
 // ---------- V2.10.0: grouped navigation (top groups, a second row of sub tabs)
 const GROUPS = [
-  {id: "projects", label: "Projects", subs: [], go: {tab: "projects"}},
-  {id: "docs", label: "Documents", subs: [["Proposal", {tab: "doc", type: "PROP"}], ["Call sheet", {tab: "doc", type: "CLSHT"}], ["Shotlist", {tab: "doc", type: "SHTLST"}], ["Report", {tab: "doc", type: "PRPT"}], ["Release", {tab: "doc", type: "RLS"}], ["Agreement", {tab: "doc", type: "LSA"}], ["Audio", {tab: "doc", type: "AUD"}]]},
-  {id: "money", label: "Archive", badge: true, subs: [["Inbox", {tab: "inbox", view: "inbox"}, true], ["Invoices", {tab: "inbox", view: "arch", preset: "invoices"}], ["Documents", {tab: "inbox", view: "arch", preset: "documents"}], ["Contracts", {tab: "inbox", view: "arch", preset: "contracts"}], ["New invoice", {tab: "new"}], ["Clients and suppliers", {tab: "settings", view: "clients"}], ["Categories and check", {tab: "inbox", view: "cats"}], ["Import from Invoice Archive", {tab: "inbox", view: "imp"}]]},
+  {id: "projects", label: "Projects", subs: [], go: {tab: "arc", view: "board"}},
+  {id: "docs", label: "Documents", subs: [["Proposal", {tab: "doc", type: "PROP"}], ["Call sheet", {tab: "doc", type: "CLSHT"}], ["Shotlist", {tab: "doc", type: "SHTLST"}], ["Report", {tab: "doc", type: "PRPT"}], ["Release", {tab: "doc", type: "RLS"}], ["Agreement", {tab: "doc", type: "LSA"}], ["Audio", {tab: "doc", type: "AUD"}], ["Billing", {tab: "new"}]]},
+  {id: "money", label: "Archive", badge: true, subs: [], go: {tab: "arc", view: "queue"}},
   {id: "taxes", label: "Taxes", subs: [], go: {tab: "taxes"}},
-  {id: "settings", label: "Settings", subs: [["Settings", {tab: "settings", view: "main"}], ["Price list", {tab: "settings", view: "price"}], ["Storage", {tab: "settings", view: "storage"}], ["Help", {tab: "settings", view: "help"}]]}
+  {id: "settings", label: "Settings", subs: [["Settings", {tab: "settings", view: "main"}], ["Archive", {tab: "arc", view: "settings"}], ["Clients", {tab: "settings", view: "clients"}], ["Price list", {tab: "settings", view: "price"}], ["Storage", {tab: "settings", view: "storage"}], ["Help", {tab: "settings", view: "help"}]]}
 ];
 function legacyFor(g) { return document.querySelector('#legacy_nav button[data-tab="' + g.tab + '"]' + (g.type ? '[data-type="' + g.type + '"]' : '')); }
 function goTo(g) { const b = legacyFor(g); if (!b) return; if (g.view) b.dataset.view = g.view; else delete b.dataset.view; b.click();
   if (g.preset) setTimeout(() => { const pv = g.preset === "contracts" ? "LSA" : g.preset; if ($("sr_type").value !== pv) { $("sr_type").value = pv; AR.check = ""; runSearch(); } syncNav(); }, 80); }
+// ---------- V3.0.0: Projects and Archive run in a frame (the Property Investor engine, made for production projects)
+const ARCX = {port: 0, view: "board", loaded: false, want: null};
+const arcFamily = v => v === "settings" ? "settings" : ["board", "proc", "closed"].includes(v) ? "projects" : "archive";
+function arcFit() { const f = $("arc_frame"); if (!f || !f.offsetParent) return; const z = parseFloat(getComputedStyle(document.body).zoom) || 1; f.style.height = Math.max(300, innerHeight / z - f.getBoundingClientRect().top / z) + "px"; }
+window.addEventListener("resize", arcFit);
+async function arcShow(view) {
+  ARCX.view = view; syncNav();
+  if (!ARCX.port) { try { const r = await J("/api/arc"); ARCX.port = r.port; } catch (e) {} }
+  if (!ARCX.port) { $("arc_frame").style.display = "none"; $("arc_err").style.display = ""; $("arc_err").textContent = tr("The archive could not start. Restart the program; details are in studio.log."); return; }
+  const lang = (settings && settings.ui_lang) || "en", f = $("arc_frame");
+  if (!ARCX.loaded) { ARCX.loaded = true; f.src = "http://127.0.0.1:" + ARCX.port + "/?embed=1&view=" + encodeURIComponent(view) + "&lang=" + encodeURIComponent(lang); }
+  else f.contentWindow.postMessage({arc: "show", view, lang}, "*");
+  setTimeout(arcFit, 0);
+}
+window.addEventListener("message", async e => {
+  const m = e.data || {}; if (!m.ps) return;
+  if (m.ps === "state") {
+    if (m.view) { ARCX.view = m.view; if (document.querySelector('#legacy_nav button.on[data-tab="arc"]')) syncNav(); }
+    if (m.inbox !== undefined) { $("ib_badge").textContent = m.inbox ? "(" + m.inbox + ")" : ""; syncNav(); }
+  }
+  if (m.ps === "update" && m.file) { installUpdate(m.file); return; }
+  if (m.ps === "go") {          // the archive asks for a document or an invoice of one of its projects
+    goTo({tab: m.tab, type: m.type || undefined});
+    const pj = m.project || {};
+    if (pj.id) { await loadProjects(); const id = "a" + pj.id;
+      if (m.tab === "doc" && $("doc_project")) { $("doc_project").value = id; $("doc_project").dispatchEvent(new Event("change")); }
+      if (m.tab === "new" && $("inv_project")) { $("inv_project").value = id; if (!$("n_name").value.trim() && pj.client) { $("n_name").value = pj.client; $("n_name").dispatchEvent(new Event("input")); } } }
+  }
+});
 function curState() {
   const on = document.querySelector("#legacy_nav button.on"); if (!on) return {};
   const t = on.dataset.tab; let view = "";
+  if (t === "arc") return {tab: t, type: "", view: arcFamily(ARCX.view)};
   if (t === "inbox") view = ["inbox", "arch", "cats", "imp"].find(k => $("ia_" + k).style.display !== "none") || "inbox";
   if (t === "settings") view = ["main", "clients", "price", "storage", "help"].find(k => $("st_" + k).style.display !== "none") || "main";
   return {tab: t, type: on.dataset.type || "", view};
 }
-function inGroup(g, st) { return g.subs.length ? g.subs.some(x => subOn(x, st)) : g.go.tab === st.tab; }
+function inGroup(g, st) { return g.subs.length ? g.subs.some(x => subOn(x, st)) : g.go.tab === st.tab && (st.tab !== "arc" || arcFamily(g.go.view) === st.view); }
 const presetOf = v => v === "LSA" ? "contracts" : (v === "documents" || v === "files" || (v && !["income", "expense", "invoices"].includes(v))) ? "documents" : "invoices";
-function subOn(x, st) { if (x[1].preset) return st.tab === "inbox" && st.view === "arch" && presetOf($("sr_type").value) === x[1].preset; return x[1].tab === st.tab && (!x[1].type || x[1].type === st.type) && (!x[1].view || x[1].view === st.view); }
+function subOn(x, st) { if (x[1].tab === "arc") return st.tab === "arc" && arcFamily(x[1].view) === st.view; if (x[1].preset) return st.tab === "inbox" && st.view === "arch" && presetOf($("sr_type").value) === x[1].preset; return x[1].tab === st.tab && (!x[1].type || x[1].type === st.type) && (!x[1].view || x[1].view === st.view); }
 function syncNav() {
   const st = curState(), setup = getComputedStyle(document.querySelector('#legacy_nav button[data-tab="setup"]')).display !== "none", badge = $("ib_badge").textContent;
   const gn = $("gnav"); gn.innerHTML = "";
@@ -2559,7 +2593,7 @@ function syncNav() {
 }
 document.querySelectorAll("#legacy_nav button").forEach(b => b.addEventListener("click", () => setTimeout(syncNav, 0)));
 (function () { const a = iaView, b = stView, c = ibBadge; iaView = function (v) { a(v); syncNav(); }; stView = function (v) { b(v); syncNav(); }; ibBadge = function () { c(); syncNav(); }; })();
-$("gsearch").onkeydown = async e => { if (e.key !== "Enter") return; const q = $("gsearch").value.trim(); goTo({tab: "inbox", view: "arch"}); await new Promise(r => setTimeout(r, 400)); $("sr_q").value = q; AR.check = ""; runSearch(); };
+$("gsearch").onkeydown = async e => { if (e.key !== "Enter") return; const q = $("gsearch").value.trim(); goTo({tab: "arc", view: "archive"}); await new Promise(r => setTimeout(r, 600)); if ($("arc_frame").contentWindow) $("arc_frame").contentWindow.postMessage({arc: "search", q}, "*"); };
 syncNav(); $("sr_type").addEventListener("change", syncNav);
 
 // --- V2.8.0: Excel, accountant zip and list, everything of one client or supplier
@@ -2746,8 +2780,8 @@ window.addEventListener("drop", e => {
   document.documentElement.style.setProperty("--red", "#" + String(settings.color_accent || "C8102E").replace("#", ""));
   const ver = await J("/api/version"); $("hdr_ver").textContent = "V" + ver.version; document.title = "Production Studio V" + ver.version; $("ver_line").textContent = "Version " + ver.version + (ver.update ? "  |  " + ver.update : "") + (ver.files.length ? "  |  " + ver.files.join(", ") : "");
   await loadLang(settings.ui_lang); await loadSettings(); showFonts(); await resetForm(); await loadProjects(); await loadMeta(); gate();
-  if (settings.setup_done) { showProjectList(); loadDue(); }
   applyTabOrder(); setupTabDrag(); fitScreen();
+  if (settings.setup_done) goTo({tab: "arc", view: "board"});           // V3.0.0: the program opens on Projects
 })();
 // Scale the whole interface to the window width so it reads well on small laptops and large screens.
 function fitScreen() { const w = window.innerWidth || 1500; const z = Math.max(0.85, Math.min(1.5, w / 1500)).toFixed(2); document.body.style.zoom = String(z); document.documentElement.style.setProperty("--z", z); }
