@@ -2,6 +2,15 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V3.11.1
+Main: Documents inside a project can be edited, reclassified, moved and removed, with full right-click menus. One list of everything that waits on someone else, and one backup instead of two.
+- Right-click on any document of a project, or on the unclassified list: Open, Show in folder, Edit details, Change classification, Move to another project, Take out of this project (costs and income, they stay in the archive), Remove as duplicate, Remove from archive, and the task link. Edit details changes type, date, party, number, validity, amounts and project. Removal moves the file to the removed folder and Undo brings it back.
+- The unclassified list has Edit and a menu button on every row, plus Remove selected and Move selected to another project for many documents at once.
+- Money opens with Waiting on others: proposals without an answer, signed copies not back, deliverables waiting for approval (with who they were sent to and how many days ago) and late invoices. Each line opens its project.
+- The automatic backup and the archive's backup are one: the archive screens show the same last backup time, tell you whether the automatic backup is on, and have a button to its settings.
+- Dates in the archive backup line follow your date format.
+- Check job on GitHub installs ffmpeg for the media tests.
+
 ## V3.11.0
 Main: Leads with follow-up reminders, proposal acceptance, project templates, crew and gear, time and mileage, money (overdue invoices, reminders, retainers, bank statement, cash view), profit reports, automatic backup, update finder and a notification bell. Also fixes found in the audit.
 - Leads (Projects > Leads): companies you write to, a contact log (email, call, meeting, reply), the next follow-up date, a follow-up email in four languages. A lead turns Won when its proposal is accepted. Alerts for follow-ups that are due.

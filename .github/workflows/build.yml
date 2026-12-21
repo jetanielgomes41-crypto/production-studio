@@ -61,6 +61,7 @@ jobs:
           python tools/fx_test.py
           python tools/audit_fixes_test.py
           python tools/features_test.py
+          python tools/doc_manage_test.py
           python tools/ps_extras_test.py
           python tools/studio_ui_test.py
       - name: Self-test of the program from source

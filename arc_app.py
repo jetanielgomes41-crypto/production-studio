@@ -2978,6 +2978,32 @@ def doc_remove(doc_id):
     return jsonify(ok=True)
 
 
+@app.route("/api/docs/bulk-remove", methods=["POST"])
+def docs_bulk_remove():
+    """Several documents at once (duplicates, files that do not belong). Nothing is deleted: the files move to _Removed and can be restored."""
+    b = request.get_json() or {}
+    done, failed = [], 0
+    for x in b.get("ids") or []:
+        try:
+            core.remove_document(int(x), b.get("reason", ""))
+            done.append(int(x))
+        except (ValueError, PermissionError, TypeError):
+            failed += 1
+    return jsonify(ok=True, n=len(done), ids=done, failed=failed)
+
+
+@app.route("/api/docs/bulk-restore", methods=["POST"])
+def docs_bulk_restore():
+    n = 0
+    for x in (request.get_json() or {}).get("ids") or []:
+        try:
+            core.restore_document(int(x))
+            n += 1
+        except (ValueError, PermissionError, TypeError):
+            continue
+    return jsonify(ok=True, n=n)
+
+
 @app.route("/api/docs/<int:doc_id>/history")
 def doc_history(doc_id):
     con = core.db()
@@ -4233,6 +4259,11 @@ def trips_csv_api():
                     str(t["rate"]).replace(".", ","), ("%.2f" % r["value"]).replace(".", ","), r["note"]])
     w.writerow(["total", "", "", "", "", "", str(t["km"]).replace(".", ","), "", ("%.2f" % t["value"]).replace(".", ","), ""])
     return Response("\ufeff" + buf.getvalue(), mimetype="text/csv", headers={"Content-Disposition": "attachment; filename=mileage_%s.csv" % (request.args.get("year") or "all")})
+
+
+@app.route("/api/waiting")
+def waiting_api():
+    return jsonify(core.waiting())
 
 
 @app.route("/api/crew")

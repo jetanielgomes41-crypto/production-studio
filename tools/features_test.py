@@ -164,6 +164,10 @@ def main():
         A("/api/receivables/%d/sent" % rc["FT 2026/1"]["id"], {})
         dr2 = A("/api/receivables/%d/draft?lang=en" % rc["FT 2026/1"]["id"])[1]
         check("after a reminder the next one is firmer and quotes the last date", dr2["level"] == 2 and "Second reminder" in dr2["subject"] and today.strftime("%d/%m/%Y") in dr2["body"], dr2)
+        W = A("/api/waiting")[1]
+        check("the waiting list has the delivered deliverable not yet approved, with the recipient", any(x["name"] == dv["name"] and x["sent_to"] == "anne@bellevue.ch" for x in W["deliverables"]), W["deliverables"])
+        check("the waiting list has the late invoice", any(x["number"] == "FT 2026/1" for x in W["invoices"]), W["invoices"])
+        check("the waiting list counts everything it lists", W["count"] == len(W["proposals"]) + len(W["signatures"]) + len(W["deliverables"]) + len(W["invoices"]), W["count"])
         # recurring
         st = (today.replace(day=1) - timedelta(days=65)).replace(day=1).isoformat()
         c, r = A("/api/recurring/save", {"client": "Cafe Rosa", "label": "Monthly content", "amount": "450", "currency": "EUR", "every": "monthly", "day": 1, "start": st, "lang": "fr"})

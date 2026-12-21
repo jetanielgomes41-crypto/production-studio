@@ -75,6 +75,10 @@ def main():
         z = zipfile.ZipFile(st["list"][0]["path"])
         check("the backup zip holds the archive database", any(n.endswith("archive.db") for n in z.namelist()), z.namelist()[:10])
         check("the last backup time is stored", bool(st["cfg"]["last"]), st["cfg"])
+        a0 = lambda p: json.loads(urllib.request.urlopen(ab + p, timeout=60).read())
+        s0 = a0("/api/state")
+        s0 = s0.get("settings", s0)
+        check("the archive screens show the same last backup and the automatic setting", s0.get("last_backup") == st["cfg"]["last"] and s0.get("auto_backup") == "weekly", {k: s0.get(k) for k in ("last_backup", "auto_backup")})
         # update finder
         newer = os.path.join(home, "Downloads", "ProductionStudio-V9.9.9-UPDATE.zip"); open(newer, "wb").write(b"PK")
         open(os.path.join(home, "Downloads", "ProductionStudio-V0.0.1-UPDATE.zip"), "wb").write(b"PK")

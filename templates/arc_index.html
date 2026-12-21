@@ -2566,8 +2566,75 @@ function planCard(p) {
 }
 /* One menu for every row of the project: items are [label, function] pairs; "-" is a divider. */
 function docCtx(ev, did) {
-  const d = [...propData.docs, ...(propData.invoices || [])].find(x => x.id === did); if (!d) return; const open = isOpen(propData.property);
-  ctxMenu(ev, [[t("cost_open_doc"), () => previewDoc(did)]].concat(open ? [[t("tk_add_about"), () => taskForm(0, {kind: "doc", id: did, title: t("tk_check_pre") + " " + propTypeName(d.doc_type)})]] : []));
+  const d = [...propData.docs, ...(propData.invoices || [])].find(x => x.id === did); if (!d) return;
+  docMenu(ev, d, async () => { await loadState(); await loadProc(); });
+}
+/* Every document of a project, filed or not: one menu, the same on the project page and on the unclassified list. */
+const dmIsInv = d => (d.family || "") === "invoice" || !!d.kind && d.family !== "property" && d.family !== "partydoc";
+function docMenu(ev, d, after) {
+  const open = !propData || isOpen(propData.property), inv = dmIsInv(d), did = d.id;
+  const items = [[t("cost_open_doc"), () => previewDoc(did, [d])], [t("show_folder"), () => api("/api/open", {doc: did, reveal: true}).catch(fail)]];
+  items.push([t("dm_edit"), () => dmEdit(d, after)]);
+  if (!inv) items.push([t("dm_classify"), () => dmClassify(d, after)]);
+  items.push([t("dm_move"), () => dmMove(d, after)]);
+  if (inv) items.push([t("dm_unlink"), async () => { try { await api(`/api/properties/${d.property_id || curProp}/unlink`, {doc_id: did}); toast(t("dm_unlinked")); await after(); } catch (e) { fail(e); } }]);
+  if (open && propData) items.push([t("tk_add_about"), () => taskForm(0, {kind: "doc", id: did, title: t("tk_check_pre") + " " + propTypeName(d.doc_type || "")})]);
+  items.push("-", [t("dm_dup"), () => dmRemove([d], "duplicate", after)], [t("dm_remove"), () => dmRemove([d], "", after)]);
+  ctxMenu(ev, items);
+}
+async function dmRemove(list, reason, after) {
+  const ids = list.map(x => x.id);
+  if (!await confirmBox(ids.length > 1 ? t("dm_bulk_q").replace("{n}", ids.length) : t(reason ? "dm_dup_q" : "remove_q"), t("remove"))) return;
+  try {
+    const r = await api("/api/docs/bulk-remove", {ids, reason});
+    pushUndo(t("remove") + " " + r.n, async () => { await api("/api/docs/bulk-restore", {ids: r.ids}); await after(); });
+    toast(t("dm_removed_n").replace("{n}", r.n)); await after();
+  } catch (e) { fail(e); }
+}
+function dmClassify(d, after) {
+  const types = (S.prop_types || []).map(x => x[0]);
+  modal(`<h2>${t("dm_classify")}</h2><p class="muted small">${esc([d.number || d.original_name || d.note || "#" + d.id, d.party_name, fmtD(d.doc_date)].filter(Boolean).join(" | "))}</p>
+    <select id="dcT">${types.map(k => `<option value="${k}" ${k === d.doc_type ? "selected" : ""}>${esc(propTypeName(k))}</option>`).join("")}</select>
+    <div class="actions"><button class="btn" id="dcOk">${t("save")}</button><button class="btn ghost" id="dcNo">${t("cancel")}</button><span class="status bad" id="dcErr"></span></div>`);
+  $("dcNo").onclick = async () => { closeModal(); await after(); };
+  $("dcOk").onclick = async () => { try { await api("/api/docs/" + d.id, {doc_type: $("dcT").value}); closeModal(); toast(t("saved")); await after(); } catch (e) { $("dcErr").textContent = t(e.message); } };
+}
+function dmMove(d, after) {
+  const cur = d.property_id || curProp;
+  const others = (S.properties || []).filter(p => p.id !== cur);
+  if (!others.length) { toast(t("dm_no_other"), true); return; }
+  modal(`<h2>${t("dm_move")}</h2><p class="muted small">${t("dm_move_help")}</p><select id="dmP">${propOptions(others[0].id, false).replace(new RegExp(`<option value="${cur}"[^>]*>.*?</option>`), "")}</select>
+    <div class="actions"><button class="btn" id="dmOk">${t("dm_move")}</button><button class="btn ghost" id="dmNo">${t("cancel")}</button><span class="status bad" id="dmErr"></span></div>`);
+  $("dmNo").onclick = async () => { closeModal(); await after(); };
+  $("dmOk").onclick = async () => { try { await api("/api/docs/" + d.id, {property_id: +$("dmP").value}); closeModal(); toast(t("dm_moved")); await after(); } catch (e) { $("dmErr").textContent = t(e.message); } };
+}
+/* Edit every detail of a filed document, including its classification and project. A cost or an income is edited with its amounts. */
+function dmEdit(d, after) {
+  const inv = dmIsInv(d), types = (S.prop_types || []).map(x => x[0]); partyLists();
+  const projSel = d.family === "partydoc" ? "" : `<label>${t("process")}</label><select id="deP">${inv ? `<option value="">${t("inv_no_proc")}</option>` : ""}${propOptions(d.property_id || curProp, false)}</select>`;
+  modal(`<h2>${t("dm_edit")}</h2>
+    <div class="grid2">
+      ${inv ? `<div><label>${t("inv_kind")}</label><select id="deK"><option value="expense" ${d.kind !== "income" ? "selected" : ""}>${t("expense")}</option><option value="income" ${d.kind === "income" ? "selected" : ""}>${t("income")}</option></select></div>`
+            : `<div><label>${t("queue_what")}</label><select id="deT">${types.map(k => `<option value="${k}" ${k === d.doc_type ? "selected" : ""}>${esc(propTypeName(k))}</option>`).join("")}</select></div>`}
+      <div><label>${t("issue_date")}</label><input type="text" id="deD" value="${esc(fmtD(d.doc_date))}" placeholder="${datePh()}"></div>
+      <div><label>${t(inv ? "inv_party" : "to_party_who")}</label><input type="text" id="deN" list="partyNames" value="${esc(d.party_name || "")}"></div>
+      <div><label>${t("inv_number")}</label><input type="text" id="deU" value="${esc(d.number || "")}"></div>
+      ${inv ? `<div><label>${t("inv_total")}</label><input type="text" id="deA" value="${esc(d.total || "")}"></div><div><label>${t("inv_vat")}</label><input type="text" id="deV" value="${esc(d.vat || "")}"></div>`
+            : `<div><label>${t("valid_until")}</label><input type="text" id="deE" value="${esc(d.expires ? fmtD(d.expires) : "")}" placeholder="${datePh()}"></div><div></div>`}
+    </div>${projSel}
+    <label>${t("note")}</label><input type="text" id="deO" value="${esc(d.note || "")}">
+    <div class="actions"><button class="btn" id="deOk">${t("save")}</button><button class="btn ghost" id="deNo">${t("cancel")}</button><span class="status bad" id="deErr"></span></div>`);
+  $("deNo").onclick = async () => { closeModal(); await after(); };
+  $("deOk").onclick = async () => {
+    const dd = parseD($("deD").value.trim()); if (!dd) { $("deErr").textContent = t("err_date"); return; }
+    try {
+      if (inv) await api("/api/invoices/" + d.id, {kind: $("deK").value, doc_date: dd, party_name: $("deN").value.trim(), number: $("deU").value.trim(), total: $("deA").value.trim(), vat: $("deV").value.trim(),
+        property_id: +$("deP").value || null, note: $("deO").value.trim()});
+      else { const ee = $("deE").value.trim() ? parseD($("deE").value.trim()) : ""; if ($("deE").value.trim() && !ee) { $("deErr").textContent = t("err_date"); return; }
+        await api("/api/docs/" + d.id, {doc_type: $("deT").value, doc_date: dd, party_name: $("deN").value.trim(), number: $("deU").value.trim(), expires: ee, property_id: +$("deP").value, note: $("deO").value.trim()}); }
+      closeModal(); toast(t("saved")); await after();
+    } catch (e) { $("deErr").textContent = t(e.message); }
+  };
 }
 function ctxMenu(ev, items) {
   window._cf = items.filter(x => x !== "-").map(x => x[1]);
@@ -3532,6 +3599,20 @@ async function projFiles(pid, as, tab) {
   if (!tab && !as && !PF.data.unclassified.length) PF.tab = PF.data.files.length ? "folder" : "search";
   pfDraw();
 }
+/* Back to the list of the project's files after an edit, a move or a removal: the same tab, the lists fresh. */
+async function pfAfter() { const tab = PF.tab, pid = PF.pid, as = PF.as; await loadState(); if (propData && curProp === pid) { try { propData = await api("/api/properties/" + pid); } catch (e) {} } await projFiles(pid, as, tab); }
+function pfFind(did) { return (PF.data.unclassified || []).find(x => x.id === did) || (PF.data.files || []).map(f => f.doc).find(x => x && x.id === did); }
+function pfCtx(ev, did) { const d = pfFind(did); if (d) docMenu(ev, Object.assign({property_id: PF.pid}, d), pfAfter); }
+function pfEdit(did) { const d = pfFind(did); if (d) dmEdit(Object.assign({property_id: PF.pid}, d), pfAfter); }
+function dmMoveMany(list, after) {
+  const others = (S.properties || []).filter(p => p.id !== PF.pid && isOpen(p));
+  if (!others.length) { toast(t("dm_no_other"), true); return; }
+  modal(`<h2>${t("dm_bulk_move")}</h2><p class="muted small">${t("dm_move_help")}</p><select id="dmP">${others.map(p => `<option value="${p.id}">${esc(propLabel(p))}</option>`).join("")}</select>
+    <div class="actions"><button class="btn" id="dmOk">${t("dm_move")}</button><button class="btn ghost" id="dmNo">${t("cancel")}</button><span class="status bad" id="dmErr"></span></div>`);
+  $("dmNo").onclick = async () => { closeModal(); await after(); };
+  $("dmOk").onclick = async () => { let n = 0; for (const d of list) { try { await api(d.family === "invoice" ? "/api/invoices/" + d.id : "/api/docs/" + d.id, {property_id: +$("dmP").value}); n++; } catch (e) {} }
+    closeModal(); toast(t("dm_moved_n").replace("{n}", n)); await after(); };
+}
 function pfTypeSel(id, cur, cls) { return `<select class="small ${cls || ""}" id="${id}" style="width:auto">${PF.data.types.map(x => `<option value="${x.key}" ${x.key === cur ? "selected" : ""}>${esc(propTypeName(x.key))}</option>`).join("")}</select>`; }
 function pfAsSel(id, def) {
   const opts = [["doc", t("pf_as_doc")], ["cost", t("pf_as_cost")], ["income", t("pf_as_income")]].filter(o => !PF.as || o[0] === PF.as);
@@ -3542,11 +3623,11 @@ function pfDraw() {
   let body = "";
   if (PF.tab === "new") {
     body = un.length ? `<p class="muted small">${t("pf_new_help")}</p><div class="tablewrap"><table class="list"><thead><tr><th style="width:26px"><input type="checkbox" id="pfAll"></th><th>${t("pf_file")}</th><th>${t("pf_type")}</th><th></th></tr></thead><tbody>
-      ${un.map(d => `<tr><td><input type="checkbox" class="pfck" data-id="${d.id}" ${PF.sel.has(d.id) ? "checked" : ""}></td>
+      ${un.map(d => `<tr oncontextmenu="pfCtx(event, ${d.id});return false"><td><input type="checkbox" class="pfck" data-id="${d.id}" ${PF.sel.has(d.id) ? "checked" : ""}></td>
         <td class="wrap"><a href="#" onclick="previewDoc(${d.id});return false"><b>${esc(d.number || d.original_name || d.note || "#" + d.id)}</b></a><div class="muted small">${[fmtD(d.doc_date), d.party_name, d.total ? fmtMoney(num(d.total)) + " " + d.currency : ""].filter(Boolean).map(esc).join(" | ")}</div></td>
         <td>${d.incomplete ? `<span class="chip">${t("pf_incomplete")}</span>` : pfTypeSel("pft" + d.id, d.doc_type === "prop_other" ? "" : d.doc_type, "pftype")}</td>
-        <td style="text-align:right"><button class="btn ghost small" onclick="previewDoc(${d.id})">${t("pf_open")}</button></td></tr>`).join("")}</tbody></table></div>
-      <div class="actions" style="margin-top:10px"><button class="btn" id="pfApply">${t("pf_apply")}</button><span class="muted small">${t("pf_apply_help")}</span></div>` : `<p class="muted">${t("pf_new_none")}</p>`;
+        <td style="text-align:right;white-space:nowrap"><button class="btn ghost small" onclick="previewDoc(${d.id})">${t("pf_open")}</button> <button class="btn ghost small" onclick="pfEdit(${d.id})">${t("edit")}</button> <button class="btn ghost small" onclick="pfCtx(event, ${d.id})">&#8943;</button></td></tr>`).join("")}</tbody></table></div>
+      <div class="actions" style="margin-top:10px"><button class="btn" id="pfApply">${t("pf_apply")}</button><button class="btn ghost" id="pfRemSel">${t("dm_bulk_remove")}</button><button class="btn ghost" id="pfMoveSel">${t("dm_bulk_move")}</button><span class="muted small">${t("pf_apply_help")}</span></div>` : `<p class="muted">${t("pf_new_none")}</p>`;
   } else if (PF.tab === "folder") {
     const fl = D.files.filter(f => !PF.only || !f.linked);
     body = `<p class="muted small">${D.roots.length ? t("pf_folder_help") + " " + D.roots.map(r => "<code>" + esc(r) + "</code>").join(" ") : t("pf_folder_none")}</p>
@@ -3574,6 +3655,8 @@ function pfDraw() {
   if ($("pfAll")) $("pfAll").onchange = e => document.querySelectorAll(".pfck").forEach(c => { c.checked = e.target.checked; e.target.checked ? PF.sel.add(+c.dataset.id) : PF.sel.delete(+c.dataset.id); });
   document.querySelectorAll(".pfck").forEach(c => c.onchange = () => { c.checked ? PF.sel.add(+c.dataset.id) : PF.sel.delete(+c.dataset.id); });
   if ($("pfApply")) $("pfApply").onclick = pfApply;
+  if ($("pfRemSel")) $("pfRemSel").onclick = () => { const l = PF.data.unclassified.filter(d => PF.sel.has(d.id)); if (!l.length) { toast(t("pf_pick_some"), true); return; } dmRemove(l, "", pfAfter); };
+  if ($("pfMoveSel")) $("pfMoveSel").onclick = () => { const l = PF.data.unclassified.filter(d => PF.sel.has(d.id)); if (!l.length) { toast(t("pf_pick_some"), true); return; } dmMoveMany(l, pfAfter); };
   if ($("pfOnly")) $("pfOnly").onchange = e => { PF.only = e.target.checked; pfDraw(); };
   if ($("pfPick")) $("pfPick").onclick = async () => { const r = await api("/api/pick-folder", {start: (PF.data.roots[0] || "")}); if (!r.path) return; await api(`/api/properties/${PF.pid}/folder`, {path: r.path}); PF.data = await api(`/api/properties/${PF.pid}/files`); pfDraw(); };
   document.querySelectorAll("[id^=pfa]").forEach(sel => sel.onchange = () => { const i = sel.id.slice(3), x = $("pfx" + i); if (x) x.style.display = sel.value === "doc" ? "none" : "inline"; });
@@ -5604,7 +5687,8 @@ function renderSettings() {
     </div>
     <div class="card" data-g="${EMBED ? "files" : "program"}"><h2>${t("set_backup_t")}</h2>
       <p class="muted">${t("backup_last")}: ${s.last_backup ? esc(fmtD(s.last_backup.slice(0, 10)) + " " + s.last_backup.slice(11, 16)) : t("backup_never")}</p>
-      <div class="actions"><button class="btn" onclick="backup()">${t("backup_now")}</button></div>
+      <div class="actions"><button class="btn" onclick="backup()">${t("backup_now")}</button>${EMBED ? `<button class="btn ghost" onclick="window.parent.postMessage({ps: 'go', tab: 'settings', view: 'storage'}, '*')">${t("sx_auto_bk_open")}</button>` : ""}</div>
+      ${s.auto_backup && s.auto_backup !== "off" ? `<p class="muted small">${t("sx_auto_bk_on").replace("{x}", t("sx_auto_bk_" + s.auto_backup))}</p>` : `<p class="muted small">${t("sx_auto_bk_off")}</p>`}
       <label class="check"><input type="checkbox" id="s_bkrem" ${s.backup_reminder !== false ? "checked" : ""} onchange="api('/api/settings', {backup_reminder: this.checked}).then(x => { S = x; loadState(); })"> ${t("backup_reminder")}</label>
       <h3>${t("set_check")}</h3><p class="muted small">${t("set_check_help")}</p><button class="btn ghost" onclick="verify()">${t("verify")}</button>
     </div>
@@ -7283,8 +7367,17 @@ async function leadDraft(id) {
 
 /* ---- money: cash view, overdue invoices and reminders, retainers, bank statement */
 let MN = {data: null, stmt: null};
+function waitingCard(w) {
+  const row = (a, text, extra) => `<tr class="r" onclick="openProc(${a.property_id}, '${extra}')"><td><b>${esc(a.ref)}</b> <span class="muted small">${esc(a.client || a.address)}</span></td><td>${text}</td></tr>`;
+  const rows = w.proposals.map(a => row(a, t("sx_w_proposal") + (a.left == null ? "" : " | " + (a.left < 0 ? `<span class="neg">${t("sx_expired")}</span>` : t("in_days").replace("{n}", a.left))), "proposta")).concat(
+    w.signatures.map(a => row(a, t("sx_w_signature") + ": " + esc(a.number || propTypeName(a.doc_type)), "confirmado")),
+    w.deliverables.map(a => row(a, t("sx_w_approval") + ": " + esc(a.name) + " | " + t("sx_days_ago").replace("{n}", a.days) + (a.sent_to ? " | " + esc(a.sent_to) : ""), "entrega")),
+    w.invoices.map(a => `<tr><td><b>${esc(a.party)}</b></td><td>${t("sx_w_invoice")}: ${esc(a.number)} | <span class="neg">${t("late_days").replace("{n}", a.late)}</span></td></tr>`));
+  return `<div class="card"><div class="chead"><h2>${t("sx_waiting_on")} <span class="muted">${w.count}</span></h2></div>
+    ${rows.length ? `<table><tbody>${rows.join("")}</tbody></table>` : `<p class="muted">${t("sx_w_none")}</p>`}</div>`;
+}
 async function renderMoney() {
-  let r; try { r = await api("/api/money"); } catch (e) { fail(e); return; }
+  let r, w; try { [r, w] = await Promise.all([api("/api/money"), api("/api/waiting")]); } catch (e) { fail(e); return; }
   MN.data = r;
   const c = r.cash, max = Math.max(1, ...c.months.map(m => Math.max(m.in, m.out)));
   const W = 760, H = 200, pad = 34, bw = (W - pad * 2) / c.months.length, M = t("months");
@@ -7300,7 +7393,7 @@ async function renderMoney() {
       <td style="white-space:nowrap"><button class="btn small" onclick="recInvoice(${x.id}, '${esc(x.period)}')">${t("pj_make_invoice")}</button> <button class="btn ghost small" onclick="recDone(${x.id}, '${esc(x.period)}')">${t("sx_rec_done")}</button></td></tr>`).join("");
   const rec = r.recurring.map(x => `<tr class="r" onclick="recForm(${x.id})"><td><b>${esc(x.client)}</b><div class="muted small">${esc(x.label)}</div></td><td class="num">${esc(x.amount)} ${esc(x.currency)}</td><td>${t("sx_every_" + x.every)}</td>
       <td class="muted small">${esc(fmtD(x.start))}${x.end ? " - " + esc(fmtD(x.end)) : ""}</td><td class="muted small">${x.last_period ? t("sx_rec_last") + " " + esc(x.last_period) : ""}${x.active ? "" : " " + t("sx_rec_off")}</td></tr>`).join("");
-  $("moneyPage").innerHTML = `<div class="card"><div class="chead"><h2>${t("sx_cash")}</h2></div>
+  $("moneyPage").innerHTML = waitingCard(w) + `<div class="card"><div class="chead"><h2>${t("sx_cash")}</h2></div>
       <div class="money"><div><label>${t("sx_overdue")}</label><b class="${c.overdue_in > 0 ? "neg" : ""}">${fmtMoney(c.overdue_in)} €</b></div><div><label>${t("sx_to_receive")}</label><b>${fmtMoney(c.receivable)} €</b></div>
         <div><label>${t("sx_next_in")}</label><b>${fmtMoney(c.total_in)} €</b></div><div><label>${t("sx_next_out")}</label><b>${fmtMoney(c.total_out)} €</b></div></div>
       <svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:${W}px;margin-top:10px">${bars}</svg>

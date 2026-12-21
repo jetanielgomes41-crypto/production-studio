@@ -3327,7 +3327,7 @@ window.addEventListener("message", async e => {
   }
   if (m.ps === "update" && m.file) { installUpdate(m.file); return; }
   if (m.ps === "go") {          // the archive asks for a document or an invoice of one of its projects
-    goTo({tab: m.tab, type: m.type || undefined});
+    goTo({tab: m.tab, type: m.type || undefined, view: m.view || undefined});
     const pj = m.project || {};
     if (m.tab === "media") { medView("projects"); setTimeout(async () => { if (pj.id && $("mp_proj")) { $("mp_proj").value = "a" + pj.id; $("mp_proj").dispatchEvent(new Event("change")); } }, 900); return; }
     if (!pj.id && m.client && m.tab === "new") { setTimeout(() => { if ($("n_name")) { $("n_name").value = m.client.name || ""; $("n_name").dispatchEvent(new Event("input")); }

@@ -32,6 +32,9 @@ async def run():
                         txt = await pg.evaluate(f"document.querySelector('{sel}').innerText")
                         if len(txt) > 40: break
                     check(f"[{lang}] {v} view draws", len(txt) > 40 and "undefined" not in txt and "sx_" not in txt, txt[:200])
+                if lang == "en":
+                    await pg.evaluate("show('money')"); await pg.wait_for_timeout(1500)
+                    check("the Money page starts with what waits on others", "waiting on others" in (await pg.evaluate("document.querySelector('#moneyPage').innerText")).lower())
                 check(f"[{lang}] no script errors on the new views", not errs, errs[:2])
                 if lang != "en": await pg.close(); continue
                 # leads: add, log an email, draft, link

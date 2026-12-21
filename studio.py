@@ -30,7 +30,7 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "3.11.0"
+VERSION = "3.11.1"
 try:
     from build_info import BUILD
 except ImportError:
@@ -6549,12 +6549,30 @@ def backup_run():
             st["backup_last"] = datetime.now().isoformat(timespec="minutes")
             save("settings.json", st)
         BACKUP["last_error"] = ""
+        _arc_backup_mark(last=datetime.now().isoformat(timespec="minutes"))
         return {"ok": True, "name": name, "path": job["path"]}
     except Exception as e:
         BACKUP["last_error"] = str(e)[:200]
         return {"ok": False, "error": BACKUP["last_error"]}
     finally:
         BACKUP["running"] = False
+
+
+def _arc_backup_mark(last=None, every=None):
+    """The archive screens show the same backup: its last time and whether the automatic backup is on."""
+    if not ARC["port"]:
+        return
+    try:
+        import arc_core
+        ch = {}
+        if last:
+            ch["last_backup"] = last
+        if every is not None:
+            ch["auto_backup"] = every
+        if ch:
+            st = arc_core.get_settings(); st.update(ch); arc_core.save_settings(st)
+    except Exception as e:
+        print("backup mark:", repr(e), flush=True)
 
 
 def backup_due():
@@ -6609,6 +6627,7 @@ def backup_save():
         st = load("settings.json", {})
         st.update(backup_every=d["every"], backup_keep=keep, backup_folder=folder, backup_files=bool(d.get("files")))
         save("settings.json", st)
+    _arc_backup_mark(every=d["every"])
     return jsonify(ok=True)
 
 

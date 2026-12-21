@@ -8374,3 +8374,35 @@ def studio_alerts(con, today):
             if left <= 5:
                 out.append({"kind": "proposal", "property_id": p["id"], "ref": p["ref"], "address": p.get("address") or "", "left": left, "expires": p["valid_until"], "state": "expired" if left < 0 else "soon"})
     return out
+
+
+# ---- one list of everything that waits on someone else
+def waiting():
+    """Proposals without an answer, signed copies not back, deliverables waiting for approval, invoices late. One list to chase."""
+    s = get_settings()
+    con = db(s)
+    today = _today()
+    out = {"proposals": [], "signatures": [], "deliverables": [], "invoices": []}
+    try:
+        for p in list_properties(con, include_closed=False):
+            base = {"property_id": p["id"], "ref": p["ref"], "address": p.get("address") or "", "client": p.get("owner_name") or ""}
+            if (p.get("stage") or "") == "proposta" and not p.get("accepted_at"):
+                vu = p.get("valid_until") or ""
+                left = (date.fromisoformat(vu) - today).days if vu else None
+                out["proposals"].append(dict(base, valid_until=vu, left=left))
+            if p.get("accepted_at"):
+                for d in property_docs(con, p["id"]):
+                    if d.get("doc_type") in ("contrato", "release") and not d.get("signed_at"):
+                        out["signatures"].append(dict(base, doc_id=d["id"], doc_type=d["doc_type"], number=d.get("number") or "", date=d.get("doc_date") or ""))
+            for d in deliverables(con, p["id"]):
+                if d.get("delivered") and not d.get("approved"):
+                    try:
+                        days = (today - date.fromisoformat(d["delivered"])).days
+                    except ValueError:
+                        days = 0
+                    out["deliverables"].append(dict(base, name=d["name"], delivered=d["delivered"], days=days, sent_to=d.get("sent_to") or ""))
+        out["invoices"] = [x for x in receivables(con, s) if x.get("late", 0) > 0]
+    finally:
+        con.close()
+    out["count"] = sum(len(v) for v in out.values() if isinstance(v, list))
+    return out
