@@ -518,6 +518,10 @@ header.compact .brand>div{display:none}
 .tasks .task input.due{width:110px;padding:4px 6px;font-size:12.5px}
 .tasks .task input.due.late{border-color:#F03030;color:#F03030}
 .tasks .task input[type=checkbox]{width:auto}
+.chip.tk{cursor:pointer;font-size:11px;padding:1px 7px;margin-left:6px}.chip.tk.ok{color:#00B050;border-color:#00B050}
+.chip.tlink{cursor:pointer;font-size:11.5px;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.chip.tlink.gone{opacity:.5;cursor:default}
+tr.flash>td,.card.flash{animation:lkflash 2.2s ease-out}@keyframes lkflash{0%,60%{background:#3a0000}100%{background:transparent}}
+table.pltab input[type=checkbox],table.list input[type=checkbox]{width:auto}
 .thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:6px}
 .thumbs img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:3px;cursor:pointer;background:#111}
 .person{display:flex;align-items:flex-start;gap:8px;padding:6px 0;border-bottom:1px solid #161616}
@@ -2498,15 +2502,23 @@ $("bQ").oninput = () => { clearTimeout(qTimer); qTimer = setTimeout(renderBoard,
 
 /* ---------------------------------------------------------------- process screen */
 let curProp = null, propData = null, procTab = null;
-async function openProc(id, tab) {
-  curProp = id; procTab = tab || null;
+/* The tabs that used to sit beside the process steps now live inside the step they belong to. Old links still work. */
+const STAGE_TAB = {cal: "preproducao", days: "rodagem", deliv: "posproducao", photos: "rodagem", expenses: "pagamento", contracts: "confirmado", ids: ""};
+const STAGE_CARDS = {proposta: ["budget"], confirmado: ["plan", "contracts"], preproducao: ["cal"], rodagem: ["days", "photos", "costs"],
+  posproducao: ["deliv", "mgr"], entrega: ["deliv"], pagamento: ["plan", "summary", "costs"]};
+const LINK_STAGE = {plan: "confirmado", expense: "pagamento", day: "rodagem", deliv: "posproducao", event: "preproducao"};
+let procFocus = "";
+async function openProc(id, tab, focus) {
+  curProp = id; procTab = tab || null; procFocus = focus || "";
   show("proc");
 }
 async function loadProc() {
   if (!curProp) { show("board"); return; }
   try { propData = await api("/api/properties/" + curProp); } catch (e) { fail(e); show("board"); return; }
-  if (!procTab || !(stagesOf(propData.property).includes(procTab) || ["photos", "ids", "expenses", "contracts", "days", "deliv", "cal"].includes(procTab))) procTab = propData.property.stage;
+  if (procTab in STAGE_TAB) procTab = STAGE_TAB[procTab];
+  if (!procTab || !stagesOf(propData.property).includes(procTab)) procTab = propData.property.stage;
   renderProc();
+  if (procFocus) { const k = procFocus; procFocus = ""; setTimeout(() => flashKey(k), 60); }
 }
 function pickProp(id) { openProc(id); }
 function num(v) { const n = parseFloat(String(v || "").replace(/\s/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".")); return isNaN(n) ? 0 : n; }
@@ -2522,19 +2534,76 @@ function planCard(p) {
   const tot = plan.reduce((a, l) => a + (l.value || 0), 0), fee = propData.fee_value || 0;
   const pctSum = plan.reduce((a, l) => a + (l.amount ? 0 : num(l.pct)), 0);
   const dueTxt = l => l.due_kind === "date" ? fmtD(l.due || "") : t("due_" + l.due_kind) + (l.due_date ? " | " + fmtD(l.due_date) : "");
-  const chip = l => `<span class="chip pl-${l.state}">${esc(t("pl_" + l.state))}</span>`;
+  const chip = l => `<span class="chip pl-${l.state}">${esc(t("pl_" + l.state))}${l.paid_at ? " " + esc(fmtD(l.paid_at)) : ""}</span>`;
   const presets = open ? `<span class="hrow">${["full", "50_50", "30_40_30", "monthly"].map(k => `<button class="btn ghost small" onclick="planPreset(${p.id}, '${k}')">${esc(t("pl_preset_" + k))}</button>`).join("")}
       <button class="btn small" onclick="planEdit(${p.id})">${t(plan.length ? "pl_edit" : "pl_own")}</button></span>` : "";
-  const rows = plan.map((l, i) => `<tr><td><b>${esc(l.label || t("pl_line") + " " + (i + 1))}</b><div class="muted small">${l.amount ? "" : esc(String(l.pct).replace(".", ",")) + " %"}</div></td>
+  const rows = plan.map((l, i) => `<tr class="r" data-lk="plan:${l.id}" onclick="planLineForm(${l.id})" oncontextmenu="planCtx(event, ${l.id});return false">
+      <td style="width:26px">${open ? `<input type="checkbox" title="${esc(t(l.state === "paid" ? "pl_mark_unpaid" : "pl_mark_paid"))}" ${l.state === "paid" ? "checked" : ""} onclick="event.stopPropagation()" onchange="setPaid('plan', ${l.id}, this.checked)">` : ""}</td>
+      <td><b>${esc(l.label || t("pl_line") + " " + (i + 1))}</b>${taskMark("plan", l.id)}<div class="muted small">${l.amount ? "" : esc(String(l.pct).replace(".", ",")) + " %"}</div></td>
       <td class="muted small">${esc(dueTxt(l))}</td><td class="num">${fmtMoney(l.value)}${cs}</td><td>${chip(l)}</td>
-      <td style="text-align:right;white-space:nowrap">${l.invoice ? `<a href="#" onclick="previewDoc(${l.invoice.id});return false">${esc(l.invoice.number || t("pl_invoice"))}</a>`
-        : open ? `<button class="btn ghost small" onclick="planInvoice(${p.id}, ${i})">${t("pl_make_invoice")}</button>` : ""}</td></tr>`).join("");
+      <td style="text-align:right;white-space:nowrap">${l.invoice ? `<a href="#" onclick="event.stopPropagation();previewDoc(${l.invoice.id});return false">${esc(l.invoice.number || t("pl_invoice"))}</a>`
+        : open ? `<button class="btn ghost small" onclick="event.stopPropagation();planInvoice(${p.id}, ${i})">${t("pl_make_invoice")}</button>` : ""}</td></tr>`).join("");
   return `<div class="card"><div class="chead"><h2>${t("pl_title")}</h2>${presets}</div>
     ${plan.length ? `<table class="pltab"><tbody>${rows}</tbody></table>
       <p class="muted small">${t("pl_total")}: <b>${fmtMoney(tot)}${cs}</b>${fee ? " | " + t("pl_fee") + ": " + fmtMoney(fee) + cs : ""}
       ${!plan.some(l => l.amount) && Math.abs(pctSum - 100) > 0.05 ? ` <span class="neg">| ${t("pl_not_100").replace("{n}", String(Math.round(pctSum * 100) / 100).replace(".", ","))}</span>` : ""}
-      ${fee === 0 && plan.some(l => !l.amount) ? ` <span class="neg">| ${t("pl_no_fee")}</span>` : ""}</p>`
+      ${fee === 0 && plan.some(l => !l.amount) ? ` <span class="neg">| ${t("pl_no_fee")}</span>` : ""}</p>
+      <p class="muted small">${t("pl_help_click")}</p>`
       : `<p class="muted small">${t("pl_empty")}</p>`}</div>`;
+}
+/* One menu for every row of the project: items are [label, function] pairs; "-" is a divider. */
+function ctxMenu(ev, items) {
+  window._cf = items.filter(x => x !== "-").map(x => x[1]);
+  let i = -1;
+  ctxShow(ev, items.map(x => x === "-" ? "<hr>" : (i++, `<button onclick="window._cf[${i}]()">${esc(x[0])}</button>`)).join(""));
+}
+function planRaw() { return (propData.plan || []).map(l => ({id: l.id, label: l.label, pct: l.amount ? "" : l.pct, amount: l.amount || "", due_kind: l.due_kind, due: l.due || "", doc_id: l.doc_id || null})); }
+async function planSave(lines, quiet) { try { await api(`/api/properties/${curProp}/plan`, {lines}); await loadState(); await loadProc(); if (!quiet) toast(t("saved")); } catch (e) { fail(e); } }
+async function setPaid(kind, id, paid) { try { await api("/api/paid", {kind, id, paid}); await loadState(); await loadProc(); } catch (e) { fail(e); await loadProc(); } }
+function planCtx(ev, lid) {
+  const l = (propData.plan || []).find(x => x.id === lid); if (!l) return; const open = isOpen(propData.property), p = propData.property;
+  const i = (propData.plan || []).indexOf(l);
+  ctxMenu(ev, [[t("pl_edit_line"), () => planLineForm(lid)]].concat(open ? [
+    [t(l.state === "paid" ? "pl_mark_unpaid" : "pl_mark_paid"), () => setPaid("plan", lid, l.state !== "paid")],
+    l.invoice ? [t("pl_open_inv"), () => previewDoc(l.invoice.id)] : [t("pl_make_invoice"), () => planInvoice(p.id, i)],
+    [t("tk_add_about"), () => taskForm(0, {kind: "plan", id: lid, title: t("tk_pay_pre") + " " + (l.label || "")})],
+    [t("pl_dup_line"), () => { const r = planRaw(); const c = Object.assign({}, r[i], {id: 0, doc_id: null, label: (l.label || "") + " 2"}); r.splice(i + 1, 0, c); planSave(r); }],
+    "-", [t("pl_del_line"), async () => { if (await confirmBox(t("pl_del_line_q"), t("remove"))) planSave(planRaw().filter(x => x.id !== lid)); }]] : []));
+}
+function planLineForm(lid) {
+  const l = (propData.plan || []).find(x => x.id === lid); if (!l) return; const open = isOpen(propData.property);
+  const tks = (propData.tasks || []).filter(x => x.link_kind === "plan" && x.link_id === lid);
+  modal(`<h2>${esc(l.label || t("pl_line"))}</h2>
+    <div class="grid2"><div><label>${t("pl_label")}</label><input type="text" id="plfL" value="${esc(l.label || "")}"></div>
+      <div><label>${t("pl_when")}</label><select id="plfK">${(S.due_kinds || []).map(k => `<option value="${k}" ${k === l.due_kind ? "selected" : ""}>${esc(t("due_" + k))}</option>`).join("")}</select></div>
+      <div><label>%</label><input type="text" id="plfP" value="${esc(l.amount ? "" : String(l.pct || "").replace(".", ","))}"></div>
+      <div><label>${t("pl_amount")}</label><input type="text" id="plfA" value="${esc(l.amount ? fmtMoney(l.amount) : "")}" placeholder="${esc(fmtMoney(l.value))}"></div>
+      <div><label>${t("pl_date")}</label><input type="text" id="plfD" value="${esc(fmtD(l.due || ""))}" placeholder="${datePh()}"></div></div>
+    <label class="check" style="margin-top:8px"><input type="checkbox" id="plfPaid" ${l.state === "paid" ? "checked" : ""}> ${t("pl_paid_on")}${l.paid_at ? " (" + esc(fmtD(l.paid_at)) + ")" : ""}</label>
+    <h3>${t("tasks")}</h3>${tks.map(x => `<div class="small"><input type="checkbox" ${x.done_at ? "checked" : ""} onchange="taskDone(${x.id}, this.checked)"> ${esc(x.title)}</div>`).join("") || `<p class="muted small">${t("no_tasks")}</p>`}
+    <div class="actions">${open ? `<button class="btn" id="plfSave">${t("save")}</button>` : ""}
+      ${open ? `<button class="btn ghost" id="plfTask">+ ${t("tk_add_about")}</button>` : ""}<button class="btn ghost" onclick="closeModal()">${t("cancel")}</button></div>`);
+  if (!open) return;
+  $("plfTask").onclick = () => taskForm(0, {kind: "plan", id: lid, title: t("tk_pay_pre") + " " + (l.label || "")});
+  $("plfSave").onclick = async () => {
+    const due = $("plfD").value.trim(), d = due ? parseD(due) : ""; if (due && !d) { toast(t("err_date"), true); return; }
+    const kind = $("plfK").value; if (kind === "date" && !d) { toast(t("err_date"), true); return; }
+    const raw = planRaw().map(x => x.id === lid ? Object.assign(x, {label: $("plfL").value, pct: $("plfP").value.replace(",", "."), amount: $("plfA").value, due_kind: kind, due: kind === "date" ? d : ""}) : x);
+    const wasPaid = l.state === "paid", nowPaid = $("plfPaid").checked;
+    try { await api(`/api/properties/${curProp}/plan`, {lines: raw}); if (wasPaid !== nowPaid) await api("/api/paid", {kind: "plan", id: lid, paid: nowPaid}); closeModal(); await loadState(); await loadProc(); toast(t("saved")); } catch (e) { fail(e); }
+  };
+}
+/* A small mark on any row that has a task about it: ticked or not, a click opens the task. */
+function taskMark(kind, id) {
+  const ts = (propData.tasks || []).filter(x => x.link_kind === kind && x.link_id === id); if (!ts.length) return "";
+  const open = ts.filter(x => !x.done_at).length;
+  return ` <span class="chip tk ${open ? "" : "ok"}" title="${esc(ts.map(x => x.title).join("\n"))}" onclick="event.stopPropagation();taskForm(${ts[0].id})">${open ? "&#9744; " + open : "&#9745;"}</span>`;
+}
+function flashKey(k) { const el = document.querySelector(`[data-lk="${k}"]`); if (!el) return; el.scrollIntoView({block: "center", behavior: "smooth"}); el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 2200); }
+function goLink(kind, id) {
+  if (kind === "doc") { previewDoc(id); return; }
+  const st = LINK_STAGE[kind]; if (!st || !stagesOf(propData.property).includes(st)) return;
+  procTab = st; renderProc(); setTimeout(() => flashKey(kind + ":" + id), 60);
 }
 async function planPreset(pid, preset) {
   let months = 0, start = "";
@@ -2547,7 +2616,7 @@ async function planPreset(pid, preset) {
   try { await api(`/api/properties/${pid}/plan`, {preset, months, start}); await loadState(); await loadProc(); toast(t("saved")); } catch (e) { fail(e); }
 }
 function planEdit(pid) {
-  const lines = (propData.plan || []).map(l => ({label: l.label, pct: l.amount ? "" : l.pct, amount: l.amount || "", due_kind: l.due_kind, due: l.due || "", doc_id: l.doc_id || null}));
+  const lines = planRaw();
   if (!lines.length) lines.push({label: "", pct: "100", amount: "", due_kind: "delivery", due: ""});
   const row = (l, i) => `<tr data-i="${i}"><td><input type="text" class="pl_label" value="${esc(l.label)}" placeholder="${esc(t("pl_label_ph"))}"></td>
     <td><input type="text" class="pl_pct" value="${esc(String(l.pct || "").replace(".", ","))}" placeholder="%" style="width:70px"></td>
@@ -2572,7 +2641,7 @@ function planEdit(pid) {
       const d = due ? parseD(due) : ""; if (due && !d) bad = true;
       if (kind === "date" && !d) bad = true;
       out.push({label: tr.querySelector(".pl_label").value, pct: tr.querySelector(".pl_pct").value.replace(",", "."), amount: tr.querySelector(".pl_amt").value,
-                due_kind: kind, due: d || "", doc_id: (lines[i] || {}).doc_id || null});
+                due_kind: kind, due: d || "", doc_id: (lines[i] || {}).doc_id || null, id: (lines[i] || {}).id || 0});
     });
     if (bad) { toast(t("pl_err_date"), true); return; }
     try { await api(`/api/properties/${pid}/plan`, {lines: out}); closeModal(); await loadState(); await loadProc(); toast(t("saved")); } catch (e) { fail(e); }
@@ -2585,8 +2654,8 @@ function planInvoice(pid, i) {
 
 function daysCard(p) {
   const days = propData.days || [], open = isOpen(p), today = new Date().toISOString().slice(0, 10);
-  const rows = days.map((d, i) => `<tr class="r ${d.day && d.day < today ? "past" : ""}" onclick="dayForm(${p.id}, ${d.id})">
-      <td><b>${t("dy_day")} ${i + 1}</b><div class="muted small">${esc(d.day ? fmtD(d.day) : t("dy_no_date"))}${d.call_time ? " | " + esc(d.call_time) : ""}</div></td>
+  const rows = days.map((d, i) => `<tr class="r ${d.day && d.day < today ? "past" : ""}" data-lk="day:${d.id}" onclick="dayForm(${p.id}, ${d.id})" oncontextmenu="dayCtx(event, ${d.id});return false">
+      <td><b>${t("dy_day")} ${i + 1}</b>${taskMark("day", d.id)}<div class="muted small">${esc(d.day ? fmtD(d.day) : t("dy_no_date"))}${d.call_time ? " | " + esc(d.call_time) : ""}</div></td>
       <td class="wrap">${esc(d.location || "")}${d.note ? `<div class="muted small">${esc(d.note)}</div>` : ""}</td>
       <td class="wrap small">${(d.crew || []).map(c => esc(c.name) + (c.role ? ` <span class="muted">(${esc(c.role)})</span>` : "")).join(", ")}
         ${(d.clash || []).length ? `<div class="neg">${t("dy_clash")}: ${d.clash.map(c => esc(c.name) + " &rarr; " + esc(c.ref) + " " + esc(c.title)).join("; ")}</div>` : ""}</td></tr>`).join("");
@@ -2596,6 +2665,15 @@ function daysCard(p) {
     ${open && days.length ? `<div class="agquick"><button class="btn ghost small" onclick="psGo('doc', 'CLSHT', ${p.id})">${t("pj_make_callsheet")}</button>
       <button class="btn ghost small" onclick="psGo('doc', 'SHTLST', ${p.id})">${t("pj_make_shotlist")}</button></div>` : ""}
     <p class="muted small" style="margin-top:10px">${t("dy_help")}</p></div>`;
+}
+function dayCtx(ev, did) {
+  const d = (propData.days || []).find(x => x.id === did); if (!d) return; const p = propData.property, open = isOpen(p), i = (propData.days || []).indexOf(d);
+  ctxMenu(ev, [[t("dy_edit"), () => dayForm(p.id, did)]].concat(open ? [
+    [t("tk_add_about"), () => taskForm(0, {kind: "day", id: did, title: t("dy_day") + " " + (i + 1) + (d.location ? " | " + d.location : "")})],
+    [t("pj_make_callsheet"), () => psGo("doc", "CLSHT", p.id)],
+    [t("cal_open_cal"), () => { CAL.project = String(p.id); show("calendar"); }],
+    [t("cal_dup"), async () => { try { await api(`/api/properties/${p.id}/days`, {day: "", call_time: d.call_time, location: d.location, note: d.note, crew: d.crew}); await loadProc(); toast(t("cal_dup_ok")); } catch (e) { fail(e); } }],
+    "-", [t("remove"), async () => { if (!confirm(t("dy_del_q"))) return; try { await api(`/api/properties/${p.id}/days/${did}`, undefined, "DELETE"); await loadState(); await loadProc(); } catch (e) { fail(e); } }]] : []));
 }
 function dayForm(pid, did) {
   const d = (propData.days || []).find(x => x.id === did) || {day: "", location: propData.property.place || "", call_time: "", note: "", crew: []};
@@ -2632,7 +2710,7 @@ function dayForm(pid, did) {
 function delivCard(p) {
   const list = propData.deliverables || [], open = isOpen(p);
   const rows = list.map(d => { const over = d.rounds_used > d.rounds_incl;
-    return `<tr><td class="r" onclick="delivForm(${p.id}, ${d.id})"><b>${esc(d.name)}</b>${d.version ? ` <span class="muted small">${esc(d.version)}</span>` : ""}
+    return `<tr class="r" data-lk="deliv:${d.id}" oncontextmenu="delivCtx(event, ${d.id});return false"><td onclick="delivForm(${p.id}, ${d.id})"><b>${esc(d.name)}</b>${d.version ? ` <span class="muted small">${esc(d.version)}</span>` : ""}${taskMark("deliv", d.id)}
         ${d.note ? `<div class="muted small">${esc(d.note)}</div>` : ""}</td>
       <td class="${over ? "neg" : ""}" style="white-space:nowrap">${t("dv_rounds")}: <b>${d.rounds_used} / ${d.rounds_incl}</b>
         ${open && !d.approved ? `<button class="btn link" title="${esc(t("dv_round_add"))}" onclick="delivRound(${p.id}, ${d.id})">+1</button>` : ""}
@@ -2643,6 +2721,17 @@ function delivCard(p) {
       ${open ? `<button class="btn small" onclick="delivForm(${p.id}, 0)">+ ${t("dv_add")}</button>` : ""}</div>
     ${list.length ? `<table><tbody>${rows}</tbody></table>` : `<p class="muted small">${t("dv_empty")}</p>`}
     <p class="muted small" style="margin-top:10px">${t("dv_help")}</p></div>`;
+}
+function delivCtx(ev, did) {
+  const d = (propData.deliverables || []).find(x => x.id === did); if (!d) return; const p = propData.property, open = isOpen(p), today = new Date().toISOString().slice(0, 10);
+  const save = async ch => { try { await api(`/api/properties/${p.id}/deliverables`, Object.assign({}, d, ch)); await loadState(); await loadProc(); } catch (e) { fail(e); } };
+  ctxMenu(ev, [[t("dv_edit"), () => delivForm(p.id, did)]].concat(open ? [
+    d.delivered ? [t("dv_unmark_delivered"), () => save({delivered: "", approved: ""})] : [t("dv_mark_delivered"), () => save({delivered: today})],
+    d.approved ? [t("dv_unmark_approved"), () => save({approved: ""})] : [t("dv_mark_approved"), () => save({approved: today, delivered: d.delivered || today})],
+    [t("dv_round_add"), () => delivRound(p.id, did)],
+    [t("tk_add_about"), () => taskForm(0, {kind: "deliv", id: did, title: t("tk_deliver_pre") + " " + d.name})],
+    [t("mgr_open"), () => mgrOpen()],
+    "-", [t("remove"), async () => { if (!confirm(t("dv_del_q"))) return; try { await api(`/api/properties/${p.id}/deliverables/${did}`, undefined, "DELETE"); await loadState(); await loadProc(); } catch (e) { fail(e); } }]] : []));
 }
 async function delivRound(pid, did) {
   const d = (propData.deliverables || []).find(x => x.id === did); if (!d) return;
@@ -3004,12 +3093,7 @@ function renderProc() {
     return `<button class="step ${i < cur ? "past" : ""} ${i === cur ? "now" : ""} ${s === procTab ? "sel" : ""}" onclick="procTab='${s}';renderProc()">
       <span class="sn ${i < cur && done < c.length ? "warn" : ""}" title="${i < cur && done < c.length ? esc(t("stage_missing_docs")) : ""}">${i < cur && done >= c.length ? "&#10003;" : i + 1}</span><span class="sl">${esc(stageName(s))}</span>
       <span class="sm">${[c.length ? done + "/" + c.length : "", tOpen && i <= cur ? `${tOpen} ${t("tasks_short")}` : ""].filter(Boolean).join(" &middot; ")}</span></button>`;
-  }).join("") + `<span class="stepgap"></span>` +
-    [["cal", t("cal_title"), ""], ["days", t("dy_title"), (propData.days || []).length || ""], ["deliv", t("dv_title"), (propData.deliverables || []).length || ""],
-     ["photos", t("media_tab"), photos.length + videos.length],
-     ["expenses", t("tab_finance"), propData.finance && propData.finance.costs ? fmtMoney(propData.finance.costs) + " " + curSym(p) : ""],
-     ["contracts", t("tab_contracts"), contractDocs(docs).length || ""]].map(([k, l, n]) =>
-      `<button class="step extra ${procTab === k ? "sel" : ""}" onclick="procTab='${k}';renderProc()"><span class="sl">${esc(l)}</span><span class="sm">${n || ""}</span></button>`).join("");
+  }).join("");
   const docRow = d => `<tr class="r" onclick="previewDoc(${d.id})"><td>${esc(propTypeName(d.doc_type))}</td><td class="muted small">${esc(fmtD(d.doc_date))}${d.expires ? " &rarr; " + esc(fmtD(d.expires)) : ""}</td>
       <td class="muted small wrap">${esc(d.note || d.number || d.party_name || "")}${d.provider ? `${d.note || d.number || d.party_name ? " | " : ""}${esc(t("prov_" + d.provider))}` : ""}</td></tr>`;
   const addBtn = (type, label) => open ? `<button class="btn ghost small" onclick="addDocsAs(${p.id}, '${type}')">+ ${esc(label || t("add_this"))}</button>` : "";
@@ -3019,6 +3103,7 @@ function renderProc() {
       <div class="chead"><h2>${esc(stageName(procTab))}</h2>
         <span class="hrow">${S.settings.uses_mediator !== false ? `<label class="muted small">${t("handled_by")}</label><select class="small" id="handSel" ${open ? "" : "disabled"}>${(S.handlers || []).map(h =>
           `<option value="${h}" ${(propData.handlers || {})[procTab] === h ? "selected" : ""}>${esc(t("hand_" + h))}</option>`).join("")}</select>` : ""}
+        <button class="btn ghost small" onclick="CAL.project='${p.id}';show('calendar')">${esc(t("cal_open_cal"))}</button>
         ${open && procTab === p.stage ? `<span class="chip st-active">${t("stage_current")}</span>` : st.indexOf(procTab) < cur ? `<span class="chip">${t("stage_past")}</span>` : `<span class="chip">${t("stage_later")}</span>`}</span></div>
       <h3>${t("prop_checklist")}</h3>
       ${stageCl.length ? `<table class="cl"><tbody>${stageCl.map(c => {
@@ -3034,21 +3119,17 @@ function renderProc() {
       }).join("")}</tbody></table>` : `<p class="muted small">${t("stage_no_docs")}</p>`}
       ${stageDocs.length ? `<h3>${t("prop_other_docs")}</h3><table><tbody>${stageDocs.map(docRow).join("")}</tbody></table>` : ""}
       <h3>${t("tasks")}</h3>
-      <div class="tasks">${stageTasks.map(x => `<div class="task ${x.done_at ? "done" : ""}">
+      <div class="tasks">${stageTasks.map(x => `<div class="task ${x.done_at ? "done" : ""}" oncontextmenu="taskCtx(event, ${x.id});return false">
         <input type="checkbox" ${x.done_at ? "checked" : ""} ${open ? "" : "disabled"} onchange="taskDone(${x.id}, this.checked)">
-        <span class="tt">${esc(x.title)}${x.done_at && x.done_by && x.done_by !== "-" ? ` <span class="muted small">(${esc(x.done_by === "auto" ? t("auto_done") : x.done_by)})</span>` : ""}</span>
+        <span class="tt" style="cursor:pointer" onclick="taskForm(${x.id})">${esc(x.title)}${x.done_at && x.done_by && x.done_by !== "-" ? ` <span class="muted small">(${esc(x.done_by === "auto" ? t("auto_done") : x.done_by)})</span>` : ""}</span>
+        ${x.link_kind ? `<span class="chip tlink ${x.link ? "" : "gone"}" title="${esc(t("tk_open_link"))}" onclick="${x.link ? `goLink('${x.link_kind}', ${x.link_id})` : ""}">${esc(t("tk_link_" + x.link_kind))}: ${esc(tkLabel(x))}</span>` : ""}
         ${open ? `<input type="text" class="due ${!x.done_at && x.due && x.due < todayIso ? "late" : ""}" placeholder="${t("due")}" value="${esc(fmtD(x.due || ""))}" onchange="taskDue(${x.id}, this.value)">
         <button class="btn link" title="${t("remove")}" onclick="taskDel(${x.id})">&times;</button>` : ""}</div>`).join("") || `<p class="muted small">${t("no_tasks")}</p>`}</div>
       ${open ? `<div class="row" style="margin-top:8px"><input type="text" id="newTask" placeholder="${t("task_add_ph")}" onkeydown="if(event.key==='Enter')taskAdd()">
-        <button class="btn ghost small narrow" onclick="taskAdd()">+</button></div>` : ""}
+        <button class="btn ghost small narrow" onclick="taskAdd()">+</button><button class="btn ghost small" onclick="taskForm(0, {stage: procTab})">${t("tk_new_linked")}</button></div>` : ""}
     </div>`;
-  } else if (procTab === "cal") {
-    main = calProjectCard(p);
-  } else if (procTab === "days") {
-    main = daysCard(p);
-  } else if (procTab === "deliv") {
-    main = delivCard(p);
-  } else if (procTab === "photos") {
+  }
+  const cardPhotos = () => {
     // photos and videos by batch: who made them (own or a hired photographer), then the files
     const batches = propData.media || [], bName = b => b ? (b.author || t("media_own")) + (b.hired ? " | " + t("media_hired") : "") : t("media_earlier");
     const groups = [...new Set([...photos, ...videos].map(d => d.media_id || 0))].sort((a, b) => b - a);
@@ -3056,7 +3137,7 @@ function renderProc() {
       ? `<div class="vtile" onclick="previewDoc(${d.id}, procMedia())"><video muted preload="metadata" src="/doc-file/${d.id}#t=0.5"></video><span class="vplay">&#9654;</span><span class="vname">${esc((d.rel_path || "").split("/").pop())}</span></div>`
       : /\.(cr2|cr3|nef|arw|raf|dng|orf|rw2)$/i.test(d.rel_path || "") ? `<div class="vtile raw" onclick="previewDoc(${d.id}, procMedia())"><span class="vname">RAW ${esc((d.rel_path || "").split("/").pop())}</span></div>`
       : `<img loading="lazy" src="/preview/doc/${d.id}?w=320" onclick="previewDoc(${d.id}, procMedia())">`;
-    main = `<div class="card"><div class="chead"><h2>${t("media_tab")} <span class="muted">${photos.length} ${t("media_photos_n")} | ${videos.length} ${t("media_videos_n")}</span></h2>
+    return `<div class="card"><div class="chead"><h2>${t("media_tab")} <span class="muted">${photos.length} ${t("media_photos_n")} | ${videos.length} ${t("media_videos_n")}</span></h2>
         ${open ? `<button class="btn small" onclick="mediaPick(${p.id})">+ ${t("media_add")}</button>` : ""}</div>
       <div id="mediaJob"></div>
       ${groups.length ? groups.map(g => { const b = batches.find(x => x.id === g), list = [...photos, ...videos].filter(d => (d.media_id || 0) === g);
@@ -3065,10 +3146,11 @@ function renderProc() {
           <div class="thumbs big">${list.map(tile).join("")}</div></div>`; }).join("")
         : `<p class="muted small">${t("no_media")}</p>`}
       <p class="muted small" style="margin-top:10px">${t("media_help")}</p></div>`;
-  } else if (procTab === "contracts") {
+  };
+  const cardContracts = () => {
     // agreements, releases, permits and licences of the project: the ones made in Documents and the signed copies filed here
     const list = contractDocs(docs);
-    main = `<div class="card"><div class="chead"><h2>${t("tab_contracts")} <span class="muted">${list.length}</span></h2>
+    return `<div class="card"><div class="chead"><h2>${t("tab_contracts")} <span class="muted">${list.length}</span></h2>
         <span>${open ? `<button class="btn ghost small" onclick="addDocsAs(${p.id}, 'contrato')">+ ${t("ct_upload")}</button>` : ""}</span></div>
       ${open ? `<div class="agquick"><button class="btn small" onclick="psGo('doc', 'LSA', ${p.id})">${t("pj_write_agreement")}</button>
         <button class="btn ghost small" onclick="psGo('doc', 'RLS', ${p.id})">${t("pj_write_release")}</button></div>` : ""}
@@ -3076,57 +3158,70 @@ function renderProc() {
           <td class="muted small wrap">${esc(d.party_name || d.note || d.number || "")}</td><td class="muted small">${esc(fmtD(d.doc_date || ""))}${d.expires ? " &rarr; " + esc(fmtD(d.expires)) : ""}</td></tr>`).join("")}</tbody></table>`
         : `<p class="muted small">${t("pj_no_contracts")}</p>`}
       <p class="muted small" style="margin-top:10px">${t("pj_contracts_help")}</p></div>`;
-  } else {
-    // Budget and costs: the fee, the budget against what was spent per category, what was invoiced and received, the margin
-    const F = propData.finance || {}, cats = (S.exp_cat_names || {})[L] || (S.exp_cat_names || {}).en || {}, cs = " " + curSym(p);
-    const eur = v => v === null || v === undefined ? "&ndash;" : fmtMoney(v) + cs;
-    const pct = v => v === null || v === undefined ? "&ndash;" : String(v).replace(".", ",") + " %";
-    const neg = v => v !== null && v !== undefined && v < 0 ? "neg" : "";
+  };
+  // Budget and costs, split over the steps they belong to: the budget is made with the proposal, the costs are spent in production and paid at the end
+  const F = propData.finance || {}, cats = (S.exp_cat_names || {})[L] || (S.exp_cat_names || {}).en || {}, cs = " " + curSym(p);
+  const eur = v => v === null || v === undefined ? "&ndash;" : fmtMoney(v) + cs;
+  const pct = v => v === null || v === undefined ? "&ndash;" : String(v).replace(".", ",") + " %";
+  const neg = v => v !== null && v !== undefined && v < 0 ? "neg" : "";
+  const cardBudget = () => {
     const budgetRows = (S.exp_cats || []).map(k => { const c = (F.categories || []).find(x => x.category === k) || {category: k, budget: null, actual: 0};
       const over = c.budget !== null && c.actual > c.budget + 0.005;
       return `<tr><td>${esc(cats[k] || k)}</td>
         <td class="num"><input type="text" class="bud" data-k="${k}" value="${c.budget !== null ? esc(fmtEdit(c.budget)) : ""}" placeholder="${fmtEdit(0)}" ${open ? "" : "disabled"}></td>
         <td class="num">${c.actual ? fmtMoney(c.actual) + cs : `<span class="muted">-</span>`}</td>
         <td class="num ${over ? "neg" : ""}">${c.budget !== null ? fmtMoney(c.budget - c.actual) + cs : ""}</td></tr>`; }).join("");
-    main = planCard(p) + `<div class="card"><div class="chead"><h2>${t("tab_finance")}</h2>
+    return `<div class="card"><div class="chead"><h2>${t("fin_budget")}</h2></div>
+      <div class="money"><div><label>${t("pj_fee")}</label><b>${eur(F.fee || null)}</b></div><div><label>${t("pj_budget_total")}</label><b>${eur(F.budget_total || null)}</b></div>
+        <div><label>${t("pj_plan_margin")}</label><b class="${neg(F.plan_margin)}">${eur(F.plan_margin)}</b></div>
+        <div><label>${t("pj_margin_pct")}</label><b>${pct(F.plan_margin_pct)}</b></div></div>
+      ${F.over_budget ? `<div class="notice bad" style="margin-top:12px">${t("pj_over_budget").replace("{v}", fmtMoney(F.over_budget) + cs)}</div>` : ""}
+      <div class="tablewrap" style="margin-top:12px"><table class="list bud"><thead><tr><th>${t("exp_cat")}</th><th style="text-align:right">${t("fin_budgeted")}</th><th style="text-align:right">${t("fin_spent")}</th><th style="text-align:right">${t("fin_left")}</th></tr></thead>
+        <tbody>${budgetRows}</tbody>
+        <tfoot><tr><td><b>${t("total")}</b></td><td class="num"><b>${F.budget_total ? fmtMoney(F.budget_total) + cs : ""}</b></td><td class="num"><b>${fmtMoney(F.costs || 0) + cs}</b></td>
+          <td class="num ${F.budget_total && F.costs > F.budget_total ? "neg" : ""}"><b>${F.budget_total ? fmtMoney(F.budget_total - F.costs) + cs : ""}</b></td></tr></tfoot></table></div>
+      ${open ? `<div class="actions" style="margin-top:8px"><button class="btn small" onclick="saveBudget(${p.id})">${t("fin_budget_save")}</button><span class="muted small">${t("pj_budget_help")}</span></div>` : ""}
+    </div>`;
+  };
+  const cardSummary = () => `<div class="card"><div class="chead"><h2>${t("fin_summary")}</h2>
         <span>${(F.lines || []).length ? `<button class="btn ghost small" onclick="expXlsx(${p.id})">${t("exp_xlsx")}</button>` : ""}</span></div>
       <div class="money"><div><label>${t("pj_fee")}</label><b>${eur(F.fee || null)}</b></div>
         <div><label>${t("pj_costs")}</label><b>${eur(F.costs)}</b></div>
         <div><label>${t("pj_invoiced")}</label><b>${eur(F.income)}</b></div>
         <div><label>${t("pj_margin")}</label><b class="${neg(F.margin)}">${eur(F.margin)}</b></div>
         <div><label>${t("pj_margin_pct")}</label><b>${pct(F.margin_pct)}</b></div></div>
-      ${F.over_budget ? `<div class="notice bad" style="margin-top:12px">${t("pj_over_budget").replace("{v}", fmtMoney(F.over_budget) + cs)}</div>` : ""}
       <div class="kv" style="margin-top:12px">
-        <span>${t("pj_budget_total")}</span><span>${eur(F.budget_total || null)}</span>
-        <span>${t("pj_plan_margin")}</span><span class="${neg(F.plan_margin)}">${eur(F.plan_margin)} ${F.plan_margin_pct !== null && F.plan_margin_pct !== undefined ? `<span class="muted small">(${pct(F.plan_margin_pct)})</span>` : ""}</span>
         <span>${t("pj_received")}</span><span>${eur(F.received || 0)}</span>
         <span>${t("pj_to_receive")}</span><span class="${F.to_receive > 0 ? "neg" : ""}">${eur(F.to_receive || 0)}</span>
         ${F.to_invoice ? `<span>${t("pj_to_invoice")}</span><span>${eur(F.to_invoice)}</span>` : ""}
-      </div>
-      <h3>${t("fin_budget")}</h3>
-      <div class="tablewrap"><table class="list bud"><thead><tr><th>${t("exp_cat")}</th><th style="text-align:right">${t("fin_budgeted")}</th><th style="text-align:right">${t("fin_spent")}</th><th style="text-align:right">${t("fin_left")}</th></tr></thead>
-        <tbody>${budgetRows}</tbody>
-        <tfoot><tr><td><b>${t("total")}</b></td><td class="num"><b>${F.budget_total ? fmtMoney(F.budget_total) + cs : ""}</b></td><td class="num"><b>${fmtMoney(F.costs || 0) + cs}</b></td>
-          <td class="num ${F.budget_total && F.costs > F.budget_total ? "neg" : ""}"><b>${F.budget_total ? fmtMoney(F.budget_total - F.costs) + cs : ""}</b></td></tr></tfoot></table></div>
-      ${open ? `<div class="actions" style="margin-top:8px"><button class="btn small" onclick="saveBudget(${p.id})">${t("fin_budget_save")}</button><span class="muted small">${t("pj_budget_help")}</span></div>` : ""}
-    </div>
-    <div class="card"><div class="chead"><h2>${t("fin_costs")} <span class="muted">${(F.lines || []).length}</span></h2>
+        <span>${t("pj_costs_unpaid")}</span><span class="${costsUnpaid > 0 ? "neg" : ""}">${eur(costsUnpaid)}</span></div></div>`;
+  const costsUnpaid = (F.lines || []).filter(l => !l.paid).reduce((a, l) => a + (l.amount || 0), 0);
+  const cardCosts = () => `<div class="card"><div class="chead"><h2>${t("fin_costs")} <span class="muted">${(F.lines || []).length}</span></h2>
         ${open ? `<span><button class="btn ghost small" onclick="addDocsAs(${p.id}, 'despesa')">+ ${t("inv_add")}</button></span>` : ""}</div>
-      ${(F.lines || []).length ? `<div class="tablewrap"><table class="list"><thead><tr><th>${t("col_date")}</th><th>${t("exp_cat")}</th><th>${t("exp_supplier")}</th><th style="text-align:right">${t("exp_amount")}</th><th></th></tr></thead><tbody>
-        ${F.lines.map(e => `<tr ${e.doc_id ? `class="r" onclick="previewDoc(${e.doc_id})"` : ""}><td>${esc(fmtD(e.date))}</td><td>${esc(cats[e.category] || e.category)}</td>
-          <td class="wrap">${esc(e.party || "")}${e.note ? `<div class="muted small">${esc(e.note)}</div>` : ""}</td>
-          <td class="num">${fmtMoney(e.amount) + cs}</td>
-          <td style="text-align:right">${e.doc_id ? `<span class="muted small">${t("exp_see")}</span>` : open && e.expense_id ? `<button class="btn link" onclick="expDel(${e.expense_id})">&times;</button>` : ""}</td></tr>`).join("")}</tbody></table></div>`
+      ${(F.lines || []).length ? `<div class="tablewrap"><table class="list"><thead><tr><th style="width:26px"></th><th>${t("col_date")}</th><th>${t("exp_cat")}</th><th>${t("exp_supplier")}</th><th style="text-align:right">${t("exp_amount")}</th><th></th></tr></thead><tbody>
+        ${F.lines.map(e => { const k = e.expense_id ? "expense:" + e.expense_id : "doc:" + e.doc_id;
+          return `<tr class="r" data-lk="${k}" onclick="costOpen(${e.expense_id || 0}, ${e.doc_id || 0})" oncontextmenu="costCtx(event, ${e.expense_id || 0}, ${e.doc_id || 0});return false">
+          <td>${open ? `<input type="checkbox" title="${esc(t(e.paid ? "cost_mark_unpaid" : "cost_mark_paid"))}" ${e.paid ? "checked" : ""} onclick="event.stopPropagation()" onchange="setPaid('${e.expense_id ? "expense" : "doc"}', ${e.expense_id || e.doc_id}, this.checked)">` : ""}</td>
+          <td>${esc(fmtD(e.date))}${!e.paid && e.due ? `<div class="muted small ${e.due < todayIso ? "neg" : ""}">${t("cost_due")} ${esc(fmtD(e.due))}</div>` : ""}</td><td>${esc(cats[e.category] || e.category)}</td>
+          <td class="wrap">${esc(e.party || "")}${e.expense_id ? taskMark("expense", e.expense_id) : ""}${e.note ? `<div class="muted small">${esc(e.note)}</div>` : ""}</td>
+          <td class="num">${fmtMoney(e.amount) + cs}${e.paid ? "" : `<div class="neg small">${t("cost_unpaid")}</div>`}</td>
+          <td style="text-align:right">${e.doc_id ? `<span class="muted small">${t("exp_see")}</span>` : open && e.expense_id ? `<button class="btn link" onclick="event.stopPropagation();expDel(${e.expense_id})">&times;</button>` : ""}</td></tr>`; }).join("")}</tbody></table></div>`
         : `<p class="muted small">${t("exp_none")}</p>`}
       ${open ? `<h3>${t("exp_new")}</h3>
       <div class="grid3"><div><label>${t("col_date")}</label><input type="text" id="ex_date" placeholder="${datePh()}" value="${esc(fmtD(todayIso))}"></div>
         <div><label>${t("exp_cat")}</label><select id="ex_cat">${(S.exp_cats || []).map(k => `<option value="${k}">${esc(cats[k] || k)}</option>`).join("")}</select></div>
         <div><label>${t("exp_amount")} (${esc(curSym(p))})</label><input type="text" id="ex_amount" placeholder="0,00"></div></div>
       <div class="grid2"><div><label>${t("exp_supplier")}</label><input type="text" id="ex_sup" list="partyNames" autocomplete="off"></div>${partyLists()}<div><label>${t("note")}</label><input type="text" id="ex_note"></div></div>
+      <div style="margin-top:8px;display:flex;gap:14px;align-items:center;flex-wrap:wrap"><label class="check" style="margin:0"><input type="checkbox" id="ex_unpaid"> ${t("cost_not_paid_yet")}</label>
+        <input type="text" id="ex_due" placeholder="${t("cost_due")} (${datePh()})" style="max-width:190px;margin:0"></div>
       <div class="actions" style="margin-top:10px"><button class="btn" onclick="expAdd(${p.id}, false)">${t("exp_add")}</button>
         <button class="btn ghost" onclick="expAdd(${p.id}, true)">${t("exp_add_file")}</button></div>` : ""}
       <p class="muted small" style="margin-top:10px">${t("pj_vat_help")}</p></div>`;
-  }
+  const cardMgr = () => `<div class="card"><div class="chead"><h2>${t("mgr_title")}</h2><button class="btn small" onclick="mgrOpen()">${t("mgr_open")}</button></div>
+      <p class="muted small">${t("mgr_help")}</p></div>`;
+  const cards = {budget: cardBudget, plan: () => planCard(p), contracts: cardContracts, cal: () => calProjectCard(p), days: () => daysCard(p), photos: cardPhotos,
+    costs: cardCosts, deliv: () => delivCard(p), mgr: cardMgr, summary: cardSummary};
+  main += (STAGE_CARDS[procTab] || []).map(k => cards[k] ? cards[k]() : "").join("");
   const allDone = open && bizBase(p.business) !== "hold" && cur === st.length - 1 && !cl.filter(c => c.stage === p.stage && !["na", "later", "ok", "soon"].includes(c.state)).length
     && !tasks.filter(x => x.stage === p.stage && !x.done_at && x.doc_type !== "__archive").length;
   $("procPage").innerHTML = `
@@ -3307,7 +3402,7 @@ async function docSendIa(id) {
 }
 async function expAdd(pid, withFile) {
   const body = {property_id: pid, exp_date: parseD($("ex_date").value) || new Date().toISOString().slice(0, 10), category: $("ex_cat").value,
-                amount: $("ex_amount").value, supplier: $("ex_sup").value, note: $("ex_note").value};
+                amount: $("ex_amount").value, supplier: $("ex_sup").value, note: $("ex_note").value, paid: !$("ex_unpaid").checked, due: $("ex_due").value.trim() ? parseD($("ex_due").value) : ""};
   if (!num(body.amount)) { toast(t("err_amount"), true); $("ex_amount").focus(); return; }
   if (!withFile) { try { await api("/api/expenses", body); toast(t("saved")); await loadProc(); } catch (e) { fail(e); } return; }
   const inp = document.createElement("input");
@@ -3320,6 +3415,37 @@ async function expAdd(pid, withFile) {
   };
   inp.click();
 }
+function costLine(eid, did) { return ((propData.finance || {}).lines || []).find(l => eid ? l.expense_id === eid : l.doc_id === did); }
+function costOpen(eid, did) { if (did) previewDoc(did); else if (eid && isOpen(propData.property)) costForm(eid); else if (eid) costForm(eid); }
+function costCtx(ev, eid, did) {
+  const l = costLine(eid, did); if (!l) return; const p = propData.property, open = isOpen(p), kind = eid ? "expense" : "doc";
+  ctxMenu(ev, [].concat(did ? [[t("cost_open_doc"), () => previewDoc(did)]] : [[t("cost_edit"), () => costForm(eid)]]).concat(open ? [
+    [t(l.paid ? "cost_mark_unpaid" : "cost_mark_paid"), () => setPaid(kind, eid || did, !l.paid)],
+    eid ? [t("tk_add_about"), () => taskForm(0, {kind: "expense", id: eid, title: t("tk_pay_pre") + " " + (l.party || l.note || "")})] : [t("tk_add_about"), () => taskForm(0, {kind: "doc", id: did, title: t("tk_check_pre") + " " + (l.party || "")})],
+    "-"].concat(eid ? [[t("remove"), () => expDel(eid)]] : [[t("cost_open_doc"), () => previewDoc(did)]]) : []));
+}
+function costForm(eid) {
+  const l = costLine(eid, 0); if (!l) return; const p = propData.property, open = isOpen(p), cats = (S.exp_cat_names || {})[L] || (S.exp_cat_names || {}).en || {};
+  modal(`<h2>${t("cost_edit")}</h2>
+    <div class="grid3"><div><label>${t("col_date")}</label><input type="text" id="cfD" value="${esc(fmtD(l.date))}" placeholder="${datePh()}"></div>
+      <div><label>${t("exp_cat")}</label><select id="cfC">${(S.exp_cats || []).map(k => `<option value="${k}" ${k === (l.category_raw || l.category) ? "selected" : ""}>${esc(cats[k] || k)}</option>`).join("")}</select></div>
+      <div><label>${t("exp_amount")} (${esc(curSym(p))})</label><input type="text" id="cfA" value="${esc(fmtEdit(l.amount))}"></div></div>
+    <div class="grid2"><div><label>${t("exp_supplier")}</label><input type="text" id="cfS" list="partyNames" value="${esc(l.party || "")}"></div>${partyLists()}<div><label>${t("note")}</label><input type="text" id="cfN" value="${esc(l.note || "")}"></div></div>
+    <div style="margin-top:8px;display:flex;gap:14px;align-items:center;flex-wrap:wrap"><label class="check" style="margin:0"><input type="checkbox" id="cfP" ${l.paid ? "checked" : ""}> ${t("cost_paid")}</label>
+      <input type="text" id="cfDue" value="${esc(fmtD(l.due || ""))}" placeholder="${t("cost_due")} (${datePh()})" style="max-width:190px"></div>
+    <h3>${t("tasks")}</h3>${(propData.tasks || []).filter(x => x.link_kind === "expense" && x.link_id === eid).map(x => `<div class="small"><input type="checkbox" ${x.done_at ? "checked" : ""} onchange="taskDone(${x.id}, this.checked)"> ${esc(x.title)}</div>`).join("") || `<p class="muted small">${t("no_tasks")}</p>`}
+    <div class="actions">${open ? `<button class="btn" id="cfSave">${t("save")}</button><button class="btn ghost" id="cfTask">+ ${t("tk_add_about")}</button>` : ""}<button class="btn ghost" onclick="closeModal()">${t("cancel")}</button></div>`);
+  if (!open) return;
+  $("cfTask").onclick = () => taskForm(0, {kind: "expense", id: eid, title: t("tk_pay_pre") + " " + (l.party || l.note || "")});
+  $("cfSave").onclick = async () => {
+    const d = parseD($("cfD").value), dv = $("cfDue").value.trim(), due = dv ? parseD(dv) : ""; if (!d || (dv && !due)) { toast(t("err_date"), true); return; }
+    if (!num($("cfA").value)) { toast(t("err_amount"), true); return; }
+    try { await api("/api/expenses", {id: eid, property_id: p.id, exp_date: d, category: $("cfC").value, amount: $("cfA").value, supplier: $("cfS").value, note: $("cfN").value, due, paid: $("cfP").checked});
+      closeModal(); await loadState(); await loadProc(); toast(t("saved")); } catch (e) { fail(e); }
+  };
+}
+/* The footage of a project lives on the drives: the Media manager of the program shows it. */
+function mgrOpen() { psGo("media", "", propData.property.id); }
 async function expDel(id) { if (!await confirmBox(t("exp_del_q"), t("remove"))) return; await api("/api/expenses/" + id, undefined, "DELETE"); await loadProc(); }
 async function expSend(ids) {
   try { const r = await api("/api/expenses/send-ia", {ids}); toast(t("exp_sent_n").replace("{n}", r.sent)); await loadProc(); } catch (e) { fail(e); }
@@ -3348,6 +3474,53 @@ async function closeProc(pid, state) {
 async function reopenProc(pid) {
   if (!await confirmBox(t("proc_reopen_q"), t("proc_reopen"))) return;
   try { await api("/api/properties/" + pid + "/reopen", {}); await loadState(); await loadProc(); } catch (e) { fail(e); }
+}
+function tkLabel(x) { return x.link ? x.link.label : x.link_kind ? t("tk_gone") : ""; }
+function taskCtx(ev, id) {
+  const x = (propData.tasks || []).find(y => y.id === id); if (!x) return; const open = isOpen(propData.property);
+  ctxMenu(ev, [[t("tk_edit"), () => taskForm(id)]].concat(open ? [
+    [t(x.done_at ? "tk_undone_mark" : "tk_done_mark"), () => taskDone(id, !x.done_at)]] : []).concat(x.link ? [[t("tk_open_link"), () => goLink(x.link_kind, x.link_id)]] : [])
+    .concat(open ? [x.link_kind ? [t("tk_unlink"), async () => { await api("/api/tasks", {id, property_id: curProp, link_kind: ""}); await loadState(); await loadProc(); }] : [t("tk_link_to"), () => taskForm(id)],
+      "-", [t("remove"), () => taskDel(id)]] : []));
+}
+/* What a task can point at: a payment line, a cost, a shoot day, a deliverable or a document of this project. */
+function linkTargets(kind) {
+  const D = propData, p = D.property;
+  if (kind === "plan") return (D.plan || []).map(l => [l.id, (l.label || t("pl_line")) + " | " + fmtMoney(l.value) + " " + curSym(p)]);
+  if (kind === "expense") return ((D.finance || {}).lines || []).filter(l => l.expense_id).map(l => [l.expense_id, [fmtD(l.date), l.party || l.note, fmtMoney(l.amount)].filter(Boolean).join(" | ")]);
+  if (kind === "day") return (D.days || []).map((d, i) => [d.id, t("dy_day") + " " + (i + 1) + " | " + (d.day ? fmtD(d.day) : "") + (d.location ? " | " + d.location : "")]);
+  if (kind === "deliv") return (D.deliverables || []).map(d => [d.id, d.name + (d.version ? " " + d.version : "")]);
+  if (kind === "doc") return [...D.docs, ...(D.invoices || [])].filter(d => !["photos", "videos"].includes(d.doc_type)).map(d => [d.id, propTypeName(d.doc_type) + " | " + (d.number || d.party_name || d.note || (d.rel_path || "").split("/").pop() || "")]);
+  return [];
+}
+function taskForm(id, pre) {
+  const x = id ? (propData.tasks || []).find(y => y.id === id) : null; if (id && !x) return;
+  const p = propData.property, st = stagesOf(p), open = isOpen(p);
+  const lk = x ? {kind: x.link_kind || "", id: x.link_id || 0} : {kind: (pre || {}).kind || "", id: (pre || {}).id || 0};
+  const kinds = ["plan", "expense", "day", "deliv", "doc"];
+  modal(`<h2>${t(id ? "tk_edit" : "tk_new")}</h2>
+    <label>${t("tk_title")}</label><input type="text" id="tkT" value="${esc(x ? x.title : (pre || {}).title || "")}">
+    <div class="grid2"><div><label>${t("tk_stage")}</label><select id="tkS">${st.map(s2 => `<option value="${s2}" ${s2 === (x ? x.stage : (pre && pre.stage) || LINK_STAGE[lk.kind] || procTab) ? "selected" : ""}>${esc(stageName(s2))}</option>`).join("")}</select></div>
+      <div><label>${t("due")}</label><input type="text" id="tkD" value="${esc(fmtD((x && x.due) || ""))}" placeholder="${datePh()}"></div>
+      <div><label>${t("tk_link_to")}</label><select id="tkK"><option value="">${esc(t("tk_no_link"))}</option>${kinds.map(k => `<option value="${k}" ${k === lk.kind ? "selected" : ""}>${esc(t("tk_link_" + k))}</option>`).join("")}</select></div>
+      <div><label>&nbsp;</label><select id="tkI"></select></div></div>
+    <p class="muted small" id="tkHint"></p>
+    <div class="actions"><button class="btn" id="tkSave">${t("save")}</button>
+      ${x && x.link ? `<button class="btn ghost" id="tkGo">${t("tk_open_link")}</button>` : ""}${x ? `<button class="btn ghost" id="tkDel">${t("remove")}</button>` : ""}<button class="btn ghost" onclick="closeModal()">${t("cancel")}</button></div>`);
+  const fill = () => { const k = $("tkK").value, ls = linkTargets(k); $("tkI").style.display = k ? "" : "none";
+    $("tkI").innerHTML = ls.map(([i, l]) => `<option value="${i}" ${k === lk.kind && i === lk.id ? "selected" : ""}>${esc(l)}</option>`).join("") || `<option value="">-</option>`;
+    $("tkHint").textContent = ["plan", "expense", "deliv"].includes(k) ? t("tk_auto_hint_" + k) : ""; };
+  $("tkK").onchange = fill; fill();
+  setTimeout(() => $("tkT") && $("tkT").focus(), 50);
+  $("tkSave").onclick = async () => {
+    const title = $("tkT").value.trim(); if (!title) { toast(t("err_task_title"), true); return; }
+    const dv = $("tkD").value.trim(), due = dv ? parseD(dv) : ""; if (dv && !due) { toast(t("err_date"), true); return; }
+    const k = $("tkK").value, li = k ? +$("tkI").value || 0 : 0;
+    try { await api("/api/tasks", {id: id || undefined, property_id: curProp, title, due, stage: $("tkS").value, link_kind: k && li ? k : "", link_id: k && li ? li : 0});
+      closeModal(); await loadState(); await loadProc(); toast(t("saved")); } catch (e) { fail(e); }
+  };
+  if ($("tkGo")) $("tkGo").onclick = () => { closeModal(); goLink(x.link_kind, x.link_id); };
+  if ($("tkDel")) $("tkDel").onclick = async () => { closeModal(); await taskDel(id); };
 }
 async function taskDone(id, done) { try { await api("/api/tasks", {id, property_id: curProp, done}); await loadState(); await loadProc(); } catch (e) { fail(e); } }
 async function taskDue(id, v) {

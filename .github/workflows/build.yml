@@ -48,6 +48,7 @@ jobs:
           python tools/move_test.py
           python tools/media_test.py
           python tools/media_ui_test.py
+          python tools/links_test.py
   windows:
     needs: [prepare, check]
     runs-on: windows-latest

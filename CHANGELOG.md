@@ -2,6 +2,16 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V3.5.0
+Main: the project page is reorganised. Calendar, shoot days, deliverables, media, budget, costs and contracts now sit inside the step they belong to, and tasks, payments, costs and deliverables talk to each other.
+
+- No more loose tabs beside the steps. Proposal: budget. Confirmed: payment plan (the deposit) and contracts. Pre-production: calendar. Shoot: shoot days, photos and videos, costs. Post-production and Delivered: deliverables and the link to the Media manager. Paid: payment plan, fee and margin summary, costs. Old links and alerts still open the right step.
+- Payment plan: click a line to edit it, right-click for the menu (edit, paid, make or open the invoice, add a task, duplicate, remove). A tick box marks a line paid, with the date. Saving the plan no longer loses the paid mark or the tasks.
+- Costs: can be entered as not paid yet, with a due date, and ticked paid later (also invoices filed as costs). Right-click for edit, paid, add a task, open the document. The summary shows what is still to pay.
+- Tasks: every task can point at a payment line, a cost, a shoot day, a deliverable or a document. Click the link chip to jump there. Ticking a task marks a payment or cost paid or a deliverable delivered, and the other way round (a paid invoice ticks its task). "Receive the deposit" and "Receive the payment" follow the plan by themselves.
+- Right-click on shoot days and deliverables: edit, add a task, mark delivered or approved, +1 round, remove, open the calendar or the Media manager. A small mark on a row shows it has tasks.
+- Texts in EN, PT, FR and ES. New tools/links_test.py runs in the build.
+
 ## V3.4.0
 Main: Media manager. Know where every file lives, organise drives, keep project footage in order, edit fast on this computer, and link to DaVinci Resolve. Menu: Media.
 

@@ -1502,6 +1502,7 @@ def property_detail(pid):
         inv = core.property_invoices(con, pid)
         cl = core.checklist(s, p, docs, invoices=inv)
         summary = core.property_summary(s, con, p)
+        core.sync_task_links(con, pid)
         tasks = core.process_tasks(con, pid)
         notes = core.rows(con.execute("SELECT * FROM notes WHERE property_id=? ORDER BY id DESC", (pid,)))
         people = core.process_people(con, pid)
@@ -1681,6 +1682,16 @@ def plan_api(pid):
         else:
             lines = b.get("lines") or []
         core.save_plan(pid, lines)
+    except ValueError as e:
+        return err(str(e))
+    return jsonify(ok=True)
+
+
+@app.route("/api/paid", methods=["POST"])
+def paid_api():
+    b = request.get_json() or {}
+    try:
+        core.set_paid(b.get("kind") or "", int(b.get("id") or 0), bool(b.get("paid")))
     except ValueError as e:
         return err(str(e))
     return jsonify(ok=True)

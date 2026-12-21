@@ -383,6 +383,8 @@ def db(s=None):
     con.create_function("typename", 1, type_names_all, deterministic=True)
     con.executescript(SCHEMA)
     con.executescript(PROD_SCHEMA)
+    if "paid_at" not in [r[1] for r in con.execute("PRAGMA table_info(pay_plan)")]:      # V3.5: a payment line can be marked paid
+        con.execute("ALTER TABLE pay_plan ADD COLUMN paid_at TEXT DEFAULT ''")
     con.executescript(CAL_SCHEMA)
     cols = [r[1] for r in con.execute("PRAGMA table_info(documents)")]
     if "rel_path2" not in cols:                       # archive made by the first version
@@ -407,6 +409,15 @@ def db(s=None):
         if c not in pcols:
             con.execute(f"ALTER TABLE properties ADD COLUMN {c} TEXT")
     tcols = [r[1] for r in con.execute("PRAGMA table_info(tasks)")]
+    if "link_kind" not in tcols:                      # V3.5: a task can point at anything in the project
+        con.execute("ALTER TABLE tasks ADD COLUMN link_kind TEXT DEFAULT ''")
+        con.execute("ALTER TABLE tasks ADD COLUMN link_id INTEGER DEFAULT 0")
+        tcols += ["link_kind", "link_id"]
+    ecols = [r[1] for r in con.execute("PRAGMA table_info(expenses)")]
+    if "paid_at" not in ecols:                        # V3.5: a cost can be planned and paid later; the old ones count as paid
+        con.execute("ALTER TABLE expenses ADD COLUMN due TEXT DEFAULT ''")
+        con.execute("ALTER TABLE expenses ADD COLUMN paid_at TEXT DEFAULT ''")
+        con.execute("UPDATE expenses SET paid_at=COALESCE(NULLIF(exp_date,''), substr(created,1,10))")
     if "doc_type" not in tcols:                       # V2.1: the document a task waits for, and the key of automatic tasks
         con.execute("ALTER TABLE tasks ADD COLUMN doc_type TEXT DEFAULT ''")
         con.execute("ALTER TABLE tasks ADD COLUMN auto_key TEXT DEFAULT ''")
@@ -2391,8 +2402,144 @@ def reopen_process(pid):
 
 # ---- tasks, notes, people
 
+LINK_KINDS = ("plan", "expense", "day", "deliv", "doc", "event")
+
+
+def link_label(con, kind, i, lang="en"):
+    """What a task points at, in words: {label, stage, done}. None when the thing is gone."""
+    try:
+        if kind == "plan":
+            r = con.execute("SELECT * FROM pay_plan WHERE id=?", (i,)).fetchone()
+            if r:
+                p = get_property(con, r["property_id"])
+                st = {x["id"]: x for x in plan_lines(con, p)}.get(i, {})
+                return {"label": (r["label"] or "Payment") + (" " + money_str(st.get("value")) if st.get("value") else ""), "stage": "confirmado",
+                        "done": st.get("state") == "paid"}
+        elif kind == "expense":
+            r = con.execute("SELECT * FROM expenses WHERE id=? AND COALESCE(removed,0)=0", (i,)).fetchone()
+            if r:
+                return {"label": ((r["supplier"] or r["note"] or "Cost") + " " + (r["amount"] or "")).strip(), "stage": "pagamento", "done": bool(r["paid_at"])}
+        elif kind == "day":
+            r = con.execute("SELECT * FROM shoot_days WHERE id=?", (i,)).fetchone()
+            if r:
+                return {"label": ((r["day"] or "") + " " + (r["location"] or "")).strip(), "stage": "rodagem", "done": bool(r["day"]) and r["day"] < date.today().isoformat()}
+        elif kind == "deliv":
+            r = con.execute("SELECT * FROM deliverables WHERE id=?", (i,)).fetchone()
+            if r:
+                return {"label": ((r["name"] or "") + " " + (r["version"] or "")).strip(), "stage": "posproducao", "done": bool(r["delivered"])}
+        elif kind == "doc":
+            r = con.execute("SELECT * FROM documents WHERE id=?", (i,)).fetchone()
+            if r:
+                return {"label": prop_type_name(r["doc_type"] or "", lang) + (" " + (r["number"] or "") if "number" in r.keys() and r["number"] else ""),
+                        "stage": r["stage"] or "", "done": True}
+        elif kind == "event":
+            r = con.execute("SELECT * FROM cal_events WHERE id=?", (i,)).fetchone()
+            if r:
+                return {"label": (r["day"] or "") + " " + (r["title"] or ""), "stage": "preproducao", "done": bool(r["done"]) if "done" in r.keys() else False}
+    except sqlite3.Error:
+        pass
+    return None
+
+
 def process_tasks(con, pid):
-    return rows(con.execute("SELECT * FROM tasks WHERE property_id=? ORDER BY sort, id", (pid,)))
+    out = rows(con.execute("SELECT * FROM tasks WHERE property_id=? ORDER BY sort, id", (pid,)))
+    for t in out:
+        t["link"] = None
+        if t.get("link_kind") and t.get("link_id"):
+            t["link"] = link_label(con, t["link_kind"], int(t["link_id"]))
+    return out
+
+
+def apply_link(con, kind, i, done, pid):
+    """A task was ticked or unticked: the thing it points at follows (a payment is paid, a deliverable delivered)."""
+    today = date.today().isoformat()
+    if kind == "plan":
+        set_paid("plan", i, done, con=con, from_task=True)
+    elif kind == "expense":
+        set_paid("expense", i, done, con=con, from_task=True)
+    elif kind == "deliv":
+        con.execute("UPDATE deliverables SET delivered=? WHERE id=? AND property_id=?", (today if done else "", i, pid))
+    elif kind == "event":
+        try:
+            con.execute("UPDATE cal_events SET done=? WHERE id=?", (1 if done else 0, i))
+        except sqlite3.Error:
+            pass
+
+
+def set_paid(kind, i, paid, con=None, from_task=False):
+    """Mark a payment line of the plan, or a cost, as paid or not. An invoice linked to the line is marked too, and the
+    tasks that point at it are ticked or unticked."""
+    own = con is None
+    if own:
+        con = db()
+    try:
+        today = date.today().isoformat()
+        pid = 0
+        if kind == "plan":
+            r = con.execute("SELECT * FROM pay_plan WHERE id=?", (i,)).fetchone()
+            if not r:
+                raise ValueError("err_not_found")
+            pid = r["property_id"]
+            con.execute("UPDATE pay_plan SET paid_at=? WHERE id=?", (today if paid else "", i))
+            p = get_property(con, pid)
+            st = {x["id"]: x for x in plan_lines(con, p)}.get(i) or {}
+            inv = (st.get("invoice") or {}).get("id")
+            if inv:
+                con.execute("UPDATE documents SET paid=?, updated_at=? WHERE id=? AND family='invoice'", (1 if paid else 0, now(), inv))
+            plog(con, pid, "plan_paid" if paid else "plan_unpaid", {"task": r["label"] or ""})
+        elif kind == "expense":
+            r = con.execute("SELECT * FROM expenses WHERE id=?", (i,)).fetchone()
+            if not r:
+                raise ValueError("err_not_found")
+            pid = r["property_id"]
+            con.execute("UPDATE expenses SET paid_at=? WHERE id=?", (today if paid else "", i))
+            plog(con, pid, "expense_paid" if paid else "expense_unpaid", {"task": r["supplier"] or r["note"] or ""})
+        elif kind == "doc":                                   # an invoice or receipt filed in the project
+            r = con.execute("SELECT * FROM documents WHERE id=?", (i,)).fetchone()
+            if not r or not r["property_id"]:
+                raise ValueError("err_not_found")
+            pid = r["property_id"]
+            con.execute("UPDATE documents SET paid=?, updated_at=? WHERE id=? AND family='invoice'", (1 if paid else 0, now(), i))
+        else:
+            raise ValueError("err_generic")
+        if not from_task:
+            for t in rows(con.execute("SELECT * FROM tasks WHERE property_id=? AND link_kind=? AND link_id=?", (pid, kind, i))):
+                if paid and not t["done_at"]:
+                    con.execute("UPDATE tasks SET done_at=?, done_by=? WHERE id=?", (now(), "auto", t["id"]))
+                elif not paid and t["done_at"]:
+                    con.execute("UPDATE tasks SET done_at='', done_by='' WHERE id=?", (t["id"],))
+        if own:
+            con.commit()
+    finally:
+        if own:
+            con.close()
+
+
+def sync_task_links(con, pid):
+    """Tasks that point at something that is already done (an invoice paid, a deliverable delivered) are ticked."""
+    p = get_property(con, pid)
+    if not p:
+        return
+    # The usual tasks "receive the deposit" and "receive the payment" follow the payment plan by themselves.
+    plan = plan_lines(con, p)
+    if plan:
+        dep = {STAGE_TASKS[l]["confirmado"][1] for l in STAGE_TASKS}
+        fin = {STAGE_TASKS[l]["pagamento"][1] for l in STAGE_TASKS}
+        first = next((l for l in plan if l.get("due_kind") == "signing"), plan[0])
+        for t in rows(con.execute("SELECT * FROM tasks WHERE property_id=? AND COALESCE(link_kind,'')='' AND COALESCE(done_at,'')=''", (pid,))):
+            tgt = first if t["title"] in dep and t["stage"] == "confirmado" else plan[-1] if t["title"] in fin and t["stage"] == "pagamento" else None
+            if tgt:
+                con.execute("UPDATE tasks SET link_kind='plan', link_id=? WHERE id=?", (tgt["id"], t["id"]))
+    ts = rows(con.execute("SELECT * FROM tasks WHERE property_id=? AND link_kind<>'' AND COALESCE(done_at,'')=''", (pid,)))
+    if not ts:
+        con.commit()
+        return
+    for t in ts:
+        info = link_label(con, t["link_kind"], int(t["link_id"] or 0))
+        if info and info["done"] and t["link_kind"] in ("plan", "expense", "deliv", "event"):
+            con.execute("UPDATE tasks SET done_at=?, done_by=? WHERE id=?", (now(), "auto", t["id"]))
+            plog(con, pid, "task_done", {"task": t["title"], "auto": True})
+    con.commit()
 
 
 def save_task(t):
@@ -2424,8 +2571,16 @@ def save_task(t):
                         done, by = "", ""
                 con.execute("UPDATE tasks SET title=?, due=?, done_at=?, done_by=? WHERE id=?",
                             (title, due if "due" in t else old["due"], done, by, old["id"]))
+                if "link_kind" in t:
+                    lk = t["link_kind"] if t["link_kind"] in LINK_KINDS else ""
+                    con.execute("UPDATE tasks SET link_kind=?, link_id=? WHERE id=?", (lk, int(t.get("link_id") or 0) if lk else 0, old["id"]))
+                if t.get("stage") in stages_of(p) and t.get("stage") != old["stage"]:
+                    con.execute("UPDATE tasks SET stage=? WHERE id=?", (t["stage"], old["id"]))
                 if "done" in t and bool(t["done"]) != bool(old["done_at"]):
                     plog(con, pid, "task_done" if t["done"] else "task_undone", {"task": title})
+                    cur = con.execute("SELECT link_kind, link_id FROM tasks WHERE id=?", (old["id"],)).fetchone()
+                    if cur and cur[0] and cur[1]:
+                        apply_link(con, cur[0], int(cur[1]), bool(t["done"]), pid)
                 tid = old["id"]
             else:
                 title = str(t.get("title") or "").strip()
@@ -2433,8 +2588,13 @@ def save_task(t):
                     raise ValueError("err_task_title")
                 stage = t.get("stage") if t.get("stage") in stages_of(p) else p["stage"]
                 n = con.execute("SELECT COALESCE(MAX(sort),0)+1 FROM tasks WHERE property_id=? AND stage=?", (pid, stage)).fetchone()[0]
-                tid = con.execute("INSERT INTO tasks(property_id, stage, title, due, done_at, done_by, created, sort) VALUES(?,?,?,?,?,?,?,?)",
-                                  (pid, stage, title, due, "", "", now(), n)).lastrowid
+                lk = t.get("link_kind") if t.get("link_kind") in LINK_KINDS and t.get("link_id") else ""
+                tid = con.execute("INSERT INTO tasks(property_id, stage, title, due, done_at, done_by, created, sort, link_kind, link_id) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                                  (pid, stage, title, due, "", "", now(), n, lk, int(t.get("link_id") or 0) if lk else 0)).lastrowid
+                if lk:                                      # the thing is already done: the task starts ticked
+                    info = link_label(con, lk, int(t["link_id"]))
+                    if info and info["done"] and lk in ("plan", "expense", "deliv", "event"):
+                        con.execute("UPDATE tasks SET done_at=?, done_by=? WHERE id=?", (now(), "auto", tid))
                 plog(con, pid, "task_added", {"task": title})
             moved = complete_stages(con, get_property(con, pid)) if t.get("done") else ""
             con.commit()
@@ -3558,11 +3718,13 @@ def guess_exp_cat(f):
 
 
 def add_expense(con, e, s=None):
-    cur = con.execute("INSERT INTO expenses(property_id, exp_date, category, supplier, supplier_tax, amount, note, doc_id, created, user) "
-                      "VALUES(?,?,?,?,?,?,?,?,?,?)",
-                      (int(e["property_id"]), e.get("exp_date") or date.today().isoformat(), e.get("category") if e.get("category") in EXP_CATS else "other",
+    d0 = e.get("exp_date") or date.today().isoformat()
+    paid = d0 if e.get("paid", True) not in (False, 0, "0", "") else ""
+    cur = con.execute("INSERT INTO expenses(property_id, exp_date, category, supplier, supplier_tax, amount, note, doc_id, created, user, due, paid_at) "
+                      "VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                      (int(e["property_id"]), d0, e.get("category") if e.get("category") in EXP_CATS else "other",
                        str(e.get("supplier") or "").strip(), str(e.get("supplier_tax") or "").strip(), money_str(e.get("amount")),
-                       str(e.get("note") or "").strip(), e.get("doc_id"), now(), current_user(s or get_settings())))
+                       str(e.get("note") or "").strip(), e.get("doc_id"), now(), current_user(s or get_settings()), str(e.get("due") or ""), paid))
     plog(con, int(e["property_id"]), "expense", {"supplier": e.get("supplier"), "amount": e.get("amount")})
     return cur.lastrowid
 
@@ -3604,6 +3766,10 @@ def save_expense(e):
                              str(e.get("supplier") or "").strip(), str(e.get("supplier_tax") or "").strip(), money_str(e.get("amount")),
                              str(e.get("note") or "").strip(), int(e["id"])))
                 eid = int(e["id"])
+                if "due" in e:
+                    con.execute("UPDATE expenses SET due=? WHERE id=?", (str(e.get("due") or ""), eid))
+                if "paid" in e:
+                    set_paid("expense", eid, bool(e["paid"]), con=con)
             else:
                 eid = add_expense(con, e, s)
             con.commit()
@@ -5496,7 +5662,7 @@ def property_finance(pid):
             k = e["category"] if e["category"] in EXP_CATS else "other"
             actual[k] = actual.get(k, 0) + v
             lines.append({"date": e["exp_date"], "category": k, "party": e.get("supplier") or "", "amount": v, "doc_id": None, "expense_id": e["id"],
-                          "note": e.get("note") or ""})
+                          "note": e.get("note") or "", "paid": bool(e.get("paid_at")), "due": e.get("due") or "", "category_raw": e["category"]})
         invoiced = received = 0.0
         for d in property_invoices(con, pid):
             v = signed_total(d)
@@ -5511,7 +5677,7 @@ def property_finance(pid):
             k = _cat_key(d.get("category"))
             actual[k] = actual.get(k, 0) + net
             lines.append({"date": d["doc_date"], "category": k, "party": d.get("party_name") or "", "amount": round(net, 2), "doc_id": d["id"],
-                          "note": d.get("note") or ""})
+                          "note": d.get("note") or "", "paid": bool(int(d.get("paid") or 0)), "due": ""})
         costs = round(sum(actual.values()), 2)
         fee = _num(p.get("price")) or 0
         budget_total = round(sum(budget.values()), 2) or (_num(p.get("budget_total")) or 0)
@@ -6563,6 +6729,8 @@ DEFAULT_PTYPES = [
 
 def prod_tables(con):
     con.executescript(PROD_SCHEMA)
+    if "paid_at" not in [r[1] for r in con.execute("PRAGMA table_info(pay_plan)")]:
+        con.execute("ALTER TABLE pay_plan ADD COLUMN paid_at TEXT DEFAULT ''")
 
 
 def project_types(s=None):
@@ -6743,7 +6911,7 @@ def plan_lines(con, p, s=None):
         d = by_id.get(l["doc_id"]) if l.get("doc_id") else (free.pop(0) if free else None)
         due = {"date": l.get("due") or "", "signing": min(signed) if signed else "", "shoot": days[0] if days else "",
                "delivery": p.get("delivery_date") or ""}.get(l.get("due_kind") or "date", l.get("due") or "")
-        st = "paid" if d and int(d.get("paid") or 0) else "invoiced" if d else "late" if due and due < today else "planned"
+        st = "paid" if l.get("paid_at") or (d and int(d.get("paid") or 0)) else "invoiced" if d else "late" if due and due < today else "planned"
         out.append(dict(l, value=v or 0, due_date=due, state=st, invoice={"id": d["id"], "number": d.get("number") or "", "date": d.get("doc_date") or "",
                                                                              "total": d.get("total") or ""} if d else None))
     return out
@@ -6766,14 +6934,22 @@ def save_plan(pid, lines):
             amt = _money_field(amt)
         if pct and _f(pct) is None:
             raise ValueError("err_total")
-        clean.append((i, str(l.get("label") or "").strip()[:80], pct, amt, kind, due, int(l["doc_id"]) if l.get("doc_id") else None))
+        clean.append((i, str(l.get("label") or "").strip()[:80], pct, amt, kind, due, int(l["doc_id"]) if l.get("doc_id") else None,
+                      int(l["id"]) if l.get("id") else 0))
     with lock:
         con = db()
         try:
-            con.execute("DELETE FROM pay_plan WHERE property_id=?", (pid,))
+            old = {r["id"]: r for r in rows(con.execute("SELECT * FROM pay_plan WHERE property_id=?", (pid,)))}
+            keep = {c[7] for c in clean if c[7] in old}
+            for oid in set(old) - keep:                     # a line that is gone takes its tasks' link with it
+                con.execute("UPDATE tasks SET link_kind='', link_id=0 WHERE link_kind='plan' AND link_id=?", (oid,))
+                con.execute("DELETE FROM pay_plan WHERE id=?", (oid,))
             for c in clean:
-                con.execute("INSERT INTO pay_plan(property_id, sort, label, pct, amount, due_kind, due, doc_id, created) VALUES(?,?,?,?,?,?,?,?,?)",
-                            (pid,) + c + (now(),))
+                if c[7] in old:                            # same line: the id, the paid mark and the tasks stay
+                    con.execute("UPDATE pay_plan SET sort=?, label=?, pct=?, amount=?, due_kind=?, due=?, doc_id=? WHERE id=?", c[:7] + (c[7],))
+                else:
+                    con.execute("INSERT INTO pay_plan(property_id, sort, label, pct, amount, due_kind, due, doc_id, created) VALUES(?,?,?,?,?,?,?,?,?)",
+                                (pid,) + c[:7] + (now(),))
             plog(con, pid, "pay_plan", {"lines": len(clean)})
             con.commit()
         finally:
