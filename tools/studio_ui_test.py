@@ -26,8 +26,11 @@ async def run():
                 errs = []; pg.on("pageerror", lambda e: errs.append(str(e))); pg.on("dialog", lambda d: asyncio.ensure_future(d.accept()))
                 await pg.goto(base + f"/?embed=1&lang={lang}&view=board"); await pg.wait_for_timeout(1800)
                 for v, sel in (("leads", "#leadsPage"), ("money", "#moneyPage"), ("profit", "#profitPage"), ("studio", "#studioPage")):
-                    await pg.evaluate(f"show('{v}')"); await pg.wait_for_timeout(900)
-                    txt = await pg.evaluate(f"document.querySelector('{sel}').innerText")
+                    await pg.evaluate(f"show('{v}')"); txt = ""
+                    for _ in range(40):                      # the view may wait for exchange rates: give it up to 20 s
+                        await pg.wait_for_timeout(500)
+                        txt = await pg.evaluate(f"document.querySelector('{sel}').innerText")
+                        if len(txt) > 40: break
                     check(f"[{lang}] {v} view draws", len(txt) > 40 and "undefined" not in txt and "sx_" not in txt, txt[:200])
                 check(f"[{lang}] no script errors on the new views", not errs, errs[:2])
                 if lang != "en": await pg.close(); continue
