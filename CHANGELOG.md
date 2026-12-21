@@ -2,6 +2,11 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V3.6.2
+Main: the History card is gone from the project page.
+
+- Removed the History list from the bottom of the project page. Notes stay. The history of each document, inside the document preview, stays.
+
 ## V3.6.1
 Main: projects you already closed or cancelled can be moved to "Proposal not accepted".
 

@@ -3081,7 +3081,7 @@ function calProjectCard(p) {
     <p class="muted small">${esc(t("cal_prj_hint"))}</p><table><tbody id="calPrj"><tr><td class="muted small">...</td></tr></tbody></table></div>`;
 }
 function renderProc() {
-  const {property: p, docs, invoices, checklist: cl, totals, tasks, notes, people, history, expenses} = propData;
+  const {property: p, docs, invoices, checklist: cl, totals, tasks, notes, people, expenses} = propData;
   const st = stagesOf(p), cur = st.indexOf(p.stage), open = isOpen(p);
   const byId = Object.fromEntries([...docs, ...invoices].map(d => [d.id, d]));
   const isStage = st.includes(procTab);
@@ -3262,7 +3262,6 @@ function renderProc() {
           <div class="row"><textarea id="newNote" rows="2" placeholder="${t("note_ph")}"></textarea></div>
           <div class="actions" style="margin-top:6px"><button class="btn ghost small" onclick="noteAdd(${p.id})">${t("note_add")}</button></div>
           <div class="notes">${notes.map(n => `<div class="note"><div class="muted small">${esc(n.ts.replace("T", " ").slice(0, 16))}${n.user ? " | " + esc(n.user) : ""}</div>${esc(n.text)}</div>`).join("")}</div></div>
-        <div class="card"><h2>${t("history")}</h2><div class="hist">${history.map(h => `<div>${esc(h.ts.replace("T", " ").slice(0, 16))} &nbsp; ${t("h_" + h.action) || esc(h.action)}${h.what ? ": " + esc(h.what) : ""}${h.user ? ` <span class="muted">(${esc(h.user)})</span>` : ""}</div>`).join("")}</div></div>
         <div class="actions"><button class="btn link" onclick="api('/api/properties/${p.id}/open', {}).catch(fail)">${t("show_folder")}</button>
           ${open ? `<button class="btn link" onclick="closeProc(${p.id}, 'withdrawn')">${t("proc_withdraw")}</button>
           ${!docs.length && !invoices.length ? `<button class="btn link" onclick="delProp(${p.id})">${t("prop_delete")}</button>` : ""}` : ""}</div>
