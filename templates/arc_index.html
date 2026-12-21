@@ -2552,6 +2552,10 @@ function planCard(p) {
       : `<p class="muted small">${t("pl_empty")}</p>`}</div>`;
 }
 /* One menu for every row of the project: items are [label, function] pairs; "-" is a divider. */
+function docCtx(ev, did) {
+  const d = [...propData.docs, ...(propData.invoices || [])].find(x => x.id === did); if (!d) return; const open = isOpen(propData.property);
+  ctxMenu(ev, [[t("cost_open_doc"), () => previewDoc(did)]].concat(open ? [[t("tk_add_about"), () => taskForm(0, {kind: "doc", id: did, title: t("tk_check_pre") + " " + propTypeName(d.doc_type)})]] : []));
+}
 function ctxMenu(ev, items) {
   window._cf = items.filter(x => x !== "-").map(x => x[1]);
   let i = -1;
@@ -2655,7 +2659,8 @@ function planInvoice(pid, i) {
 function daysCard(p) {
   const days = propData.days || [], open = isOpen(p), today = new Date().toISOString().slice(0, 10);
   const rows = days.map((d, i) => `<tr class="r ${d.day && d.day < today ? "past" : ""}" data-lk="day:${d.id}" onclick="dayForm(${p.id}, ${d.id})" oncontextmenu="dayCtx(event, ${d.id});return false">
-      <td><b>${t("dy_day")} ${i + 1}</b>${taskMark("day", d.id)}<div class="muted small">${esc(d.day ? fmtD(d.day) : t("dy_no_date"))}${d.call_time ? " | " + esc(d.call_time) : ""}</div></td>
+      <td style="width:26px">${open ? `<input type="checkbox" title="${esc(t(d.shot_at ? "dy_unmark_shot" : "dy_mark_shot"))}" ${d.shot_at ? "checked" : ""} onclick="event.stopPropagation()" onchange="setPaid('day', ${d.id}, this.checked)">` : ""}</td>
+      <td><b>${t("dy_day")} ${i + 1}</b>${d.shot_at ? ` <span class="chip pl-paid">${esc(t("dy_shot"))}</span>` : ""}${taskMark("day", d.id)}<div class="muted small">${esc(d.day ? fmtD(d.day) : t("dy_no_date"))}${d.call_time ? " | " + esc(d.call_time) : ""}</div></td>
       <td class="wrap">${esc(d.location || "")}${d.note ? `<div class="muted small">${esc(d.note)}</div>` : ""}</td>
       <td class="wrap small">${(d.crew || []).map(c => esc(c.name) + (c.role ? ` <span class="muted">(${esc(c.role)})</span>` : "")).join(", ")}
         ${(d.clash || []).length ? `<div class="neg">${t("dy_clash")}: ${d.clash.map(c => esc(c.name) + " &rarr; " + esc(c.ref) + " " + esc(c.title)).join("; ")}</div>` : ""}</td></tr>`).join("");
@@ -2669,6 +2674,7 @@ function daysCard(p) {
 function dayCtx(ev, did) {
   const d = (propData.days || []).find(x => x.id === did); if (!d) return; const p = propData.property, open = isOpen(p), i = (propData.days || []).indexOf(d);
   ctxMenu(ev, [[t("dy_edit"), () => dayForm(p.id, did)]].concat(open ? [
+    [t(d.shot_at ? "dy_unmark_shot" : "dy_mark_shot"), () => setPaid("day", did, !d.shot_at)],
     [t("tk_add_about"), () => taskForm(0, {kind: "day", id: did, title: t("dy_day") + " " + (i + 1) + (d.location ? " | " + d.location : "")})],
     [t("pj_make_callsheet"), () => psGo("doc", "CLSHT", p.id)],
     [t("cal_open_cal"), () => { CAL.project = String(p.id); show("calendar"); }],
@@ -2989,6 +2995,7 @@ function calItemCtx(ev, it) {
   const own = it.editable, items = [];
   items.push(`<button onclick="calOpen(window._ci)">${esc(t(own ? "cal_edit" : "cal_details"))}</button>`);
   if (own) items.push(`<button onclick="calToggleDone(window._ci)">${esc(t(it.done ? "cal_undone" : "cal_done"))}</button><button onclick="calDup(window._ci)">${esc(t("cal_dup"))}</button>`);
+  if (own && it.project_id && curView === "proc" && propData && propData.property.id === it.project_id && isOpen(propData.property)) items.push(`<button onclick="taskForm(0, {kind: 'event', id: window._ci.id, title: window._ci.title})">${esc(t("tk_add_about"))}</button>`);
   if (it.movable !== false) items.push(`<button onclick="calMovePrompt(window._ci)">${esc(t("cal_move_to"))}</button>`);
   if (it.project_id) items.push(`<button onclick="calGoProject(window._ci)">${esc(t("cal_open_project"))}</button>`);
   if (own) items.push(`<hr><button onclick="calDelete(window._ci)">${esc(t("cal_delete"))}</button>`);
@@ -3063,8 +3070,8 @@ function calProjectCard(p) {
     let items = []; try { items = ((await api("/api/calendar?from=" + a + "&to=" + b + "&project=" + p.id)).events || []).map(calNorm); } catch (e) {}
     CAL.items = items;
     const today = ciso(now);
-    box.innerHTML = items.length ? items.map(it => `<tr class="r" data-key="${esc(it.key)}"><td class="small" style="white-space:nowrap">${esc(fmtD(it.day))}${it.end_day ? " &rarr; " + esc(fmtD(it.end_day)) : ""}${it.time ? " " + esc(it.time) : ""}</td>
-      <td><span class="kd"><i style="background:${CKIND[it.kind]}"></i></span>${esc(t("ck_" + it.kind))}</td><td class="${it.done ? "muted" : ""}" style="${it.done ? "text-decoration:line-through" : ""}">${esc(it.title)}${it.day < today && !it.done && it.source !== "event" ? "" : ""}</td>
+    box.innerHTML = items.length ? items.map(it => `<tr class="r" data-key="${esc(it.key)}" ${it.source === "event" ? `data-lk="event:${it.id}"` : ""}><td class="small" style="white-space:nowrap">${esc(fmtD(it.day))}${it.end_day ? " &rarr; " + esc(fmtD(it.end_day)) : ""}${it.time ? " " + esc(it.time) : ""}</td>
+      <td><span class="kd"><i style="background:${CKIND[it.kind]}"></i></span>${esc(t("ck_" + it.kind))}</td><td class="${it.done ? "muted" : ""}" style="${it.done ? "text-decoration:line-through" : ""}">${esc(it.title)}${it.source === "event" ? taskMark("event", it.id) : ""}${it.day < today && !it.done && it.source !== "event" ? "" : ""}</td>
       <td class="muted small">${esc(t("cal_src_" + it.source))}</td></tr>`).join("") : `<tr><td class="muted small">${esc(t("cal_empty"))}</td></tr>`;
     box.querySelectorAll("tr[data-key]").forEach(r => { const it = calByKey(r.dataset.key); r.onclick = () => calOpen(it); r.oncontextmenu = ev => { ev.preventDefault(); calItemCtx(ev, it); }; });
   }, 0);
@@ -3094,7 +3101,7 @@ function renderProc() {
       <span class="sn ${i < cur && done < c.length ? "warn" : ""}" title="${i < cur && done < c.length ? esc(t("stage_missing_docs")) : ""}">${i < cur && done >= c.length ? "&#10003;" : i + 1}</span><span class="sl">${esc(stageName(s))}</span>
       <span class="sm">${[c.length ? done + "/" + c.length : "", tOpen && i <= cur ? `${tOpen} ${t("tasks_short")}` : ""].filter(Boolean).join(" &middot; ")}</span></button>`;
   }).join("");
-  const docRow = d => `<tr class="r" onclick="previewDoc(${d.id})"><td>${esc(propTypeName(d.doc_type))}</td><td class="muted small">${esc(fmtD(d.doc_date))}${d.expires ? " &rarr; " + esc(fmtD(d.expires)) : ""}</td>
+  const docRow = d => `<tr class="r" data-lk="doc:${d.id}" onclick="previewDoc(${d.id})" oncontextmenu="docCtx(event, ${d.id});return false"><td>${esc(propTypeName(d.doc_type))}</td><td class="muted small">${esc(fmtD(d.doc_date))}${d.expires ? " &rarr; " + esc(fmtD(d.expires)) : ""}</td>
       <td class="muted small wrap">${esc(d.note || d.number || d.party_name || "")}${d.provider ? `${d.note || d.number || d.party_name ? " | " : ""}${esc(t("prov_" + d.provider))}` : ""}</td></tr>`;
   const addBtn = (type, label) => open ? `<button class="btn ghost small" onclick="addDocsAs(${p.id}, '${type}')">+ ${esc(label || t("add_this"))}</button>` : "";
   let main = "";
@@ -3154,7 +3161,7 @@ function renderProc() {
         <span>${open ? `<button class="btn ghost small" onclick="addDocsAs(${p.id}, 'contrato')">+ ${t("ct_upload")}</button>` : ""}</span></div>
       ${open ? `<div class="agquick"><button class="btn small" onclick="psGo('doc', 'LSA', ${p.id})">${t("pj_write_agreement")}</button>
         <button class="btn ghost small" onclick="psGo('doc', 'RLS', ${p.id})">${t("pj_write_release")}</button></div>` : ""}
-      ${list.length ? `<table><tbody>${list.map(d => `<tr class="r" onclick="previewDoc(${d.id})"><td><b>${esc(propTypeName(d.doc_type))}</b></td>
+      ${list.length ? `<table><tbody>${list.map(d => `<tr class="r" data-lk="doc:${d.id}" onclick="previewDoc(${d.id})" oncontextmenu="docCtx(event, ${d.id});return false"><td><b>${esc(propTypeName(d.doc_type))}</b>${taskMark("doc", d.id)}</td>
           <td class="muted small wrap">${esc(d.party_name || d.note || d.number || "")}</td><td class="muted small">${esc(fmtD(d.doc_date || ""))}${d.expires ? " &rarr; " + esc(fmtD(d.expires)) : ""}</td></tr>`).join("")}</tbody></table>`
         : `<p class="muted small">${t("pj_no_contracts")}</p>`}
       <p class="muted small" style="margin-top:10px">${t("pj_contracts_help")}</p></div>`;
@@ -3490,6 +3497,7 @@ function linkTargets(kind) {
   if (kind === "expense") return ((D.finance || {}).lines || []).filter(l => l.expense_id).map(l => [l.expense_id, [fmtD(l.date), l.party || l.note, fmtMoney(l.amount)].filter(Boolean).join(" | ")]);
   if (kind === "day") return (D.days || []).map((d, i) => [d.id, t("dy_day") + " " + (i + 1) + " | " + (d.day ? fmtD(d.day) : "") + (d.location ? " | " + d.location : "")]);
   if (kind === "deliv") return (D.deliverables || []).map(d => [d.id, d.name + (d.version ? " " + d.version : "")]);
+  if (kind === "event") return (D.events || []).map(e => [e.id, fmtD(e.day) + " | " + e.title]);
   if (kind === "doc") return [...D.docs, ...(D.invoices || [])].filter(d => !["photos", "videos"].includes(d.doc_type)).map(d => [d.id, propTypeName(d.doc_type) + " | " + (d.number || d.party_name || d.note || (d.rel_path || "").split("/").pop() || "")]);
   return [];
 }
@@ -3497,7 +3505,7 @@ function taskForm(id, pre) {
   const x = id ? (propData.tasks || []).find(y => y.id === id) : null; if (id && !x) return;
   const p = propData.property, st = stagesOf(p), open = isOpen(p);
   const lk = x ? {kind: x.link_kind || "", id: x.link_id || 0} : {kind: (pre || {}).kind || "", id: (pre || {}).id || 0};
-  const kinds = ["plan", "expense", "day", "deliv", "doc"];
+  const kinds = ["plan", "expense", "day", "deliv", "doc", "event"];
   modal(`<h2>${t(id ? "tk_edit" : "tk_new")}</h2>
     <label>${t("tk_title")}</label><input type="text" id="tkT" value="${esc(x ? x.title : (pre || {}).title || "")}">
     <div class="grid2"><div><label>${t("tk_stage")}</label><select id="tkS">${st.map(s2 => `<option value="${s2}" ${s2 === (x ? x.stage : (pre && pre.stage) || LINK_STAGE[lk.kind] || procTab) ? "selected" : ""}>${esc(stageName(s2))}</option>`).join("")}</select></div>
@@ -3509,7 +3517,7 @@ function taskForm(id, pre) {
       ${x && x.link ? `<button class="btn ghost" id="tkGo">${t("tk_open_link")}</button>` : ""}${x ? `<button class="btn ghost" id="tkDel">${t("remove")}</button>` : ""}<button class="btn ghost" onclick="closeModal()">${t("cancel")}</button></div>`);
   const fill = () => { const k = $("tkK").value, ls = linkTargets(k); $("tkI").style.display = k ? "" : "none";
     $("tkI").innerHTML = ls.map(([i, l]) => `<option value="${i}" ${k === lk.kind && i === lk.id ? "selected" : ""}>${esc(l)}</option>`).join("") || `<option value="">-</option>`;
-    $("tkHint").textContent = ["plan", "expense", "deliv"].includes(k) ? t("tk_auto_hint_" + k) : ""; };
+    $("tkHint").textContent = ["plan", "expense", "deliv", "day", "doc", "event"].includes(k) ? t("tk_auto_hint_" + k) : ""; };
   $("tkK").onchange = fill; fill();
   setTimeout(() => $("tkT") && $("tkT").focus(), 50);
   $("tkSave").onclick = async () => {

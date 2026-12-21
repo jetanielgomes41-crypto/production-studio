@@ -1547,7 +1547,8 @@ def production_detail(s, pid):
         clash = core.booking_conflicts(con, pid)
         for d in days:
             d["clash"] = clash.get(d["id"], [])
-        return {"plan": core.plan_lines(con, p, s), "days": days, "deliverables": core.deliverables(con, pid),
+        ev = core.rows(con.execute("SELECT id, kind, title, day, done FROM cal_events WHERE property_id=? ORDER BY day, id", (pid,)))
+        return {"plan": core.plan_lines(con, p, s), "days": days, "deliverables": core.deliverables(con, pid), "events": ev,
                 "fee_value": core._f(p.get("price")) or 0}
     finally:
         con.close()

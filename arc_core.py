@@ -385,6 +385,8 @@ def db(s=None):
     con.executescript(PROD_SCHEMA)
     if "paid_at" not in [r[1] for r in con.execute("PRAGMA table_info(pay_plan)")]:      # V3.5: a payment line can be marked paid
         con.execute("ALTER TABLE pay_plan ADD COLUMN paid_at TEXT DEFAULT ''")
+    if "shot_at" not in [r[1] for r in con.execute("PRAGMA table_info(shoot_days)")]:     # V3.5: a shoot day can be marked as shot
+        con.execute("ALTER TABLE shoot_days ADD COLUMN shot_at TEXT DEFAULT ''")
     con.executescript(CAL_SCHEMA)
     cols = [r[1] for r in con.execute("PRAGMA table_info(documents)")]
     if "rel_path2" not in cols:                       # archive made by the first version
@@ -2422,7 +2424,7 @@ def link_label(con, kind, i, lang="en"):
         elif kind == "day":
             r = con.execute("SELECT * FROM shoot_days WHERE id=?", (i,)).fetchone()
             if r:
-                return {"label": ((r["day"] or "") + " " + (r["location"] or "")).strip(), "stage": "rodagem", "done": bool(r["day"]) and r["day"] < date.today().isoformat()}
+                return {"label": ((r["day"] or "") + " " + (r["location"] or "")).strip(), "stage": "rodagem", "done": bool(r["shot_at"])}
         elif kind == "deliv":
             r = con.execute("SELECT * FROM deliverables WHERE id=?", (i,)).fetchone()
             if r:
@@ -2430,8 +2432,9 @@ def link_label(con, kind, i, lang="en"):
         elif kind == "doc":
             r = con.execute("SELECT * FROM documents WHERE id=?", (i,)).fetchone()
             if r:
+                inv = (r["family"] or "") == "invoice"
                 return {"label": prop_type_name(r["doc_type"] or "", lang) + (" " + (r["number"] or "") if "number" in r.keys() and r["number"] else ""),
-                        "stage": r["stage"] or "", "done": True}
+                        "stage": r["stage"] or "", "done": bool(int(r["paid"] or 0)) if inv else False, "tracks": inv}
         elif kind == "event":
             r = con.execute("SELECT * FROM cal_events WHERE id=?", (i,)).fetchone()
             if r:
@@ -2459,6 +2462,12 @@ def apply_link(con, kind, i, done, pid):
         set_paid("expense", i, done, con=con, from_task=True)
     elif kind == "deliv":
         con.execute("UPDATE deliverables SET delivered=? WHERE id=? AND property_id=?", (today if done else "", i, pid))
+    elif kind == "day":
+        con.execute("UPDATE shoot_days SET shot_at=? WHERE id=? AND property_id=?", (today if done else "", i, pid))
+    elif kind == "doc":
+        r = con.execute("SELECT family FROM documents WHERE id=?", (i,)).fetchone()
+        if r and r[0] == "invoice":                       # an invoice or receipt: the task is about paying or receiving it
+            set_paid("doc", i, done, con=con, from_task=True)
     elif kind == "event":
         try:
             con.execute("UPDATE cal_events SET done=? WHERE id=?", (1 if done else 0, i))
@@ -2494,6 +2503,12 @@ def set_paid(kind, i, paid, con=None, from_task=False):
             pid = r["property_id"]
             con.execute("UPDATE expenses SET paid_at=? WHERE id=?", (today if paid else "", i))
             plog(con, pid, "expense_paid" if paid else "expense_unpaid", {"task": r["supplier"] or r["note"] or ""})
+        elif kind == "day":
+            r = con.execute("SELECT * FROM shoot_days WHERE id=?", (i,)).fetchone()
+            if not r:
+                raise ValueError("err_not_found")
+            pid = r["property_id"]
+            con.execute("UPDATE shoot_days SET shot_at=? WHERE id=?", (today if paid else "", i))
         elif kind == "doc":                                   # an invoice or receipt filed in the project
             r = con.execute("SELECT * FROM documents WHERE id=?", (i,)).fetchone()
             if not r or not r["property_id"]:
@@ -2536,7 +2551,7 @@ def sync_task_links(con, pid):
         return
     for t in ts:
         info = link_label(con, t["link_kind"], int(t["link_id"] or 0))
-        if info and info["done"] and t["link_kind"] in ("plan", "expense", "deliv", "event"):
+        if info and info["done"] and t["link_kind"] in ("plan", "expense", "deliv", "event", "day", "doc"):
             con.execute("UPDATE tasks SET done_at=?, done_by=? WHERE id=?", (now(), "auto", t["id"]))
             plog(con, pid, "task_done", {"task": t["title"], "auto": True})
     con.commit()
@@ -2593,7 +2608,7 @@ def save_task(t):
                                   (pid, stage, title, due, "", "", now(), n, lk, int(t.get("link_id") or 0) if lk else 0)).lastrowid
                 if lk:                                      # the thing is already done: the task starts ticked
                     info = link_label(con, lk, int(t["link_id"]))
-                    if info and info["done"] and lk in ("plan", "expense", "deliv", "event"):
+                    if info and info["done"] and lk in ("plan", "expense", "deliv", "event", "day", "doc"):
                         con.execute("UPDATE tasks SET done_at=?, done_by=? WHERE id=?", (now(), "auto", tid))
                 plog(con, pid, "task_added", {"task": title})
             moved = complete_stages(con, get_property(con, pid)) if t.get("done") else ""

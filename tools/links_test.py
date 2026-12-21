@@ -128,6 +128,42 @@ while True: time.sleep(1)
             A("/api/tasks", {"id": t3, "property_id": pid, "done": True})
             d = A("/api/properties/%d" % pid)
             check("ticking a deliverable task marks it delivered today", d["deliverables"][0]["delivered"], d["deliverables"])
+            # shoot day, calendar event and invoice
+            dy = A("/api/properties/%d/days" % pid, {"day": "2026-03-10", "location": "Studio"})["id"]
+            t4 = A("/api/tasks", {"property_id": pid, "stage": "rodagem", "title": "Shoot day one", "link_kind": "day", "link_id": dy})["id"]
+            A("/api/tasks", {"id": t4, "property_id": pid, "done": True})
+            d = A("/api/properties/%d" % pid)
+            check("ticking a shoot day task marks the day as shot", [x for x in d["days"] if x["id"] == dy][0]["shot_at"], d["days"])
+            A("/api/paid", {"kind": "day", "id": dy, "paid": False})
+            d = A("/api/properties/%d" % pid)
+            check("unmarking the day reopens its task", not [x for x in d["tasks"] if x["id"] == t4][0]["done_at"])
+            ev = A("/api/cal", {"kind": "meeting", "title": "Client call", "day": "2026-03-02", "property_id": pid})["id"]
+            t5 = A("/api/tasks", {"property_id": pid, "stage": "preproducao", "title": "Do the call", "link_kind": "event", "link_id": ev})["id"]
+            d = A("/api/properties/%d" % pid)
+            check("the project's calendar events can be linked", any(e["id"] == ev for e in d["events"]) and [x for x in d["tasks"] if x["id"] == t5][0]["link"], d.get("events"))
+            A("/api/tasks", {"id": t5, "property_id": pid, "done": True})
+            evs = A("/api/calendar?from=2026-03-01&to=2026-03-31&project=%d" % pid)["events"]
+            check("ticking the task marks the event done", [e for e in evs if e.get("id") == ev and e.get("src", "event") == "event"][0]["done"], evs)
+            import sqlite3, glob
+            dbs = glob.glob(os.path.join(app, "**", "archive.db"), recursive=True) + glob.glob(os.path.join(tmp, "**", "archive.db"), recursive=True) + glob.glob(os.path.expanduser("~/**/_archive/archive.db"), recursive=True)
+            check("found the test archive", bool(dbs), dbs)
+            con = sqlite3.connect(sorted(dbs, key=os.path.getmtime)[-1])
+            cols = [r[1] for r in con.execute("PRAGMA table_info(documents)")]
+            vals = {"family": "invoice", "kind": "expense", "property_id": pid, "doc_type": "despesa", "paid": 0, "total": "120", "currency": "EUR", "party_name": "Rental House",
+                    "doc_date": "2026-03-03", "rel_path": "x/inv.pdf", "sha256": "abc123", "number": "FT 1/1", "created_at": "2026-03-03", "updated_at": "2026-03-03", "company_id": 1}
+            vals = {k: v for k, v in vals.items() if k in cols}
+            con.execute("INSERT INTO documents(%s) VALUES(%s)" % (",".join(vals), ",".join("?" * len(vals))), list(vals.values())); con.commit()
+            did = con.execute("SELECT MAX(id) FROM documents").fetchone()[0]; con.close()
+            t6 = A("/api/tasks", {"property_id": pid, "stage": "pagamento", "title": "Pay the rental house", "link_kind": "doc", "link_id": did})["id"]
+            A("/api/tasks", {"id": t6, "property_id": pid, "done": True})
+            d = A("/api/properties/%d" % pid)
+            inv = [x for x in d["invoices"] if x["id"] == did]
+            check("ticking a task linked to an invoice marks the invoice paid", inv and int(inv[0]["paid"]) == 1, inv)
+            A("/api/paid", {"kind": "doc", "id": did, "paid": False})
+            d = A("/api/properties/%d" % pid)
+            check("marking the invoice not paid reopens its task", not [x for x in d["tasks"] if x["id"] == t6][0]["done_at"])
+            ln = [l for l in d["finance"]["lines"] if l["doc_id"] == did]
+            check("the invoice shows in the costs as not paid", ln and ln[0]["paid"] is False, ln)
             # a task pointing at a document of the project, then the thing is deleted
             A("/api/properties/%d/deliverables/%d" % (pid, dv), None) if False else None
             # --- screens

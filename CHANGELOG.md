@@ -2,6 +2,15 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V3.5.1
+Main: every task link now reacts both ways. Shoot days, invoices and calendar events join payments, costs and deliverables.
+
+- Shoot day: a tick box marks it as shot. Ticking a task linked to a shoot day marks the day shot, and the other way round.
+- Invoices and receipts of the project: ticking a linked task marks the invoice paid, and paying it ticks the task. Other documents stay a pointer, and the task form says so.
+- Calendar events: they can be chosen in the task link list, shown with a task mark in the project calendar, and ticking the task marks the event done. Right-click an event of the project for "Add a task about this".
+- Right-click on any document row of a step or the contracts list: open it or add a task about it.
+- tools/links_test.py covers all of these, with an invoice from the archive.
+
 ## V3.5.0
 Main: the project page is reorganised. Calendar, shoot days, deliverables, media, budget, costs and contracts now sit inside the step they belong to, and tasks, payments, costs and deliverables talk to each other.
 
