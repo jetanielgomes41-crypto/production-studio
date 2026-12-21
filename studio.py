@@ -30,7 +30,7 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "3.9.2"
+VERSION = "3.10.0"
 try:
     from build_info import BUILD
 except ImportError:
@@ -5876,7 +5876,7 @@ def oldproj_run(choices, copy_photos=False, delete_originals=False):
                 stage = ch.get("stage") or p["stage"]
                 closed = stage == "closed"
                 body = {"ref": (ch.get("ref") or "").strip() or arc_core.next_ref(), "address": ch.get("title") or p["title"], "business": "flip",
-                        "owner_name": ch.get("client") or "", "owner_tax": ch.get("client_tax") or _saved_party_tax(ch.get("client")), "price": str(ch.get("fee") or "") if ch.get("fee") else "",
+                        "owner_name": ch.get("client") or "", "owner_tax": ch.get("client_tax") or _saved_party_tax(ch.get("client")), "price": str(ch.get("fee") or "") if ch.get("fee") else "", "price_src": "import" if ch.get("fee") else "",
                         "currency": (ch.get("currency") or p.get("currency") or "").upper()[:3], "proposal_ref": ch.get("proposal_ref") or "",
                         "stage": "pagamento" if closed else stage, "ptype": ch.get("ptype") or "", "delivery_date": ch.get("delivery") or "",
                         "footage": p["folder"] if p["footage_n"] else "",
@@ -6230,7 +6230,7 @@ def arc_new_project(title, client="", client_tax="", proposal_ref="", fee="", cu
     """A proposal made in Documents starts its project in the archive, at the stage Proposal sent."""
     import arc_core
     body = {"ref": arc_core.next_ref(), "address": (title or client or proposal_ref or "Project")[:120], "owner_name": client or "", "owner_tax": client_tax or "",
-            "proposal_ref": proposal_ref or "", "price": fee or "", "currency": (currency or "").upper()[:3], "business": "flip", "stage": "proposta"}
+            "proposal_ref": proposal_ref or "", "price": fee or "", "price_src": ("proposal " + proposal_ref) if fee else "", "currency": (currency or "").upper()[:3], "business": "flip", "stage": "proposta"}
     pid = arc_core.save_property_and_move(body)
     con = arc_core.db()
     try:

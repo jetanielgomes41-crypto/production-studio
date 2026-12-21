@@ -5,6 +5,7 @@ import re
 import shutil
 import socket
 import subprocess
+import tempfile
 import sys
 import threading
 import mimetypes
@@ -1140,6 +1141,82 @@ def restart():
     return jsonify(ok=True)
 
 
+def _prop_unfiled(pid):
+    """Files lying in the project's own folder that are not documents of the archive yet. They are read in place of being copied."""
+    s = core.get_settings()
+    con = core.db(s)
+    try:
+        p = core.get_property(con, pid)
+        if not p:
+            return None, None, []
+        known = set()
+        for d in core.rows(con.execute("SELECT * FROM documents WHERE removed=0")):
+            for i in (0, 1, 2):
+                try:
+                    a = core.doc_abs(s, d, i)
+                except Exception:
+                    a = None
+                if a:
+                    known.add(os.path.normcase(os.path.abspath(a)))
+    finally:
+        con.close()
+    root = core.property_folder(s, p)
+    out = []
+    if os.path.isdir(root):
+        for dp, dn, fn in os.walk(root):
+            dn[:] = [x for x in dn if not x.startswith(("_", "."))]
+            for f in sorted(fn):
+                if f.startswith((".", "~")) or not f.lower().endswith(core.FILE_TYPES):
+                    continue
+                full = os.path.join(dp, f)
+                if os.path.normcase(os.path.abspath(full)) in known:
+                    continue
+                try:
+                    out.append({"rel": os.path.relpath(full, root).replace("\\", "/"), "size": os.path.getsize(full)})
+                except OSError:
+                    pass
+    return s, root, out[:300]
+
+
+@app.route("/api/properties/<int:pid>/unfiled")
+def prop_unfiled(pid):
+    s, root, files = _prop_unfiled(pid)
+    if s is None:
+        return err("err_not_found", 404)
+    return jsonify(files=files)
+
+
+@app.route("/api/properties/<int:pid>/unfiled/read", methods=["POST"])
+def prop_unfiled_read(pid):
+    """Hands files that already lie in the project's folder to the reading queue. They are moved, not copied, so nothing exists twice:
+    after reading, the archive files them in the project again."""
+    s, root, files = _prop_unfiled(pid)
+    if s is None:
+        return err("err_not_found", 404)
+    ok = {f["rel"] for f in files}
+    d = core.inbox_dir()
+    os.makedirs(d, exist_ok=True)
+    saved = []
+    for rel in (request.get_json() or {}).get("files") or []:
+        if rel not in ok:
+            continue
+        src = os.path.join(root, *rel.split("/"))
+        if os.path.commonpath([os.path.abspath(src), os.path.abspath(root)]) != os.path.abspath(root) or not os.path.isfile(src):
+            continue
+        base, ext = os.path.splitext(core.clean_part(os.path.basename(rel), " ") or "scan.pdf")
+        dest = core.unique_path(d, base, ext.lower())
+        try:
+            shutil.move(src, dest)
+        except OSError as e:
+            return err("err_upload", 500, detail=str(e), saved=saved)
+        saved.append(os.path.basename(dest))
+        uploads_for[os.path.basename(dest)] = pid
+        folder = os.path.dirname(rel)
+        if folder:
+            path_hint[os.path.basename(dest)] = folder
+    return jsonify(saved=saved)
+
+
 @app.route("/api/inbox/upload", methods=["POST"])
 def inbox_upload():
     d = core.inbox_dir()
@@ -2189,6 +2266,270 @@ def expense_send_ia():
         return err(str(e))
     except OSError as e:
         return err("err_ia_copy", 500, detail=str(e))
+
+
+# ---------------------------------------------------------------- V3.10.0: link what already exists instead of copying it
+DOC_EXT = (".pdf", ".jpg", ".jpeg", ".png", ".tif", ".tiff", ".heic", ".heif", ".webp")
+FOLDER_SCAN_MAX = 400
+
+
+def _project_roots(p):
+    """The folders a project's own papers can sit in: the footage folder, the folder it was imported from, and the one chosen by hand."""
+    out = []
+    cands = [p.get("footage") or "", p.get("source_folder") or ""]
+    m = re.match(r"Imported from (.+)$", (p.get("note") or "").strip().splitlines()[0] if (p.get("note") or "").strip() else "")
+    if m:
+        cands.append(m.group(1).strip())
+    for c in cands:
+        c = (c or "").strip()
+        if c and os.path.isdir(c) and os.path.realpath(c) not in [os.path.realpath(x) for x in out]:
+            out.append(c)
+    return out
+
+
+def _doc_brief(d):
+    return {"id": d["id"], "family": d.get("family") or "", "kind": d.get("kind") or "", "doc_type": d.get("doc_type") or "", "stage": d.get("stage") or "",
+            "number": d.get("number") or "", "party_name": d.get("party_name") or "", "total": d.get("total") or "", "currency": d.get("currency") or "",
+            "doc_date": d.get("doc_date") or "", "note": d.get("note") or "", "original_name": d.get("original_name") or "", "property_id": d.get("property_id"),
+            "rel_path": d.get("rel_path") or ""}
+
+
+def _unclassified(con, pid):
+    out = []
+    for d in core.rows(con.execute("SELECT * FROM documents WHERE removed=0 AND property_id=? AND family='property' AND COALESCE(doc_type,'') IN ('','prop_other') "
+                                   "ORDER BY doc_date DESC, id DESC", (pid,))):
+        out.append(_doc_brief(d))
+    for d in core.rows(con.execute("SELECT * FROM documents WHERE removed=0 AND property_id=? AND family='invoice' AND (COALESCE(total,'') IN ('','0','0.0') "
+                                   "OR COALESCE(party_name,'') IN ('','?')) ORDER BY doc_date DESC, id DESC", (pid,))):
+        out.append(dict(_doc_brief(d), incomplete=True))
+    return out
+
+
+def _streams_sha(path):
+    """The picture inside a PDF made from an image: the same picture gives the same value whatever the title and date of the PDF are."""
+    import hashlib
+    b = open(path, "rb").read()
+    h = hashlib.sha256()
+    for m in re.finditer(rb"stream\r?\n(.*?)\r?\nendstream", b, re.S):
+        h.update(m.group(1))
+    return h.hexdigest()
+
+
+def _find_archive_doc(con, path):
+    """The archive document that already is this file, or None. A PDF is matched by its content; a picture by its name and the picture inside."""
+    if path.lower().endswith(".pdf"):
+        try:
+            if os.path.getsize(path) > 60 * 1024 * 1024:
+                return None
+            r = con.execute("SELECT * FROM documents WHERE removed=0 AND sha256=? ORDER BY id LIMIT 1", (core.sha256_file(path),)).fetchone()
+        except OSError:
+            return None
+        return dict(r) if r else None
+    tmpd = tempfile.mkdtemp(prefix="pf_")
+    try:
+        tmp = os.path.join(tmpd, "x.pdf")
+        try:
+            core.image_to_pdf(path, tmp)
+        except Exception:
+            return None
+        key = _streams_sha(tmp)
+    finally:
+        shutil.rmtree(tmpd, ignore_errors=True)
+    _pic_index(con)
+    r = con.execute("SELECT d.* FROM documents d JOIN pic_keys k ON k.doc_id=d.id WHERE d.removed=0 AND k.key=? ORDER BY d.id LIMIT 1", (key,)).fetchone()
+    return dict(r) if r else None
+
+
+def _pic_index(con):
+    """Once per document: the picture inside every archived document that started as an image, so a file in a folder can be recognised."""
+    con.execute("CREATE TABLE IF NOT EXISTS pic_keys(doc_id INTEGER PRIMARY KEY, key TEXT)")
+    s = core.get_settings()
+    todo = core.rows(con.execute("SELECT * FROM documents WHERE removed=0 AND id NOT IN (SELECT doc_id FROM pic_keys) AND LOWER(COALESCE(original_name,'')) NOT LIKE '%.pdf' LIMIT 4000"))
+    for d in todo:
+        key = ""
+        try:
+            ap = core.doc_abs(s, d)
+            if os.path.exists(ap) and ap.lower().endswith(".pdf"):
+                key = _streams_sha(ap)
+        except Exception:
+            key = ""
+        con.execute("INSERT OR REPLACE INTO pic_keys(doc_id, key) VALUES(?,?)", (d["id"], key))
+    if todo:
+        con.commit()
+
+
+def _scan_roots(roots, con):
+    files = []
+    for r in roots:
+        for dp, dn, fn in os.walk(r):
+            dn[:] = [x for x in dn if not x.startswith(".") and x.lower() not in ("$recycle.bin", "__macosx")]
+            if dp[len(r):].count(os.sep) >= 5:
+                dn[:] = []
+            for f in sorted(fn):
+                if f.lower().endswith(DOC_EXT) and not f.startswith("."):
+                    files.append(os.path.join(dp, f))
+                    if len(files) >= FOLDER_SCAN_MAX:
+                        return files, True
+    return files, False
+
+
+@app.route("/api/properties/<int:pid>/files")
+def prop_files(pid):
+    """What can be linked to a project: files of its own folders (with the archive document they already are, if any) and the unclassified ones."""
+    con = core.db()
+    try:
+        p = core.get_property(con, pid)
+        if not p:
+            return err("err_not_found", 404)
+        roots = _project_roots(p)
+        paths, capped = _scan_roots(roots, con)
+        items = []
+        for path in paths:
+            try:
+                size = os.path.getsize(path)
+            except OSError:
+                continue
+            row = _find_archive_doc(con, path)
+            d = _doc_brief(row) if row else None
+            base = next((r for r in roots if os.path.realpath(path).startswith(os.path.realpath(r))), roots[0] if roots else "")
+            items.append({"path": path, "name": os.path.basename(path), "rel": os.path.relpath(path, base).replace("\\", "/"), "size": size, "doc": d,
+                          "linked": bool(d and d["property_id"] == pid)})
+        return jsonify(roots=roots, capped=capped, files=items, unclassified=_unclassified(con, pid),
+                       types=[{"key": k, "stage": core.type_stage(k, p)} for k in core.PROP_TYPE_KEYS], stages=core.stages_of(p))
+    finally:
+        con.close()
+
+
+@app.route("/api/properties/<int:pid>/folder", methods=["POST"])
+def prop_set_folder(pid):
+    """A folder to look in, chosen by hand: kept on the project."""
+    path = ((request.get_json() or {}).get("path") or "").strip()
+    if path and not os.path.isdir(path):
+        return err("err_folder_missing")
+    con = core.db()
+    try:
+        if "source_folder" not in [r[1] for r in con.execute("PRAGMA table_info(properties)")]:
+            con.execute("ALTER TABLE properties ADD COLUMN source_folder TEXT")
+        con.execute("UPDATE properties SET source_folder=? WHERE id=?", (path, pid))
+        con.commit()
+    finally:
+        con.close()
+    return jsonify(ok=True)
+
+
+def _link_doc(pid, doc_id, as_, doc_type="", stage=""):
+    con = core.db()
+    try:
+        d = con.execute("SELECT * FROM documents WHERE id=? AND removed=0", (doc_id,)).fetchone()
+        if not d:
+            raise ValueError("err_not_found")
+        d = dict(d)
+    finally:
+        con.close()
+    if as_ in ("cost", "income"):
+        if d.get("family") != "invoice":
+            raise ValueError("err_link_not_invoice")
+        if d.get("kind") != ("expense" if as_ == "cost" else "income"):
+            raise ValueError("err_link_wrong_kind")
+        core.update_document(doc_id, {"property_id": pid})
+    else:
+        if d.get("family") != "property":
+            raise ValueError("err_link_not_document")
+        f = {"property_id": pid}
+        if doc_type:
+            f["doc_type"] = doc_type
+        if stage:
+            f["stage"] = stage
+        core.update_document(doc_id, f)
+    return doc_id
+
+
+@app.route("/api/properties/<int:pid>/link", methods=["POST"])
+def prop_link(pid):
+    """Points an archive document at a project (its costs, its income or its documents). Nothing is copied."""
+    b = request.get_json() or {}
+    try:
+        return jsonify(ok=True, id=_link_doc(pid, int(b.get("doc_id") or 0), b.get("as") or "doc", b.get("doc_type") or "", b.get("stage") or ""))
+    except ValueError as e:
+        return err(str(e))
+    except PermissionError:
+        return err("err_file_locked")
+
+
+@app.route("/api/properties/<int:pid>/unlink", methods=["POST"])
+def prop_unlink(pid):
+    """An invoice stops belonging to the project and stays in the archive."""
+    did = int((request.get_json() or {}).get("doc_id") or 0)
+    con = core.db()
+    try:
+        d = con.execute("SELECT family, property_id FROM documents WHERE id=? AND removed=0", (did,)).fetchone()
+    finally:
+        con.close()
+    if not d or d[0] != "invoice" or d[1] != pid:
+        return err("err_not_found", 404)
+    try:
+        core.update_document(did, {"property_id": ""})
+    except ValueError as e:
+        return err(str(e))
+    except PermissionError:
+        return err("err_file_locked")
+    return jsonify(ok=True)
+
+
+@app.route("/api/properties/<int:pid>/classify", methods=["POST"])
+def prop_classify(pid):
+    """Several unclassified documents at once: [{doc_id, doc_type, stage}]."""
+    n = 0
+    for x in (request.get_json() or {}).get("items") or []:
+        try:
+            core.update_document(int(x["doc_id"]), {k: x[k] for k in ("doc_type", "stage", "party_name", "total", "kind") if x.get(k)})
+            n += 1
+        except (ValueError, KeyError, PermissionError):
+            continue
+    return jsonify(ok=True, n=n)
+
+
+@app.route("/api/properties/<int:pid>/file-path", methods=["POST"])
+def prop_file_path(pid):
+    """A file of the project's own folder: when the archive already holds the same content it is only linked, otherwise it is filed once."""
+    b = request.get_json() or {}
+    path = os.path.realpath(str(b.get("path") or ""))
+    con = core.db()
+    try:
+        p = core.get_property(con, pid)
+        if not p:
+            return err("err_not_found", 404)
+        if not any(path.startswith(os.path.realpath(r)) for r in _project_roots(p)) or not os.path.isfile(path):
+            return err("err_path_outside")
+        row = _find_archive_doc(con, path)
+        row = [row["id"]] if row else None
+        cid = core.first_company_id(con)
+    finally:
+        con.close()
+    as_ = b.get("as") or "doc"
+    try:
+        if row:
+            _link_doc(pid, row[0], as_, b.get("doc_type") or "", b.get("stage") or "")
+            return jsonify(ok=True, id=row[0], linked=True)
+        tmpd = tempfile.mkdtemp(prefix="pf_")
+        tmp = os.path.join(tmpd, os.path.basename(path))
+        shutil.copy2(path, tmp)
+        try:
+            if as_ in ("cost", "income"):
+                f = {"family": "invoice", "kind": "expense" if as_ == "cost" else "income", "doc_type": "invoice", "company_id": cid, "property_id": pid,
+                     "doc_date": b.get("date") or date.today().isoformat(), "party_name": b.get("party") or "?", "party_short": b.get("party") or "?",
+                     "total": b.get("total") or "", "currency": p.get("currency") or "", "paid": bool(b.get("paid"))}
+            else:
+                f = {"family": "property", "property_id": pid, "doc_type": b.get("doc_type") or "prop_other", "doc_date": b.get("date") or date.today().isoformat(),
+                     "note": os.path.basename(path)}
+                if b.get("stage"):
+                    f["stage"] = b["stage"]
+            r = core.file_document(tmp, f, force=True)
+        finally:
+            shutil.rmtree(tmpd, ignore_errors=True)
+        return jsonify(ok=True, id=(r or {}).get("id"), linked=False)
+    except ValueError as e:
+        return err(str(e))
 
 
 @app.route("/api/properties/<int:pid>/expenses.xlsx", methods=["POST"])

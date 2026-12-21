@@ -2,6 +2,15 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V3.10.0
+Main: Project costs can be removed or unlinked, existing files are linked instead of copied, a fully invoiced project no longer offers a new invoice, the project fee shows where it came from, and unclassified papers are found and alerted.
+- Cost lines have a visible Remove button. It asks: unlink from this project (the invoice stays in the archive) or remove it from the archive.
+- Files and links button in the project: search the archive, or the project's own folder first, and link what is already there. Recognition is by content (PDF) or by the picture inside (images), so a file already in the archive is linked, never copied. Adding from elsewhere stays as the last option and files each document once.
+- The same Link an existing file choice is in the task form: the task keeps the link to that file.
+- When the fee is fully invoiced there is no Make invoice button (a notice and Make another invoice anyway instead). When invoices exceed the fee, a red notice offers Correct the fee.
+- Project fee shows its source (proposal reference, import, or typed), can be edited and cleared.
+- Papers without a type or without amounts are listed in the project (banner with Classify) and raise an alert in the inbox. Classify them in one place from the Files and links window.
+
 ## V3.9.2
 Main: Fixes the Library drive panel styling that the new Duplicates panels changed by mistake, and tests that a folder pair also leaves the Duplicates list once you choose a side.
 - The Library side panel (drives) kept the dark Duplicates panel look from V3.9.0 and V3.9.1. It has its own look again.

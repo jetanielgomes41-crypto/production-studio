@@ -1359,6 +1359,7 @@
   "groups already decided are shown.": "grupos já decididos são mostrados.",
   "Show them": "Mostrar",
   "Hide them": "Ocultar",
-  "Every group has a choice. Check the marks below and move or delete them.": "Todos os grupos têm uma escolha. Confirme as marcas abaixo e mova ou apague."
+  "Every group has a choice. Check the marks below and move or delete them.": "Todos os grupos têm uma escolha. Confirme as marcas abaixo e mova ou apague.",
+  "Link an existing file to this task": "Ligar um ficheiro existente a esta tarefa"
  }
 }

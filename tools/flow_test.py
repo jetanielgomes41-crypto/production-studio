@@ -113,7 +113,7 @@ def new_archive_flows(tmp):
             check("the proposal is filed in the project, stage Proposal sent", "Proposal" in fr.locator("#procPage").inner_text() and fr.locator("#procPage .state.ok").count() >= 1,
                   fr.locator("#procPage").inner_text()[:300])
             # --- edit the project by typing
-            fr.locator("#procPage button", has_text="Edit details").click(); pg.wait_for_timeout(600)
+            fr.locator("#procPage button", has_text="Edit details").first.click(); pg.wait_for_timeout(600)
             fr.locator("#pf_price").fill("8500"); fr.locator("#pf_sf").click(); pg.keyboard.type("22122026", delay=15)
             fr.locator("#pf_del").click(); pg.keyboard.type("15012027", delay=15)
             fr.locator("#pf_save").click(); pg.wait_for_timeout(1500)

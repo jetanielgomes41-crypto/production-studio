@@ -54,6 +54,7 @@ jobs:
           python tools/media_fs_test.py
           python tools/party_search_test.py
           python tools/nav_thumb_test.py
+          python tools/project_files_test.py
   windows:
     needs: [prepare, check]
     runs-on: windows-latest

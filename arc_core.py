@@ -407,7 +407,7 @@ def db(s=None):
         con.execute("ALTER TABLE documents ADD COLUMN stage TEXT")
         con.commit()
     pcols = [r[1] for r in con.execute("PRAGMA table_info(properties)")]
-    for c in ("stage", "state", "archived_year", "commission", "cpcv_date", "deed_date") + INVEST_FIELDS:
+    for c in ("stage", "state", "archived_year", "commission", "cpcv_date", "deed_date", "price_src", "source_folder") + INVEST_FIELDS:
         if c not in pcols:
             con.execute(f"ALTER TABLE properties ADD COLUMN {c} TEXT")
     tcols = [r[1] for r in con.execute("PRAGMA table_info(tasks)")]
@@ -2117,7 +2117,7 @@ def plog(con, pid, action, detail=None):
     log(con, None, action, d)
 
 
-PROP_FIELDS = ("ref", "address", "place", "business", "typology", "owner_name", "owner_tax", "artigo", "descricao", "price", "note",
+PROP_FIELDS = ("ref", "address", "place", "business", "typology", "owner_name", "owner_tax", "artigo", "descricao", "price", "price_src", "note",
                "commission", "cpcv_date", "deed_date") + INVEST_FIELDS
 # A project uses the columns of a property: address = the project title, place = where it is shot, owner_name and
 # owner_tax = the client and their tax number, price = the fee agreed with the client.
@@ -3152,6 +3152,11 @@ def alerts(s=None, today=None):
                     left = (date.fromisoformat(t["due"]) - today).days
                     if left < 0 or left <= 2:
                         out.append(dict(base, kind="task", task=t["title"], expires=t["due"], left=left, state="expired" if left < 0 else "soon"))
+        for p in list_properties(con, include_closed=False):     # V3.10.0: papers of a project that nobody classified yet
+            n = con.execute("SELECT COUNT(*) FROM documents WHERE removed=0 AND property_id=? AND ((family='property' AND COALESCE(doc_type,'') IN ('','prop_other')) "
+                            "OR (family='invoice' AND (COALESCE(total,'') IN ('','0','0.0') OR COALESCE(party_name,'') IN ('','?'))))", (p["id"],)).fetchone()[0]
+            if n:
+                out.append({"property_id": p["id"], "ref": p["ref"], "address": p["address"], "kind": "unclassified", "n": n, "expires": "", "left": 0, "state": "soon"})
         out += investor_alerts(con, s, today)
         if EXTRA_ALERTS:                    # Production Studio adds its tax deadlines
             try:
