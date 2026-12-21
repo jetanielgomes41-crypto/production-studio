@@ -2,6 +2,14 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V3.7.0
+Main: the old project import hands the files it is not sure of to the inbox, and can delete the originals once they are safely filed.
+
+- Files the import cannot classify (unknown type, invoice with no readable amount, a file that failed to file) are copied to the inbox, tied to the old project, with its folder name as a hint. The inbox marks them "old project" and files them into that project when you say what they are. The tie survives a restart.
+- Files the import is sure of are filed straight into the project, as before. The result list says how many wait in the inbox.
+- New option on the import: after filing, delete the originals from this computer. An original is deleted only when the archive or the inbox holds a file with exactly the same content. Footage, photos that were not copied and anything that could not be verified stay. Empty folders are removed. A folder dropped on the window is a copy, so nothing is deleted there.
+- Your originals are never touched unless you tick that option.
+
 ## V3.6.2
 Main: the History card is gone from the project page.
 

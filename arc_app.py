@@ -52,6 +52,38 @@ read_cache = {}
 uploads_for = {}       # inbox file name -> process it was dropped into (a drop inside a process screen)
 
 
+def old_inbox_path(s=None):
+    return os.path.join(core.library(s), "_archive", "inbox_old.json")
+
+
+def old_inbox_load(s=None):
+    """Inbox files that came from an old project import and wait for a decision: file name -> project id. Kept on disk, so a restart does not lose it."""
+    try:
+        with open(old_inbox_path(s), encoding="utf-8") as fh:
+            d = json.load(fh)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def old_inbox_save(d, s=None):
+    p = old_inbox_path(s)
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    tmp = p + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(d, fh, ensure_ascii=False)
+    os.replace(tmp, p)
+
+
+def old_inbox_add(name, pid, hint=""):
+    """Used by the old project import: a file it is not sure of waits in the inbox, tied to the project it created."""
+    d = old_inbox_load()
+    d[os.path.basename(name)] = int(pid)
+    old_inbox_save(d)
+    if hint:
+        path_hint[os.path.basename(name)] = hint
+
+
 def err(key, code=400, **extra):
     return jsonify(error=key, **extra), code
 
@@ -610,7 +642,11 @@ def prop_suggestion(r, filename, sug, con):
         prop = dict(prop, prop_type="fatura_comissao" if sug.get("kind") == "income" else "despesa")
         if not prop.get("doc_date") and sug.get("doc_date"):
             prop["doc_date"] = sug["doc_date"]
-    if uploads_for.get(filename):                      # dropped inside a process: that process, whatever the text says
+    old_pid = old_inbox_load().get(filename)
+    sug["old_project"] = bool(old_pid)
+    if old_pid:                                        # left by the old project import: that project
+        pid, how = old_pid, "chosen"
+    elif uploads_for.get(filename):                    # dropped inside a process: that process, whatever the text says
         pid, how = uploads_for[filename], "chosen"
     else:
         pid, how = core.match_property(con, {"artigo": prop.get("artigo"), "descricao": prop.get("descricao"),
@@ -962,6 +998,15 @@ def inbox_api():
     for k in list(_first_seen):
         if k not in live:
             _first_seen.pop(k, None)
+    try:                                               # files that left the inbox (filed or discarded) are forgotten
+        om = old_inbox_load(s)
+        if om and not pending:
+            here = {fn for fn, _p, _sz, _mt in files}
+            keep = {k: v for k, v in om.items() if k in here}
+            if len(keep) != len(om):
+                old_inbox_save(keep, s)
+    except Exception as e:
+        print("old inbox:", e, flush=True)
     return jsonify(files=out, inbox=core.inbox_dir(s), pending=pending, reading_now=_reading["now"])
 
 
@@ -1670,7 +1715,7 @@ def oldproj_run_api():
     b = request.get_json() or {}
     if OLDPROJ["status"]().get("status") != "ready":
         return err("op_not_ready")
-    threading.Thread(target=OLDPROJ["run"], args=(b.get("choices") or [], bool(b.get("copy_photos"))), daemon=True).start()
+    threading.Thread(target=OLDPROJ["run"], args=(b.get("choices") or [], bool(b.get("copy_photos")), bool(b.get("delete_originals"))), daemon=True).start()
     return jsonify(ok=True)
 
 

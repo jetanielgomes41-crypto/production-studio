@@ -30,7 +30,7 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "3.6.2"
+VERSION = "3.7.0"
 try:
     from build_info import BUILD
 except ImportError:
@@ -4949,7 +4949,7 @@ def _project_roots(path):
 def _scan_project(root, s, known_sha):
     mine = _digits(s.get("tax_id"))
     p = {"folder": root, "name": os.path.basename(root.rstrip("\\/")), "docs": [], "invoices": [], "photos": [], "footage_n": 0, "footage_size": 0,
-         "skipped_known": 0, "refs": [], "shoot_days": [], "delivery": "", "fee": 0, "terms": [], "client": "", "client_tax": "", "currency": ""}
+         "skipped_known": 0, "known_files": [], "refs": [], "shoot_days": [], "delivery": "", "fee": 0, "terms": [], "client": "", "client_tax": "", "currency": ""}
     texts = []
     files = []
     for b, dirs, fs in os.walk(root):
@@ -4978,6 +4978,7 @@ def _scan_project(root, s, known_sha):
             continue
         if sha in known_sha:
             p["skipped_known"] += 1
+            p["known_files"].append(f)
             continue
         txt = _old_text(f)
         low = _plainx(txt)
@@ -5098,14 +5099,74 @@ def oldproj_scan(paths):
 
 
 def _old_public(p):
-    return {k: v for k, v in p.items() if k not in ("docs", "invoices", "photos")} | {
+    return {k: v for k, v in p.items() if k not in ("docs", "invoices", "photos", "known_files")} | {
         "doc_list": [{"name": os.path.relpath(d["file"], p["folder"]), "type": d["type"]} for d in p["docs"]][:80],
         "inv_list": [{"name": os.path.relpath(i["file"], p["folder"]), "direction": i["direction"], "party": i.get("party") or "", "amount": i.get("amount") or "",
                       "number": i.get("number") or "", "date": i.get("date") or ""} for i in p["invoices"]][:80],
         "refs": ["EV-%s-%d-%04d" % r for r in p["refs"]]}
 
 
-def oldproj_run(choices, copy_photos=False):
+def _old_to_inbox(path, pid, root):
+    """A file of an old project that the import is not sure of: a copy goes to the inbox, tied to the project and with its folder as a hint.
+    The original stays where it is. Returns True when the copy is there."""
+    try:
+        import arc_core, arc_app
+        d = arc_core.inbox_dir()
+        os.makedirs(d, exist_ok=True)
+        base, ext = os.path.splitext(arc_core.clean_part(os.path.basename(path), " ") or "file.pdf")
+        dest = arc_core.unique_path(d, base, ext.lower())
+        shutil.copy2(path, dest)
+        rel = os.path.dirname(os.path.relpath(path, root)).replace("\\", "/")
+        arc_app.old_inbox_add(os.path.basename(dest), pid, rel if rel not in ("", ".") else "")
+        return True
+    except Exception as e:
+        print("old project: could not send to the inbox", os.path.basename(path), repr(e)[:120], flush=True)
+        return False
+
+
+def _old_delete(p, paths, res):
+    """The user chose to move, not copy: an original is deleted only when the archive (or the inbox) holds a file with exactly the same content.
+    Footage, photos that were not copied and anything that could not be verified stay where they are. A dropped folder only has our own copies, so nothing is deleted."""
+    if "_dropped_projects" in p["folder"]:
+        res["notes"].append("originals kept: a dropped folder is a copy, delete the folder yourself")
+        return
+    import arc_core
+    con = arc_core.db()
+    try:
+        have = {r[0] for r in con.execute("SELECT sha256 FROM documents WHERE removed=0")}
+    finally:
+        con.close()
+    inbox = arc_core.inbox_dir()
+    for fn in os.listdir(inbox) if os.path.isdir(inbox) else []:
+        try:
+            have.add(_sha(os.path.join(inbox, fn)))
+        except OSError:
+            pass
+    gone = kept = 0
+    for f in dict.fromkeys(paths):
+        try:
+            if _sha(f) in have:
+                os.remove(f)
+                gone += 1
+            else:
+                kept += 1
+        except OSError:
+            kept += 1
+    for b, dirs, fs in os.walk(p["folder"], topdown=False):          # folders that are now empty go too, the project folder as well
+        if not os.listdir(b):
+            try:
+                os.rmdir(b)
+            except OSError:
+                pass
+    res["deleted"] = gone
+    if kept:
+        res["notes"].append("originals kept, not verified in the archive: %d" % kept)
+    left = os.path.isdir(p["folder"]) and sum(len(fs) for _, _, fs in os.walk(p["folder"]))
+    if left:
+        res["notes"].append("still in the original folder (footage and files not imported): %d" % left)
+
+
+def oldproj_run(choices, copy_photos=False, delete_originals=False):
     """Creates every chosen project with its own references, files its documents and invoices, sets the payment plan
     and the shoot days, closes the finished ones, and moves the counters past every number found."""
     import arc_core
@@ -5137,11 +5198,21 @@ def oldproj_run(choices, copy_photos=False):
                         arc_core.save_shoot_day(pid, {"day": d, "location": ""})
                     except ValueError:
                         pass
-                n_doc = n_inv = n_ph = 0
+                n_doc = n_inv = n_ph = n_wait = 0
+                filed_paths = []                               # originals that now live in the archive or the inbox
                 for d in p["docs"]:
+                    if d["type"] == "prop_other":              # the program could not tell what it is: it waits in the inbox for you
+                        if _old_to_inbox(d["file"], pid, p["folder"]):
+                            n_wait += 1
+                            filed_paths.append(d["file"])
+                            continue
                     if arc_file_copy(d["file"], {"family": "property", "property_id": pid, "doc_type": d["type"], "doc_date": d["date"] or date.today().isoformat(),
                                                  "note": os.path.basename(d["file"])}):
                         n_doc += 1
+                        filed_paths.append(d["file"])
+                    elif _old_to_inbox(d["file"], pid, p["folder"]):
+                        n_wait += 1
+                        filed_paths.append(d["file"])
                     else:
                         res["notes"].append("not filed: " + os.path.basename(d["file"]))
                 for i in p["invoices"]:
@@ -5150,20 +5221,29 @@ def oldproj_run(choices, copy_photos=False):
                          "party_tax": i.get("party_tax") or (ch.get("client_tax") if i["direction"] == "income" else "") or "", "number": i.get("number") or "",
                          "total": i.get("amount") or "", "currency": i.get("currency") or body["currency"] or "", "vat": i.get("vat") or "",
                          "paid": closed, "atcud": i.get("atcud") or "", "property_id": pid}
+                    try:
+                        amt = float(str(i.get("amount") or "0").replace(",", "."))
+                    except ValueError:
+                        amt = 0
+                    if amt < 5 and _old_to_inbox(i["file"], pid, p["folder"]):   # nothing read, or a figure that is surely not the total: you decide in the inbox
+                        n_wait += 1
+                        filed_paths.append(i["file"])
+                        continue
                     if arc_file_copy(i["file"], f):
                         n_inv += 1
-                        try:
-                            amt = float(str(i.get("amount") or "0").replace(",", "."))
-                        except ValueError:
-                            amt = 0
-                        if amt < 5:                      # nothing read, or a figure that is surely not the total: say so instead of filing it quietly
+                        filed_paths.append(i["file"])
+                        if amt < 5:
                             res["notes"].append("amount to check: " + os.path.basename(i["file"]) + (" (read as " + str(i.get("amount")) + ")" if i.get("amount") else " (no amount found)"))
+                    elif _old_to_inbox(i["file"], pid, p["folder"]):
+                        n_wait += 1
+                        filed_paths.append(i["file"])
                     else:
                         res["notes"].append("invoice not filed: " + os.path.basename(i["file"]))
                 if copy_photos:
                     for ph in p["photos"][:400]:
                         if arc_file_copy(ph, {"family": "property", "property_id": pid, "doc_type": "photos", "doc_date": date.today().isoformat(), "note": os.path.basename(ph)}):
                             n_ph += 1
+                            filed_paths.append(ph)
                 terms = ch.get("terms") if isinstance(ch.get("terms"), list) else p["terms"]
                 if terms:
                     L = arc_core.PLAN_LABELS.get(lang, arc_core.PLAN_LABELS["en"])
@@ -5182,7 +5262,9 @@ def oldproj_run(choices, copy_photos=False):
                         if n >= int(s["numbering"][code]["next"]):
                             s["numbering"][code]["next"] = n + 1
                 save("settings.json", s)
-                res.update(ok=True, docs=n_doc, invoices=n_inv, photos=n_ph)
+                res.update(ok=True, docs=n_doc, invoices=n_inv, photos=n_ph, inbox=n_wait)
+                if delete_originals:
+                    _old_delete(p, filed_paths + list(p.get("known_files") or []), res)
             except Exception as e:
                 import traceback
                 print("old project import:", traceback.format_exc(), flush=True)

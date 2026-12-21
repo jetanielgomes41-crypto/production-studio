@@ -302,6 +302,7 @@ def production_flow(tmp):
                                      "Delivery: 15/03/2026", "Fee: 12 000,00 CHF", "50% upon signature, 50% upon delivery"])
     pdf(P1 + "/Docs/payment notice.pdf", ["Payment notice EV-INV-2025-0004", "Eiger Visuals", "Hotel Beau-Rivage SA", "Date 20/11/2025", "Total CHF 6000.00"])
     pdf(P1 + "/Docs/fatura aluguer.pdf", ["Lisbon Camera Rental Lda", "NIF 514123456", "Fatura FT 2025/877", "Data: 17/11/2025", "Total a pagar: 615,00 EUR"])
+    pdf(P1 + "/Docs/misc scribbles.pdf", ["Notes from the walk around", "parking is difficult, ask Marc about the keys"])
     open(P1 + "/Footage/C0001.MP4", "wb").write(b"\0" * 4000)
     pdf(os.path.join(old, "Quinta wine reel", "Proposta Quinta.pdf"), ["PROPOSTA - QUINTA DA SERRA", "EV-PROP-2026-0049", "Cliente: Quinta da Serra Lda", "Total: 2 500,00 EUR"])
     srv, base = start(app, PORT + 3)
@@ -383,6 +384,48 @@ def production_flow(tmp):
         dh = A("/api/properties/%d" % hp["id"]) if hp else {}
         check("the deposit is matched to our invoice of the old project",
               [(l["state"], (l["invoice"] or {}).get("number")) for l in dh.get("plan") or []][:1] == [("paid", "EV-INV-2025-0004")], dh.get("plan"))
+        rh = next((r for r in o.get("results") or [] if r.get("title") == "Hotel Beau-Rivage brand film"), {})
+        check("a file the import is not sure of is reported as waiting in the inbox", rh.get("inbox") == 1, rh)
+        mine = []
+        for _ in range(60):
+            mine = [x for x in A("/api/inbox").get("files") or [] if x["file"].startswith("misc scribbles") and not x.get("reading")]
+            if mine:
+                break
+            time.sleep(1)
+        check("it waits in the inbox, tied to the old project and marked as old project",
+              len(mine) == 1 and mine[0]["suggest"].get("old_project") and mine[0]["suggest"].get("property_id") == hp["id"], mine)
+        check("the original file is still where it was", os.path.exists(P1 + "/Docs/misc scribbles.pdf"))
+        if mine:
+            r = A("/api/inbox/file", {"file": mine[0]["file"], "fields": {"family": "property", "property_id": hp["id"], "doc_type": "brief", "doc_date": "2025-11-10"}})
+            check("filing it puts it in the old project", bool(r.get("id")), r)
+            dh2 = A("/api/properties/%d" % hp["id"])
+            check("it shows in the project documents", any((d.get("doc_type") == "brief") for d in dh2.get("docs") or []), [d.get("doc_type") for d in dh2.get("docs") or []])
+            left = [x for x in A("/api/inbox").get("files") or [] if x["file"].startswith("misc scribbles")]
+            check("it left the inbox", not left, left)
+        # moving instead of copying: originals go only when the archive holds an identical copy, footage stays
+        old2 = os.path.join(tmp, "Old move")
+        Q = os.path.join(old2, "Cave film")
+        os.makedirs(Q + "/Docs"); os.makedirs(Q + "/Footage")
+        pdf(Q + "/Docs/Proposta Cave.pdf", ["PROPOSTA - CAVE", "EV-PROP-2026-0061", "Cliente: Cave Lda", "Total: 1 900,00 EUR"])
+        pdf(Q + "/Docs/misc.pdf", ["Loose notes about the cave", "nothing to classify here at all"])
+        open(Q + "/Footage/A001.MP4", "wb").write(b"\0" * 4000)
+        A("/api/oldproj/scan", {"paths": [old2]})
+        o = {}
+        for _ in range(120):
+            o = A("/api/oldproj")
+            if o.get("status") == "ready":
+                break
+            time.sleep(0.5)
+        ch2 = [{k: x[k] for k in ("id", "title", "client", "client_tax", "ref", "proposal_ref", "stage", "ptype", "fee", "currency", "shoot_days", "delivery", "terms")} for x in o.get("projects") or []]
+        A("/api/oldproj/run", {"choices": ch2, "delete_originals": True})
+        for _ in range(120):
+            o = A("/api/oldproj")
+            if o.get("status") in ("done", "error"):
+                break
+            time.sleep(0.5)
+        r2 = (o.get("results") or [{}])[0]
+        check("move: the originals that are filed or waiting in the inbox are deleted", r2.get("deleted") == 2 and not os.path.exists(Q + "/Docs/Proposta Cave.pdf") and not os.path.exists(Q + "/Docs/misc.pdf"), r2)
+        check("move: the footage and its folder stay", os.path.exists(Q + "/Footage/A001.MP4") and not os.path.isdir(Q + "/Docs"), os.listdir(Q) if os.path.isdir(Q) else "gone")
         num = json.load(open(os.path.join(app, "data", "settings.json")))["numbering"]
         check("the counters move past every number found", num["PROP"]["next"] >= 50 and num["INV"]["next"] >= 5 and num["LSA"]["next"] >= 8, {k: v["next"] for k, v in num.items()})
     finally:

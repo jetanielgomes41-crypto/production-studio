@@ -2279,7 +2279,8 @@ function passFilter(fn) { return !procFilter || String(uploadProp[fn] || "") ===
 /* ---- inbox: the side panel (and full view) of a process document */
 function renderPropSide(r, idx) {
   const f = r.f, warn = k => r.need.includes(k) ? " warn" : "", p = propById(f.property_id), d = propDest(f);
-  const how = f.property_id && f.property_how && f.property_how !== "chosen" ? `<div class="muted small" style="margin-top:4px">${t("found_by_" + f.property_how)}</div>` : "";
+  const how = f.property_id && f.property_how && f.property_how !== "chosen" ? `<div class="muted small" style="margin-top:4px">${t("found_by_" + f.property_how)}</div>`
+    : r.item.suggest && r.item.suggest.old_project && f.property_id === r.item.suggest.property_id ? `<div class="muted small" style="margin-top:4px">${t("q_old_help")}</div>` : "";
   const chips = quickTypes(p).map((k, i) => `<button class="btn ${f.doc_type === k ? "" : "ghost"} small qt" data-k="${k}"><span class="kbd">${i + 1}</span> ${esc(propTypeName(k))}</button>`).join("");
   const top = !fullView ? "" : `
     <div class="fvbar"><button class="btn ghost small" id="fv_back">&larr; ${t("back_inbox")}</button><span class="grow"></span>
@@ -2829,6 +2830,8 @@ function oldReview(list, dropped) {
   modal(`<h2>${t("op_review")} <span class="muted">${list.length}</span></h2><p class="muted small">${t("op_review_help")}</p>
     ${partyLists()}<div class="oplist">${list.map(row).join("")}</div>
     <label class="chk" style="margin-top:8px;text-transform:none;letter-spacing:0;font-family:inherit;color:#fff;display:flex;gap:6px;align-items:center"><input type="checkbox" id="opPhotos"> ${t("op_copy_photos")}</label>
+    <label class="chk" style="margin-top:6px;text-transform:none;letter-spacing:0;font-family:inherit;color:#fff;display:flex;gap:6px;align-items:center"><input type="checkbox" id="opDel"> ${t("op_delete_orig")}</label>
+    <div class="muted small" style="margin-top:2px">${t("op_delete_help")}</div>
     <div class="actions"><button class="btn" id="opGo">${t("op_import")}</button><button class="btn ghost" onclick="closeModal()">${t("cancel")}</button><span class="status bad" id="opErr"></span></div>`);
   $("modalBox").classList.add("wide");
   $("opGo").onclick = oldImport;
@@ -2849,14 +2852,16 @@ async function oldImport() {
   });
   if (bad) { $("opErr").textContent = bad; return; }
   if (!choices.length) { $("opErr").textContent = t("op_none_chosen"); return; }
-  try { await api("/api/oldproj/run", {choices, copy_photos: $("opPhotos").checked}); } catch (e) { fail(e); return; }
+  const delOrig = $("opDel") && $("opDel").checked;
+  if (delOrig && !await confirmBox(t("op_delete_q"), t("op_delete_ok"))) return;
+  try { await api("/api/oldproj/run", {choices, copy_photos: $("opPhotos").checked, delete_originals: delOrig}); } catch (e) { fail(e); return; }
   modal(`<h2>${t("op_title")}</h2><p id="opProg">${t("op_importing")}</p><p class="muted small" id="opNow"></p>`);
   const tm = setInterval(async () => { let o; try { o = await api("/api/oldproj"); } catch (e) { return; }
     if (o.status === "importing") { $("opProg").textContent = t("op_importing_n").replace("{a}", (o.done || 0) + 1).replace("{b}", o.total || "?"); $("opNow").textContent = o.now || ""; return; }
     clearInterval(tm); await loadState();
     const res = o.results || [];
     modal(`<h2>${t("op_done")}</h2>${res.map(r => `<div class="person"><div><b>${esc(r.ref || "")}</b> ${esc(r.title)}
-        <div class="muted small">${r.ok ? t("op_done_line").replace("{d}", r.docs || 0).replace("{i}", r.invoices || 0) + (r.photos ? " | " + t("op_n_photos").replace("{n}", r.photos) : "") : `<span class="neg">${t("op_failed")}</span>`}
+        <div class="muted small">${r.ok ? t("op_done_line").replace("{d}", r.docs || 0).replace("{i}", r.invoices || 0) + (r.inbox ? " | " + t("op_n_inbox").replace("{n}", r.inbox) : "") + (r.deleted ? " | " + t("op_n_deleted").replace("{n}", r.deleted) : "") + (r.photos ? " | " + t("op_n_photos").replace("{n}", r.photos) : "") : `<span class="neg">${t("op_failed")}</span>`}
         ${(r.notes || []).length ? `<br>${r.notes.map(esc).join("<br>")}` : ""}</div></div></div>`).join("")}
       ${o.status === "error" ? `<p class="neg">${esc(t(o.error) || o.error)}</p>` : ""}
       <div class="actions"><button class="btn" onclick="closeModal(); show('board')">${t("close")}</button></div>`);
@@ -4220,7 +4225,7 @@ function renderQueue() {
   const qItems = files.map(fn => { const x = rows[fn], pp = propById(x.f.property_id || uploadProp[fn]);
       return `<div class="qth ${fn === qCur && !many ? "cur" : ""} ${qSel.has(fn) ? "sel" : ""} ${x.item.reading ? "reading" : !x.need.length ? "ready" : ""} ${x.draftAt ? "draft" : ""} ${x.status === "duplicate" ? "isdup" : ""}" data-fn="${esc(fn)}" title="${esc(fn)}">
         <input type="checkbox" class="qck" title="${esc(t("q_ck_h"))}" ${qSel.has(fn) ? "checked" : ""}><span class="qdr" title="${esc(t("q_draft_h"))}">✎</span><img loading="lazy" draggable="false" src="/preview/inbox/${encodeURIComponent(fn)}?w=150&m=${encodeURIComponent(x.item.modified)}">
-        <div class="qtx"><div class="ql">${x.item.reading ? t("reading_one") : x.f.family === "invoice" ? esc(t(x.f.kind === "income" ? "income" : "expense")) + (x.f.party_short ? " | " + esc(x.f.party_short) : "") : x.f.doc_type ? esc(propTypeName(x.f.doc_type)) : "?"}</div><div class="ql ${x.status === "duplicate" ? "dupl" : "muted"}">${x.status === "duplicate" ? esc(t("q_dup_short")) : pp ? esc(pp.ref) : "&ndash;"}</div><div class="ql muted qfnm">${esc(fn)}</div></div></div>`; }).join("");
+        <div class="qtx"><div class="ql">${x.item.reading ? t("reading_one") : x.f.family === "invoice" ? esc(t(x.f.kind === "income" ? "income" : "expense")) + (x.f.party_short ? " | " + esc(x.f.party_short) : "") : x.f.doc_type ? esc(propTypeName(x.f.doc_type)) : "?"}</div><div class="ql ${x.status === "duplicate" ? "dupl" : "muted"}">${x.status === "duplicate" ? esc(t("q_dup_short")) : pp ? esc(pp.ref) + (x.item.suggest.old_project ? " | " + esc(t("q_old_tag")) : "") : "&ndash;"}</div><div class="ql muted qfnm">${esc(fn)}</div></div></div>`; }).join("");
   const allTicked = files.length && files.every(fn => qSel.has(fn));
   $("queuePage").innerHTML = `
     <div class="qhead"><h1 class="ptitle" style="margin:0">${t("tab_queue")} <span class="muted">${files.length}</span></h1>
