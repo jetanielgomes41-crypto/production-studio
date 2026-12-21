@@ -2797,6 +2797,10 @@ function oldWatch(dropped) {
   }, 700);
 }
 const OLD = {list: []};
+/* old-project review: a saved client or supplier fills its tax number, and a saved tax number fills the name */
+document.addEventListener("change", e => { const el = e.target; if (!(el instanceof HTMLInputElement)) return; const row = el.closest(".oprow"); if (!row) return;
+  if (el.classList.contains("op_client")) { const x = findParty("name", el.value); if (x) { el.value = x.name; if (x.tax) row.querySelector(".op_tax").value = x.tax; } }
+  else if (el.classList.contains("op_tax")) { const x = findParty("tax", el.value); if (x) { row.querySelector(".op_client").value = x.name; el.value = x.tax; } } });
 function oldReview(list, dropped) {
   OLD.list = list;
   if (!list.length) { modal(`<h2>${t("op_title")}</h2><p>${t("op_none")}</p><div class="actions"><button class="btn" onclick="closeModal()">${t("close")}</button></div>`); return; }
@@ -2812,8 +2816,8 @@ function oldReview(list, dropped) {
         p.skipped_known ? t("op_known").replace("{n}", p.skipped_known) : ""].filter(Boolean).join(" | ")}</span></div>
     <div class="grid4">
       <div><label>${t("pj_title")}</label><input type="text" class="op_title" value="${esc(p.title)}"></div>
-      <div><label>${t("pj_client")}</label><input type="text" class="op_client" list="partyNames" value="${esc(p.client)}"></div>
-      <div><label>${t("pj_client_tax")}</label><input type="text" class="op_tax" value="${esc(p.client_tax)}"></div>
+      <div><label>${t("pj_client")}</label><input type="text" class="op_client" list="partyNames" autocomplete="off" value="${esc(p.client)}"></div>
+      <div><label>${t("pj_client_tax")}</label><input type="text" class="op_tax" list="partyTaxes" autocomplete="off" value="${esc(p.client_tax || (findParty("name", p.client) || {}).tax || "")}"></div>
       <div><label>${t("prop_ref")}</label><input type="text" class="op_ref" value="${esc(p.ref)}" placeholder="${esc(t("op_ref_new"))}">
         ${p.ref && used.has(p.ref.toUpperCase()) ? `<div class="neg small">${t("op_ref_used")}</div>` : p.ref ? `<div class="muted small">${t("op_ref_kept")}</div>` : ""}</div>
       <div><label>${t("pj_proposal_ref")}</label><input type="text" class="op_prop" value="${esc(p.proposal_ref)}"></div>

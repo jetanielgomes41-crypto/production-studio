@@ -1423,6 +1423,9 @@ def restore_document(doc_id):
             con.close()
 
 
+EXTRA_PARTIES = {"fn": None}
+
+
 def known_parties(con):
     """Everyone already met: saved supplier names and every supplier/client in the archive, with the last category used."""
     out = {}
@@ -1462,6 +1465,11 @@ def known_parties(con):
             hit["name"] = name                        # the name saved in Fornecedores wins over the one on old invoices
         else:
             out[r["tax_key"].upper()] = {"name": name, "tax": r["tax_key"], "category": ""}
+    try:                                   # the clients and suppliers saved in the Production Studio shell
+        for x in (EXTRA_PARTIES["fn"]() if EXTRA_PARTIES["fn"] else []):
+            add(x.get("name"), x.get("tax"), x.get("category", ""))
+    except Exception:
+        pass
     return sorted(out.values(), key=lambda x: x["name"].lower())
 
 

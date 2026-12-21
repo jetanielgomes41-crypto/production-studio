@@ -2,6 +2,19 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V3.8.0
+Main: the Media tab is rebuilt as a file manager with real duplicate tools, and every client and supplier box is now a search that fills in the tax number.
+
+- Library (was Drives): drives on the left with space, scan state and Scan, a folder list on the right with path, filter, sort and a toolbar. New folder, Rename, Move to, Copy to, Delete (to the Recycle Bin), Send to project, Show in file manager, Refresh folder. Drag files onto a folder, a path segment or a drive to move them (hold Ctrl to copy). Right click menu, Delete, F2, Enter, Backspace and Ctrl+A work as in a file manager.
+- Moves inside a drive are renames. Copies and moves between drives are copied with a checksum, the source is removed only after every file arrived, names never overwrite, and free space is checked first.
+- Enter in the filter box searches all registered drives. Folders and files that have a copy elsewhere carry a DUP badge, project media folders show the project.
+- Duplicates: summary tiles, filters (drive, name, kind, size), By folder view that shows which two folders hold the same files with Keep A or Keep B in one click, By file view with a chip per copy, a smart rule for which copy stays (best placed, a chosen drive, newest, oldest) and one action bar. Move to review folder or Delete to Recycle Bin. Before any copy is touched its content is compared with the copy that stays, a copy that differs is left alone and reported. One copy of every file always stays.
+- Single copy: tiles, a list per folder, Copy to another drive and Show in Library.
+- Project media: use an existing folder as the media folder, Show in Library, cleaner layout. Send to project from the Library links a folder or moves or copies the selection into the project media folder.
+- Every client and supplier box is a search: click to see the saved names, type to narrow by name or tax number, choose to fill the tax number (and for clients the address and language). Done on Billing, the project page, the Invoice Archive form, the inbox, batch edit, rename and the document client field. The dropdowns are gone.
+- Old project import: the client box searches the saved clients and suppliers, the tax number fills from the saved record (also from the Production Studio clients and suppliers, which the archive engine now knows), and a known tax number fills the name.
+- New tests: media_fs_test.py, party_search_test.py, and a rewritten media_ui_test.py.
+
 ## V3.7.0
 Main: the old project import hands the files it is not sure of to the inbox, and can delete the originals once they are safely filed.
 

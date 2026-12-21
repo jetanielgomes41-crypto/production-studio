@@ -221,6 +221,57 @@ td{padding:9px 12px;border-bottom:1px solid #161616}
 .ar_strip{border:1px dashed #333;border-radius:6px;padding:8px 12px}
 .msg,.hint{font-size:13px}
 .row>div,.fgrid>*{min-width:0}.row{grid-template-columns:minmax(0,1fr)}.row.c2{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.row.c3{grid-template-columns:repeat(3,minmax(0,1fr))}.row.c4{grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr))}.row.c21{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
+/* V3.8.0 media manager */
+#tab-media{padding-bottom:6px}
+.mm-lib{display:grid;grid-template-columns:250px minmax(0,1fr);gap:12px;height:var(--mmh,560px)}
+.mm-side{background:var(--panel);border:1px solid var(--shadow);padding:10px;overflow:auto;display:flex;flex-direction:column;gap:8px;min-height:0}
+.mm-sh{display:flex;align-items:center;gap:6px;font:700 13px "Trebuchet MS",Arial,sans-serif;color:var(--glacier);text-transform:uppercase;letter-spacing:.04em}.mm-sh .grow{flex:1}
+.mm-drv{border:1px solid var(--shadow);padding:8px 9px;cursor:pointer;position:relative}.mm-drv:hover{border-color:#777}.mm-drv.on{border-color:var(--red);background:#150000}.mm-drv.drop{outline:2px dashed var(--red)}
+.mm-drv .t{display:flex;align-items:center;gap:7px;font-weight:700;font-size:13.5px}.mm-drv .t span.n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mm-dot{width:9px;height:9px;border-radius:50%;background:var(--shadow);flex:none}.mm-dot.on{background:#00B050}
+.mm-bar1{height:4px;background:#222;margin:6px 0 4px}.mm-bar1 i{display:block;height:100%;background:var(--glacier)}.mm-bar1 i.hi{background:var(--red)}
+.mm-drv .s{font-size:11.5px;color:var(--glacier);line-height:1.35}
+.mm-drv .a{display:flex;gap:4px;margin-top:6px}.mm-drv .a button{flex:1;padding:4px 6px;font-size:11.5px}
+.mm-main{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--panel);border:1px solid var(--shadow)}
+.mm-top{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--shadow);flex-wrap:wrap}
+.mm-crumb{flex:1;min-width:200px;display:flex;align-items:center;flex-wrap:wrap;gap:2px;font-size:13.5px}.mm-crumb a{color:#fff;cursor:pointer;padding:2px 5px;text-decoration:none}.mm-crumb a:hover{background:#222}.mm-crumb a.drop{outline:2px dashed var(--red)}.mm-crumb span{color:var(--glacier)}
+.mm-top input[type=search],.mm-top input.mq{width:230px;padding:6px 9px}
+.mm-tools{display:flex;gap:6px;padding:7px 10px;border-bottom:1px solid var(--shadow);flex-wrap:wrap;align-items:center}
+.mm-tools button{padding:6px 10px;font-size:12.5px}.mm-tools button:disabled{opacity:.35;cursor:default}.mm-tools .sep{width:1px;align-self:stretch;background:var(--shadow);margin:0 2px}.mm-tools .grow{flex:1}
+.mm-chip{border:1px solid var(--shadow);background:none;color:var(--glacier);padding:4px 9px;font:700 12px "Trebuchet MS",Arial,sans-serif;cursor:pointer}.mm-chip.on{border-color:var(--red);color:#fff;background:#150000}
+.mm-wrap{flex:1;min-height:0;overflow:auto;position:relative}
+.mm-wrap table{table-layout:fixed}
+.mm-wrap th{position:sticky;top:0;background:var(--panel);z-index:2;cursor:pointer;user-select:none;white-space:nowrap;padding:7px 8px}.mm-wrap th.ck{cursor:default}
+.mm-wrap td{padding:5px 8px;border-bottom:1px solid #1a1a1a;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mm-wrap tr.mr{cursor:default}.mm-wrap tbody tr:hover{background:#121212}.mm-wrap tbody tr.sel{background:#1c0606}.mm-wrap tbody tr.drop{outline:2px dashed var(--red);outline-offset:-2px}
+.mm-wrap td.nm{display:flex;align-items:center;gap:7px;min-width:0}.mm-wrap td.nm .t{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.mm-ic{flex:none;width:16px;height:13px;display:inline-block;position:relative}.mm-ic.d{background:var(--glacier);border-radius:1px 3px 1px 1px}.mm-ic.d:before{content:"";position:absolute;left:0;top:-3px;width:7px;height:3px;background:var(--glacier);border-radius:2px 2px 0 0}
+.mm-ic.f{width:11px;height:14px;border:1.5px solid var(--glacier);margin:0 2.5px;border-radius:1px}.mm-ic.f.video{border-color:#ff6a6a}.mm-ic.f.photo{border-color:#6ab7ff}.mm-ic.f.audio{border-color:#7bd88f}.mm-ic.f.project{border-color:#f0c060}
+.mm-b{font:700 10.5px "Trebuchet MS",Arial,sans-serif;padding:2px 6px;white-space:nowrap;flex:none}.mm-b.dup{background:#3a0000;color:#ff8a8a;border:1px solid #6a0000}.mm-b.pj{background:#1a1a1a;color:#fff;border:1px solid var(--shadow);cursor:pointer}.mm-b.warn{background:#2b2200;color:#f0c060;border:1px solid #5a4500}
+.mm-status{display:flex;gap:14px;align-items:center;padding:6px 10px;border-top:1px solid var(--shadow);font-size:12.5px;color:var(--glacier);flex-wrap:wrap;min-height:34px}.mm-status .msg{margin:0;min-height:0}.mm-status .grow{flex:1}
+.mm-empty{padding:40px 20px;text-align:center;color:var(--glacier)}
+.mm-ctx{position:fixed;z-index:80;background:var(--black);border:1px solid var(--shadow);min-width:200px;padding:4px 0;box-shadow:0 6px 20px #000}.mm-ctx div{padding:7px 14px;font-size:13px;cursor:pointer}.mm-ctx div:hover{background:#1c0606}.mm-ctx div.dis{opacity:.35;cursor:default}.mm-ctx hr{border:0;border-top:1px solid var(--shadow);margin:4px 0}
+.mm-pg{display:flex;flex-direction:column;height:var(--mmh,560px);min-height:0}
+.mm-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:10px}.mm-tile{background:var(--panel);border:1px solid var(--shadow);padding:9px 12px}.mm-tile b{display:block;font:700 20px "Trebuchet MS",Arial,sans-serif}.mm-tile span{color:var(--glacier);font-size:12px}
+.mm-box{background:var(--panel);border:1px solid var(--shadow);padding:8px 10px;margin-bottom:8px;display:flex;gap:10px;flex-wrap:wrap;align-items:end}.mm-box>div{min-width:0}.mm-box label{margin-bottom:2px}.mm-box input,.mm-box select{padding:6px 8px}
+.mm-list{flex:1;min-height:0;overflow:auto;border:1px solid var(--shadow);background:var(--panel)}
+.mm-g{padding:9px 12px;border-bottom:1px solid #1a1a1a}.mm-g .h{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}.mm-g .h b{font-size:13.5px}.mm-g .h span{color:var(--glacier);font-size:12px}
+.mm-cp{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.mm-cpy{border:1px solid var(--shadow);padding:3px 8px;font-size:12px;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#0a0a0a}.mm-cpy.keep{border-color:#00B050;color:#9fe0b4}.mm-cpy.rm{border-color:var(--red);background:#2a0000;color:#ff9a9a;text-decoration:line-through}.mm-cpy small{color:var(--glacier);margin-right:6px;text-decoration:none;display:inline-block}
+.mm-pair{display:grid;grid-template-columns:minmax(0,1fr) 34px minmax(0,1fr) 150px;gap:10px;align-items:center;padding:10px 12px;border-bottom:1px solid #1a1a1a}.mm-pair .p{min-width:0;font-size:12.5px}.mm-pair .p b{display:block;font-size:11px;color:var(--glacier);text-transform:uppercase;letter-spacing:.04em}.mm-pair .p span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mm-pair .mid{text-align:center;color:var(--glacier);font-size:18px}.mm-pair .n{font-size:12px;color:var(--glacier)}.mm-pair .n b{color:#fff;font-size:14px;display:block}
+.mm-pair .btns{display:flex;flex-direction:column;gap:4px;grid-column:1/-1;flex-direction:row;flex-wrap:wrap}.mm-pair .btns button{padding:5px 9px;font-size:12px}.mm-pair .mk{color:#ff8a8a;font-size:11.5px}
+.mm-act{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:9px 12px;border:1px solid var(--shadow);background:#120000;margin-top:8px}.mm-act .grow{flex:1}.mm-act.idle{background:var(--panel);color:var(--glacier);font-size:13px}
+.mm-pgn{display:flex;gap:8px;align-items:center;justify-content:center;padding:8px;color:var(--glacier);font-size:12.5px}
+.mm-dlg h2{margin:0 0 8px;font-size:17px}.mm-dlg .actions{margin-top:14px;display:flex;gap:8px;flex-wrap:wrap}.mm-dlg .mm-fl{max-height:260px;overflow:auto;border:1px solid var(--shadow);margin:8px 0}.mm-dlg .mm-fl div{padding:6px 10px;cursor:pointer;border-bottom:1px solid #1a1a1a;font-size:13px;display:flex;gap:8px;align-items:center}.mm-dlg .mm-fl div:hover{background:#1c0606}.mm-dlg .mm-fl div.on{background:#2a0000}
+.mdl .box.mm-dlg{width:min(620px,100%)}.mdl .box.mm-dlg.w{width:min(860px,100%)}
+.mm-prj{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}.mm-prj .card{margin:0 0 12px}.mm-prj .card h2{font-size:16px;margin-top:0}
+.mm-fr{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:10px}.mm-fr>div{flex:1;min-width:150px}.mm-fr.n>div{flex:none}
+@media (max-width:1100px){.mm-lib{grid-template-columns:200px minmax(0,1fr)}.mm-prj{grid-template-columns:1fr}}
+.seg{display:inline-flex}.seg button{border:1px solid var(--shadow);background:none;color:var(--glacier);padding:6px 12px;font:700 12.5px "Trebuchet MS",Arial,sans-serif;cursor:pointer}.seg button.on{border-color:var(--red);color:#fff;background:#150000}
+.mm-wrap th[data-a]:after{content:" " attr(data-a);color:var(--red)}
+.btn.danger{background:#7a0000}.btn.danger:hover{background:var(--red)}
+.mm-side .hint2{font-size:11.5px;color:var(--glacier);margin:0}
+
+.psp{position:fixed;z-index:95;background:#000;border:1px solid var(--shadow);overflow:auto;box-shadow:0 6px 20px #000;display:none}.psp div{padding:7px 10px;font-size:13px;cursor:pointer;display:flex;gap:12px;align-items:baseline;border-bottom:1px solid #1a1a1a}.psp div.on,.psp div:hover{background:#2a0000}.psp b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}.psp span{color:var(--glacier);font-size:12px;white-space:nowrap}.psp i{color:var(--glacier);font-size:12px;padding:7px 10px;display:block;font-style:normal}
 </style>
 </head>
 <body>
@@ -277,7 +328,7 @@ td{padding:9px 12px;border-bottom:1px solid #161616}
    <h2 id="pjp_h" data-t>New project</h2>
    <input type="hidden" id="pjp_id">
    <div class="row c21"><div><label data-t>Project title</label><input id="pjp_title"></div><div><label data-t>Status</label><select id="pjp_status"><option value="Open" data-t>Ongoing</option><option value="Done" data-t>Done</option><option value="Archived" data-t>Archived</option><option value="Declined" data-t>Proposal not accepted</option></select></div></div>
-   <div class="row c3"><div><label data-t>Client (from your saved clients)</label><select id="pjp_client"></select></div><div><label data-t>Budget (optional)</label><input id="pjp_budget"></div><div><label data-t>Currency</label><input id="pjp_cur" list="cur_list" maxlength="3" style="text-transform:uppercase"></div></div>
+   <div class="row c3"><div><label data-t>Client (search your saved clients)</label><input id="pjp_client" autocomplete="off"></div><div><label data-t>Budget (optional)</label><input id="pjp_budget"></div><div><label data-t>Currency</label><input id="pjp_cur" list="cur_list" maxlength="3" style="text-transform:uppercase"></div></div>
    <div class="row"><div><label data-t>Notes</label><textarea id="pjp_notes"></textarea></div></div>
    <div class="actions"><button class="btn" id="pjp_save" data-t>Save project</button><button class="ghost" id="pjp_del" data-t>Delete project</button><span class="msg" id="pjp_msg"></span></div>
   </div>
@@ -312,7 +363,7 @@ td{padding:9px 12px;border-bottom:1px solid #161616}
    <div class="ib_fvbar"><span class="hint" id="ib_prev_name" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:0"></span><span class="hint" id="ib_pos" style="margin:0"></span><button class="ghost" id="ib_prevf" data-t>Previous</button><button class="ghost" id="ib_nextf" data-t>Next</button><button class="ghost" id="ib_big" data-t>Enlarge</button></div>
    <div id="ib_bulk"><h3 style="margin:0 0 10px"><b id="ib_nsel">0</b> <span data-t>documents selected</span></h3>
     <p class="hint" style="margin-top:0" data-t>Change each one in the table. What you fill in here is applied to all of them.</p>
-    <div class="row"><div><label data-t>Supplier or client</label><input id="ib_bparty" list="dl_all" autocomplete="off"></div></div>
+    <div class="row"><div><label data-t>Supplier or client</label><input id="ib_bparty" autocomplete="off"></div></div>
     <div class="row c2"><div><label data-t>Category for expenses</label><input id="ib_cat" list="dl_cats" autocomplete="off"></div><div><label data-t>Project (optional)</label><select id="ib_project"></select></div></div>
     <div class="row c2"><div><label data-t>Paid or received</label><select id="ib_bpaid"><option value="" data-t>Keep as it is</option><option value="1" data-t>Paid</option><option value="0" data-t>Not paid</option></select></div><div></div></div>
     <div class="row"><label class="chk"><input type="checkbox" id="ib_every"><span data-t>Everyday cost (not part of a production)</span></label></div>
@@ -326,7 +377,7 @@ td{padding:9px 12px;border-bottom:1px solid #161616}
     
     <div id="ib_f_inv">
     <div class="row" style="display:none"><div><label data-t>Type</label><select id="ib_dir"><option value="expense" data-t>Expense</option><option value="income" data-t>Income</option></select></div></div>
-    <div class="row c2"><div><label id="ib_party_l" data-t>Supplier</label><input id="ib_party" list="dl_suppliers" autocomplete="off"></div><div><label data-t>Tax number</label><input id="ib_tax"></div></div>
+    <div class="row c2"><div><label id="ib_party_l" data-t>Supplier</label><input id="ib_party" autocomplete="off"></div><div><label data-t>Tax number</label><input id="ib_tax" autocomplete="off"></div></div>
     <div class="row"><div class="actions"><button class="ghost" id="ib_lookup" data-t>Look up the name (EU database)</button><button class="ghost" id="ib_seeall" data-t>See all of this one</button></div></div>
     <div class="row c2"><div><label data-t>Invoice number</label><input id="ib_number"></div><div><label data-t>Date</label><input type="date" id="ib_date"></div></div>
     <div class="row c3"><div><label data-t>Amount</label><input id="ib_amount" inputmode="decimal"></div><div><label data-t>Currency</label><input id="ib_cur" maxlength="3" style="text-transform:uppercase"></div><div><label data-t>VAT included in the amount (optional)</label><input id="ib_vat" inputmode="decimal"></div></div>
@@ -360,7 +411,7 @@ td{padding:9px 12px;border-bottom:1px solid #161616}
   <p class="hint" id="ar_hint" style="margin:6px 0 10px"></p>
   <div class="frow"><select id="sr_year" style="width:auto"></select><select id="sr_month" style="width:auto"></select><select id="sr_type"></select><select id="sr_project"></select><select id="sr_cat"></select>
    <input id="sr_q" data-ph="client, number, amount, project" style="flex:2;min-width:200px"><button class="ghost" id="sr_more" data-t>More filters</button><button class="ghost" id="sr_reset" data-t>Clear filters</button></div>
-  <div class="frow" id="sr_extra" style="display:none;margin-top:10px"><div><label data-t>Client or supplier</label><input id="sr_party"></div><div><label data-t>Currency</label><input id="sr_cur" list="cur_list" maxlength="3" style="text-transform:uppercase;width:90px"></div>
+  <div class="frow" id="sr_extra" style="display:none;margin-top:10px"><div><label data-t>Client or supplier</label><input id="sr_party" autocomplete="off"></div><div><label data-t>Currency</label><input id="sr_cur" list="cur_list" maxlength="3" style="text-transform:uppercase;width:90px"></div>
    <div><label data-t>From</label><input type="date" id="sr_from"></div><div><label data-t>To</label><input type="date" id="sr_to"></div>
    <label class="chk"><input type="checkbox" id="sr_every"><span data-t>Everyday only</span></label><label class="chk"><input type="checkbox" id="sr_norec"><span data-t>No receipt</span></label><select id="sr_sent" style="width:auto"><option value="" data-t>Accountant: any</option><option value="unsent" data-t>Not sent to the accountant</option><option value="sent" data-t>Sent to the accountant</option></select><button class="ghost" id="ar_folder" data-t>Show archive folder</button></div>
   <div class="frow ar_strip" id="ar_strip" style="margin-top:10px"><span class="hint" style="margin:0;flex:1" data-t>Tick the invoices the accountant asked for. The ticks stay while you search for others.</span><button class="ghost" id="ar_msent" data-t>Mark as sent</button><button class="ghost" id="ar_munsent" data-t>Mark as not sent</button><label class="chk"><input type="checkbox" id="ar_only"><span data-t>Only the ticked</span></label><span class="msg" id="ar_xmsg"></span><button class="ghost" id="ar_xopen" style="display:none" data-t>Show exports folder</button></div>
@@ -369,7 +420,7 @@ td{padding:9px 12px;border-bottom:1px solid #161616}
  <div class="card" id="ar_card" style="display:none;max-width:780px"><h2 id="ar_h" data-t>Add an invoice or expense</h2>
     <input type="hidden" id="ar_id">
     <div class="row c2"><div><label data-t>Type</label><select id="ar_dir"><option value="expense" data-t>Expense</option><option value="income" data-t>Income</option></select></div><div></div></div>
-    <div class="row c2"><div><label id="ar_party_l" data-t>Supplier</label><input id="ar_party" list="dl_suppliers" autocomplete="off"></div><div><label data-t>Tax number</label><input id="ar_tax"></div></div>
+    <div class="row c2"><div><label id="ar_party_l" data-t>Supplier</label><input id="ar_party" autocomplete="off"></div><div><label data-t>Tax number</label><input id="ar_tax" autocomplete="off"></div></div>
     <div class="row c2"><div><label data-t>Invoice number</label><input id="ar_number"></div><div><label data-t>Date</label><input type="date" id="ar_date"></div></div>
     <div class="row c3"><div><label data-t>Amount</label><input id="ar_amount" inputmode="decimal"></div><div><label data-t>Currency</label><input id="ar_cur" list="cur_list" maxlength="3" style="text-transform:uppercase"></div><div><label data-t>VAT included in the amount (optional)</label><input id="ar_vat" inputmode="decimal"></div></div>
     <div class="row c2"><div id="ar_cat_row"><label data-t>Category</label><input id="ar_cat" list="dl_cats" autocomplete="off"></div><div><label data-t>Project (optional)</label><select id="ar_project"></select></div></div>
@@ -380,7 +431,7 @@ td{padding:9px 12px;border-bottom:1px solid #161616}
     <div class="actions"><button class="btn" id="ar_save" data-t>Save</button><button class="ghost" id="ar_clear" data-t>Clear</button><span class="msg" id="ar_msg"></span></div>
    </div><div class="card" id="bt_card" style="display:none;border-color:var(--red)"><h2><span id="bt_n"></span> <span data-t>invoices ticked</span></h2>
     <p class="hint" data-t>Fill in only what you want to change. Empty fields stay as they are. Files move to the new client or supplier folder.</p>
-    <div class="row c3"><div><label data-t>New client or supplier name</label><input id="bt_party" list="dl_all"></div><div><label data-t>Category</label><input id="bt_cat" list="dl_cats" autocomplete="off"></div><div><label data-t>Project</label><select id="bt_project"></select></div></div>
+    <div class="row c3"><div><label data-t>New client or supplier name</label><input id="bt_party" autocomplete="off"></div><div><label data-t>Category</label><input id="bt_cat" list="dl_cats" autocomplete="off"></div><div><label data-t>Project</label><select id="bt_project"></select></div></div>
     <div class="row c3"><div><label data-t>Everyday cost</label><select id="bt_every"><option value="" data-t>Keep as it is</option><option value="1" data-t>Yes</option><option value="0" data-t>No</option></select></div><div><label data-t>Date (all get the same)</label><input type="date" id="bt_date"></div><div><label data-t>Paid</label><select id="bt_paid"><option value="" data-t>Keep as it is</option><option value="1" data-t>Yes</option><option value="0" data-t>No</option></select></div></div>
     <div class="actions"><button class="btn" id="bt_go" data-t>Apply to the ticked invoices</button><button class="ghost" id="bt_none" data-t>Untick all</button><span class="msg" id="bt_msg"></span></div>
    </div><div class="card" id="al_card" style="display:none"><h2 data-t>The accountant's list</h2>
@@ -432,72 +483,109 @@ td{padding:9px 12px;border-bottom:1px solid #161616}
 
 <section id="tab-media" class="tab">
  <div id="md_drives">
-  <div class="card"><h2 data-t>Drives</h2>
-   <p class="hint" data-t>Register each SSD, HDD or NAS once. The program writes a small marker file on the drive, so it knows the drive again on any computer, Windows or Mac. It only reads names and sizes when it scans. It never moves or deletes anything by itself.</p>
-   <div id="md_dlist"></div>
+  <div class="mm-lib" id="mm_lib">
+   <aside class="mm-side">
+    <div class="mm-sh"><span>Drives</span><span class="grow"></span><button class="ghost" id="md_addbtn" style="padding:4px 9px;font-size:12px" data-t>+ Add</button></div>
+    <div id="md_dlist"></div>
+    <p class="hint2" data-t>A drive is registered once. A small marker file lets the program know it again on any computer. Scanning only reads names and sizes.</p>
+   </aside>
+   <div class="mm-main">
+    <div class="mm-top"><div class="mm-crumb" id="mm_crumb"></div><input type="search" id="mm_q" placeholder="Filter this folder, Enter searches all drives" data-tp></div>
+    <div class="mm-tools" id="mm_tools">
+     <button class="ghost" id="mm_up" data-t>Up</button><span class="sep"></span>
+     <button class="ghost" id="mm_new" data-t>New folder</button>
+     <button class="ghost" id="mm_ren" data-t>Rename</button>
+     <button class="ghost" id="mm_mv" data-t>Move to...</button>
+     <button class="ghost" id="mm_cp" data-t>Copy to...</button>
+     <button class="ghost" id="mm_del" data-t>Delete</button>
+     <button class="ghost" id="mm_pj" data-t>Send to project...</button><span class="sep"></span>
+     <button class="ghost" id="mm_open" data-t>Show in file manager</button>
+     <button class="ghost" id="mm_ref" data-t>Refresh folder</button>
+     <span class="grow"></span>
+     <span id="mm_kinds"></span>
+    </div>
+    <div class="mm-wrap" id="mm_wrap"><table><colgroup><col style="width:34px"><col><col style="width:84px"><col style="width:96px"><col style="width:100px"><col style="width:120px"></colgroup>
+     <thead><tr><th class="ck"><input type="checkbox" id="mm_all"></th><th data-s="name" data-t>Name</th><th data-s="kind" data-t>Kind</th><th data-s="files" data-t>Files</th><th data-s="size" data-t>Size</th><th data-s="mtime" data-t>Modified</th></tr></thead>
+     <tbody id="mm_body"></tbody></table><div class="mm-empty" id="mm_empty" style="display:none"></div></div>
+    <div class="mm-status"><span id="mm_info"></span><span class="grow"></span><span class="msg" id="mm_msg"></span></div>
+   </div>
   </div>
-  <div class="card"><h2 data-t>Add a drive</h2>
-   <div class="row"><div><label data-t>Drive or folder (connect the drive first)</label><input id="md_path"></div><div><label data-t>Name of the drive</label><input id="md_label" placeholder="EV-ARCH-01"></div><div><label data-t>Type</label><select id="md_kind"><option value="ssd">SSD</option><option value="hdd">HDD</option><option value="nas">NAS</option><option value="other" data-t>Other</option></select></div></div>
-   <div class="actions"><button class="ghost" id="md_pick" data-t>Choose folder</button><button class="btn" id="md_add" data-t>Register the drive</button><span class="msg" id="md_msg"></span></div>
-  </div>
-  <div class="card" id="md_browse" style="display:none"><h2 id="md_btitle"></h2><div class="hint" id="md_bcrumb"></div><div id="md_btable"></div></div>
  </div>
  <div id="md_projects" style="display:none">
-  <div class="card"><h2 data-t>Project media</h2>
-   <p class="hint" data-t>Pick a project. Create its folders on a drive once, then copy cards to it with checking, and take the footage to this computer to edit.</p>
-   <div class="row"><div><label data-t>Project</label><select id="mp_proj"></select></div><div><label data-t>Drive</label><select id="mp_drive"></select></div></div>
+  <div class="card" style="padding:12px 16px">
+   <div class="mm-fr"><div style="flex:2"><label data-t>Project</label><select id="mp_proj"></select></div><div><label data-t>Drive for its media</label><select id="mp_drive"></select></div></div>
    <div class="hint" id="mp_state"></div>
-   <div class="row"><div><label data-t>Camera folders for each shoot day (comma separated)</label><input id="mp_cams" value="A-Cam, B-Cam, Audio"></div></div>
-   <div class="actions"><button class="btn" id="mp_make" data-t>Create the project folders</button><button class="ghost" id="mp_open" data-t>Open the project folder</button><span class="msg" id="mp_msg"></span></div>
+   <div class="mm-fr" style="margin:10px 0 0"><div style="flex:2"><label data-t>Camera folders for each shoot day (comma separated)</label><input id="mp_cams" value="A-Cam, B-Cam, Audio"></div>
+    <div class="mm-fr n" style="margin:0"><div><button class="btn" id="mp_make" data-t>Create the project folders</button></div><div><button class="ghost" id="mp_link" data-t>Use an existing folder</button></div><div><button class="ghost" id="mp_open" data-t>Open the project folder</button></div><div><button class="ghost" id="mp_lib" data-t>Show in Library</button></div></div></div>
+   <div class="msg" id="mp_msg"></div>
   </div>
-  <div class="grid2">
-   <div class="card"><h2 data-t>Copy a card or folder (offload)</h2>
-    <p class="hint" data-t>Every file is copied and checked with a checksum. A card can be wiped only when two checked copies exist.</p>
-    <div class="row"><div><label data-t>Card or folder</label><input id="of_src"></div></div>
-    <div class="actions"><button class="ghost" id="of_pick" data-t>Choose folder</button></div>
-    <div class="row"><div><label data-t>Shoot day</label><input id="of_day" type="date"></div><div><label data-t>Card name</label><input id="of_card" placeholder="A001"></div></div>
-    <div class="row"><div><label data-t>Extra copy to (one folder per line, leave empty for the project folder only)</label><textarea id="of_dests" rows="2"></textarea></div></div>
-    <div class="actions"><button class="btn" id="of_go" data-t>Copy and check</button><span class="msg" id="of_msg"></span></div>
-    <div class="hint" id="of_res"></div>
+  <div class="mm-prj">
+   <div>
+    <div class="card"><h2 data-t>Copy a card or folder (offload)</h2>
+     <p class="hint" data-t>Every file is copied and checked with a checksum. A card can be wiped only when two checked copies exist.</p>
+     <div class="mm-fr"><div style="flex:3"><label data-t>Card or folder</label><input id="of_src"></div><div class="mm-fr n" style="margin:0"><div><button class="ghost" id="of_pick" data-t>Choose folder</button></div></div></div>
+     <div class="mm-fr"><div><label data-t>Shoot day</label><input id="of_day" type="date"></div><div><label data-t>Card name</label><input id="of_card" placeholder="A001"></div></div>
+     <div class="row" style="margin-bottom:8px"><div><label data-t>Extra copy to (one folder per line, leave empty for the project folder only)</label><textarea id="of_dests" rows="2"></textarea></div></div>
+     <div class="actions"><button class="btn" id="of_go" data-t>Copy and check</button><span class="msg" id="of_msg"></span></div>
+     <div class="hint" id="of_res"></div>
+    </div>
    </div>
-   <div class="card"><h2 data-t>Edit on this computer (check out and check in)</h2>
-    <p class="hint" data-t>Check out copies the footage from the drive to the fast folder of this computer. Check in sends back only what is new or changed, then you can clear the local copy. Nothing on the drive is deleted.</p>
-    <div class="row"><div><label data-t>Working folder on this computer</label><input id="co_dir"></div></div>
-    <div class="actions"><button class="ghost" id="co_dirsave" data-t>Save folder</button><button class="btn" id="co_out" data-t>Check out this project</button><span class="msg" id="co_msg"></span></div>
-    <div id="co_list"></div>
+   <div>
+    <div class="card"><h2 data-t>Edit on this computer (check out and check in)</h2>
+     <p class="hint" data-t>Check out copies the footage from the drive to the fast folder of this computer. Check in sends back only what is new or changed, then you can clear the local copy. Nothing on the drive is deleted.</p>
+     <div class="mm-fr"><div style="flex:3"><label data-t>Working folder on this computer</label><input id="co_dir"></div><div class="mm-fr n" style="margin:0"><div><button class="ghost" id="co_dirsave" data-t>Save folder</button></div></div></div>
+     <div class="actions"><button class="btn" id="co_out" data-t>Check out this project</button><span class="msg" id="co_msg"></span></div>
+     <div id="co_list"></div>
+    </div>
+    <div class="card"><h2 data-t>Shoot day log</h2><div id="of_log"></div></div>
    </div>
   </div>
-  <div class="card"><h2 data-t>Shoot day log</h2><div id="of_log"></div></div>
  </div>
- <div id="md_dups" style="display:none">
-  <div class="card"><h2 data-t>Duplicates</h2>
-   <p class="hint" data-t>Files with the same name and size, on one drive or on several. Check the content first, then choose what to move or delete. At least one copy always stays, and a copy is only removed when its content is identical to the one that stays.</p>
-   <div class="row"><div><label data-t>Smallest file (MB)</label><input id="du_min" value="1" style="max-width:120px"></div></div>
-   <div class="actions"><button class="btn" id="du_find" data-t>Find duplicates</button><button class="ghost" id="du_all" data-t>Check the content of all groups</button><span class="msg" id="du_msg"></span></div>
-   <div class="hint" id="du_sum"></div><div id="du_list"></div>
+ <div id="md_dups" style="display:none"><div class="mm-pg" id="du_pg">
+  <div class="mm-tiles" id="du_tiles"></div>
+  <div class="mm-box">
+   <div><label data-t>Smallest file (MB)</label><input id="du_min" value="1" style="width:80px"></div>
+   <div><label data-t>Only on drive</label><select id="du_drive"></select></div>
+   <div style="flex:1;min-width:160px"><label data-t>Name or folder contains</label><input id="du_q"></div>
+   <div><label data-t>Kind</label><span id="du_kinds"></span></div>
+   <div><button class="btn" id="du_find" data-t>Find duplicates</button></div>
+   <div><button class="ghost" id="du_all" data-t>Check the content first</button></div>
+   <div class="msg" id="du_msg" style="margin:0 0 6px"></div>
   </div>
- </div>
- <div id="md_single" style="display:none">
-  <div class="card"><h2 data-t>Single copy</h2>
-   <p class="hint" data-t>Media that exists in one place only, with no copy on any registered drive. Scan all your drives first.</p>
-   <div class="actions"><button class="btn" id="si_go" data-t>Find single copies</button><span class="msg" id="si_msg"></span></div>
-   <div class="hint" id="si_sum"></div><div id="si_list"></div>
+  <div class="mm-box" id="du_rules">
+   <div><label data-t>View</label><span class="seg" id="du_view"><button class="on" data-v="folders" data-t>By folder</button><button data-v="files" data-t>By file</button></span></div>
+   <div><label data-t>Which copy stays</label><select id="du_rule"><option value="best" data-t>The best placed one (no copy, backup or old in the path, shortest path)</option><option value="drive" data-t>The one on a drive I choose</option><option value="newest" data-t>The newest</option><option value="oldest" data-t>The oldest</option></select></div>
+   <div id="du_rd" style="display:none"><label data-t>Drive that keeps its copy</label><select id="du_rdrive"></select></div>
+   <div><button class="ghost" id="du_mark" data-t>Mark the others for removal</button></div>
+   <div><button class="ghost" id="du_clear" data-t>Clear marks</button></div>
   </div>
- </div>
+  <div class="mm-list" id="du_list"></div>
+  <div class="mm-act idle" id="du_act"></div>
+ </div></div>
+ <div id="md_single" style="display:none"><div class="mm-pg" id="si_pg">
+  <div class="mm-tiles" id="si_tiles"></div>
+  <div class="mm-box"><div><button class="btn" id="si_go" data-t>Find single copies</button></div><div class="hint" style="flex:1;min-width:200px" data-t>Media that exists in one place only, with no copy on any registered drive. Scan all your drives first.</div><div class="msg" id="si_msg" style="margin:0"></div></div>
+  <div class="mm-list" id="si_list"></div>
+ </div></div>
  <div id="md_resolve" style="display:none">
-  <div class="card"><h2>DaVinci Resolve</h2>
-   <p class="hint" data-t>Works with DaVinci Resolve Studio running on this computer. In Resolve turn on Preferences > System > General > External scripting using: Local.</p>
-   <div class="actions"><button class="ghost" id="rs_check" data-t>Check the connection</button><span class="msg" id="rs_msg"></span></div>
-   <div class="row"><div><label data-t>Project</label><select id="rs_proj"></select></div></div>
-   <div class="actions"><button class="btn" id="rs_send" data-t>Send the project to Resolve</button></div>
-   <div class="hint" id="rs_sendres"></div>
-  </div>
-  <div class="card"><h2 data-t>Render with the right name and folder</h2>
-   <div class="row"><div><label data-t>Deliverable</label><select id="rs_deliv"></select></div><div><label data-t>Version</label><input id="rs_ver" value="V1" style="max-width:120px"></div><div><label data-t>Render preset in Resolve (optional)</label><input id="rs_preset"></div></div>
-   <div class="actions"><button class="ghost" id="rs_queue" data-t>Add to the render queue</button><button class="btn" id="rs_start" data-t>Add and start rendering</button><span class="msg" id="rs_rmsg"></span></div>
-   <div id="rs_files"></div>
+  <div class="mm-prj">
+   <div class="card"><h2>DaVinci Resolve</h2>
+    <p class="hint" data-t>Works with DaVinci Resolve Studio running on this computer. In Resolve turn on Preferences > System > General > External scripting using: Local.</p>
+    <div class="actions"><button class="ghost" id="rs_check" data-t>Check the connection</button><span class="msg" id="rs_msg"></span></div>
+    <div class="row" style="margin-top:8px"><div><label data-t>Project</label><select id="rs_proj"></select></div></div>
+    <div class="actions"><button class="btn" id="rs_send" data-t>Send the project to Resolve</button></div>
+    <div class="hint" id="rs_sendres"></div>
+   </div>
+   <div class="card"><h2 data-t>Render with the right name and folder</h2>
+    <div class="mm-fr"><div style="flex:2"><label data-t>Deliverable</label><select id="rs_deliv"></select></div><div><label data-t>Version</label><input id="rs_ver" value="V1"></div></div>
+    <div class="row" style="margin-bottom:8px"><div><label data-t>Render preset in Resolve (optional)</label><input id="rs_preset"></div></div>
+    <div class="actions"><button class="ghost" id="rs_queue" data-t>Add to the render queue</button><button class="btn" id="rs_start" data-t>Add and start rendering</button><span class="msg" id="rs_rmsg"></span></div>
+    <div id="rs_files"></div>
+   </div>
   </div>
  </div>
+ <div class="mdl" id="mm_mdl"><div class="box mm-dlg" id="mm_box"></div></div>
+ <div class="mm-ctx" id="mm_ctx" style="display:none"></div>
 </section>
 <section id="tab-taxes" class="tab">
  <div>
@@ -573,16 +661,17 @@ td{padding:9px 12px;border-bottom:1px solid #161616}
   <div>
    <div class="card" style="padding:12px 18px"><b id="mode_banner"></b></div>
    <div class="card"><h2 data-t>Client</h2>
+    <input type="hidden" id="client_id">
     <div class="row c21">
-      <div><label data-t>Saved clients (pick one to fill in the fields, or choose New client)</label><select id="client_id"></select></div>
+      <div><label data-t>Company name (search your saved clients, the details fill in)</label><input id="n_name" autocomplete="off"></div>
       <div><label data-t>Invoice language</label><select id="lang"><option value="en">English</option><option value="fr">Français</option><option value="pt">Português</option><option value="es">Español</option></select></div>
     </div>
-    <div class="row c21">
-      <div><label data-t>Company name (type to find a saved client)</label><input id="n_name" list="client_names" autocomplete="off"></div>
+    <div class="row c3">
       <div><label data-t>Registration number</label><input id="n_uid"></div>
+      <div><label data-t>VAT number (optional)</label><input id="n_vat"></div>
+      <div></div>
     </div>
     <div class="row c3">
-      <div><label data-t>VAT number (optional)</label><input id="n_vat"></div>
       <div><label data-t>Street</label><input id="n_street"></div>
       <div><label data-t>Number</label><input id="n_house"></div>
     </div>
@@ -713,7 +802,7 @@ td{padding:9px 12px;border-bottom:1px solid #161616}
     </div><div class="card"><h2 data-t>Rename or merge a client or supplier</h2>
     <p class="hint" data-t>If the new name already exists, the two become one and the files move to its folder.</p>
     <div class="row c2"><div><label data-t>Kind</label><select id="rn_kind"><option value="client" data-t>Client</option><option value="supplier" data-t>Supplier</option></select></div><div></div></div>
-    <div class="row c2"><div><label data-t>Current name</label><input id="rn_old" list="dl_rn"></div><div><label data-t>New name</label><input id="rn_new"></div></div>
+    <div class="row c2"><div><label data-t>Current name</label><input id="rn_old" autocomplete="off"></div><div><label data-t>New name</label><input id="rn_new"></div></div>
     <div class="actions"><button class="ghost" id="rn_go" data-t>Rename</button><span class="msg" id="rn_msg"></span></div>
    </div><div class="card" id="pi_card"><h2 data-t>Bring in clients and suppliers from another program</h2>
      <p class="hint" data-t>Drop a file here, for example the archive.db of your Invoice Archive program (folder _archive), or an Excel, CSV, JSON or Word list. It is read and converted, you check the list, and only then it is saved in this program. The file you drop is not kept and your original is never changed or deleted.</p>
@@ -938,10 +1027,6 @@ function recalc() {
 ["currency", "ref_currency", "rate"].forEach(k => $(k).addEventListener("input", recalc));
 
 function renderClients() {
-  const cur = $("client_id").value;
-  $("client_id").innerHTML = `<option value="">${esc(tr("+ New client"))}</option>` + clients.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join("");
-  $("client_id").value = cur;
-  $("client_names").innerHTML = clients.map(c => `<option value="${esc(c.name)}">`).join("");
   $("c_list").innerHTML = clients.map(c => `<tr><td class="cl_n" title="${esc(c.name)}">${esc(c.name)}</td><td>${esc(c.uid)}</td><td>${esc(c.city)}</td><td class="r cl_act"><button class="ghost" onclick="editClient('${c.id}')">${esc(tr("Edit"))}</button><button class="ghost" onclick="delClient('${c.id}')">${esc(tr("Delete"))}</button></td></tr>`).join("") || `<tr><td colspan="4" class="hint">${esc(tr("No clients yet."))}</td></tr>`;
 }
 function editClient(id) {
@@ -966,7 +1051,6 @@ const NF = {name: "n_name", uid: "n_uid", vat: "n_vat", street: "n_street", hous
 function updateSaveText() { $("n_save_txt").textContent = $("client_id").value ? tr("Update the saved details of this client") : tr("Save as a new client for next time"); }
 function fillClient(c) { Object.keys(NF).forEach(k => $(NF[k]).value = (c && c[k]) || ""); if (c && c.lang) $("lang").value = c.lang; updateSaveText(); }
 function readClient() { const c = {id: $("client_id").value || undefined}; Object.keys(NF).forEach(k => c[k] = $(NF[k]).value.trim()); return c; }
-$("client_id").onchange = () => { fillClient(clients.find(x => x.id === $("client_id").value)); applyMode(); };
 $("n_name").oninput = () => { const v = $("n_name").value.trim().toLowerCase(), m = clients.find(x => x.name.toLowerCase() === v);
   if (m && m.id !== $("client_id").value) { $("client_id").value = m.id; fillClient(m); } else if (!m && $("client_id").value) { $("client_id").value = ""; updateSaveText(); } };
 $("date").onchange = () => { $("due").value = addDays($("date").value, settings.payment_days || 30); if (!dirty.rate_date) $("rate_date").value = $("date").value; };
@@ -1524,16 +1608,15 @@ function renderForm(fields) {
       else if (f.t === "currency") { inp = el("input"); inp.setAttribute("list", "cur_list"); inp.maxLength = 3; inp.style.textTransform = "uppercase"; }
       else if (f.t === "uilang") { inp = el("select", "", (window.LANGLIST || []).map(l => `<option value="${l.code}">${esc(l.name)}</option>`).join("")); }
       else if (f.t === "client") {
-        const sel = el("select", "", '<option value="">+ New client</option>' + clients.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join(""));
-        inp = el("input"); inp.setAttribute("list", "client_names"); inp.autocomplete = "off"; inp.style.marginTop = "6px";
-        wrap.append(el("label", "", esc(tr(f.label))), sel, inp);
+        inp = el("input"); inp.autocomplete = "off";
+        wrap.append(el("label", "", esc(tr(f.label))), inp);
         const apply = c => { if (!c) return; inp.value = c.name;
           if (map.client_tax) map.client_tax.set([c.uid, c.vat].filter(Boolean).join("  "));
           if (map.client_address) map.client_address.set([[c.street, c.house_num].filter(Boolean).join(" "), [c.pcode, c.city].filter(Boolean).join(" "), c.country].filter(Boolean).join(", "));
           if (map.lang && c.lang) { map.lang.set(c.lang); map.lang.input.dispatchEvent(new Event("change")); } };
-        sel.onchange = () => apply(clients.find(c => c.id === sel.value));
-        inp.addEventListener("input", () => { const c = clients.find(x => x.name.toLowerCase() === inp.value.trim().toLowerCase()); if (c) { sel.value = c.id; apply(c); } });
-        o = {el: wrap, get: () => inp.value.trim(), set: v => inp.value = v || "", input: inp, pick: c => { sel.value = c.id; apply(c); }};
+        inp.addEventListener("input", () => { const c = clients.find(x => x.name.toLowerCase() === inp.value.trim().toLowerCase()); if (c) apply(c); });
+        pspAttach(inp, pspClients, {onPick: it => it.client && apply(it.client)});
+        o = {el: wrap, get: () => inp.value.trim(), set: v => inp.value = v || "", input: inp, pick: c => apply(c)};
       }
       if (!o) {
         if (!inp) inp = el("input");
@@ -1723,8 +1806,7 @@ let CURPJ = null;
 function fillProjectPage(p) {
   $("pj_list_view").style.display = "none"; $("pj_page").style.display = "block";
   $("pjp_id").value = p ? p.id : ""; $("pjp_h").textContent = p ? p.title : tr("New project");
-  $("pjp_title").value = p ? p.title : ""; $("pjp_status").value = p ? p.status : "Open"; { const cur = p ? p.client : "", names = clients.map(c => c.name); if (cur && !names.includes(cur)) names.unshift(cur);
-    $("pjp_client").innerHTML = '<option value="">' + esc(tr("Choose a client")) + '</option>' + names.map(n => '<option value="' + esc(n) + '">' + esc(n) + '</option>').join(""); $("pjp_client").value = cur; }
+  $("pjp_title").value = p ? p.title : ""; $("pjp_status").value = p ? p.status : "Open"; $("pjp_client").value = p ? p.client : "";
   $("pjp_budget").value = p ? p.budget : ""; $("pjp_cur").value = p ? p.currency : (settings.default_currency || "EUR"); $("pjp_notes").value = p ? p.notes : "";
   $("pjp_more").style.display = p ? "block" : "none"; $("pjp_del").style.display = p ? "inline-block" : "none"; $("pjp_msg").textContent = "";
   $("pjx_msg").textContent = ""; $("pjx_open").style.display = "none";
@@ -1741,7 +1823,7 @@ async function openProject(id) {
 }
 $("pjx_mode").onchange = () => { $("pjx_exp_l").style.display = $("pjx_mode").value === "external" ? "none" : "flex"; };
 $("pjp_save").onclick = async () => {
-  if (!$("pjp_client").value) { $("pjp_msg").className = "msg err"; $("pjp_msg").textContent = tr("Choose a client. Add new clients in the Clients tab first."); return; }
+  if (!clients.some(c => c.name.trim().toLowerCase() === $("pjp_client").value.trim().toLowerCase())) { $("pjp_msg").className = "msg err"; $("pjp_msg").textContent = tr("Choose a client. Add new clients in the Clients tab first."); return; }
   const body = {id: $("pjp_id").value || undefined, title: $("pjp_title").value, status: $("pjp_status").value, client: $("pjp_client").value, budget: $("pjp_budget").value, currency: $("pjp_cur").value, notes: $("pjp_notes").value};
   const r = await J("/api/project", body);
   if (r.error) { $("pjp_msg").className = "msg err"; $("pjp_msg").textContent = r.error; return; }
@@ -1847,6 +1929,7 @@ function arEdit(it, r) {
     (exp ? fld("cat", "Category", r.category, 'list="dl_cats" autocomplete="off"') : "") + '<div><label>' + esc(tr("Project (optional)")) + '</label><select id="ae_project"></select></div>' + fld("desc", "Note", r.description) + fld("atcud", "ATCUD (if the invoice has one)", r.atcud) +
     '</div><label class="chk"><input type="checkbox" id="ae_paid"' + (r.paid ? " checked" : "") + '><span>' + esc(tr("Paid or received")) + '</span></label><div class="actions" style="margin-top:8px"><button class="btn" id="ae_save">' + esc(tr("Save")) + '</button><button class="ghost" id="ae_cancel">' + esc(tr("Cancel")) + '</button><span class="msg" id="ae_msg"></span></div>';
   $("ae_project").innerHTML = projOptions(tr("No project")); $("ae_project").value = r.project_id || "";
+  pspAttach("ae_party", () => exp ? pspSuppliers() : pspClients(), {tax: "ae_tax"}); pspAttach("ae_tax", () => exp ? pspSuppliers() : pspClients(), {by: "tax", name: "ae_party"});
   $("ae_cancel").onclick = () => arInfo(it);
   $("ae_save").onclick = async () => {
     const body = {direction: r.direction, date: $("ae_date").value, party: $("ae_party").value, party_tax: $("ae_tax").value, number: $("ae_number").value, amount: $("ae_amount").value, vat: $("ae_vat").value, currency: $("ae_cur").value,
@@ -1886,7 +1969,7 @@ function clearArchiveForm() {
 }
 function arDir() {
   const inc = $("ar_dir").value === "income";
-  $("ar_party_l").textContent = tr(inc ? "Client" : "Supplier"); $("ar_party").setAttribute("list", inc ? "dl_clients" : "dl_suppliers");
+  $("ar_party_l").textContent = tr(inc ? "Client" : "Supplier");
   $("ar_cat_row").style.display = inc ? "none" : "";
 }
 $("ar_dir").onchange = arDir; $("ar_clear").onclick = () => { $("ar_date").value = today(); clearArchiveForm(); };
@@ -1945,7 +2028,7 @@ function impDraw() {
     const cnt = a => p.files.filter(f => f.action === a).length;
     card.innerHTML = '<div class="row" style="grid-template-columns:auto 2fr 1.4fr 130px"><label class="chk" style="margin-top:22px"><input type="checkbox" checked data-pi="' + pi + '" class="imp_inc"></label>'
       + '<div><label>' + esc(tr("Project title")) + '</label><input class="imp_title" value="' + esc(p.title) + '"></div>'
-      + '<div><label>' + esc(tr("Client")) + '</label><input class="imp_client" list="imp_clients" value="' + esc(p.client) + '"></div>'
+      + '<div><label>' + esc(tr("Client")) + '</label><input class="imp_client" autocomplete="off" value="' + esc(p.client) + '"></div>'
       + '<div><label>' + esc(tr("Status")) + '</label><select class="imp_status"><option value="Done">' + esc(tr("Done")) + '</option><option value="Open">' + esc(tr("Ongoing")) + '</option><option value="Archived">' + esc(tr("Archived")) + '</option></select></div></div>'
       + '<div class="hint imp_sum"></div><div class="imp_files" style="display:none;overflow-x:auto"></div><div class="actions"><button class="ghost imp_tog"></button></div>';
     box.appendChild(card);
@@ -1955,7 +2038,7 @@ function impDraw() {
     sum();
     card.querySelector(".imp_inc").onchange = e => { p.include = e.target.checked; };
     card.querySelector(".imp_title").oninput = e => { p.title = e.target.value; };
-    card.querySelector(".imp_client").oninput = e => { p.client = e.target.value; sum(); };
+    card.querySelector(".imp_client").oninput = e => { p.client = e.target.value; sum(); }; pspAttach(card.querySelector(".imp_client"), pspClients);
     card.querySelector(".imp_status").onchange = e => { p.status = e.target.value; };
     const fb = card.querySelector(".imp_files"), tg = card.querySelector(".imp_tog"); tg.textContent = tr("Show files") + " (" + p.files.length + ")";
     tg.onclick = () => { const open = fb.style.display === "none"; fb.style.display = open ? "" : "none"; tg.textContent = (open ? tr("Hide files") : tr("Show files")) + " (" + p.files.length + ")"; if (open && !fb.innerHTML) drawFiles(); };
@@ -2017,7 +2100,7 @@ async function loadStorage() { const r = await J("/api/storage"); $("sto_cur").v
   $("sto_warn").textContent = r.reachable ? "" : tr("This folder cannot be reached. Connect the drive or the network share, then open this page again."); }
 
 // ---------- V3.3.0: move to another computer
-const mvMb = n => n > 1073741824 ? (n / 1073741824).toFixed(1) + " GB" : Math.round(n / 1048576) + " MB";
+const mvMb = n => n > 1073741824 ? (n / 1073741824).toFixed(1) + " GB" : n >= 1048576 ? Math.round(n / 1048576) + " MB" : Math.round((n || 0) / 1024) + " KB";
 async function mvLoad() { const r = await J("/api/move/estimate"); if (r.error) return; $("mv_est").textContent = tr("Data of the program") + ": " + mvMb(r.home) + "  |  " + tr("Archive") + ": " + mvMb(r.archive) + "  |  " + tr("Inbox") + ": " + mvMb(r.inbox); if (!$("mv_out").value) $("mv_out").value = r.exports; }
 $("mv_outpick").onclick = async () => { const r = await J("/api/import/pick", {}); if (r.error) { $("mv_expmsg").className = "msg err"; $("mv_expmsg").textContent = r.error; return; } if (r.path) $("mv_out").value = r.path; };
 $("mv_pkgpick").onclick = async () => { const r = await J("/api/move/pick", {}); if (r.error) { $("mv_readmsg").className = "msg err"; $("mv_readmsg").textContent = r.error; return; } if (r.path) { $("mv_pkg").value = r.path; $("mv_read").click(); } };
@@ -2068,9 +2151,21 @@ $("mv_imp").onclick = async () => {
 $("mv_rs").onclick = () => J("/api/restart", {});
 
 // ---------- V3.4.0: media manager
-const MED = {view: "drives", drives: [], projects: []};
-function medView(v) { MED.view = v; ["drives", "projects", "dups", "single", "resolve"].forEach(k => $("md_" + k).style.display = k === v ? "" : "none"); syncNav();
-  if (v === "drives") medDrives(); if (v === "projects" || v === "resolve") medProjects(); if (v === "resolve") { medRsStatus(); } }
+const MED = {view: "drives", drives: [], projects: [], did: "", path: "", items: [], info: null, sel: new Set(), sort: {k: "name", d: 1}, kinds: new Set(), search: null, last: -1,
+  drag: null, dups: null, dview: "folders", dpage: 0, dpair: null, dKinds: new Set(), singles: null, pmap: {}};
+const medKind = {ssd: "SSD", hdd: "HDD", nas: "NAS", other: "Other"};
+const MM_KINDS = ["video", "photo", "audio", "project", "other"];
+const mmDate = t => t ? new Date(t * 1000).toISOString().slice(0, 16).replace("T", " ") : "";
+const mmLow = s => String(s || "").toLowerCase();
+const mmBase = p => p.slice(p.lastIndexOf("/") + 1), mmDir = p => p.lastIndexOf("/") < 0 ? "" : p.slice(0, p.lastIndexOf("/"));
+const mmJoin = (a, b) => a ? a + "/" + b : b;
+function mmMsg(t, err, id) { const e = $(id || "mm_msg"); if (!e) return; e.className = err ? "msg err" : "msg"; e.textContent = t || ""; }
+function mmFit() { const t = $("tab-media"); if (!t || !t.offsetParent) return; const z = parseFloat(getComputedStyle(document.body).zoom) || 1;
+  t.style.setProperty("--mmh", Math.max(380, innerHeight / z - t.getBoundingClientRect().top / z - 16) + "px"); }
+window.addEventListener("resize", mmFit);
+function medView(v) { MED.view = v; ["drives", "projects", "dups", "single", "resolve"].forEach(k => $("md_" + k).style.display = k === v ? "" : "none"); syncNav(); mmCtxClose();
+  setTimeout(mmFit, 0);
+  if (v === "drives") medDrives(); if (v === "projects" || v === "resolve") medProjects(); if (v === "resolve") medRsStatus(); if (v === "dups") duInit(); if (v === "single") siInit(); }
 async function medJobWait(el, onDone) {
   const j = await J("/api/media/job");
   if (j.status === "working") { $(el).className = "msg"; $(el).textContent = j.done + (j.total ? " / " + j.total : "") + "  " + (j.now || ""); setTimeout(() => medJobWait(el, onDone), 700); return; }
@@ -2078,29 +2173,299 @@ async function medJobWait(el, onDone) {
   $(el).className = "msg"; $(el).textContent = j.status === "problem" ? tr("Finished with problems") : tr("Done");
   onDone && onDone(j);
 }
-const medKind = {ssd: "SSD", hdd: "HDD", nas: "NAS", other: "Other"};
-async function medDrives() {
-  const r = await J("/api/media/drives"); MED.drives = r.drives || [];
-  const rows = MED.drives.map(d => { const used = d.total ? Math.round((1 - d.free / d.total) * 100) : 0;
-    return "<tr><td><b>" + esc(d.label) + "</b><div class=\"hint\">" + esc(medKind[d.kind] || d.kind) + (d.online ? "  |  " + esc(d.root) : "") + "</div></td><td>" + (d.online ? "<span style=\"color:#00B050\">" + tr("Connected") + "</span>" : "<span style=\"color:var(--glacier)\">" + tr("Not connected") + "</span>") + "</td>"
-      + "<td>" + (d.total ? mvMb(d.total - d.free) + " / " + mvMb(d.total) + " (" + used + "%)" : "") + "</td><td>" + d.files + " " + tr("files") + ", " + mvMb(d.bytes) + "<div class=\"hint\">" + (d.last_scan ? tr("Scanned") + " " + esc(d.last_scan.replace("T", " ").slice(0, 16)) : tr("Not scanned yet")) + "</div></td>"
-      + "<td style=\"white-space:nowrap\"><button class=\"ghost\" data-scan=\"" + d.id + "\"" + (d.online ? "" : " disabled") + ">" + tr("Scan") + "</button> <button class=\"ghost\" data-browse=\"" + d.id + "\"" + (d.files ? "" : " disabled") + ">" + tr("Browse") + "</button> <button class=\"ghost\" data-rm=\"" + d.id + "\">" + tr("Remove from list") + "</button></td></tr>"; }).join("");
-  $("md_dlist").innerHTML = rows ? "<table><thead><tr><th>" + tr("Drive") + "</th><th></th><th>" + tr("Space") + "</th><th>" + tr("Content") + "</th><th></th></tr></thead><tbody>" + rows + "</tbody></table><div class=\"msg\" id=\"md_jobmsg\"></div>" : "<p class=\"hint\">" + tr("No drive registered yet.") + "</p>";
-  $("md_dlist").querySelectorAll("[data-scan]").forEach(b => b.onclick = async () => { const x = await J("/api/media/drive/scan", {id: b.dataset.scan}); if (x.error) { $("md_jobmsg").className = "msg err"; $("md_jobmsg").textContent = x.error; return; } medJobWait("md_jobmsg", medDrives); });
-  $("md_dlist").querySelectorAll("[data-browse]").forEach(b => b.onclick = () => medBrowse(b.dataset.browse, ""));
-  $("md_dlist").querySelectorAll("[data-rm]").forEach(b => b.onclick = async () => { if (!confirm(tr("Remove this drive from the list? Nothing on the drive is touched."))) return; await J("/api/media/drive/remove", {id: b.dataset.rm}); medDrives(); });
+// ---- small dialogs
+function mmModal(html, wide) { $("mm_box").className = "box mm-dlg" + (wide ? " w" : ""); $("mm_box").innerHTML = html; $("mm_mdl").style.display = "flex"; }
+function mmClose() { $("mm_mdl").style.display = "none"; $("mm_box").innerHTML = ""; }
+function mmAsk(title, body, ok, o) { o = o || {};
+  return new Promise(res => { mmModal("<h2>" + esc(title) + "</h2>" + body + "<div class=\"actions\"><button class=\"" + (o.danger ? "btn danger" : "btn") + "\" id=\"mm_ok\">" + esc(ok) + "</button><button class=\"ghost\" id=\"mm_no\">" + esc(tr("Cancel")) + "</button></div>", o.wide);
+    const fin = v => { mmClose(); res(v); }; $("mm_no").onclick = () => fin(null);
+    $("mm_ok").onclick = () => fin(o.read ? o.read() : true);
+    const i = $("mm_box").querySelector("input[type=text]"); if (i) { i.focus(); i.select(); i.onkeydown = e => { if (e.key === "Enter") $("mm_ok").click(); if (e.key === "Escape") $("mm_no").click(); }; } }); }
+const mmConfirm = (title, text, ok, danger) => mmAsk(title, "<p>" + text + "</p>", ok, {danger}).then(v => !!v);
+const mmPrompt = (title, label, val, ok) => mmAsk(title, "<label>" + esc(label) + "</label><input type=\"text\" id=\"mm_in\" value=\"" + esc(val || "") + "\" style=\"width:100%\">", ok, {read: () => $("mm_in").value.trim() || null});
+function mmProblems(list, title) { if (!list || !list.length) return; mmModal("<h2>" + esc(title || tr("Some items were not handled")) + "</h2><div class=\"mm-fl\">" + list.map(x => "<div>" + esc(x) + "</div>").join("") + "</div><div class=\"actions\"><button class=\"btn\" id=\"mm_no\">OK</button></div>"); $("mm_no").onclick = mmClose; }
+// folder picker: Promise of {drive, path, label} or null
+function mmPickFolder(o) { o = o || {};
+  return new Promise(async res => {
+    const on = MED.drives.filter(d => d.online); if (!on.length) { mmMsg(tr("No drive connected"), true); res(null); return; }
+    const S = {drive: (on.find(d => d.id === o.drive) || on[0]).id, path: o.drive ? (o.path || "") : ""};
+    const draw = async () => { const r = await J("/api/media/fs/list", {drive: S.drive, path: S.path});
+      if (r.error && S.path) { S.path = ""; return draw(); }
+      const parts = S.path ? S.path.split("/") : [], d = on.find(x => x.id === S.drive);
+      mmModal("<h2>" + esc(o.title || tr("Choose a folder")) + "</h2><div class=\"mm-fr\"><div><label>" + esc(tr("Drive")) + "</label><select id=\"pk_d\">" + on.map(x => "<option value=\"" + x.id + "\"" + (x.id === S.drive ? " selected" : "") + ">" + esc(x.label) + "</option>").join("") + "</select></div></div>"
+        + "<div class=\"mm-crumb\"><a data-p=\"\">" + esc(d.label) + "</a>" + parts.map((p, i) => "<span>/</span><a data-p=\"" + esc(parts.slice(0, i + 1).join("/")) + "\">" + esc(p) + "</a>").join("") + "</div>"
+        + "<div class=\"mm-fl\">" + (S.path ? "<div data-up=\"1\"><i class=\"mm-ic d\"></i>..</div>" : "") + ((r.folders || []).map(f => "<div data-f=\"" + esc(f.name) + "\"><i class=\"mm-ic d\"></i>" + esc(f.name) + "</div>").join("") || "<div style=\"cursor:default;color:var(--glacier)\">" + esc(tr("No folders here")) + "</div>") + "</div>"
+        + "<div class=\"actions\"><button class=\"btn\" id=\"pk_ok\">" + esc(o.ok || tr("Choose this folder")) + "</button><button class=\"ghost\" id=\"pk_new\">" + esc(tr("New folder")) + "</button><button class=\"ghost\" id=\"pk_no\">" + esc(tr("Cancel")) + "</button></div><div class=\"hint\">" + esc(d.label + " / " + S.path) + "</div><div class=\"msg\" id=\"pk_msg\"></div>");
+      $("pk_d").onchange = e => { S.drive = e.target.value; S.path = ""; draw(); };
+      $("mm_box").querySelectorAll("[data-p]").forEach(a => a.onclick = () => { S.path = a.dataset.p; draw(); });
+      $("mm_box").querySelectorAll("[data-f]").forEach(a => a.onclick = () => { S.path = mmJoin(S.path, a.dataset.f); draw(); });
+      const up = $("mm_box").querySelector("[data-up]"); if (up) up.onclick = () => { S.path = mmDir(S.path); draw(); };
+      $("pk_no").onclick = () => { mmClose(); res(null); };
+      $("pk_ok").onclick = () => { mmClose(); res({drive: S.drive, path: S.path, label: d.label}); };
+      $("pk_new").onclick = async () => { const n = prompt(tr("Name of the new folder")); if (!n) return; const x = await J("/api/media/fs/mkdir", {drive: S.drive, path: S.path, name: n.trim()}); if (x.error) { $("pk_msg").className = "msg err"; $("pk_msg").textContent = tr(x.error); return; } S.path = x.rel; draw(); };
+    };
+    draw(); });
 }
-async function medBrowse(id, path) {
-  const d = MED.drives.find(x => x.id === id) || {}; const r = await J("/api/media/drive/folders", {id, path}); $("md_browse").style.display = "";
-  $("md_btitle").textContent = d.label || "";
-  const parts = path ? path.split("/") : [];
-  $("md_bcrumb").innerHTML = "<a href=\"#\" data-p=\"\">" + esc(d.label || "") + "</a>" + parts.map((p, i) => " / <a href=\"#\" data-p=\"" + esc(parts.slice(0, i + 1).join("/")) + "\">" + esc(p) + "</a>").join("");
-  $("md_btable").innerHTML = "<table><tbody>" + r.folders.map(f => "<tr><td><a href=\"#\" data-p=\"" + esc((path ? path + "/" : "") + f.name) + "\">" + esc(f.name) + "</a></td><td>" + f.files + " " + tr("files") + "</td><td>" + mvMb(f.bytes) + "</td></tr>").join("")
-    + r.files.slice(0, 60).map(f => "<tr><td>" + esc(f.name) + "</td><td>" + esc(f.kind) + "</td><td>" + mvMb(f.size) + "</td></tr>").join("") + "</tbody></table>";
-  $("md_browse").querySelectorAll("a[data-p]").forEach(a => a.onclick = e => { e.preventDefault(); medBrowse(id, a.dataset.p); });
+// ---- Library
+async function medDrives(keep) {
+  await medDrivesLoad();
+  if (!MED.drives.find(d => d.id === MED.did)) { const f = MED.drives.find(d => d.online) || MED.drives[0]; MED.did = f ? f.id : ""; MED.path = ""; }
+  mmSide(); if (!keep) await mmLoad(); mmProjLoad();
 }
-$("md_pick").onclick = async () => { const r = await J("/api/import/pick", {}); if (r.error) { $("md_msg").className = "msg err"; $("md_msg").textContent = r.error; return; } if (r.path) { $("md_path").value = r.path; if (!$("md_label").value) $("md_label").value = r.path.split(/[\\/]/).filter(Boolean).pop() || ""; } };
-$("md_add").onclick = async () => { const r = await J("/api/media/drive/add", {path: $("md_path").value, label: $("md_label").value, kind: $("md_kind").value}); $("md_msg").className = r.error ? "msg err" : "msg"; $("md_msg").textContent = r.error || tr("Done"); if (!r.error) { $("md_label").value = ""; medDrives(); } };
+async function mmProjLoad() { try { const r = await J("/api/media/projects"); MED.projects = r.projects || []; MED.pmap = {}; MED.projects.forEach(p => MED.pmap[p.id] = p); if (MED.view === "drives") mmRender(); } catch (e) {} }
+function mmSide() {
+  $("md_dlist").innerHTML = MED.drives.map(d => { const used = d.total ? Math.round((1 - d.free / d.total) * 100) : 0;
+    return "<div class=\"mm-drv" + (d.id === MED.did ? " on" : "") + "\" data-d=\"" + d.id + "\"><div class=\"t\"><i class=\"mm-dot" + (d.online ? " on" : "") + "\"></i><span class=\"n\">" + esc(d.label) + "</span><small>" + esc(medKind[d.kind] || d.kind) + "</small></div>"
+      + (d.total ? "<div class=\"mm-bar1\"><i class=\"" + (used > 90 ? "hi" : "") + "\" style=\"width:" + used + "%\"></i></div><div class=\"s\">" + mvMb(d.total - d.free) + " / " + mvMb(d.total) + " (" + used + "%)</div>" : "<div class=\"s\">" + esc(tr("Not connected")) + "</div>")
+      + "<div class=\"s\">" + d.files + " " + esc(tr("files")) + ", " + mvMb(d.bytes) + "</div><div class=\"s\">" + (d.last_scan ? esc(tr("Scanned")) + " " + esc(String(d.last_scan).replace("T", " ").slice(0, 16)) : esc(tr("Not scanned yet"))) + "</div>"
+      + "<div class=\"a\"><button class=\"ghost\" data-scan=\"" + d.id + "\"" + (d.online ? "" : " disabled") + ">" + esc(tr("Scan")) + "</button><button class=\"ghost\" data-rm=\"" + d.id + "\">" + esc(tr("Remove")) + "</button></div></div>"; }).join("")
+    || "<p class=\"hint2\">" + esc(tr("No drive registered yet. Use Add.")) + "</p>";
+  $("md_dlist").querySelectorAll(".mm-drv").forEach(el => {
+    el.onclick = e => { if (e.target.closest("button")) return; MED.did = el.dataset.d; MED.path = ""; mmSide(); mmLoad(); };
+    el.ondragover = e => { if (MED.drag) { e.preventDefault(); el.classList.add("drop"); } }; el.ondragleave = () => el.classList.remove("drop");
+    el.ondrop = e => { e.preventDefault(); el.classList.remove("drop"); mmDrop(el.dataset.d, "", e.ctrlKey || e.altKey); }; });
+  $("md_dlist").querySelectorAll("[data-scan]").forEach(b => b.onclick = async () => { const x = await J("/api/media/drive/scan", {id: b.dataset.scan}); if (x.error) { mmMsg(tr(x.error), true); return; } mmMsg(tr("Working...")); medJobWait("mm_msg", () => { medDrives(); }); });
+  $("md_dlist").querySelectorAll("[data-rm]").forEach(b => b.onclick = async () => { if (!await mmConfirm(tr("Remove this drive from the list?"), esc(tr("Nothing on the drive is touched. Only the list of what the program knows about it is cleared.")), tr("Remove"))) return; await J("/api/media/drive/remove", {id: b.dataset.rm}); if (MED.did === b.dataset.rm) MED.did = ""; medDrives(); });
+}
+async function mmLoad(retry) {
+  MED.sel.clear(); MED.last = -1; MED.search = null; $("mm_msg").textContent = "";
+  if (!MED.did) { MED.items = []; MED.info = null; mmRender(); return; }
+  const r = await J("/api/media/fs/list", {drive: MED.did, path: MED.path});
+  if (r.error) { if (MED.path && !retry) { MED.path = ""; return mmLoad(true); } mmMsg(tr(r.error), true); MED.items = []; MED.info = null; mmRender(); return; }
+  MED.info = r;
+  MED.items = r.folders.map(f => ({dir: true, name: f.name, files: f.files, size: f.bytes, dups: f.dups, project: f.project, indexed: f.indexed, mtime: 0, kind: "folder"}))
+    .concat(r.files.map(f => ({dir: false, name: f.name, size: f.size, mtime: f.mtime, kind: f.kind, dups: f.copies > 1 ? 1 : 0, copies: f.copies, indexed: f.indexed})));
+  mmRender();
+}
+function mmShown() {
+  const q = mmLow($("mm_q").value.trim()), ks = MED.kinds; let L = MED.items.slice();
+  if (!MED.search) { if (q) L = L.filter(i => mmLow(i.name).includes(q)); if (ks.size) L = L.filter(i => i.dir || ks.has(i.kind)); }
+  const k = MED.sort.k, d = MED.sort.d;
+  L.sort((a, b) => (b.dir - a.dir) || d * (k === "name" ? a.name.localeCompare(b.name, undefined, {numeric: true, sensitivity: "base"}) : k === "kind" ? String(a.kind).localeCompare(b.kind) : ((a[k === "files" ? "files" : k] || 0) - (b[k === "files" ? "files" : k] || 0))) || a.name.localeCompare(b.name));
+  return L;
+}
+function mmItemRef(i) { return i.search ? {drive: i.drive, rel: i.rel} : {drive: MED.did, rel: mmJoin(MED.path, i.name)}; }
+function mmSelItems() { const sh = MED.shown || []; return [...MED.sel].map(i => sh[i]).filter(Boolean); }
+function mmRender() {
+  const sh = MED.shown = mmShown(), info = MED.info, d = MED.drives.find(x => x.id === MED.did), online = !!(info && info.online);
+  const parts = MED.path ? MED.path.split("/") : [];
+  $("mm_crumb").innerHTML = MED.search ? "<a data-back=\"1\">" + esc(d ? d.label : tr("Library")) + "</a><span>/</span><b>" + esc(tr("Search")) + ": " + esc(MED.search.q) + "</b>"
+    : d ? "<a data-p=\"\">" + esc(d.label) + "</a>" + parts.map((p, i) => "<span>/</span><a data-p=\"" + esc(parts.slice(0, i + 1).join("/")) + "\">" + esc(p) + "</a>").join("") : "<span>" + esc(tr("Add a drive to begin")) + "</span>";
+  $("mm_crumb").querySelectorAll("a").forEach(a => { a.onclick = () => { if (a.dataset.back) { $("mm_q").value = ""; mmLoad(); } else { MED.path = a.dataset.p; mmLoad(); } };
+    a.ondragover = e => { if (MED.drag && a.dataset.p !== undefined) { e.preventDefault(); a.classList.add("drop"); } }; a.ondragleave = () => a.classList.remove("drop");
+    a.ondrop = e => { e.preventDefault(); a.classList.remove("drop"); if (a.dataset.p !== undefined) mmDrop(MED.did, a.dataset.p, e.ctrlKey || e.altKey); }; });
+  $("mm_kinds").innerHTML = MM_KINDS.map(k => "<button class=\"mm-chip" + (MED.kinds.has(k) ? " on" : "") + "\" data-k=\"" + k + "\">" + esc(tr(k)) + "</button>").join(" ");
+  $("mm_kinds").querySelectorAll("button").forEach(b => b.onclick = () => { MED.kinds.has(b.dataset.k) ? MED.kinds.delete(b.dataset.k) : MED.kinds.add(b.dataset.k); if (MED.search) mmSearch(); else mmRender(); });
+  $("mm_body").innerHTML = sh.map((i, n) => { const pj = i.project && MED.pmap[i.project];
+    return "<tr class=\"mr" + (MED.sel.has(n) ? " sel" : "") + "\" data-i=\"" + n + "\" draggable=\"true\"><td class=\"ck\"><input type=\"checkbox\"" + (MED.sel.has(n) ? " checked" : "") + "></td><td class=\"nm\" title=\"" + esc(i.search ? i.label + " / " + i.rel : i.name) + "\"><i class=\"mm-ic " + (i.dir ? "d" : "f " + i.kind) + "\"></i><span class=\"t\">" + esc(i.search ? i.rel : i.name) + "</span>"
+      + (i.dups ? "<span class=\"mm-b dup\" title=\"" + esc(tr("A copy with the same name and size exists elsewhere")) + "\">" + esc(tr("DUP")) + (i.dir && i.dups > 1 ? " " + i.dups : "") + "</span>" : "")
+      + (i.project ? "<span class=\"mm-b pj\" data-pj=\"" + esc(i.project) + "\" title=\"" + esc(tr("Media folder of a project")) + "\">" + esc(pj ? pj.ref || pj.title : tr("Project")) + "</span>" : "")
+      + (i.indexed === false ? "<span class=\"mm-b warn\" title=\"" + esc(tr("Not in the index yet. Scan the drive.")) + "\">" + esc(tr("not scanned")) + "</span>" : "") + "</td>"
+      + "<td>" + esc(i.dir ? tr("Folder") : tr(i.kind)) + (i.search ? " | " + esc(i.label) : "") + "</td><td>" + (i.dir && i.files != null ? i.files : "") + "</td><td>" + (i.size == null ? "" : mvMb(i.size)) + "</td><td>" + mmDate(i.mtime) + "</td></tr>"; }).join("");
+  const em = $("mm_empty"); em.style.display = sh.length ? "none" : ""; em.textContent = !MED.did ? tr("No drive registered yet. Use Add.") : (info && !info.online && !MED.search) ? tr("This drive is not connected. What was scanned earlier is shown.") + (sh.length ? "" : " " + tr("Nothing scanned yet.")) : MED.search ? tr("Nothing found.") : MED.items.length ? tr("Nothing matches the filter.") : tr("This folder is empty.");
+  mmChrome();
+  $("mm_body").querySelectorAll("[data-pj]").forEach(b => b.onclick = e => { e.stopPropagation(); goTo({tab: "media", view: "projects"}); setTimeout(() => { $("mp_proj").value = b.dataset.pj; medProjState(); }, 300); });
+}
+function mmChrome() {
+  const sh = MED.shown || [], info = MED.info, online = !!(info && info.online);
+  $("mm_all").checked = !!sh.length && MED.sel.size === sh.length;
+  document.querySelectorAll("#mm_wrap th[data-s]").forEach(th => th.dataset.a = MED.sort.k === th.dataset.s ? (MED.sort.d > 0 ? "▲" : "▼") : "");
+  const n = MED.sel.size, one = n === 1, srch = !!MED.search, ed = online && !srch || srch;
+  const set = (id, v) => $(id).disabled = !v;
+  set("mm_up", MED.path && !srch); set("mm_new", online && !srch); set("mm_ren", one && (online || srch)); set("mm_mv", n && (online || srch)); set("mm_cp", n && (online || srch)); set("mm_del", n && (online || srch)); set("mm_pj", n); set("mm_open", (one && (online || srch)) || (!n && online && !srch)); set("mm_ref", online && !srch);
+  const sel = mmSelItems(), bytes = sel.reduce((a, i) => a + (i.size || 0), 0);
+  $("mm_info").innerHTML = esc(sh.length + " " + tr("items")) + (n ? " | " + esc(n + " " + tr("selected") + (bytes ? ", " + mvMb(bytes) : "")) : "")
+    + (info && info.stale && !srch ? " | <span class=\"mm-b warn\">" + esc(info.stale + " " + tr("differences with the last scan. Press Refresh folder.")) + "</span>" : "") + (info && !info.online && !srch ? " | <span class=\"mm-b warn\">" + esc(tr("Drive not connected")) + "</span>" : "");
+}
+function mmPaint() { document.querySelectorAll("#mm_body tr.mr").forEach(r => { const on = MED.sel.has(+r.dataset.i); r.classList.toggle("sel", on); const c = r.querySelector("input[type=checkbox]"); if (c) c.checked = on; }); mmChrome(); }
+function mmSelect(n, e) {
+  if (e && e.shiftKey && MED.last >= 0) { const a = Math.min(MED.last, n), b = Math.max(MED.last, n); if (!(e.ctrlKey || e.metaKey)) MED.sel.clear(); for (let k = a; k <= b; k++) MED.sel.add(k); }
+  else if (e && (e.ctrlKey || e.metaKey)) { MED.sel.has(n) ? MED.sel.delete(n) : MED.sel.add(n); MED.last = n; }
+  else { MED.sel.clear(); MED.sel.add(n); MED.last = n; }
+  mmPaint();
+}
+function mmOpenItem(i) {
+  if (i.search) { MED.did = i.drive; MED.path = mmDir(i.rel); $("mm_q").value = ""; mmSide(); mmLoad(); return; }
+  if (i.dir) { MED.path = mmJoin(MED.path, i.name); $("mm_q").value = ""; mmLoad(); return; }
+  J("/api/media/fs/open", {drive: MED.did, rel: mmJoin(MED.path, i.name)}).then(r => r.error && mmMsg(tr(r.error), true));
+}
+$("mm_body").addEventListener("click", e => { const tr_ = e.target.closest("tr.mr"); if (!tr_ || e.target.closest("[data-pj]")) return; const n = +tr_.dataset.i;
+  if (e.target.matches("input[type=checkbox]")) { MED.sel.has(n) ? MED.sel.delete(n) : MED.sel.add(n); MED.last = n; mmPaint(); return; } mmSelect(n, e); });
+$("mm_body").addEventListener("dblclick", e => { const t = e.target.closest("tr.mr"); if (t && !e.target.matches("input")) mmOpenItem(MED.shown[+t.dataset.i]); });
+$("mm_body").addEventListener("contextmenu", e => { const t = e.target.closest("tr.mr"); if (!t) return; e.preventDefault(); const n = +t.dataset.i; if (!MED.sel.has(n)) { MED.sel.clear(); MED.sel.add(n); MED.last = n; mmPaint(); } mmCtx(e.clientX, e.clientY); });
+$("mm_wrap").addEventListener("contextmenu", e => { if (e.target.closest("tr.mr") || e.target.closest("thead")) return; e.preventDefault(); mmCtx(e.clientX, e.clientY, true); });
+$("mm_body").addEventListener("dragstart", e => { const t = e.target.closest("tr.mr"); if (!t) return; const n = +t.dataset.i; if (!MED.sel.has(n)) { MED.sel.clear(); MED.sel.add(n); mmPaint(); }
+  MED.drag = mmSelItems().map(mmItemRef); e.dataTransfer.setData("text/plain", MED.drag.length + ""); e.dataTransfer.effectAllowed = "copyMove"; });
+$("mm_body").addEventListener("dragend", () => { MED.drag = null; document.querySelectorAll(".drop").forEach(x => x.classList.remove("drop")); });
+$("mm_body").addEventListener("dragover", e => { const t = e.target.closest("tr.mr"); document.querySelectorAll("#mm_body tr.drop").forEach(x => x.classList.remove("drop")); if (!MED.drag || !t || MED.search) return; const i = MED.shown[+t.dataset.i]; if (i && i.dir) { e.preventDefault(); t.classList.add("drop"); } });
+$("mm_body").addEventListener("drop", e => { const t = e.target.closest("tr.mr"); if (!t || !MED.drag) return; e.preventDefault(); t.classList.remove("drop"); const i = MED.shown[+t.dataset.i]; if (i && i.dir) mmDrop(MED.did, mmJoin(MED.path, i.name), e.ctrlKey || e.altKey); });
+document.querySelectorAll("#mm_wrap th[data-s]").forEach(th => th.onclick = () => { const k = th.dataset.s; MED.sort = MED.sort.k === k ? {k, d: -MED.sort.d} : {k, d: k === "size" || k === "mtime" ? -1 : 1}; mmRender(); });
+$("mm_all").onchange = () => { MED.sel.clear(); if ($("mm_all").checked) (MED.shown || []).forEach((_, i) => MED.sel.add(i)); mmPaint(); };
+$("mm_q").oninput = () => { if (!MED.search) mmRender(); };
+$("mm_q").onkeydown = e => { if (e.key === "Enter") { const q = $("mm_q").value.trim(); if (q.length < 2) { if (MED.search) mmLoad(); return; } mmSearch(); } if (e.key === "Escape") { $("mm_q").value = ""; if (MED.search) mmLoad(); else mmRender(); } };
+async function mmSearch() { const q = $("mm_q").value.trim(); const r = await J("/api/media/fs/search", {q, kinds: [...MED.kinds]}); MED.sel.clear(); MED.last = -1; MED.search = {q, total: r.total};
+  MED.items = (r.files || []).map(f => ({search: true, dir: false, name: mmBase(f.rel), drive: f.drive, label: f.label, rel: f.rel, size: f.size, kind: f.kind, mtime: f.mtime}));
+  mmRender(); mmMsg(r.total > MED.items.length ? tr("The first results are shown. Refine the search.") + " (" + r.total + ")" : ""); }
+// context menu
+function mmCtxClose() { const c = $("mm_ctx"); if (c) c.style.display = "none"; }
+function mmCtx(x, y, blank) {
+  const n = MED.sel.size, one = n === 1, items = [];
+  if (blank) items.push(["New folder", mmNew, !MED.search && MED.info && MED.info.online], ["Refresh folder", mmRefresh, MED.info && MED.info.online && !MED.search], ["Select all", () => { $("mm_all").checked = true; $("mm_all").onchange(); }, true]);
+  else items.push([one && MED.shown[[...MED.sel][0]].dir ? "Open" : "Open file", () => mmOpenItem(mmSelItems()[0]), one], ["Rename", mmRename, one], "-", ["Move to...", () => mmCopyMove("move"), true], ["Copy to...", () => mmCopyMove("copy"), true], ["Delete", mmDelete, true], "-", ["Send to project...", mmSendProject, true], ["Show in file manager", mmOpenFs, one]);
+  const c = $("mm_ctx"), z = parseFloat(getComputedStyle(document.body).zoom) || 1; c.innerHTML = "";
+  items.forEach(it => { if (it === "-") { c.appendChild(document.createElement("hr")); return; } const d = document.createElement("div"); d.textContent = tr(it[0]); if (!it[2]) d.className = "dis"; else d.onclick = () => { mmCtxClose(); it[1](); }; c.appendChild(d); });
+  c.style.display = "block"; c.style.left = Math.min(x, innerWidth - 230) / z + "px"; c.style.top = Math.min(y, innerHeight - 20 - items.length * 30) / z + "px";
+}
+document.addEventListener("click", e => { if (!e.target.closest("#mm_ctx")) mmCtxClose(); });
+document.addEventListener("scroll", mmCtxClose, true);
+// actions
+async function mmNew() { const n = await mmPrompt(tr("New folder"), tr("Name of the new folder"), "", tr("Create")); if (!n) return; const r = await J("/api/media/fs/mkdir", {drive: MED.did, path: MED.path, name: n}); if (r.error) { mmMsg(tr(r.error), true); return; } await mmLoad(); const k = MED.shown.findIndex(i => i.dir && i.name === n); if (k >= 0) { MED.sel.add(k); mmRender(); } }
+async function mmRename() { const it = mmSelItems()[0]; if (!it) return; const ref = mmItemRef(it), n = await mmPrompt(tr("Rename"), tr("New name"), it.name, tr("Rename")); if (!n || n === it.name) return;
+  const r = await J("/api/media/fs/rename", {drive: ref.drive, rel: ref.rel, name: n}); if (r.error) { mmMsg(tr(r.error), true); return; } MED.search ? mmSearch() : mmLoad(); }
+async function mmDelete() { const L = mmSelItems(); if (!L.length) return; const bytes = L.reduce((a, i) => a + (i.size || 0), 0);
+  if (!await mmConfirm(tr("Delete to the Recycle Bin?"), esc(L.length + " " + tr("items") + (bytes ? " (" + mvMb(bytes) + ")" : "") + ". " + tr("They go to the Recycle Bin of this computer, so they can be restored there. Folders go with everything inside.")) + "<br><br>" + esc(L.slice(0, 6).map(i => i.search ? i.rel : i.name).join(", ") + (L.length > 6 ? ", ..." : "")), tr("Delete"), true)) return;
+  const r = await J("/api/media/fs/delete", {items: L.map(mmItemRef)}); if (r.error) { mmMsg(tr(r.error), true); return; }
+  mmMsg((r.done || []).length + " " + tr("moved to the Recycle Bin")); mmProblems(r.skipped); MED.search ? mmSearch() : mmLoad(); medDrivesLoad().then(mmSide); }
+async function mmCopyMove(mode) { const L = mmSelItems(); if (!L.length) return;
+  const dest = await mmPickFolder({title: tr(mode === "move" ? "Move to" : "Copy to"), ok: tr(mode === "move" ? "Move here" : "Copy here"), drive: MED.did, path: MED.path}); if (!dest) return; mmTransfer(L.map(mmItemRef), dest, mode); }
+async function mmTransfer(items, dest, mode, el) { el = el || "mm_msg"; const r = await J("/api/media/fs/move", {mode, dest: {drive: dest.drive, path: dest.path}, items});
+  if (r.error) { mmMsg(tr(r.error), true, el); return; } mmMsg(tr("Working..."), false, el);
+  medJobWait(el, j => { mmProblems(j.failed, tr("Some items were not handled")); if (MED.view === "drives") { MED.search ? mmSearch() : mmLoad(); } medDrivesLoad().then(() => MED.view === "drives" && mmSide()); }); }
+async function mmDrop(did, path, copy) { const items = MED.drag; MED.drag = null; if (!items || !items.length) return; const d = MED.drives.find(x => x.id === did); if (!d || !d.online) { mmMsg(tr("The destination drive is not connected."), true); return; }
+  if (!copy && items.every(i => i.drive === did && mmDir(i.rel) === path)) return; mmTransfer(items, {drive: did, path}, copy ? "copy" : "move"); }
+function mmOpenFs() { const L = mmSelItems(), it = L[0]; if (it) { const ref = mmItemRef(it); J("/api/media/fs/open", ref).then(r => r.error && mmMsg(tr(r.error), true)); } else if (MED.did) J("/api/media/fs/open", {drive: MED.did, rel: MED.path}).then(r => r.error && mmMsg(tr(r.error), true)); }
+async function mmRefresh() { const r = await J("/api/media/fs/refresh", {drive: MED.did, path: MED.path}); if (r.error) { mmMsg(tr(r.error), true); return; } mmMsg(tr("Working...")); medJobWait("mm_msg", () => { mmLoad(); medDrivesLoad().then(mmSide); }); }
+async function mmSendProject() {
+  const L = mmSelItems(); if (!L.length) return; await mmProjLoad(); if (!MED.projects.length) { mmMsg(tr("No projects yet."), true); return; }
+  const one = L.length === 1 && L[0].dir;
+  const v = await mmAsk(tr("Send to project"), "<label>" + esc(tr("Project")) + "</label><select id=\"sp_p\" style=\"width:100%\">" + MED.projects.map(p => "<option value=\"" + esc(p.id) + "\">" + esc(p.ref + "  " + p.title) + "</option>").join("") + "</select>"
+    + "<div style=\"margin-top:10px\"><label class=\"chk\"><input type=\"radio\" name=\"sp_m\" value=\"link\"" + (one ? " checked" : " disabled") + "><span>" + esc(tr("Use this folder as the media folder of the project (nothing moves)")) + "</span></label>"
+    + "<label class=\"chk\"><input type=\"radio\" name=\"sp_m\" value=\"move\"" + (one ? "" : " checked") + "><span>" + esc(tr("Move the selection into the media folder of the project")) + "</span></label>"
+    + "<label class=\"chk\"><input type=\"radio\" name=\"sp_m\" value=\"copy\"><span>" + esc(tr("Copy the selection into the media folder of the project")) + "</span></label></div><div class=\"hint\">" + esc(tr("If the project has no media folder yet, its folders are created on the drive of the selection first.")) + "</div>",
+    tr("Send"), {read: () => ({p: $("sp_p").value, m: document.querySelector("input[name=sp_m]:checked").value})}); if (!v) return;
+  const first = mmItemRef(L[0]), d = MED.drives.find(x => x.id === first.drive);
+  if (v.m === "link") { const r = await J("/api/media/project/link", {project: v.p, drive: first.drive, rel: first.rel}); if (r.error) { mmMsg(tr(r.error), true); return; } await mmProjLoad(); mmMsg(tr("Done")); MED.search ? mmSearch() : mmLoad(); return; }
+  let p = MED.projects.find(x => x.id === v.p);
+  if (!p.media) { if (!d || !d.online) { mmMsg(tr("The drive of the selection is not connected."), true); return; }
+    const r = await J("/api/media/project/structure", {project: v.p, drive: first.drive, cams: ["A-Cam", "B-Cam", "Audio"]}); if (r.error) { mmMsg(tr(r.error), true); return; } await mmProjLoad(); p = MED.projects.find(x => x.id === v.p); }
+  if (!p || !p.media) { mmMsg(tr("The project has no media folder."), true); return; }
+  mmTransfer(L.map(mmItemRef), {drive: p.media.drive, path: p.media.rel}, v.m);
+}
+function mmAddDrive() {
+  mmModal("<h2>" + esc(tr("Add a drive")) + "</h2><div class=\"row\"><div><label>" + esc(tr("Drive or folder (connect the drive first)")) + "</label><input id=\"md_path\"></div><div><label>" + esc(tr("Name of the drive")) + "</label><input id=\"md_label\" placeholder=\"EV-ARCH-01\"></div><div><label>" + esc(tr("Type")) + "</label><select id=\"md_kind\"><option value=\"ssd\">SSD</option><option value=\"hdd\">HDD</option><option value=\"nas\">NAS</option><option value=\"other\">" + esc(tr("Other")) + "</option></select></div></div>"
+    + "<div class=\"actions\"><button class=\"ghost\" id=\"md_pick\">" + esc(tr("Choose folder")) + "</button><button class=\"btn\" id=\"md_add\">" + esc(tr("Register the drive")) + "</button><button class=\"ghost\" id=\"mm_no\">" + esc(tr("Cancel")) + "</button></div><div class=\"msg\" id=\"md_msg\"></div>");
+  $("mm_no").onclick = mmClose;
+  $("md_pick").onclick = async () => { const r = await J("/api/import/pick", {}); if (r.error) { mmMsg(tr(r.error), true, "md_msg"); return; } if (r.path) { $("md_path").value = r.path; if (!$("md_label").value) $("md_label").value = r.path.replace(/[\\/]+$/, "").split(/[\\/]/).pop(); } };
+  $("md_add").onclick = async () => { const r = await J("/api/media/drive/add", {path: $("md_path").value, label: $("md_label").value, kind: $("md_kind").value}); if (r.error) { mmMsg(tr(r.error), true, "md_msg"); return; } mmClose(); MED.did = r.id || MED.did; await medDrives(); mmMsg(tr("Done") + ". " + tr("Press Scan to read what is on it.")); };
+}
+$("md_addbtn").onclick = mmAddDrive;
+$("mm_up").onclick = () => { MED.path = mmDir(MED.path); mmLoad(); };
+$("mm_new").onclick = mmNew; $("mm_ren").onclick = mmRename; $("mm_mv").onclick = () => mmCopyMove("move"); $("mm_cp").onclick = () => mmCopyMove("copy");
+$("mm_del").onclick = mmDelete; $("mm_pj").onclick = mmSendProject; $("mm_open").onclick = mmOpenFs; $("mm_ref").onclick = mmRefresh;
+$("mm_wrap").tabIndex = 0;
+$("mm_wrap").addEventListener("keydown", e => { if (e.target.matches("input")) return;
+  if (e.key === "Delete" && MED.sel.size) { e.preventDefault(); mmDelete(); }
+  else if (e.key === "F2" && MED.sel.size === 1) { e.preventDefault(); mmRename(); }
+  else if (e.key === "Enter" && MED.sel.size === 1) { e.preventDefault(); mmOpenItem(mmSelItems()[0]); }
+  else if (e.key === "Backspace" && MED.path && !MED.search) { e.preventDefault(); $("mm_up").click(); }
+  else if ((e.ctrlKey || e.metaKey) && mmLow(e.key) === "a") { e.preventDefault(); $("mm_all").checked = true; $("mm_all").onchange(); }
+  else if (e.key === "Escape") { MED.sel.clear(); mmPaint(); } });
+// ---- Duplicates
+async function duInit() { await medDrivesLoad(); const o = "<option value=\"\">" + esc(tr("All drives")) + "</option>" + MED.drives.map(d => "<option value=\"" + d.id + "\">" + esc(d.label) + "</option>").join(""); const k = $("du_drive").value, k2 = $("du_rdrive").value;
+  $("du_drive").innerHTML = o; $("du_drive").value = k; $("du_rdrive").innerHTML = MED.drives.map(d => "<option value=\"" + d.id + "\">" + esc(d.label) + "</option>").join(""); if (k2) $("du_rdrive").value = k2;
+  $("du_kinds").innerHTML = MM_KINDS.map(k => "<button class=\"mm-chip" + (MED.dKinds.has(k) ? " on" : "") + "\" data-k=\"" + k + "\">" + esc(tr(k)) + "</button>").join(" ");
+  $("du_kinds").querySelectorAll("button").forEach(b => b.onclick = () => { MED.dKinds.has(b.dataset.k) ? MED.dKinds.delete(b.dataset.k) : MED.dKinds.add(b.dataset.k); b.classList.toggle("on"); MED.dpage = 0; duDraw(); });
+  if (!MED.dups) duDraw(); }
+const duFolder = f => f.drive + "|" + mmDir(f.rel), duFLabel = f => f.label + " / " + (mmDir(f.rel) || "/");
+function duFiltered() { const dr = $("du_drive").value, q = mmLow($("du_q").value.trim()), ks = MED.dKinds, pr = MED.dpair;
+  return (MED.dups || []).filter(g => (!dr || g.files.some(f => f.drive === dr)) && (!ks.size || ks.has(g.kind)) && (!q || mmLow(g.name).includes(q) || g.files.some(f => mmLow(f.rel).includes(q)))
+    && (!pr || (g.files.some(f => duFolder(f) === pr[0]) && g.files.some(f => duFolder(f) === pr[1])))); }
+async function duFind(keep) {
+  const old = new Map((MED.dups || []).map(g => [g.key, [...g.rm].map(i => g.files[i].drive + "|" + g.files[i].rel)]));
+  mmMsg(tr("Looking..."), false, "du_msg"); const r = await J("/api/media/dups", {min_mb: $("du_min").value});
+  MED.dups = r.groups.map(g => { const m = new Set(), prev = keep && old.get(g.key); if (prev) g.files.forEach((f, i) => { if (prev.includes(f.drive + "|" + f.rel)) m.add(i); }); return Object.assign(g, {rm: m}); });
+  MED.dtotal = r; MED.dpage = 0; MED.dpair = null; mmMsg(r.truncated ? tr("The biggest 3000 groups are shown. Raise the smallest size to see fewer.") : "", false, "du_msg"); duDraw();
+}
+function duMarked() { let n = 0, b = 0, gs = 0; (MED.dups || []).forEach(g => { if (g.rm.size) { gs++; n += g.rm.size; b += g.rm.size * g.size; } }); return {n, b, gs}; }
+function duTiles(F) { const r = MED.dtotal || {total: 0, wasted: 0}, m = duMarked(), ex = F.reduce((a, g) => a + g.files.length - 1, 0), ver = F.filter(g => g.verified).length;
+  $("du_tiles").innerHTML = [[F.length + (F.length !== r.total ? " / " + r.total : ""), tr("groups of identical files")], [ex, tr("extra copies")], [mvMb(r.wasted || 0), tr("could be freed in total")], [ver + " / " + F.length, tr("checked as identical")], [m.n, tr("copies marked") + (m.n ? " (" + mvMb(m.b) + ")" : "")]]
+    .map(t => "<div class=\"mm-tile\"><b>" + esc(String(t[0])) + "</b><span>" + esc(t[1]) + "</span></div>").join(""); }
+function duAct() { const m = duMarked(), a = $("du_act");
+  if (!m.n) { a.className = "mm-act idle"; a.innerHTML = esc(tr("Nothing is marked. Click a copy to mark it, use a folder pair button, or use the smart rule above. At least one copy of every file always stays.")); return; }
+  a.className = "mm-act"; a.innerHTML = "<b>" + m.n + " " + esc(tr("copies marked")) + "</b><span>" + esc(tr("in") + " " + m.gs + " " + tr("groups") + ", " + mvMb(m.b) + " " + tr("would be freed")) + "</span><span class=\"grow\"></span>"
+    + "<button class=\"btn\" id=\"du_mv\">" + esc(tr("Move to review folder")) + "</button><button class=\"btn danger\" id=\"du_rm\">" + esc(tr("Delete to Recycle Bin")) + "</button><button class=\"ghost\" id=\"du_un\">" + esc(tr("Clear marks")) + "</button>";
+  $("du_mv").onclick = () => duRun("move"); $("du_rm").onclick = () => duRun("delete"); $("du_un").onclick = () => { MED.dups.forEach(g => g.rm.clear()); duDraw(); }; }
+function duPairs(F) { const M = new Map();
+  F.forEach(g => { const fs = g.files; if (g.differs) return; for (let i = 0; i < fs.length; i++) for (let j = i + 1; j < fs.length; j++) { let a = duFolder(fs[i]), b = duFolder(fs[j]); if (a === b) continue; let ia = i, ib = j; if (a > b) { [a, b] = [b, a]; [ia, ib] = [ib, ia]; }
+    const k = a + "\n" + b; let p = M.get(k); if (!p) { p = {a, b, la: duFLabel(fs[ia]), lb: duFLabel(fs[ib]), n: 0, bytes: 0, gs: []}; M.set(k, p); } p.n++; p.bytes += g.size; p.gs.push([g, ia, ib]); } });
+  return [...M.values()].sort((x, y) => y.bytes - x.bytes || y.n - x.n); }
+function duDraw() {
+  const F = duFiltered(), PAGE = 40; duTiles(F); duAct();
+  document.querySelectorAll("#du_view button").forEach(b => b.classList.toggle("on", b.dataset.v === MED.dview)); $("du_rd").style.display = $("du_rule").value === "drive" ? "" : "none";
+  const L = $("du_list"); if (!MED.dups) { L.innerHTML = "<div class=\"mm-empty\">" + esc(tr("Press Find duplicates. Scan your drives first so the program knows what is on them.")) + "</div>"; return; }
+  if (!F.length) { L.innerHTML = "<div class=\"mm-empty\">" + esc(MED.dups.length ? tr("Nothing matches the filter.") : tr("No duplicates found.")) + "</div>"; return; }
+  const bar = MED.dpair ? "<div class=\"mm-g\" style=\"background:#150000\">" + esc(tr("Only files that exist in both folders of the chosen pair.")) + " <button class=\"ghost\" id=\"du_unpair\" style=\"padding:3px 8px\">" + esc(tr("Show all")) + "</button></div>" : "";
+  if (MED.dview === "folders" && !MED.dpair) {
+    const P = duPairs(F), pages = Math.ceil(P.length / PAGE); MED.dpage = Math.min(MED.dpage, Math.max(0, pages - 1));
+    L.innerHTML = (P.length ? P.slice(MED.dpage * PAGE, (MED.dpage + 1) * PAGE).map((p, i) => { const k = MED.dpage * PAGE + i, mk = p.gs.filter(x => x[0].rm.size).length;
+      return "<div class=\"mm-pair\"><div class=\"p\"><b>A</b><span title=\"" + esc(p.la) + "\">" + esc(p.la) + "</span></div><div class=\"mid\">=</div><div class=\"p\"><b>B</b><span title=\"" + esc(p.lb) + "\">" + esc(p.lb) + "</span></div><div class=\"n\"><b>" + p.n + " " + esc(tr("files")) + "</b>" + mvMb(p.bytes) + "</div>"
+        + "<div class=\"btns\"><button class=\"ghost\" data-pk=\"" + k + "\" data-keep=\"a\">" + esc(tr("Keep A, remove the copies in B")) + "</button><button class=\"ghost\" data-pk=\"" + k + "\" data-keep=\"b\">" + esc(tr("Keep B, remove the copies in A")) + "</button><button class=\"ghost\" data-ps=\"" + k + "\">" + esc(tr("Show the files")) + "</button>" + (mk ? "<span class=\"mk\">" + mk + " " + esc(tr("already marked")) + "</span>" : "") + "</div></div>"; }).join("")
+      : "<div class=\"mm-empty\">" + esc(tr("The duplicates are all inside groups of three or more with no clear folder pair. Use By file.")) + "</div>") + duPager(pages);
+    MED.pairs = P;
+    L.querySelectorAll("[data-pk]").forEach(b => b.onclick = () => { const p = MED.pairs[+b.dataset.pk], keepA = b.dataset.keep === "a"; let c = 0;
+      p.gs.forEach(([g, ia, ib]) => { const rmI = keepA ? ib : ia, kpI = keepA ? ia : ib; if (g.rm.has(kpI) || g.rm.has(rmI)) return; if (g.rm.size + 1 >= g.files.length) return; g.rm.add(rmI); c++; });
+      mmMsg(c + " " + tr("copies marked"), false, "du_msg"); duDraw(); });
+    L.querySelectorAll("[data-ps]").forEach(b => b.onclick = () => { const p = MED.pairs[+b.dataset.ps]; MED.dpair = [p.a, p.b]; MED.dview = "files"; MED.dpage = 0; duDraw(); });
+  } else {
+    const pages = Math.ceil(F.length / PAGE); MED.dpage = Math.min(MED.dpage, Math.max(0, pages - 1)); const gi = new Map(MED.dups.map((g, i) => [g, i]));
+    L.innerHTML = bar + F.slice(MED.dpage * PAGE, (MED.dpage + 1) * PAGE).map(g => "<div class=\"mm-g\"><div class=\"h\"><b title=\"" + esc(g.name) + "\">" + esc(g.name) + "</b><span>" + mvMb(g.size) + " x " + g.files.length + "</span>"
+      + (g.verified ? "<span style=\"color:#00B050\">" + esc(tr("Same content (checked)")) + "</span>" : g.differs ? "<span style=\"color:var(--red)\">" + esc(tr("Content differs, not duplicates")) + "</span>" : "<span>" + esc(tr("Same name and size, content not checked")) + "</span>") + "</div><div class=\"mm-cp\">"
+      + g.files.map((f, i) => "<span class=\"mm-cpy " + (g.rm.has(i) ? "rm" : "keep") + "\" data-g=\"" + gi.get(g) + "\" data-f=\"" + i + "\" title=\"" + esc(f.label + " / " + f.rel + " | " + mmDate(f.mtime)) + "\"><small>" + esc(f.label) + "</small>" + esc(f.rel) + "</span>").join("") + "</div></div>").join("") + duPager(pages);
+    L.querySelectorAll(".mm-cpy").forEach(c => c.onclick = () => { const g = MED.dups[+c.dataset.g], i = +c.dataset.f; if (g.differs) { mmMsg(tr("The content differs. These are different files with the same name, so nothing can be marked."), true, "du_msg"); return; }
+      if (g.rm.has(i)) g.rm.delete(i); else { if (g.rm.size + 1 >= g.files.length) { mmMsg(tr("One copy always stays."), true, "du_msg"); return; } g.rm.add(i); } duDraw(); });
+    const up = $("du_unpair"); if (up) up.onclick = () => { MED.dpair = null; MED.dview = "folders"; MED.dpage = 0; duDraw(); };
+  }
+  L.querySelectorAll("[data-pg]").forEach(b => b.onclick = () => { MED.dpage += +b.dataset.pg; duDraw(); L.scrollTop = 0; });
+}
+function duPager(pages) { return pages > 1 ? "<div class=\"mm-pgn\"><button class=\"ghost\" data-pg=\"-1\"" + (MED.dpage ? "" : " disabled") + ">" + esc(tr("Previous")) + "</button><span>" + (MED.dpage + 1) + " / " + pages + "</span><button class=\"ghost\" data-pg=\"1\"" + (MED.dpage < pages - 1 ? "" : " disabled") + ">" + esc(tr("Next")) + "</button></div>" : ""; }
+function duKeeper(g, rule, drv) { const F = g.files; let best = -1, bs = null;
+  F.forEach((f, i) => { let s;
+    if (rule === "drive") { if (f.drive !== drv) return; s = f.rel.length; }
+    else if (rule === "newest") s = -f.mtime; else if (rule === "oldest") s = f.mtime;
+    else s = (/(copy|copie|c[oó]pia|backup|sauvegarde|\bold\b|ancien|antigo|duplicate|\(\d+\)|_to_review)/i.test(f.rel) ? 1e6 : 0) + f.rel.length + f.rel.split("/").length * 5;
+    if (bs === null || s < bs) { bs = s; best = i; } }); return best; }
+$("du_mark").onclick = () => { const rule = $("du_rule").value, drv = $("du_rdrive").value; let c = 0, sk = 0;
+  duFiltered().forEach(g => { if (g.differs) { sk++; return; } const k = duKeeper(g, rule, drv); if (k < 0) { sk++; return; } g.rm = new Set(g.files.map((_, i) => i).filter(i => i !== k)); c += g.rm.size; });
+  mmMsg(c + " " + tr("copies marked") + (sk ? ", " + sk + " " + tr("groups left alone") : ""), false, "du_msg"); duDraw(); };
+$("du_clear").onclick = () => { (MED.dups || []).forEach(g => g.rm.clear()); duDraw(); };
+$("du_rule").onchange = duDraw; $("du_drive").onchange = $("du_q").oninput = () => { MED.dpage = 0; duDraw(); };
+document.querySelectorAll("#du_view button").forEach(b => b.onclick = () => { MED.dview = b.dataset.v; MED.dpage = 0; MED.dpair = null; duDraw(); });
+$("du_find").onclick = () => duFind(false);
+$("du_all").onclick = async () => { if (!MED.dups) await duFind(false); const keys = duFiltered().map(g => g.key); if (!keys.length) { mmMsg(tr("Find duplicates first."), true, "du_msg"); return; }
+  const r = await J("/api/media/dups/verify", {keys}); if (r.error) { mmMsg(tr(r.error), true, "du_msg"); return; } medJobWait("du_msg", () => duFind(true)); };
+async function duRun(action) { const m = duMarked(); if (!m.n) return;
+  const ok = await mmConfirm(tr(action === "delete" ? "Delete the marked copies?" : "Move the marked copies?"), esc(m.n + " " + tr("copies") + " (" + mvMb(m.b) + ") " + tr("in") + " " + m.gs + " " + tr("groups") + ". " + (action === "delete" ? tr("They go to the Recycle Bin of this computer.") : tr("They go to a folder named _Duplicates_to_review on the same drive, so you can look before deleting anything.")) + " " + tr("Before each copy is touched, its content is compared with the copy that stays. A copy that differs is left alone.")), tr(action === "delete" ? "Delete" : "Move"), action === "delete"); if (!ok) return;
+  const plan = MED.dups.filter(g => g.rm.size && !g.differs).map(g => ({keep: g.files.filter((_, i) => !g.rm.has(i)).map(f => ({drive: f.drive, rel: f.rel})), remove: [...g.rm].map(i => ({drive: g.files[i].drive, rel: g.files[i].rel}))}));
+  const r = await J("/api/media/dups/bulk", {action, plan}); if (r.error) { mmMsg(tr(r.error), true, "du_msg"); return; } mmMsg(tr("Working..."), false, "du_msg");
+  medJobWait("du_msg", async j => { mmMsg((j.removed || 0) + " " + tr("copies handled") + ", " + mvMb(j.freed || 0) + " " + tr("freed"), false, "du_msg"); mmProblems(j.failed, tr("Some copies were left alone")); await duFind(false); medDrivesLoad(); }); }
+// ---- Single copy
+function siInit() { medDrivesLoad(); if (!MED.singles) siDraw(); }
+function siDraw() { const r = MED.singles, T = $("si_tiles"), L = $("si_list");
+  if (!r) { T.innerHTML = ""; L.innerHTML = "<div class=\"mm-empty\">" + esc(tr("Press Find single copies.")) + "</div>"; return; }
+  T.innerHTML = [[r.files, tr("files with no second copy")], [mvMb(r.bytes), tr("to protect")], [r.folders.length, tr("folders")], [r.drives, tr("drives registered")]].map(t => "<div class=\"mm-tile\"><b>" + esc(String(t[0])) + "</b><span>" + esc(t[1]) + "</span></div>").join("");
+  $("si_msg").textContent = "";
+  L.innerHTML = (r.drives < 2 ? "<div class=\"mm-g\" style=\"color:var(--red)\"><b>" + esc(tr("Only one drive is registered: everything is a single copy.")) + "</b></div>" : "") + (r.assumed ? "<div class=\"mm-g hint\">" + r.assumed + " " + esc(tr("files with the same name and size on another drive are counted as copies. Check their content under Duplicates to be sure.")) + "</div>" : "")
+    + "<table><thead><tr><th>" + esc(tr("Drive")) + "</th><th>" + esc(tr("Folder")) + "</th><th>" + esc(tr("Files")) + "</th><th>" + esc(tr("Size")) + "</th><th></th></tr></thead><tbody>" + r.folders.map((f, i) => "<tr><td>" + esc(f.label) + "</td><td>" + esc(f.folder || "/") + "</td><td>" + f.files + "</td><td>" + mvMb(f.bytes) + "</td><td style=\"white-space:nowrap\"><button class=\"ghost\" data-cp=\"" + i + "\">" + esc(tr("Copy to another drive...")) + "</button> <button class=\"ghost\" data-sh=\"" + i + "\">" + esc(tr("Show in Library")) + "</button></td></tr>").join("") + "</tbody></table>";
+  L.querySelectorAll("[data-sh]").forEach(b => b.onclick = () => { const f = r.folders[+b.dataset.sh]; MED.did = f.drive; MED.path = f.folder || ""; goTo({tab: "media", view: "drives"}); });
+  L.querySelectorAll("[data-cp]").forEach(b => b.onclick = async () => { const f = r.folders[+b.dataset.cp]; if (!f.folder) { mmMsg(tr("Choose a folder, not the whole drive."), true, "si_msg"); return; }
+    const other = MED.drives.find(d => d.online && d.id !== f.drive); const dest = await mmPickFolder({title: tr("Copy to another drive"), ok: tr("Copy here"), drive: other ? other.id : undefined, path: ""}); if (!dest) return;
+    if (dest.drive === f.drive && !await mmConfirm(tr("Same drive"), esc(tr("A copy on the same drive does not protect against a failing drive. Continue?")), tr("Copy"))) return;
+    mmTransfer([{drive: f.drive, rel: f.folder}], dest, "copy", "si_msg"); }); }
+$("si_go").onclick = async () => { mmMsg(tr("Looking..."), false, "si_msg"); await medDrivesLoad(); const r = await J("/api/media/single", {}); if (r.error) { mmMsg(tr(r.error), true, "si_msg"); return; } MED.singles = r; siDraw(); };
+// ---- Project media
+$("mp_link").onclick = async () => { const p = $("mp_proj").value; if (!p) return; const dest = await mmPickFolder({title: tr("Choose the folder that holds the media of this project"), ok: tr("Use this folder")}); if (!dest) return;
+  const r = await J("/api/media/project/link", {project: p, drive: dest.drive, rel: dest.path}); mmMsg(r.error ? tr(r.error) : tr("Done"), !!r.error, "mp_msg"); if (!r.error) { await medProjects(); } };
+$("mp_lib").onclick = () => { const p = medCur(); if (!p || !p.media) { mmMsg(tr("This project has no media folder yet."), true, "mp_msg"); return; } MED.did = p.media.drive; MED.path = p.media.rel; goTo({tab: "media", view: "drives"}); };
 async function medProjects() {
   const r = await J("/api/media/projects"); MED.projects = r.projects || []; await medDrivesLoad();
   const opts = MED.projects.map(p => "<option value=\"" + esc(p.id) + "\">" + esc(p.ref + "  " + p.title) + "</option>").join("");
@@ -2131,27 +2496,6 @@ $("of_go").onclick = async () => { const r = await J("/api/media/offload", {proj
   medJobWait("of_msg", async j => { $("of_res").innerHTML = (j.results || []).map(x => esc(x.dest) + ": " + x.ok + " " + tr("files checked") + (x.failed.length ? " <b style=\"color:var(--red)\">" + x.failed.length + " " + tr("failed") + "</b>" : "")).join("<br>"); medProjState(); }); };
 $("co_dirsave").onclick = async () => { const r = await J("/api/media/workdir", {path: $("co_dir").value}); $("co_msg").className = r.error ? "msg err" : "msg"; $("co_msg").textContent = r.error || tr("Saved"); };
 $("co_out").onclick = async () => { const r = await J("/api/media/checkout", {project: $("mp_proj").value}); if (r.error) { $("co_msg").className = "msg err"; $("co_msg").textContent = r.error; return; } medJobWait("co_msg", medProjState); };
-// duplicates
-const duKeys = [];
-$("du_find").onclick = async () => { $("du_msg").textContent = ""; const r = await J("/api/media/dups", {min_mb: $("du_min").value}); MED.dups = r.groups;
-  $("du_sum").textContent = r.total + " " + tr("groups") + ", " + mvMb(r.wasted) + " " + tr("could be freed"); duDraw(); };
-function duDraw() {
-  $("du_list").innerHTML = (MED.dups || []).map((g, gi) => "<div class=\"card\" style=\"margin:8px 0\"><b>" + esc(g.name) + "</b>  " + mvMb(g.size) + "  x" + g.files.length + "  "
-    + (g.verified ? "<span style=\"color:#00B050\">" + tr("Same content (checked)") + "</span>" : g.differs ? "<span style=\"color:var(--red)\">" + tr("Content differs, not duplicates") + "</span>" : "<span style=\"color:var(--glacier)\">" + tr("Not checked yet") + "</span>")
-    + g.files.map((f, fi) => "<div class=\"row\" style=\"align-items:center\"><label class=\"chk\"><input type=\"checkbox\" data-g=\"" + gi + "\" data-f=\"" + fi + "\"><span>" + esc(f.label) + " / " + esc(f.rel) + "</span></label></div>").join("")
-    + "<div class=\"actions\"><button class=\"ghost\" data-chk=\"" + gi + "\">" + tr("Check content") + "</button>" + (g.verified ? "<button class=\"ghost\" data-act=\"move\" data-gi=\"" + gi + "\">" + tr("Move ticked copies to review folder") + "</button><button class=\"btn\" data-act=\"delete\" data-gi=\"" + gi + "\">" + tr("Delete ticked copies") + "</button>" : "") + "</div></div>").join("");
-  $("du_list").querySelectorAll("[data-chk]").forEach(b => b.onclick = async () => { const g = MED.dups[+b.dataset.chk]; await J("/api/media/dups/verify", {keys: [g.key]}); medJobWait("du_msg", () => $("du_find").click()); });
-  $("du_list").querySelectorAll("[data-act]").forEach(b => b.onclick = async () => { const gi = +b.dataset.gi, g = MED.dups[gi];
-    const items = [...$("du_list").querySelectorAll("input[data-g=\"" + gi + "\"]:checked")].map(i => g.files[+i.dataset.f]).map(f => ({drive: f.drive, rel: f.rel}));
-    if (!items.length) { $("du_msg").className = "msg err"; $("du_msg").textContent = tr("Tick the copies to remove. One copy must stay."); return; }
-    if (b.dataset.act === "delete" && !confirm(tr("Delete the ticked copies? They go to the recycle bin."))) return;
-    const r = await J("/api/media/dups/act", {key: g.key, items, action: b.dataset.act}); $("du_msg").className = r.error ? "msg err" : "msg"; $("du_msg").textContent = r.error || (r.done.length + " " + tr("done") + (r.skipped.length ? ", " + r.skipped.length + " " + tr("left alone") + ": " + r.skipped.slice(0, 3).join("; ") : "")); if (!r.error) $("du_find").click(); });
-}
-$("du_all").onclick = async () => { const keys = (MED.dups || []).map(g => g.key); if (!keys.length) { $("du_msg").textContent = tr("Find duplicates first."); return; } const r = await J("/api/media/dups/verify", {keys}); if (r.error) { $("du_msg").className = "msg err"; $("du_msg").textContent = r.error; return; } medJobWait("du_msg", () => $("du_find").click()); };
-// single copies
-$("si_go").onclick = async () => { const r = await J("/api/media/single", {});
-  $("si_sum").innerHTML = (r.drives < 2 ? "<b style=\"color:var(--red)\">" + tr("Only one drive is registered: everything is a single copy.") + "</b><br>" : "") + r.files + " " + tr("files") + ", " + mvMb(r.bytes) + " " + tr("have no second copy") + (r.assumed ? "<br>" + r.assumed + " " + tr("files with the same name and size on another drive are counted as copies. Check their content under Duplicates to be sure.") : "");
-  $("si_list").innerHTML = "<table><thead><tr><th>" + tr("Drive") + "</th><th>" + tr("Folder") + "</th><th>" + tr("Files") + "</th><th>" + tr("Size") + "</th></tr></thead><tbody>" + r.folders.map(f => "<tr><td>" + esc(f.label) + "</td><td>" + esc(f.folder || "/") + "</td><td>" + f.files + "</td><td>" + mvMb(f.bytes) + "</td></tr>").join("") + "</tbody></table>"; };
 // Resolve
 async function medRsStatus() { const r = await J("/api/media/resolve/status"); $("rs_msg").className = r.ok ? "msg" : "msg err"; $("rs_msg").textContent = r.ok ? r.product + " " + r.version : r.error; }
 $("rs_check").onclick = medRsStatus;
@@ -2225,6 +2569,50 @@ const taxOf = name => (META && META.taxes && META.taxes[String(name || "").trim(
 function autoTax(partyId, taxId) { const t = taxOf($(partyId).value); if (t && !$(taxId).value.trim()) { $(taxId).value = t; $(taxId).dispatchEvent(new Event("input")); } }
 function autoCat(partyId, catId, dirId) { const party = $(partyId).value.trim(), c = META && META.last_categories && META.last_categories[party];
   if (c && !$(catId).value && $(dirId).value !== "income") { $(catId).value = c; $(catId).dispatchEvent(new Event("input")); } }
+// ---- search and prefill for every client and supplier box: click or type, the list narrows by name or tax number, choosing fills the linked fields
+const PSP = {el: null, box: null, items: [], i: -1, typed: false, mute: false};
+const pspNorm = x => String(x || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+const pspDig = x => String(x || "").replace(/[^0-9A-Za-z]/g, "").toUpperCase();
+function pspMerge(list, names) { const seen = new Set(list.map(x => pspNorm(x.name))); (names || []).forEach(n => { if (n && !seen.has(pspNorm(n))) { seen.add(pspNorm(n)); list.push({name: n, tax: taxOf(n), sub: ""}); } }); return list; }
+function pspClients() { const L = (clients || []).map(c => ({name: c.name, tax: c.vat || c.uid || "", sub: [c.city, c.country].filter(Boolean).join(", "), client: c})); return pspMerge(L, META && META.clients); }
+function pspSuppliers() { return pspMerge([], META && META.suppliers); }
+function pspAll() { return pspMerge(pspClients(), META && META.suppliers); }
+function pspByDir(dirId) { return () => $(dirId).value === "income" ? pspClients() : pspSuppliers(); }
+function pspAttach(el, source, cfg) { if (typeof el === "string") el = $(el); if (!el || el._psp) return; el._psp = Object.assign({source}, cfg || {}); el.removeAttribute("list"); el.autocomplete = "off";
+  const open = () => { if (PSP.el !== el) pspOpen(el); };
+  el.addEventListener("focus", open); el.addEventListener("click", open);
+  el.addEventListener("input", () => { if (PSP.mute) return; open(); PSP.typed = true; pspRender(); });
+  el.addEventListener("keydown", e => { if (PSP.el !== el || !PSP.box || PSP.box.style.display === "none") return;
+    if (e.key === "ArrowDown") { e.preventDefault(); pspMark(1); } else if (e.key === "ArrowUp") { e.preventDefault(); pspMark(-1); }
+    else if (e.key === "Enter" && PSP.i >= 0) { e.preventDefault(); e.stopPropagation(); pspPick(PSP.i); } else if (e.key === "Escape") { e.stopPropagation(); pspClose(); } });
+  el.addEventListener("blur", () => setTimeout(() => { if (PSP.el === el && document.activeElement !== el) pspClose(); }, 150)); }
+function pspOpen(el) { if (!PSP.box) { PSP.box = document.createElement("div"); PSP.box.className = "psp"; document.body.appendChild(PSP.box);
+    PSP.box.addEventListener("mousedown", e => { e.preventDefault(); const it = e.target.closest("[data-i]"); if (it) pspPick(+it.dataset.i); }); }
+  PSP.el = el; PSP.typed = false; pspRender(); }
+function pspRender() { const el = PSP.el; if (!el || !document.body.contains(el)) { pspClose(); return; }
+  const by = el._psp.by === "tax", raw = el.value.trim(), q = by ? pspDig(raw) : pspNorm(raw); let L = [];
+  try { L = el._psp.source() || []; } catch (e) { L = []; }
+  if (by) L = L.filter(x => x.tax);
+  if (PSP.typed && q) L = L.filter(x => by ? pspDig(x.tax).includes(q) : (pspNorm(x.name).includes(q) || pspDig(x.tax).includes(pspDig(q).length >= 3 ? pspDig(q) : "~")));
+  L.sort((a, b) => (by ? (pspDig(b.tax).startsWith(q) - pspDig(a.tax).startsWith(q)) : (pspNorm(b.name).startsWith(q) - pspNorm(a.name).startsWith(q))) || a.name.localeCompare(b.name));
+  PSP.items = L.slice(0, 300); PSP.i = -1;
+  if (!PSP.items.length) { PSP.box.style.display = "none"; return; }
+  PSP.box.innerHTML = PSP.items.map((x, i) => '<div data-i="' + i + '"><b>' + esc(x.name) + '</b>' + (x.sub ? '<span>' + esc(x.sub) + '</span>' : '') + '<span>' + esc(x.tax || "") + '</span></div>').join("");
+  PSP.box.style.display = "block"; pspPlace(); }
+function pspPlace() { const el = PSP.el; if (!el || !PSP.box || PSP.box.style.display === "none") return; const r = el.getBoundingClientRect(), z = parseFloat(getComputedStyle(document.body).zoom) || 1;
+  const w = Math.max(r.width, 320), h = Math.min(300, PSP.items.length * 33 + 4), below = innerHeight - r.bottom > h + 8 || r.top < h + 8;
+  Object.assign(PSP.box.style, {left: Math.max(4, Math.min(r.left, innerWidth - w - 8)) / z + "px", width: w / z + "px", maxHeight: h / z + "px", top: (below ? r.bottom + 2 : r.top - h - 2) / z + "px"}); }
+function pspMark(d) { if (!PSP.items.length) return; PSP.i = Math.max(0, Math.min(PSP.items.length - 1, PSP.i + d)); PSP.box.querySelectorAll("[data-i]").forEach((x, i) => x.classList.toggle("on", i === PSP.i)); const on = PSP.box.querySelector(".on"); if (on) on.scrollIntoView({block: "nearest"}); }
+function pspClose() { if (PSP.box) { PSP.box.style.display = "none"; PSP.box.innerHTML = ""; } PSP.items = []; PSP.i = -1; PSP.el = null; }
+function pspPick(i) { const it = PSP.items[i], el = PSP.el; if (!it || !el) return; const cfg = el._psp; PSP.mute = true;
+  try { el.value = cfg.by === "tax" ? (it.tax || it.name) : it.name; const set = (id, v) => { const t = $(id); if (t && v) { t.value = v; t.dispatchEvent(new Event("input", {bubbles: true})); t.dispatchEvent(new Event("change", {bubbles: true})); } };
+    if (cfg.tax && cfg.by !== "tax") set(cfg.tax, it.tax); if (cfg.name && cfg.by === "tax") set(cfg.name, it.name);
+    pspClose(); el.dispatchEvent(new Event("input", {bubbles: true})); el.dispatchEvent(new Event("change", {bubbles: true})); cfg.onPick && cfg.onPick(it); } finally { PSP.mute = false; } }
+window.addEventListener("resize", pspClose); document.addEventListener("scroll", e => { if (PSP.el && !(PSP.box && PSP.box.contains(e.target))) pspPlace(); }, true);
+pspAttach("ib_bparty", pspAll); pspAttach("ib_party", pspByDir("ib_dir"), {tax: "ib_tax"}); pspAttach("ib_tax", pspByDir("ib_dir"), {by: "tax", name: "ib_party"});
+pspAttach("ar_party", pspByDir("ar_dir"), {tax: "ar_tax"}); pspAttach("ar_tax", pspByDir("ar_dir"), {by: "tax", name: "ar_party"});
+pspAttach("bt_party", pspAll); pspAttach("rn_old", pspAll); pspAttach("sr_party", pspAll); pspAttach("pjp_client", pspClients);
+pspAttach("n_name", pspClients, {onPick: it => { if (it.client) { $("client_id").value = it.client.id; fillClient(it.client); applyMode(); } }});
 $("ar_party").addEventListener("change", () => { autoCat("ar_party", "ar_cat", "ar_dir"); autoTax("ar_party", "ar_tax"); });
 $("ib_party").addEventListener("change", () => { autoCat("ib_party", "ib_fcat", "ib_dir"); autoTax("ib_party", "ib_tax"); });
 // inbox: set the name of all ticked files at once
@@ -2597,7 +2985,7 @@ function ibMulti() {
   const head = el("div", "mh"); head.innerHTML = "<b>" + names.length + " " + esc(tr("documents together")) + "</b><span class='hint' style='margin:0'>" + esc(tr("Change each one here. The fields in the bar below are applied to all of them.")) + "</span>"; box.appendChild(head);
   const t = el("table"); t.innerHTML = "<tr><th></th><th>" + esc(tr("Supplier")) + "</th><th>" + esc(tr("Number")) + "</th><th>" + esc(tr("Date")) + "</th><th>" + esc(tr("Amount")) + "</th><th style=\"white-space:nowrap\">" + esc(tr("Paid")) + "</th><th></th><th></th></tr>"; box.appendChild(t);
   names.forEach(n => { const f = INB.files.find(x => x.name === n), v = ibVals(f), tr_ = el("tr"); tr_.dataset.n = n;
-    const mk = (k, cls, type) => { const td = el("td", cls || ""), i = el("input"); if (type) i.type = type; if (k === "party") i.setAttribute("list", "dl_suppliers"); i.autocomplete = "off"; i.value = v[k] || ""; i.dataset.k = k;
+    const mk = (k, cls, type) => { const td = el("td", cls || ""), i = el("input"); if (type) i.type = type; i.autocomplete = "off"; if (k === "party") pspAttach(i, pspSuppliers); i.value = v[k] || ""; i.dataset.k = k;
       i.addEventListener("input", () => { (INB.edit[n] = INB.edit[n] || {})[k] = i.value; INB.auto.add(n); ibDraftSave(); ibMultiStatus(); ibCardUpdate(f); ibBarCounts(); }); td.appendChild(i); return td; };
     const th = el("td"), im = el("img"); im.alt = ""; im.src = "/preview/inbox/" + encodeURIComponent(n) + "?w=120&m=" + f.size; im.onclick = () => { ibSelect(n, true); INB.tick = new Set(); ibDrawRows(); ibFocus(true); }; th.appendChild(im);
     tr_.appendChild(th); tr_.appendChild(mk("party")); tr_.appendChild(mk("number")); tr_.appendChild(mk("date", "dt", "date")); tr_.appendChild(mk("amount", "am"));
@@ -2779,7 +3167,7 @@ const GROUPS = [
   {id: "projects", label: "Projects", subs: [["Projects", {tab: "arc", view: "board"}], ["Calendar", {tab: "arc", view: "calendar"}]], go: {tab: "arc", view: "board"}},
   {id: "docs", label: "Documents", subs: [["Proposal", {tab: "doc", type: "PROP"}], ["Call sheet", {tab: "doc", type: "CLSHT"}], ["Shotlist", {tab: "doc", type: "SHTLST"}], ["Report", {tab: "doc", type: "PRPT"}], ["Release", {tab: "doc", type: "RLS"}], ["Agreement", {tab: "doc", type: "LSA"}], ["Audio", {tab: "doc", type: "AUD"}], ["Billing", {tab: "new"}]]},
   {id: "money", label: "Archive", badge: true, subs: [], go: {tab: "arc", view: "queue"}},
-  {id: "media", label: "Media", subs: [["Drives", {tab: "media", view: "drives"}], ["Project media", {tab: "media", view: "projects"}], ["Duplicates", {tab: "media", view: "dups"}], ["Single copy", {tab: "media", view: "single"}], ["Resolve", {tab: "media", view: "resolve"}]], go: {tab: "media", view: "drives"}},
+  {id: "media", label: "Media", subs: [["Library", {tab: "media", view: "drives"}], ["Project media", {tab: "media", view: "projects"}], ["Duplicates", {tab: "media", view: "dups"}], ["Single copy", {tab: "media", view: "single"}], ["Resolve", {tab: "media", view: "resolve"}]], go: {tab: "media", view: "drives"}},
   {id: "taxes", label: "Taxes", subs: [], go: {tab: "taxes"}},
   {id: "settings", label: "Settings", subs: [["Settings", {tab: "settings", view: "main"}], ["Archive", {tab: "arc", view: "settings"}], ["Clients", {tab: "settings", view: "clients"}], ["Price list", {tab: "settings", view: "price"}], ["Storage", {tab: "settings", view: "storage"}], ["Help", {tab: "settings", view: "help"}]]}
 ];

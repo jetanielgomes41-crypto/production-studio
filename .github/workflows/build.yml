@@ -51,6 +51,8 @@ jobs:
           python tools/links_test.py
           python tools/amount_test.py
           python tools/declined_test.py
+          python tools/media_fs_test.py
+          python tools/party_search_test.py
   windows:
     needs: [prepare, check]
     runs-on: windows-latest
