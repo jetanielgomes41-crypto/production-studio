@@ -282,7 +282,8 @@ td{padding:9px 12px;border-bottom:1px solid #161616}
 .mm-fr{display:flex;gap:8px;align-items:center;margin-top:6px}.mm-fr .pv{cursor:zoom-in;flex:none;display:flex;width:60px;height:42px;align-items:center;justify-content:center;background:#111;border:1px solid var(--shadow)}.mm-fr .pv img{width:100%;height:100%;object-fit:cover}.mm-fr .mm-cpy{flex:1;min-width:0;margin:0}.mm-fr .ac{display:flex;gap:4px;flex:none}.mm-fr .ac button{padding:3px 8px;font-size:11.5px}
 
 @media (max-width:1100px){.gsearch{width:150px}}
-.gback{position:relative;z-index:210;background:#111;border:1px solid var(--shadow);color:#fff;width:36px;height:34px;font-size:18px;line-height:1;padding:0;cursor:pointer;flex:none}.gback:hover:not(:disabled){border-color:var(--red);color:var(--red)}.gback:disabled{opacity:.3;cursor:default}
+#du_hb:empty{display:none!important}
+.gback{position:relative;z-index:210;background:#111;border:1px solid var(--shadow);color:#fff;height:34px;font-size:18px;line-height:1;padding:0 11px;cursor:pointer;flex:none;display:flex;align-items:center;gap:8px;white-space:nowrap}.gback .lb{font:700 12.5px var(--sub);text-transform:uppercase;letter-spacing:.3px;max-width:190px;overflow:hidden;text-overflow:ellipsis}.gback .lb:empty{display:none}@media (max-width:1250px){.gback .lb{display:none}}.gback:hover:not(:disabled){border-color:var(--red);color:var(--red)}.gback:disabled{opacity:.3;cursor:default}
 #xclose{position:fixed;top:12px;right:16px;z-index:200;display:none;width:38px;height:38px;border:1px solid #666;background:#000;color:#fff;font-size:24px;line-height:1;padding:0;cursor:pointer}#xclose:hover{border-color:var(--red);color:var(--red)}
 </style>
 </head>
@@ -290,7 +291,7 @@ td{padding:9px 12px;border-bottom:1px solid #161616}
 <button id="xclose" title="Close" aria-label="Close">&times;</button>
 <header>
   <svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><rect x="14.38" y="10.62" width="35.25" height="42.75" rx="2.25" fill="#FFFFFF"/><rect x="14.38" y="10.62" width="11.88" height="42.75" rx="2.25" fill="#1A1A1A"/><rect x="20.62" y="10.62" width="5.62" height="42.75" fill="#1A1A1A"/><g fill="#FFFFFF"><rect x="18.12" y="13.19" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="18.06" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="22.94" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="27.81" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="32.69" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="37.56" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="42.44" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="47.31" width="4.38" height="3.5" rx="0.6"/></g><g fill="#B8B8B8"><rect x="30" y="18.75" width="16.5" height="2.5" rx="1.25"/><rect x="30" y="25" width="11.5" height="2.5" rx="1.25"/><rect x="30" y="31.25" width="16.5" height="2.5" rx="1.25"/><rect x="30" y="37.5" width="11.5" height="2.5" rx="1.25"/><rect x="30" y="43.75" width="16.5" height="2.5" rx="1.25"/></g><circle class="dot" cx="45.62" cy="13.75" r="5.62" fill="#FF0000" stroke="#000000" stroke-width="1.62"/></svg><h1>PRODUCTION STUDIO</h1><span class="tag"><span data-t>Documents and invoices</span><br><b id="hdr_ver" style="color:var(--red)"></b></span>
-  <button id="gback" class="gback" title="Back" aria-label="Back" disabled>&#8592;</button>
+  <button id="gback" class="gback" title="Back" aria-label="Back" disabled><span>&#8592;</span><span class="lb"></span></button>
   <div class="gnav" id="gnav"></div>
   <input id="gsearch" class="gsearch" type="search" data-ph="Search invoices, suppliers, numbers" placeholder="Search invoices, suppliers, numbers" autocomplete="off">
   <nav id="legacy_nav" style="display:none">
@@ -573,7 +574,7 @@ td{padding:9px 12px;border-bottom:1px solid #161616}
    <div><button class="ghost" id="du_mark" data-t>Mark the others for removal</button></div>
    <div><button class="ghost" id="du_clear" data-t>Clear marks</button></div>
   </div>
-  <div class="mm-list" id="du_list"></div>
+  <div id="du_hb" class="mm-g hint" style="display:flex;gap:10px;align-items:center"></div><div class="mm-list" id="du_list"></div>
   <div class="mm-act idle" id="du_act"></div>
  </div></div>
  <div id="md_single" style="display:none"><div class="mm-pg" id="si_pg">
@@ -948,7 +949,7 @@ function applyI18n() {
 }
 async function loadLang(code) {
   LANGPACK = code && code !== "en" ? ((await J("/api/language/" + code)).strings || {}) : {};
-  applyI18n(); updateSaveText(); if ($("gback")) { $("gback").title = tr("Back"); $("xclose").title = tr("Close"); }
+  applyI18n(); updateSaveText(); if ($("gback")) { backSync(); $("xclose").title = tr("Close"); }
 }
 
 document.querySelectorAll("nav button").forEach(b => b.onclick = async () => {
@@ -2166,7 +2167,7 @@ $("mv_rs").onclick = () => J("/api/restart", {});
 
 // ---------- V3.4.0: media manager
 const MED = {view: "drives", drives: [], projects: [], did: "", path: "", items: [], info: null, sel: new Set(), sort: {k: "name", d: 1}, kinds: new Set(), search: null, last: -1,
-  drag: null, dups: null, dview: "folders", dpage: 0, dpair: null, dKinds: new Set(), singles: null, pmap: {}};
+  drag: null, dups: null, dview: "folders", dhide: true, dpage: 0, dpair: null, dKinds: new Set(), singles: null, pmap: {}};
 const medKind = {ssd: "SSD", hdd: "HDD", nas: "NAS", other: "Other"};
 const MM_KINDS = ["video", "photo", "audio", "project", "other"];
 const mmDate = t => t ? new Date(t * 1000).toISOString().slice(0, 16).replace("T", " ") : "";
@@ -2401,8 +2402,8 @@ async function duInit() { await medDrivesLoad(); const o = "<option value=\"\">"
   $("du_kinds").querySelectorAll("button").forEach(b => b.onclick = () => { MED.dKinds.has(b.dataset.k) ? MED.dKinds.delete(b.dataset.k) : MED.dKinds.add(b.dataset.k); b.classList.toggle("on"); MED.dpage = 0; duDraw(); });
   if (!MED.dups) duDraw(); }
 const duFolder = f => f.drive + "|" + mmDir(f.rel), duFLabel = f => f.label + " / " + (mmDir(f.rel) || "/");
-function duFiltered() { const dr = $("du_drive").value, q = mmLow($("du_q").value.trim()), ks = MED.dKinds, pr = MED.dpair;
-  return (MED.dups || []).filter(g => (!dr || g.files.some(f => f.drive === dr)) && (!ks.size || ks.has(g.kind)) && (!q || mmLow(g.name).includes(q) || g.files.some(f => mmLow(f.rel).includes(q)))
+function duFiltered(all) { const dr = $("du_drive").value, q = mmLow($("du_q").value.trim()), ks = MED.dKinds, pr = MED.dpair;
+  return (MED.dups || []).filter(g => (all || !MED.dhide || !g.rm.size) && (!dr || g.files.some(f => f.drive === dr)) && (!ks.size || ks.has(g.kind)) && (!q || mmLow(g.name).includes(q) || g.files.some(f => mmLow(f.rel).includes(q)))
     && (!pr || (g.files.some(f => duFolder(f) === pr[0]) && g.files.some(f => duFolder(f) === pr[1])))); }
 async function duFind(keep) {
   const old = new Map((MED.dups || []).map(g => [g.key, [...g.rm].map(i => g.files[i].drive + "|" + g.files[i].rel)]));
@@ -2427,7 +2428,10 @@ function duDraw() {
   const F = duFiltered(), PAGE = 40; duTiles(F); duAct();
   document.querySelectorAll("#du_view button").forEach(b => b.classList.toggle("on", b.dataset.v === MED.dview)); $("du_rd").style.display = $("du_rule").value === "drive" ? "" : "none";
   const L = $("du_list"); if (!MED.dups) { L.innerHTML = "<div class=\"mm-empty\">" + esc(tr("Press Find duplicates. Scan your drives first so the program knows what is on them.")) + "</div>"; return; }
-  if (!F.length) { L.innerHTML = "<div class=\"mm-empty\">" + esc(MED.dups.length ? tr("Nothing matches the filter.") : tr("No duplicates found.")) + "</div>"; return; }
+  const hid = duFiltered(true).filter(g => g.rm.size).length, hb = $("du_hb");
+  hb.innerHTML = hid ? "<span>" + hid + " " + esc(MED.dhide ? tr("groups already decided are hidden.") : tr("groups already decided are shown.")) + "</span> <button class=\"ghost\" id=\"du_hbt\">" + esc(MED.dhide ? tr("Show them") : tr("Hide them")) + "</button>" : "";
+  if ($("du_hbt")) $("du_hbt").onclick = () => { MED.dhide = !MED.dhide; MED.dpage = 0; duDraw(); };
+  if (!F.length) { L.innerHTML = "<div class=\"mm-empty\">" + esc(MED.dups.length ? (hid && MED.dhide ? tr("Every group has a choice. Check the marks below and move or delete them.") : tr("Nothing matches the filter.")) : tr("No duplicates found.")) + "</div>"; return; }
   const bar = MED.dpair ? "<div class=\"mm-g\" style=\"background:#150000\">" + esc(tr("Only files that exist in both folders of the chosen pair.")) + " <button class=\"ghost\" id=\"du_unpair\" style=\"padding:3px 8px\">" + esc(tr("Show all")) + "</button></div>" : "";
   if (MED.dview === "folders" && !MED.dpair) {
     const P = duPairs(F), pages = Math.ceil(P.length / PAGE); MED.dpage = Math.min(MED.dpage, Math.max(0, pages - 1));
@@ -2470,13 +2474,13 @@ function duKeeper(g, rule, drv) { const F = g.files; let best = -1, bs = null;
     else s = (/(copy|copie|c[oó]pia|backup|sauvegarde|\bold\b|ancien|antigo|duplicate|\(\d+\)|_to_review)/i.test(f.rel) ? 1e6 : 0) + f.rel.length + f.rel.split("/").length * 5;
     if (bs === null || s < bs) { bs = s; best = i; } }); return best; }
 $("du_mark").onclick = () => { const rule = $("du_rule").value, drv = $("du_rdrive").value; let c = 0, sk = 0;
-  duFiltered().forEach(g => { if (g.differs) { sk++; return; } const k = duKeeper(g, rule, drv); if (k < 0) { sk++; return; } g.rm = new Set(g.files.map((_, i) => i).filter(i => i !== k)); c += g.rm.size; });
+  duFiltered(true).forEach(g => { if (g.differs) { sk++; return; } const k = duKeeper(g, rule, drv); if (k < 0) { sk++; return; } g.rm = new Set(g.files.map((_, i) => i).filter(i => i !== k)); c += g.rm.size; });
   mmMsg(c + " " + tr("copies marked") + (sk ? ", " + sk + " " + tr("groups left alone") : ""), false, "du_msg"); duDraw(); };
 $("du_clear").onclick = () => { (MED.dups || []).forEach(g => g.rm.clear()); duDraw(); };
 $("du_rule").onchange = duDraw; $("du_drive").onchange = $("du_q").oninput = () => { MED.dpage = 0; duDraw(); };
 document.querySelectorAll("#du_view button").forEach(b => b.onclick = () => { MED.dview = b.dataset.v; MED.dpage = 0; MED.dpair = null; duDraw(); });
 $("du_find").onclick = () => duFind(false);
-$("du_all").onclick = async () => { if (!MED.dups) await duFind(false); const keys = duFiltered().map(g => g.key); if (!keys.length) { mmMsg(tr("Find duplicates first."), true, "du_msg"); return; }
+$("du_all").onclick = async () => { if (!MED.dups) await duFind(false); const keys = duFiltered(true).map(g => g.key); if (!keys.length) { mmMsg(tr("Find duplicates first."), true, "du_msg"); return; }
   const r = await J("/api/media/dups/verify", {keys}); if (r.error) { mmMsg(tr(r.error), true, "du_msg"); return; } medJobWait("du_msg", () => duFind(true)); };
 async function duRun(action) { const m = duMarked(); if (!m.n) return;
   const ok = await mmConfirm(tr(action === "delete" ? "Delete the marked copies?" : "Move the marked copies?"), esc(m.n + " " + tr("copies") + " (" + mvMb(m.b) + ") " + tr("in") + " " + m.gs + " " + tr("groups") + ". " + (action === "delete" ? tr("They go to the Recycle Bin of this computer.") : tr("They go to a folder named _Duplicates_to_review on the same drive, so you can look before deleting anything.")) + " " + tr("Before each copy is touched, its content is compared with the copy that stays. A copy that differs is left alone.")), tr(action === "delete" ? "Delete" : "Move"), action === "delete"); if (!ok) return;
@@ -3212,39 +3216,53 @@ function goTo(g) { const b = legacyFor(g); if (!b) return; if (g.view) b.dataset
   if (g.preset) setTimeout(() => { const pv = g.preset === "contracts" ? "LSA" : g.preset; if ($("sr_type").value !== pv) { $("sr_type").value = pv; AR.check = ""; runSearch(); } syncNav(); }, 80); }
 
 // ---------- V3.9.0: Back arrow, close buttons, Escape
-const HIST = {list: [], skip: false};
 const OVL = [["cln_modal", ""], ["pa_mdl", "#pa_close,#dg_close,#pa_no"], ["mm_mdl", "#mm_no"]];
 const ovlOpen = () => OVL.find(o => $(o[0]) && $(o[0]).style.display !== "none" && getComputedStyle($(o[0])).display !== "none");
 function closeOverlay() { const o = ovlOpen(); if (!o) return false; const b = o[1] ? $(o[0]).querySelector(o[1]) : null; if (b) b.click(); else { $(o[0]).style.display = "none"; } if (o[0] === "mm_mdl" && $("mm_mdl").style.display !== "none") mmClose(); xSync(); return true; }
 function xSync() { $("xclose").style.display = ovlOpen() ? "block" : "none"; }
 $("xclose").onclick = closeOverlay;
 OVL.forEach(o => { const n = $(o[0]); if (n) new MutationObserver(xSync).observe(n, {attributes: true, attributeFilter: ["style", "class"]}); });
-const stKey = s => [s.tab, s.type, s.view].join("|");
-function histRec() {
-  if (HIST.skip) return; const st = curState(); if (!st.tab) return; const last = HIST.list[HIST.list.length - 1];
-  if (!last || stKey(last) !== stKey(st)) { HIST.list.push(st); if (HIST.list.length > 60) HIST.list.shift(); }
-  backSync();
-}
 function arcOpen() { const f = $("arc_frame"); return !!(f && f.offsetParent && ARCX.loaded); }
-function backSync() { const b = $("gback"); if (!b) return; const can = HIST.list.length > 1 || !!ovlOpen() || $("pj_page").style.display === "block" || arcOpen() || $("ia_inbox").classList.contains("ibwork") || !!(typeof ARSEL !== "undefined" && ARSEL && $("ia_arch").style.display !== "none"); b.disabled = !can; }
-function backPrev() { if (HIST.list.length < 2) return false; HIST.list.pop(); const t = HIST.list[HIST.list.length - 1]; HIST.skip = true; goTo({tab: t.tab, type: t.type || undefined, view: t.view || undefined}); setTimeout(() => { HIST.skip = false; backSync(); }, 150); return true; }
+const ARC_DETAIL = ["proc", "personpage", "sort", "orph", "tmpl", "contract", "agreement", "rental", "closed"];
+// one step up: from a detail page to its list, from a sub tab to the first sub tab of its tab, from a tab to Projects
+function upTarget() {
+  const st = curState(); if (!st.tab) return null;
+  const gi = GROUPS.findIndex(g => inGroup(g, st)); if (gi < 0) return null; const g = GROUPS[gi];
+  if (st.tab === "arc" && ARC_DETAIL.includes(ARCX.view)) return "arc";
+  if (g.subs.length) { const idx = g.subs.findIndex(x => subOn(x, st)); if (idx > 0) return g.subs[0][1]; }
+  return null;
+}
+function inDetail() { return ovlOpen() || ($("pj_page").offsetParent && $("pj_page").style.display !== "none") || $("ia_inbox").classList.contains("ibwork") || !!(typeof ARSEL !== "undefined" && ARSEL && $("ia_arch").style.display !== "none"); }
+function backLabel() {
+  if (ovlOpen() || (ARCX.modal && arcOpen())) return "Close";
+  if ($("pj_page").offsetParent && $("pj_page").style.display !== "none") return "Projects";
+  if ($("ia_inbox").classList.contains("ibwork") || (typeof ARSEL !== "undefined" && ARSEL && $("ia_arch").style.display !== "none")) return "the list";
+  const t = upTarget(); if (!t) return "";
+  if (t === "arc") return ARCX.up || "the list";
+  const g = GROUPS.find(x => x.subs.length && x.subs[0][1] === t); return g ? g.subs[0][0] : "";
+}
+function backSync() { const b = $("gback"); if (!b) return; const lab = backLabel(); b.disabled = !lab; const t = lab ? (lab === "Close" ? tr("Close") : tr("Back to {x}").replace("{x}", tr(lab))) : tr("Back"); b.title = t; b.setAttribute("aria-label", t); const l = b.querySelector(".lb"); if (l) l.textContent = lab && lab !== "Close" ? tr(lab) : (lab ? tr("Close") : ""); }
 let backWait = null;
 function goBack() {
   if (closeOverlay()) return;
   if ($("pj_page").offsetParent && $("pj_page").style.display !== "none") { showProjectList(); return; }
   if ($("ia_inbox").classList.contains("ibwork")) { if ($("ia_inbox").classList.contains("big")) ibFocus(false); else ibSelect(""); return; }
   if (typeof ARSEL !== "undefined" && ARSEL && $("ia_arch").style.display !== "none") { $("ar_fs").classList.contains("on") ? arFs(false) : arClose(); return; }
-  if (arcOpen()) { const f = $("arc_frame"); clearTimeout(backWait); backWait = setTimeout(() => { backWait = null; backPrev(); }, 350); f.contentWindow.postMessage({arc: "back"}, "*"); return; }
-  backPrev();
+  if (ARCX.modal && arcOpen()) { $("arc_frame").contentWindow.postMessage({arc: "back"}, "*"); return; }
+  const t = upTarget(); if (!t) return;
+  if (t === "arc") { $("arc_frame").contentWindow.postMessage({arc: "back"}, "*"); return; }
+  goTo(t);
 }
-$("gback").onclick = goBack; $("gback").title = $("gback").ariaLabel = tr("Back"); $("xclose").title = tr("Close");
-window.addEventListener("message", e => { const m = e.data || {}; if (m.ps === "backed" && backWait) { clearTimeout(backWait); backWait = null; } });
+$("gback").onclick = goBack; $("xclose").title = tr("Close");
 document.addEventListener("keydown", e => { if (e.key === "Escape" && ovlOpen() && !e.defaultPrevented) { closeOverlay(); } });
-const _sync0 = syncNav; syncNav = function () { _sync0(); histRec(); };
-setTimeout(() => { histRec(); }, 400);
+const _sync0 = syncNav; syncNav = function () { _sync0(); backSync(); };
+new MutationObserver(backSync).observe($("pj_page"), {attributes: true, attributeFilter: ["style"]});
+["ia_inbox", "ia_arch"].forEach(i => new MutationObserver(backSync).observe($(i), {attributes: true, attributeFilter: ["style", "class"]}));
+OVL.forEach(o => { const n = $(o[0]); if (n) new MutationObserver(backSync).observe(n, {attributes: true, attributeFilter: ["style"]}); });
+setTimeout(backSync, 400);
 
 // ---------- V3.0.0: Projects and Archive run in a frame (the Property Investor engine, made for production projects)
-const ARCX = {port: 0, view: "board", loaded: false, want: null};
+const ARCX = {port: 0, view: "board", loaded: false, want: null, up: ""};
 const arcFamily = v => v === "settings" ? "settings" : v === "calendar" ? "calendar" : ["board", "proc", "closed"].includes(v) ? "projects" : "archive";
 function arcFit() { const f = $("arc_frame"); if (!f || !f.offsetParent) return; const z = parseFloat(getComputedStyle(document.body).zoom) || 1; f.style.height = Math.max(300, innerHeight / z - f.getBoundingClientRect().top / z) + "px"; }
 window.addEventListener("resize", arcFit);
@@ -3275,6 +3293,7 @@ async function arcShow(view) {
 window.addEventListener("message", async e => {
   const m = e.data || {}; if (!m.ps) return;
   if (m.ps === "state") {
+    if (m.up !== undefined) ARCX.up = m.up || ""; if (m.modal !== undefined) ARCX.modal = !!m.modal; backSync();
     if (m.view) { ARCX.view = m.view; if (document.querySelector('#legacy_nav button.on[data-tab="arc"]')) syncNav(); }
     if (m.inbox !== undefined) { $("ib_badge").textContent = m.inbox ? "(" + m.inbox + ")" : ""; syncNav(); }
   }

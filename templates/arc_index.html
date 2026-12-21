@@ -7000,24 +7000,29 @@ window.addEventListener("message", async e => {
   if (m.arc === "refresh") refreshNow();
 });
 const _show0 = show;
-show = function (v) { _show0(v); navRec(); psTell({view: curView, archive: ["queue", "inbox", "archive", "invoices", "parties", "contracts", "export"].includes(curView)}); };
+show = function (v) { _show0(v); psTell({up: (navUp() || [""])[0], view: curView, archive: ["queue", "inbox", "archive", "invoices", "parties", "contracts", "export"].includes(curView)}); };
 
 
 // ---------- V3.9.0: close button, Escape and Back for the whole archive frame
-const NAVH = {list: [], skip: false};
 function modalOpen() { const m = $("modal"); return !!m && getComputedStyle(m).display !== "none"; }
 function modalDismiss() { if (!modalOpen()) return false; const b = $("modalBox").querySelector("#mNo,#tpNo,#tnNo,#spNo,#qhNo,[id$='No'],[id$='Cancel'],[id$='Close']"); if (b) b.click(); if (modalOpen()) closeModal(); return true; }
 $("mx").onclick = modalDismiss;
 document.addEventListener("keydown", e => { if (e.key === "Escape" && modalOpen()) { e.stopPropagation(); modalDismiss(); } }, true);
-function navSnap() { return {v: curView, prop: typeof curProp !== "undefined" ? curProp : null, person: typeof curPerson !== "undefined" ? curPerson : null, tmpl: typeof curTmpl !== "undefined" ? curTmpl : null, sort: typeof sortPid !== "undefined" ? sortPid : null}; }
-function navRec() { if (NAVH.skip) return; const sn = navSnap(), l = NAVH.list[NAVH.list.length - 1]; if (!l || JSON.stringify(l) !== JSON.stringify(sn)) { NAVH.list.push(sn); if (NAVH.list.length > 40) NAVH.list.shift(); } }
-function navBack() {
-  if (modalDismiss()) return true;
-  if (NAVH.list.length < 2) return false;
-  NAVH.list.pop(); const t = NAVH.list[NAVH.list.length - 1]; NAVH.skip = true;
-  try { curProp = t.prop; curPerson = t.person; curTmpl = t.tmpl; sortPid = t.sort; show(t.v); } finally { NAVH.skip = false; }
-  return true;
+// the page one level up from a detail page: label (English, translated by the shell) and what to do
+function navUp() {
+  const v = curView;
+  if (v === "proc") return ["Projects", () => show("board")];
+  if (v === "personpage") return ["People", () => show("people")];
+  if (v === "tmpl") return ["Settings", () => show("settings")];
+  if (v === "sort" || v === "orph") return ["the inbox", () => show("queue")];
+  if (v === "contract") return ctr.pid ? ["the project", () => openProc(ctr.pid)] : ["Contracts", () => show("contracts")];
+  if (v === "agreement") { const bk = AG && AG.back || {}; return bk.rid ? ["Rentals", () => show("rentals")] : bk.pid ? ["the project", () => openProc(bk.pid)] : ["Contracts", () => show("contracts")]; }
+  return null;
 }
+const _modal0 = modal, _close0 = closeModal;
+modal = function (h, c) { _modal0(h, c); psTell({modal: true, view: curView}); };
+closeModal = function () { _close0(); psTell({modal: false, view: curView}); };
+function navBack() { if (modalDismiss()) return true; const u = navUp(); if (!u) return false; u[1](); return true; }
 window.addEventListener("message", e => { const m = e.data || {}; if (m.arc === "back") { if (navBack()) window.parent.postMessage({ps: "backed"}, "*"); } });
 
 /* ---------------------------------------------------------------- start */

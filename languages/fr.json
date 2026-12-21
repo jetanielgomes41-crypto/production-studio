@@ -1348,6 +1348,17 @@
   "Preview": "Aperçu",
   "No preview for this file. Open it to see it.": "Pas d'aperçu pour ce fichier. Ouvrez-le pour le voir.",
   "Open folder": "Ouvrir le dossier",
-  "Back": "Retour"
+  "Back": "Retour",
+  "Back to {x}": "Retour à {x}",
+  "the inbox": "la boîte de réception",
+  "the project": "le projet",
+  "the list": "la liste",
+  "People": "Personnes",
+  "Rentals": "Locations",
+  "groups already decided are hidden.": "groupes déjà décidés sont masqués.",
+  "groups already decided are shown.": "groupes déjà décidés sont affichés.",
+  "Show them": "Les afficher",
+  "Hide them": "Les masquer",
+  "Every group has a choice. Check the marks below and move or delete them.": "Chaque groupe a un choix. Vérifiez les marques ci-dessous puis déplacez ou supprimez."
  }
 }
