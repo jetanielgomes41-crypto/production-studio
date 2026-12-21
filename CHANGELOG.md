@@ -2,6 +2,11 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V3.9.2
+Main: Fixes the Library drive panel styling that the new Duplicates panels changed by mistake, and tests that a folder pair also leaves the Duplicates list once you choose a side.
+- The Library side panel (drives) kept the dark Duplicates panel look from V3.9.0 and V3.9.1. It has its own look again.
+- By folder: pressing Keep this folder removes that pair from the list, like the by file view. Show them brings it back.
+
 ## V3.9.1
 Main: The Back button now goes one level up (detail page to its list, sub tab to the first sub tab) and Duplicates hides the groups you already decided.
 - Back button in the header names where it goes (for example Back to Library). From a project, person, template, contract or agreement page it returns to its list; from a sub tab (Duplicates, Single copy, Calendar, Clients...) it returns to the first sub tab of that tab; it closes an open window first. On the first sub tab it is idle.

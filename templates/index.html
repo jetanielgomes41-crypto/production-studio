@@ -277,8 +277,8 @@ td{padding:9px 12px;border-bottom:1px solid #161616}
 .mm-th{width:34px;height:24px;object-fit:cover;flex:none;background:#111;border:1px solid var(--shadow)}.mm-th2{width:56px;height:40px;object-fit:cover;background:#111;border:1px solid var(--shadow)}
 .mm-pair{display:block!important;padding:10px 12px}.mm-pair .top{display:flex;gap:10px;align-items:center;margin-bottom:8px;font-size:12.5px}.mm-pair .top button{margin-left:auto;padding:4px 10px;font-size:12px}
 .mm-pair .two{display:grid;grid-template-columns:minmax(0,1fr) 26px minmax(0,1fr);gap:8px;align-items:stretch}.mm-pair .mid{align-self:center;text-align:center;color:var(--glacier)}
-.mm-side{border:1px solid var(--shadow);padding:8px 10px;background:#0a0a0a;display:flex;flex-direction:column;gap:8px;min-width:0}.mm-side .hd{display:flex;gap:8px;min-width:0;font-size:12.5px}.mm-side .hd b{color:var(--red);flex:none}.mm-side .hd span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
-.mm-side .th{display:flex;gap:4px;min-height:0}.mm-side .bt{display:flex;gap:6px;flex-wrap:wrap;margin-top:auto}.mm-side .bt button{padding:5px 9px;font-size:12px}
+.mm-sd{border:1px solid var(--shadow);padding:8px 10px;background:#0a0a0a;display:flex;flex-direction:column;gap:8px;min-width:0}.mm-sd .hd{display:flex;gap:8px;min-width:0;font-size:12.5px}.mm-sd .hd b{color:var(--red);flex:none}.mm-sd .hd span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.mm-sd .th{display:flex;gap:4px;min-height:0}.mm-sd .bt{display:flex;gap:6px;flex-wrap:wrap;margin-top:auto}.mm-sd .bt button{padding:5px 9px;font-size:12px}
 .mm-fr{display:flex;gap:8px;align-items:center;margin-top:6px}.mm-fr .pv{cursor:zoom-in;flex:none;display:flex;width:60px;height:42px;align-items:center;justify-content:center;background:#111;border:1px solid var(--shadow)}.mm-fr .pv img{width:100%;height:100%;object-fit:cover}.mm-fr .mm-cpy{flex:1;min-width:0;margin:0}.mm-fr .ac{display:flex;gap:4px;flex:none}.mm-fr .ac button{padding:3px 8px;font-size:11.5px}
 
 @media (max-width:1100px){.gsearch{width:150px}}
@@ -2436,7 +2436,7 @@ function duDraw() {
   if (MED.dview === "folders" && !MED.dpair) {
     const P = duPairs(F), pages = Math.ceil(P.length / PAGE); MED.dpage = Math.min(MED.dpage, Math.max(0, pages - 1));
     L.innerHTML = (P.length ? P.slice(MED.dpage * PAGE, (MED.dpage + 1) * PAGE).map((p, i) => { const k = MED.dpage * PAGE + i, mk = p.gs.filter(x => x[0].rm.size).length;
-      const side = (ab, lab, other) => "<div class=\"mm-side\"><div class=\"hd\"><b>" + ab + "</b><span title=\"" + esc(lab) + "\">" + esc(lab) + "</span></div>"
+      const side = (ab, lab, other) => "<div class=\"mm-sd\"><div class=\"hd\"><b>" + ab + "</b><span title=\"" + esc(lab) + "\">" + esc(lab) + "</span></div>"
         + "<div class=\"th\">" + p.gs.slice(0, 4).map(([g, ia, ib]) => mmThImg((ab === "A" ? g.files[ia] : g.files[ib]).drive, (ab === "A" ? g.files[ia] : g.files[ib]).rel, g.kind, 64, "mm-th2")).join("") + "</div>"
         + "<div class=\"bt\"><button class=\"btn\" data-pk=\"" + k + "\" data-keep=\"" + ab.toLowerCase() + "\">" + esc(tr("Keep this folder, remove the copies in the other")) + "</button>"
         + "<button class=\"ghost\" data-pf=\"" + k + "\" data-side=\"" + ab.toLowerCase() + "\">" + esc(tr("Open this folder")) + "</button></div></div>";
