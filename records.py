@@ -20,7 +20,7 @@ CATEGORIES = ["Equipment rental", "Crew and freelancers", "Travel", "Location", 
               "Post-production", "Software and subscriptions", "Fuel and transport", "Accounting and legal",
               "Insurance", "Meals and restaurants", "Accommodation", "Telecoms and internet", "Office and supplies",
               "Marketing and advertising", "Bank fees", "Taxes and charges", "Other"]
-STATUSES = ["Open", "Done", "Archived"]
+STATUSES = ["Open", "Done", "Archived", "Declined"]
 MAX_FILE = 40 * 1024 * 1024
 
 _cfg = {}

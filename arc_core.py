@@ -1686,7 +1686,7 @@ BUSINESSES = ["flip"]
 BIZ_CODES = {"flip": "PROJ"}
 ALL_STAGES = ["proposta", "confirmado", "preproducao", "rodagem", "posproducao", "entrega", "pagamento"]
 HOME_MAP = {}
-STATES = ["open", "done", "withdrawn"]
+STATES = ["open", "done", "withdrawn", "declined"]
 
 # Who works on a stage: in a production company always the company itself (the "mediator" of Property Investor does not exist here).
 HANDLERS = ["company", "mediator", "both"]
@@ -1776,9 +1776,9 @@ STAGE_NAMES = {
 }
 PROP_WORDS = {
     "pt": {"processes": "Projetos", "archive": "Arquivo", "videos": "Vídeos", "photos": "Fotografias", "ids": "Identificação", "invoices": "Faturas", "expenses": "Despesas",
-           "checklist": "Lista de documentos", "withdrawn": "Cancelados"},
+           "checklist": "Lista de documentos", "withdrawn": "Cancelados", "declined": "Propostas não aceites"},
     "en": {"processes": "Projects", "archive": "Archive", "videos": "Videos", "photos": "Photos", "ids": "Identification", "invoices": "Invoices", "expenses": "Expenses",
-           "checklist": "Document checklist", "withdrawn": "Cancelled"},
+           "checklist": "Document checklist", "withdrawn": "Cancelled", "declined": "Proposals not accepted"},
 }
 for _l in ("es", "fr"):            # the archive speaks Portuguese and English; other codes fall back to English
     for _d in (STAGE_TASKS, PROP_TYPE_NAMES, STAGE_NAMES, PROP_WORDS):
@@ -1974,6 +1974,8 @@ def prop_folder_name(p):
 def property_root(s, p=None):
     w = prop_words(s)
     if p and p.get("archived_year"):
+        if p.get("state") == "declined":              # a proposal that was not accepted: Archive/<year>/Proposals not accepted
+            return os.path.join(library(s), w["archive"], str(p["archived_year"]), w["declined"])
         return os.path.join(library(s), w["archive"], str(p["archived_year"]))
     return os.path.join(library(s), w["processes"])
 
@@ -2358,7 +2360,7 @@ def _move_process_folder(s, con, p, new_p):
 def archive_process(pid, state="done", lang="pt", year=None):
     """Closes the process: the folder moves to Arquivo/<year>, the final dossier zip is written inside it."""
     s = get_settings()
-    if state not in ("done", "withdrawn"):
+    if state not in ("done", "withdrawn", "declined"):
         state = "done"
     with lock:
         con = db(s)
@@ -2369,7 +2371,7 @@ def archive_process(pid, state="done", lang="pt", year=None):
             if p.get("archived_year"):
                 raise ValueError("err_archived")
             year = str(year or date.today().year)            # V3.1: an imported old project goes to the year it was done
-            new_p = dict(p, archived_year=year)
+            new_p = dict(p, archived_year=year, state=state)
             _move_process_folder(s, con, p, new_p)
             con.execute("UPDATE properties SET state=?, archived_year=?, closed_at=?, updated=? WHERE id=?", (state, year, now(), now(), pid))
             tick_tasks(con, pid, "__archive")

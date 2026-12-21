@@ -30,7 +30,7 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "3.5.2"
+VERSION = "3.6.0"
 try:
     from build_info import BUILD
 except ImportError:
@@ -5429,7 +5429,7 @@ def cleanup_scan_api():
 
 ARC_DOC_TYPES = {"PROP": "proposta", "CLSHT": "call_sheet", "SHTLST": "shotlist", "PRPT": "relatorio_producao", "RLS": "release",
                  "LSA": "contrato", "AUD": "notas_audio"}
-ARC_STATUS = {"open": "Open", "done": "Done", "withdrawn": "Archived"}
+ARC_STATUS = {"open": "Open", "done": "Done", "withdrawn": "Archived", "declined": "Declined"}
 
 
 def arc_pid(project_id):

@@ -2,6 +2,16 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V3.6.0
+Main: a proposal that was not accepted can be closed as such. It leaves the active list, keeps the client and every document, and can be reopened.
+
+- New button "Proposal not accepted" in the header of a project that is still at the Proposal sent step, with an optional reason that is saved as a note.
+- Projects has a third tab, "Not accepted", next to Active and Closed. Closed no longer mixes them with finished jobs.
+- The folder goes to Archive, year, "Proposals not accepted". The proposal, quote and all other files stay inside it, and the client stays in the client list and on the client page.
+- The project list in the other tabs has the status "Proposal not accepted" (filter and project pickers).
+- Reopen puts the project back in Projects at the same step if the client comes back.
+- New tools/declined_test.py runs in the build.
+
 ## V3.5.2
 Main: amounts on Swiss invoices are read correctly, and the old-project import warns about amounts it is not sure of.
 

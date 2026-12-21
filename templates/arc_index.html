@@ -650,7 +650,7 @@ body.embed .subnav{position:sticky;top:0;z-index:5}
   <section class="view" id="v-board">
     <div class="filters">
       <input type="text" id="bQ" data-tp="board_search2">
-      <span class="seg"><button class="on" id="bOpen" data-t="procs_open">Active</button><button id="bClosed" data-t="procs_closed">Closed</button></span>
+      <span class="seg"><button class="on" id="bOpen" data-t="procs_open">Active</button><button id="bClosed" data-t="procs_closed">Closed</button><button id="bDeclined" data-t="procs_declined">Not accepted</button></span>
       <span style="flex:1"></span>
       <button class="btn ghost small" onclick="document.getElementById('picker').click()" data-t="add_files">+ Add files</button>
       <button class="btn ghost small" onclick="makeDocPick()" data-t="make_doc">Make a document</button>
@@ -953,7 +953,7 @@ function show(v) {
   if (v === "sort" || v === "orph") { openQueue(v === "sort" ? sortPid : "none"); return; }
   if (v === "files") { show(lastArq || "queue"); return; }
   const tab = {proc: "board", closed: "board", personpage: "people", inbox: "queue", tmpl: "settings", contract: ctr.pid ? "board" : "contracts", agreement: AG && AG.back && AG.back.rid ? "rentals" : AG && AG.back && AG.back.pid ? "board" : "contracts", export: "invoices", rental: "rentals"}[v] || v;
-  if (v === "closed") { boardClosed = true; v = "board"; }
+  if (v === "closed") { boardClosed = true; boardDeclined = false; v = "board"; }
   curView = v;
   const arq = ARQ.includes(tab);                 // Arquivo: the inbox, documents, invoices, contracts and people, one sub tab each
   if (arq) lastArq = tab;
@@ -2176,6 +2176,7 @@ function ptype(k) { return (S.prop_types || []).find(a => a[0] === k) || [k, "",
 function propValidity(k) { return ptype(k)[2]; }
 function folderLang() { return S.settings.folder_lang || S.settings.ui_lang || "pt"; }
 function isOpen(p) { return p && p.state === "open" && !p.archived_year; }
+function pstKey(p) { return p.state === "withdrawn" ? "proc_withdrawn" : p.state === "declined" ? "proc_declined" : "proc_done"; }
 /* The stage a kind of document belongs to in this process (same rule as the program's core). */
 function typeStage(k, p, cur) {
   const st = stagesOf(p), home = ptype(k)[1];
@@ -2443,7 +2444,7 @@ function procFlags(sm) {
   if (sm.deed_days != null && sm.deed_days >= 0 && sm.deed_days <= 7) out.push(`<span class="state soon">${t("deed_in").replace("{n}", sm.deed_days)}</span>`);
   return out.join(" ");
 }
-let boardClosed = false;
+let boardClosed = false, boardDeclined = false;
 function orphanFiles() {
   return Object.keys(rows).filter(fn => !uploadProp[fn] && !(rows[fn].f && rows[fn].f.property_id))
     .sort((a, b) => a.localeCompare(b, undefined, {numeric: true}));
@@ -2454,10 +2455,10 @@ function needsLook(p) {
 }
 function renderBoard() {
   const q = plainTxt($("bQ").value);
-  $("bOpen").classList.toggle("on", !boardClosed); $("bClosed").classList.toggle("on", boardClosed);
+  $("bOpen").classList.toggle("on", !boardClosed); $("bClosed").classList.toggle("on", boardClosed && !boardDeclined); $("bDeclined").classList.toggle("on", boardClosed && boardDeclined);
   const hay = p => plainTxt([p.ref, p.address, p.place, p.owner_name, p.owner_tax, p.client_contact, p.proposal_ref, p.archived_year].join(" "));
   const words = q.split(/\s+/).filter(Boolean);
-  let list = (S.properties || []).filter(p => (boardClosed ? !isOpen(p) : isOpen(p)) && words.every(w => hay(p).includes(w)));
+  let list = (S.properties || []).filter(p => (boardClosed ? (boardDeclined ? p.state === "declined" : !isOpen(p) && p.state !== "declined") : isOpen(p)) && words.every(w => hay(p).includes(w)));
   if (boardClosed) list.sort((a, b) => (b.closed_at || "").localeCompare(a.closed_at || ""));
   else list.sort((a, b) => (needsLook(b) - needsLook(a)) || (b.updated || "").localeCompare(a.updated || ""));
   // files that wait: without a process (they need one), and inside processes
@@ -2481,7 +2482,7 @@ function renderBoard() {
       <div><div class="pref">${esc(p.ref)}</div>
         <div class="small">${esc(p.address || "")}</div></div>
       <div class="small">${p.owner_name ? `<div>${esc(p.owner_name)}${p.shoot_from ? ` <span class="muted">| ${t("pj_shoot")} ${esc(fmtD(p.shoot_from))}</span>` : ""}</div>` : ""}
-        ${boardClosed ? `<div class="muted">${t(p.state === "withdrawn" ? "proc_withdrawn" : "proc_done")} ${esc(p.archived_year || "")} | ${esc(fmtD((p.closed_at || "").slice(0, 10)))}</div>`
+        ${boardClosed ? `<div class="muted">${t(pstKey(p))} ${esc(p.archived_year || "")} | ${esc(fmtD((p.closed_at || "").slice(0, 10)))}</div>`
           : sm.next_task ? `<div class="muted">&#9656; ${esc(sm.next_task.title)}${sm.next_task.due ? " | " + esc(fmtD(sm.next_task.due)) : ""}</div>` : ""}
         ${!boardClosed && p.money && (p.money.fee || p.money.costs) ? `<div class="muted">${[p.money.fee ? t("pj_fee") + " " + fmtMoney(p.money.fee) + " " + curSym(p) : "",
           p.money.costs ? t("pj_costs") + " " + fmtMoney(p.money.costs) + " " + curSym(p) : "",
@@ -2493,11 +2494,12 @@ function renderBoard() {
   }).join("");
   const none = !list.length;
   $("boardEmpty").style.display = none ? "" : "none";
-  $("boardEmpty").textContent = none ? t(q ? "procs_none_q" : boardClosed ? "closed_none" : "board_empty") : "";
+  $("boardEmpty").textContent = none ? t(q ? "procs_none_q" : boardDeclined ? "declined_none" : boardClosed ? "closed_none" : "board_empty") : "";
   $("inboxCount").textContent = $("inboxCount2").textContent = queueFiles("").length || ""; psTell({inbox: queueFiles("").length});
 }
-$("bOpen").onclick = () => { boardClosed = false; renderBoard(); };
-$("bClosed").onclick = () => { boardClosed = true; renderBoard(); };
+$("bOpen").onclick = () => { boardClosed = false; boardDeclined = false; renderBoard(); };
+$("bClosed").onclick = () => { boardClosed = true; boardDeclined = false; renderBoard(); };
+$("bDeclined").onclick = () => { boardClosed = true; boardDeclined = true; renderBoard(); };
 $("bQ").oninput = () => { clearTimeout(qTimer); qTimer = setTimeout(renderBoard, 200); };
 
 /* ---------------------------------------------------------------- process screen */
@@ -3233,10 +3235,11 @@ function renderProc() {
     && !tasks.filter(x => x.stage === p.stage && !x.done_at && x.doc_type !== "__archive").length;
   $("procPage").innerHTML = `
     <div class="phead">
-      <button class="btn ghost small" onclick="boardClosed = ${open ? "false" : "true"}; show('board')">&larr; ${t("tab_procs")}</button>
+      <button class="btn ghost small" onclick="boardClosed = ${!open}; boardDeclined = ${p.state === "declined"}; show('board')">&larr; ${t("tab_procs")}</button>
       <div style="flex:1;min-width:0"><h1 class="ptitle">${esc(p.ref)} <span class="muted" style="font-size:15px">${esc(p.address || "")}</span></h1>
         <div class="muted small">${projLine(p)}</div></div>
-      ${open ? "" : `<span class="chip st-closed">${t(p.state === "withdrawn" ? "proc_withdrawn" : "proc_done")} ${esc(p.archived_year || "")}</span>`}
+      ${open ? "" : `<span class="chip st-closed">${t(pstKey(p))} ${esc(p.archived_year || "")}</span>`}
+      ${open && p.stage === "proposta" ? `<button class="btn ghost small" onclick="closeProc(${p.id}, 'declined')">${t("proc_declined_btn")}</button>` : ""}
       ${open ? `<button class="btn small" onclick="docRequests(${p.id})">${t("req_btn")}</button>` : ""}
       <button class="btn ghost small" onclick="propForm(propData.property)">${t("edit")}</button>
       <button class="btn ghost small" onclick="dossier(${p.id})">${t("prop_dossier")}</button>
@@ -3471,6 +3474,20 @@ async function moveStage(pid, stage) {
 }
 async function closeProc(pid, state) {
   const p = propData.property;
+  if (state === "declined") {
+    const reason = await new Promise(res => {
+      modal(`<p style="white-space:pre-line">${esc(t("proc_declined_q"))}</p><label>${t("proc_declined_why")}</label><textarea id="mWhy" rows="3"></textarea>
+        <div class="actions"><button class="btn" id="mOk">${esc(t("proc_declined_btn"))}</button><button class="btn ghost" id="mNo">${t("cancel")}</button></div>`);
+      $("mOk").onclick = () => { const v = $("mWhy").value.trim(); closeModal(); res(v || ""); };
+      $("mNo").onclick = () => { closeModal(); res(null); };
+    });
+    if (reason === null) return;
+    try {
+      if (reason) await api("/api/properties/" + pid + "/note", {text: t("proc_declined_note") + ": " + reason});
+      const j = await api("/api/properties/" + pid + "/archive", {state, lang: L}); S = j; toast(t("proc_archived")); await loadState(); await loadProc();
+    } catch (e) { fail(e); }
+    return;
+  }
   const miss = propData.checklist.filter(c => c.state === "missing").length, tOpen = propData.tasks.filter(x => !x.done_at && x.doc_type !== "__archive").length;
   const wait = waitingCount(pid);
   const q = t(state === "withdrawn" ? "proc_withdraw_q" : "proc_close_q") + ((miss || tOpen) && state === "done" ? "\n\n" + t("proc_close_open").replace("{d}", miss).replace("{t}", tOpen) : "")
@@ -3681,7 +3698,7 @@ async function renderPersonPage() {
       <div class="pside"><div class="card"><h2>${t("processes")}</h2>
         ${(x.processes || []).map(pp => { const p = propById(pp.id); return `<div class="person" style="cursor:pointer" onclick="openProc(${pp.id})"><div>
           <span class="chip">${t("role_" + pp.role)}</span> <b>${esc(pp.ref)}</b> <span class="small">${esc(p ? p.address || "" : "")}</span>
-          <div class="muted small">${p ? (isOpen(p) ? esc(stageName(p.stage)) : t(p.state === "withdrawn" ? "proc_withdrawn" : "proc_done") + " " + esc(p.archived_year || "")) : ""}</div></div></div>`; }).join("")
+          <div class="muted small">${p ? (isOpen(p) ? esc(stageName(p.stage)) : t(pstKey(p)) + " " + esc(p.archived_year || "")) : ""}</div></div></div>`; }).join("")
           || `<p class="muted small">${t("pp_no_procs")}</p>`}</div>
         ${(x.rentals || []).length ? `<div class="card"><div class="chead"><h2>${t("rentals")}</h2></div>
           ${x.rentals.map(r => `<div class="person" style="cursor:pointer" onclick="openRental(${r.id})"><div><span class="chip">${t("role_" + r.role)}</span> <b>${esc(r.ref)}</b>
@@ -3774,7 +3791,7 @@ function renderClosed() {
   const list = (S.properties || []).filter(p => !isOpen(p) && (!q || plainTxt([p.ref, p.address, p.place, (p.summary.owners || []).join(" "), p.archived_year].join(" ")).includes(q)))
     .sort((a, b) => (b.closed_at || "").localeCompare(a.closed_at || ""));
   $("closedRows").innerHTML = list.length ? list.map(p => `<tr class="r" onclick="openProc(${p.id})"><td><b>${esc(p.ref)}</b></td><td class="wrap">${esc(p.address || "")}</td>
-    <td>${bizName(p.business)}</td><td>${t(p.state === "withdrawn" ? "proc_withdrawn" : "proc_done")}</td><td>${esc(p.archived_year || "")}</td>
+    <td>${bizName(p.business)}</td><td>${t(pstKey(p))}</td><td>${esc(p.archived_year || "")}</td>
     <td>${esc(fmtD((p.closed_at || "").slice(0, 10)))}</td><td>${p.summary.docs}</td></tr>`).join("")
     : `<tr><td colspan="7" class="muted" style="padding:24px 12px">${t("closed_none")}</td></tr>`;
 }

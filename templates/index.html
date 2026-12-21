@@ -266,7 +266,7 @@ td{padding:9px 12px;border-bottom:1px solid #161616}
   </div>
   <div class="card"><h2 data-t>Projects</h2>
    <div class="actions"><button class="btn" id="pj_new" data-t>New project</button><button class="ghost" id="pj_import" data-t>Import old projects</button>
-    <select id="pj_filter" style="width:auto"><option value="" data-t>All projects</option><option value="Open" data-t>Ongoing</option><option value="Done" data-t>Done</option><option value="Archived" data-t>Archived</option></select>
+    <select id="pj_filter" style="width:auto"><option value="" data-t>All projects</option><option value="Open" data-t>Ongoing</option><option value="Done" data-t>Done</option><option value="Archived" data-t>Archived</option><option value="Declined" data-t>Proposal not accepted</option></select>
     <input id="pj_q" data-ph="Search projects" style="width:240px"><span class="msg" id="pj_msg"></span></div>
    <p class="hint" data-t>A proposal creates its project by itself. Amounts are shown per currency and are never added across currencies.</p>
    <div style="overflow-x:auto"><table><thead><tr><th data-t>Project</th><th data-t>Client</th><th data-t>Status</th><th class="r" data-t>Budget</th><th class="r" data-t>Income</th><th class="r" data-t>Expenses</th><th class="r" data-t>Margin</th><th></th></tr></thead><tbody id="pj_rows"></tbody></table></div>
@@ -276,7 +276,7 @@ td{padding:9px 12px;border-bottom:1px solid #161616}
   <div class="card"><div class="actions" style="margin-bottom:10px"><button class="ghost" id="pjp_back" data-t>Back to projects</button></div>
    <h2 id="pjp_h" data-t>New project</h2>
    <input type="hidden" id="pjp_id">
-   <div class="row c21"><div><label data-t>Project title</label><input id="pjp_title"></div><div><label data-t>Status</label><select id="pjp_status"><option value="Open" data-t>Ongoing</option><option value="Done" data-t>Done</option><option value="Archived" data-t>Archived</option></select></div></div>
+   <div class="row c21"><div><label data-t>Project title</label><input id="pjp_title"></div><div><label data-t>Status</label><select id="pjp_status"><option value="Open" data-t>Ongoing</option><option value="Done" data-t>Done</option><option value="Archived" data-t>Archived</option><option value="Declined" data-t>Proposal not accepted</option></select></div></div>
    <div class="row c3"><div><label data-t>Client (from your saved clients)</label><select id="pjp_client"></select></div><div><label data-t>Budget (optional)</label><input id="pjp_budget"></div><div><label data-t>Currency</label><input id="pjp_cur" list="cur_list" maxlength="3" style="text-transform:uppercase"></div></div>
    <div class="row"><div><label data-t>Notes</label><textarea id="pjp_notes"></textarea></div></div>
    <div class="actions"><button class="btn" id="pjp_save" data-t>Save project</button><button class="ghost" id="pjp_del" data-t>Delete project</button><span class="msg" id="pjp_msg"></span></div>
@@ -1673,7 +1673,7 @@ $("doc_price").onclick = () => openSettingsView("price");
 let PROJECTS = [], META = {categories: [], clients: [], suppliers: [], labels: {}};
 const money = m => { const k = Object.keys(m || {}); return k.length ? k.map(c => c + " " + Number(m[c]).toLocaleString("en-GB", {minimumFractionDigits: 2, maximumFractionDigits: 2})).join("<br>") : "–"; };
 const amt = (a, c) => a ? c + " " + Number(a).toLocaleString("en-GB", {minimumFractionDigits: 2, maximumFractionDigits: 2}) : "";
-const projOptions = (first, none) => '<option value="">' + esc(first) + '</option>' + (none ? '<option value="none">' + esc(none) + '</option>' : "") + [["Open", "Ongoing"], ["Done", "Done"], ["Archived", "Archived"]].map(([st, lab]) => { const l = PROJECTS.filter(p => p.status === st); return l.length ? '<optgroup label="' + esc(tr(lab)) + '">' + l.map(p => '<option value="' + p.id + '">' + esc(p.title) + (p.client ? " (" + esc(p.client) + ")" : "") + '</option>').join("") + '</optgroup>' : ""; }).join("");
+const projOptions = (first, none) => '<option value="">' + esc(first) + '</option>' + (none ? '<option value="none">' + esc(none) + '</option>' : "") + [["Open", "Ongoing"], ["Done", "Done"], ["Archived", "Archived"], ["Declined", "Proposal not accepted"]].map(([st, lab]) => { const l = PROJECTS.filter(p => p.status === st); return l.length ? '<optgroup label="' + esc(tr(lab)) + '">' + l.map(p => '<option value="' + p.id + '">' + esc(p.title) + (p.client ? " (" + esc(p.client) + ")" : "") + '</option>').join("") + '</optgroup>' : ""; }).join("");
 // Filing into a finished or archived project asks first.
 function confirmProject(id) { const p = PROJECTS.find(x => x.id === id); return !p || p.status === "Open" || confirm(tr("This project is marked as finished or archived. File it there anyway?")); }
 function fillProjectSelects() {
@@ -1704,7 +1704,7 @@ function drawProjects() {
   $("pj_rows").innerHTML = rows.length ? "" : '<tr><td colspan="8" class="hint">' + esc(tr("No projects yet. Create one, generate a proposal, or import your old projects.")) + '</td></tr>';
   rows.forEach(p => {
     const tr_ = el("tr"); tr_.style.cursor = "pointer";
-    tr_.innerHTML = '<td><b>' + esc(p.title) + '</b>' + (p.missing_receipts ? ' <span class="badge off">' + p.missing_receipts + ' ' + esc(tr("no receipt")) + '</span>' : "") + '</td><td>' + esc(p.client) + '</td><td>' + esc(tr(p.status === "Open" ? "Ongoing" : p.status)) + '</td><td class="r">' + (p.budget ? esc(amt(p.budget, p.currency)) : "–") + '</td><td class="r">' + money(p.income) + '</td><td class="r">' + money(p.expenses) + '</td><td class="r">' + money(p.margin) + '</td><td></td>';
+    tr_.innerHTML = '<td><b>' + esc(p.title) + '</b>' + (p.missing_receipts ? ' <span class="badge off">' + p.missing_receipts + ' ' + esc(tr("no receipt")) + '</span>' : "") + '</td><td>' + esc(p.client) + '</td><td>' + esc(tr(p.status === "Open" ? "Ongoing" : p.status === "Declined" ? "Proposal not accepted" : p.status)) + '</td><td class="r">' + (p.budget ? esc(amt(p.budget, p.currency)) : "–") + '</td><td class="r">' + money(p.income) + '</td><td class="r">' + money(p.expenses) + '</td><td class="r">' + money(p.margin) + '</td><td></td>';
     tr_.onclick = () => openProject(p.id); $("pj_rows").appendChild(tr_);
   });
 }

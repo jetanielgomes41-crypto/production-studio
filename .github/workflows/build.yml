@@ -50,6 +50,7 @@ jobs:
           python tools/media_ui_test.py
           python tools/links_test.py
           python tools/amount_test.py
+          python tools/declined_test.py
   windows:
     needs: [prepare, check]
     runs-on: windows-latest
