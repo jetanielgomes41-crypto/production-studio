@@ -2368,6 +2368,13 @@ def archive_process(pid, state="done", lang="pt", year=None):
             p = get_property(con, pid)
             if not p:
                 raise ValueError("err_not_found")
+            if p.get("archived_year") and state == "declined" and p.get("state") != "declined":
+                # an old project already closed or cancelled, reclassified as a proposal that was not accepted
+                _move_process_folder(s, con, p, dict(p, state="declined"))
+                con.execute("UPDATE properties SET state='declined', updated=? WHERE id=?", (now(), pid))
+                plog(con, pid, "archived", {"state": "declined", "year": p["archived_year"]})
+                con.commit()
+                return {"dossier": ""}
             if p.get("archived_year"):
                 raise ValueError("err_archived")
             year = str(year or date.today().year)            # V3.1: an imported old project goes to the year it was done

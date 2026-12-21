@@ -92,6 +92,16 @@ while True: time.sleep(1)
                 left = [d for d in dirs_named(app, "Propostas não aceites") + dirs_named(app, "Proposals not accepted") if os.path.isdir(d) and os.listdir(d)]
                 check(tag + "archive folder emptied after reopen", not left, left)
                 if vw == 1366:
+                    # an old project already cancelled, then reclassified
+                    fr.evaluate("(id) => { api('/api/properties/' + id + '/archive', {state: 'withdrawn', lang: 'pt'}).then(async () => { await loadState(); await loadProc(); }); }", pid); pg.wait_for_timeout(2500)
+                    fr.evaluate("(id) => openProc(id)", pid); pg.wait_for_timeout(1000)
+                    check(tag + "button also on a cancelled project", fr.evaluate("() => [...document.querySelectorAll('button')].some(b => (b.getAttribute('onclick') || '').includes(\"'declined'\"))"))
+                    fr.evaluate("(id) => { closeProc(id, 'declined'); }", pid); pg.wait_for_timeout(400)
+                    fr.evaluate("() => document.getElementById('mOk').click()"); pg.wait_for_timeout(2500)
+                    pr = fr.evaluate("(id) => { const q = S.properties.find(x => x.id === id); return q.state + '/' + q.archived_year; }", pid)
+                    check(tag + "cancelled project reclassified", pr.startswith("declined/") , pr)
+                    check(tag + "its folder moved to not accepted", any(os.listdir(d) for d in dirs_named(app, "Propostas não aceites") + dirs_named(app, "Proposals not accepted") if os.path.isdir(d)))
+                    fr.evaluate("(id) => { api('/api/properties/' + id + '/reopen', {}).then(async () => { await loadState(); await loadProc(); }); }", pid); pg.wait_for_timeout(2000)
                     fr.evaluate("(id) => { closeProc(id, 'declined'); }", pid); pg.wait_for_timeout(400)
                     fr.evaluate("() => document.getElementById('mOk').click()"); pg.wait_for_timeout(2500)
                     pr = fr.evaluate("(id) => S.properties.find(x => x.id === id).state", pid)

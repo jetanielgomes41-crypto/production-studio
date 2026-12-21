@@ -3239,7 +3239,7 @@ function renderProc() {
       <div style="flex:1;min-width:0"><h1 class="ptitle">${esc(p.ref)} <span class="muted" style="font-size:15px">${esc(p.address || "")}</span></h1>
         <div class="muted small">${projLine(p)}</div></div>
       ${open ? "" : `<span class="chip st-closed">${t(pstKey(p))} ${esc(p.archived_year || "")}</span>`}
-      ${open && p.stage === "proposta" ? `<button class="btn ghost small" onclick="closeProc(${p.id}, 'declined')">${t("proc_declined_btn")}</button>` : ""}
+      ${(open && p.stage === "proposta") || (!open && p.state !== "declined") ? `<button class="btn ghost small" onclick="closeProc(${p.id}, 'declined')">${t("proc_declined_btn")}</button>` : ""}
       ${open ? `<button class="btn small" onclick="docRequests(${p.id})">${t("req_btn")}</button>` : ""}
       <button class="btn ghost small" onclick="propForm(propData.property)">${t("edit")}</button>
       <button class="btn ghost small" onclick="dossier(${p.id})">${t("prop_dossier")}</button>
