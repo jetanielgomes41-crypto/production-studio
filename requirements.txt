@@ -13,3 +13,4 @@ pypdfium2
 zxing-cpp
 pillow
 xlrd
+av

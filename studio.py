@@ -30,7 +30,7 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "3.8.0"
+VERSION = "3.9.0"
 try:
     from build_info import BUILD
 except ImportError:
@@ -2680,9 +2680,16 @@ def media_fs_delete():
     return jsonify(ok=True, done=done, skipped=skipped)
 
 
+def _m_launch(args):
+    kw = {"creationflags": 0x08000000} if os.name == "nt" else {}
+    subprocess.Popen(args, **kw)
+
+
 @app.route("/api/media/fs/open", methods=["POST"])
 def media_fs_open():
+    """mode "folder" (default): shows the folder, with the file selected when it is one. mode "file": opens the file in its own program."""
     d = jbody()
+    mode = "file" if d.get("mode") == "file" else "folder"
     try:
         did, rel = str(d.get("drive") or ""), _m_rel(d.get("rel"))
         with MEDIA_LOCK:
@@ -2694,21 +2701,134 @@ def media_fs_open():
         if not root:
             return jsonify(error="This drive is not connected to this computer."), 400
         p = _m_join(root, rel)
-        if os.path.isfile(p):
-            p = os.path.dirname(p)
-        if not os.path.isdir(p):
-            return jsonify(error="Folder not found."), 404
-        if os.name == "nt":
-            os.startfile(p)
-        elif sys.platform == "darwin":
-            subprocess.Popen(["open", p])
+        if not os.path.exists(p):
+            return jsonify(error="It is not on the drive any more. Refresh the folder."), 404
+        if mode == "file" and os.path.isfile(p):
+            if os.name == "nt":
+                os.startfile(p)
+            else:
+                _m_launch(["open" if sys.platform == "darwin" else "xdg-open", p])
+        elif os.path.isfile(p):
+            if os.name == "nt":
+                _m_launch(["explorer", "/select," + os.path.normpath(p)])
+            elif sys.platform == "darwin":
+                _m_launch(["open", "-R", p])
+            else:
+                _m_launch(["xdg-open", os.path.dirname(p)])
         else:
-            subprocess.Popen(["xdg-open", p])
+            if os.name == "nt":
+                os.startfile(p)
+            else:
+                _m_launch(["open" if sys.platform == "darwin" else "xdg-open", p])
     except ValueError as e:
         return jsonify(error=str(e)), 400
     except Exception as e:
         return jsonify(error=str(e)[:80]), 500
     return jsonify(ok=True)
+
+
+THUMB_SEM = threading.Semaphore(2)
+
+
+def _m_ffmpeg():
+    exe = shutil.which("ffmpeg")
+    if exe:
+        return exe
+    for c in (os.path.join(APP_DIR, "ffmpeg.exe"), os.path.join(APP_DIR, "ffmpeg"), "/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg"):
+        if os.path.isfile(c):
+            return c
+    return ""
+
+
+def _m_video_frame(p, w):
+    """One picture from the first seconds of a video: ffmpeg when the computer has it, else the PyAV decoder when it is built in."""
+    from PIL import Image
+    ff = _m_ffmpeg()
+    if ff:
+        for ss in ("1", "0"):
+            try:
+                kw = {"creationflags": 0x08000000} if os.name == "nt" else {}
+                r = subprocess.run([ff, "-v", "error", "-ss", ss, "-i", p, "-frames:v", "1", "-vf", "scale=%d:-2" % w, "-f", "image2pipe", "-vcodec", "mjpeg", "-"], capture_output=True, timeout=25, **kw)
+                if r.returncode == 0 and len(r.stdout) > 200:
+                    return r.stdout
+            except Exception:
+                pass
+    try:
+        import av
+        with av.open(p) as c:
+            vs = c.streams.video[0]
+            try:
+                if vs.time_base and vs.duration and vs.duration * vs.time_base > 3:
+                    c.seek(int(1 / vs.time_base), stream=vs)
+            except Exception:
+                pass
+            for fr in c.decode(vs):
+                im = fr.to_image()
+                im.thumbnail((w, w))
+                import io as _io
+                b = _io.BytesIO()
+                im.convert("RGB").save(b, "JPEG", quality=80)
+                return b.getvalue()
+    except Exception:
+        pass
+    return b""
+
+
+@app.route("/api/media/thumb")
+def media_thumb():
+    """A small picture of a photo or video on a registered drive, cached. 404 when there is none (audio, raw formats, no decoder)."""
+    try:
+        did, rel = str(request.args.get("drive") or ""), _m_rel(request.args.get("rel"))
+        w = max(48, min(1000, int(request.args.get("w") or 120)))
+    except (ValueError, TypeError):
+        return "", 400
+    with MEDIA_LOCK:
+        con = _md()
+        try:
+            root, dr = _m_root_of(con, did)
+        finally:
+            con.close()
+    if not root:
+        return "", 404
+    try:
+        p = _m_join(root, rel)
+        st = os.stat(p)
+    except (ValueError, OSError):
+        return "", 404
+    kind = _m_kind(rel)
+    if kind not in ("photo", "video") or not os.path.isfile(p):
+        return "", 404
+    import hashlib
+    key = hashlib.sha1(("%s|%s|%d|%d|%d" % (did, rel, st.st_size, int(st.st_mtime), w)).encode()).hexdigest()
+    cd = os.path.join(DATA, "thumbs")
+    cf = os.path.join(cd, key + ".jpg")
+    hdr = {"Cache-Control": "private, max-age=86400"}
+    if os.path.isfile(cf):
+        return Response(open(cf, "rb").read(), mimetype="image/jpeg", headers=hdr)
+    data = b""
+    with THUMB_SEM:
+        try:
+            if kind == "photo":
+                from PIL import Image, ImageOps
+                import io as _io
+                with Image.open(p) as im:
+                    im = ImageOps.exif_transpose(im)
+                    im.thumbnail((w, w))
+                    b = _io.BytesIO()
+                    im.convert("RGB").save(b, "JPEG", quality=80)
+                    data = b.getvalue()
+            else:
+                data = _m_video_frame(p, w)
+        except Exception:
+            data = b""
+    if not data:
+        return "", 404
+    try:
+        os.makedirs(cd, exist_ok=True)
+        open(cf, "wb").write(data)
+    except OSError:
+        pass
+    return Response(data, mimetype="image/jpeg", headers=hdr)
 
 
 @app.route("/api/media/fs/refresh", methods=["POST"])

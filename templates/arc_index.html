@@ -334,6 +334,7 @@ tr.ir .dupline{color:#F03030}
 #pvModal .pvnav[disabled]{opacity:.15;cursor:default;background:rgba(20,20,20,.75)}
 #pvModal .pvcount{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.7);padding:4px 12px;border-radius:12px;font-size:13px}
 .modal .box.wide{max-width:820px}
+.modal .mx{position:fixed;top:10px;right:14px;width:36px;height:36px;border:1px solid #666;background:#000;color:#fff;font-size:24px;line-height:1;padding:0;cursor:pointer;z-index:70}.modal .mx:hover{border-color:var(--red);color:var(--red)}
 .propform .grid3>div,.propform .grid2>div{min-width:0}
 /* V2: board, process screen */
 .board{display:flex;gap:12px;padding:14px 20px 20px;overflow-x:auto;flex:1;min-height:0;align-items:flex-start}
@@ -736,7 +737,7 @@ body.embed .subnav{position:sticky;top:0;z-index:5}
   <section class="view" id="v-settings"><div class="page" id="settingsPage"></div></section>
 </main>
 <div class="toast" id="toast"></div>
-<div class="modal" id="modal"><div class="box" id="modalBox"></div></div>
+<div class="modal" id="modal"><button id="mx" class="mx" title="Close" aria-label="Close">&times;</button><div class="box" id="modalBox"></div></div>
 <div id="pvModal"><div class="pvtop">
   <div style="flex:1;min-width:0"><b id="pvTitle"></b><div class="muted small" id="pvSub"></div></div>
   <button class="btn ghost small" id="pvZo" title="-">&minus;</button><span class="muted small" id="pvZl" style="min-width:44px;text-align:center"></span><button class="btn ghost small" id="pvZi" title="+">+</button>
@@ -6999,7 +7000,25 @@ window.addEventListener("message", async e => {
   if (m.arc === "refresh") refreshNow();
 });
 const _show0 = show;
-show = function (v) { _show0(v); psTell({view: curView, archive: ["queue", "inbox", "archive", "invoices", "parties", "contracts", "export"].includes(curView)}); };
+show = function (v) { _show0(v); navRec(); psTell({view: curView, archive: ["queue", "inbox", "archive", "invoices", "parties", "contracts", "export"].includes(curView)}); };
+
+
+// ---------- V3.9.0: close button, Escape and Back for the whole archive frame
+const NAVH = {list: [], skip: false};
+function modalOpen() { const m = $("modal"); return !!m && getComputedStyle(m).display !== "none"; }
+function modalDismiss() { if (!modalOpen()) return false; const b = $("modalBox").querySelector("#mNo,#tpNo,#tnNo,#spNo,#qhNo,[id$='No'],[id$='Cancel'],[id$='Close']"); if (b) b.click(); if (modalOpen()) closeModal(); return true; }
+$("mx").onclick = modalDismiss;
+document.addEventListener("keydown", e => { if (e.key === "Escape" && modalOpen()) { e.stopPropagation(); modalDismiss(); } }, true);
+function navSnap() { return {v: curView, prop: typeof curProp !== "undefined" ? curProp : null, person: typeof curPerson !== "undefined" ? curPerson : null, tmpl: typeof curTmpl !== "undefined" ? curTmpl : null, sort: typeof sortPid !== "undefined" ? sortPid : null}; }
+function navRec() { if (NAVH.skip) return; const sn = navSnap(), l = NAVH.list[NAVH.list.length - 1]; if (!l || JSON.stringify(l) !== JSON.stringify(sn)) { NAVH.list.push(sn); if (NAVH.list.length > 40) NAVH.list.shift(); } }
+function navBack() {
+  if (modalDismiss()) return true;
+  if (NAVH.list.length < 2) return false;
+  NAVH.list.pop(); const t = NAVH.list[NAVH.list.length - 1]; NAVH.skip = true;
+  try { curProp = t.prop; curPerson = t.person; curTmpl = t.tmpl; sortPid = t.sort; show(t.v); } finally { NAVH.skip = false; }
+  return true;
+}
+window.addEventListener("message", e => { const m = e.data || {}; if (m.arc === "back") { if (navBack()) window.parent.postMessage({ps: "backed"}, "*"); } });
 
 /* ---------------------------------------------------------------- start */
 (async () => {

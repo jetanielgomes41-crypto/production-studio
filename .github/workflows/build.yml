@@ -53,6 +53,7 @@ jobs:
           python tools/declined_test.py
           python tools/media_fs_test.py
           python tools/party_search_test.py
+          python tools/nav_thumb_test.py
   windows:
     needs: [prepare, check]
     runs-on: windows-latest
@@ -74,7 +75,7 @@ jobs:
       - name: Stamp the build
         run: python tools/stamp.py
       - name: Build
-        run: python -m PyInstaller --noconfirm --onefile --noconsole --name ProductionStudio --icon icon.ico --version-file version_info.txt --add-data "templates;templates" --add-data "static;static" --add-data "languages;languages" --collect-all pypdfium2 --collect-all pypdfium2_raw --collect-all rapidocr_onnxruntime --collect-all onnxruntime --hidden-import cv2 --collect-all pillow_heif --hidden-import xlrd --collect-all zxingcpp --collect-all pypdf --hidden-import readers --collect-all qrbill --collect-all segno --collect-all svglib --collect-all reportlab --collect-all certifi --collect-all docx --collect-all openpyxl --collect-all webview --hidden-import truststore --hidden-import studio --hidden-import arc_app --hidden-import arc_core --hidden-import arc_readers --hidden-import arc_lookup --hidden-import arc_contracts --hidden-import arc_agreements --hidden-import build_info app.py
+        run: python -m PyInstaller --noconfirm --onefile --noconsole --name ProductionStudio --icon icon.ico --version-file version_info.txt --add-data "templates;templates" --add-data "static;static" --add-data "languages;languages" --collect-all pypdfium2 --collect-all pypdfium2_raw --collect-all rapidocr_onnxruntime --collect-all onnxruntime --hidden-import cv2 --collect-all pillow_heif --hidden-import xlrd --collect-all zxingcpp --collect-all pypdf --hidden-import readers --collect-all qrbill --collect-all segno --collect-all svglib --collect-all reportlab --collect-all certifi --collect-all docx --collect-all openpyxl --collect-all av --collect-all webview --hidden-import truststore --hidden-import studio --hidden-import arc_app --hidden-import arc_core --hidden-import arc_readers --hidden-import arc_lookup --hidden-import arc_contracts --hidden-import arc_agreements --hidden-import build_info app.py
       - name: Build the installer
         continue-on-error: true
         run: |
@@ -115,7 +116,7 @@ jobs:
       - name: Stamp the build
         run: python tools/stamp.py
       - name: Build
-        run: python -m PyInstaller --noconfirm --onedir --windowed --name ProductionStudio --add-data "templates:templates" --add-data "static:static" --add-data "languages:languages" --collect-all pypdfium2 --collect-all pypdfium2_raw --collect-all rapidocr_onnxruntime --collect-all onnxruntime --hidden-import cv2 --collect-all pillow_heif --hidden-import xlrd --collect-all zxingcpp --collect-all pypdf --hidden-import readers --collect-all qrbill --collect-all segno --collect-all svglib --collect-all reportlab --collect-all certifi --collect-all docx --collect-all openpyxl --collect-all webview --hidden-import truststore --hidden-import studio --hidden-import arc_app --hidden-import arc_core --hidden-import arc_readers --hidden-import arc_lookup --hidden-import arc_contracts --hidden-import arc_agreements --hidden-import build_info app.py
+        run: python -m PyInstaller --noconfirm --onedir --windowed --name ProductionStudio --add-data "templates:templates" --add-data "static:static" --add-data "languages:languages" --collect-all pypdfium2 --collect-all pypdfium2_raw --collect-all rapidocr_onnxruntime --collect-all onnxruntime --hidden-import cv2 --collect-all pillow_heif --hidden-import xlrd --collect-all zxingcpp --collect-all pypdf --hidden-import readers --collect-all qrbill --collect-all segno --collect-all svglib --collect-all reportlab --collect-all certifi --collect-all docx --collect-all openpyxl --collect-all av --collect-all webview --hidden-import truststore --hidden-import studio --hidden-import arc_app --hidden-import arc_core --hidden-import arc_readers --hidden-import arc_lookup --hidden-import arc_contracts --hidden-import arc_agreements --hidden-import build_info app.py
       - name: Zip one folder with the app inside
         run: |
           mkdir "ProductionStudio-V${VER}-Mac"

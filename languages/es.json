@@ -1317,6 +1317,13 @@
   "audio": "audio",
   "project": "proyecto",
   "other": "otro",
-  "Works with DaVinci Resolve Studio running on this computer. In Resolve turn on Preferences > System > General > External scripting using: Local.": "Funciona con DaVinci Resolve Studio abierto en este ordenador. En Resolve active Preferences > System > General > External scripting using: Local."
+  "Works with DaVinci Resolve Studio running on this computer. In Resolve turn on Preferences > System > General > External scripting using: Local.": "Funciona con DaVinci Resolve Studio abierto en este ordenador. En Resolve active Preferences > System > General > External scripting using: Local.",
+  "Keep this folder, remove the copies in the other": "Conservar esta carpeta, quitar las copias de la otra",
+  "Open this folder": "Abrir esta carpeta",
+  "Show in folder": "Mostrar en la carpeta",
+  "Preview": "Vista previa",
+  "No preview for this file. Open it to see it.": "Sin vista previa para este archivo. Ábralo para verlo.",
+  "Open folder": "Abrir carpeta",
+  "Back": "Atrás"
  }
 }

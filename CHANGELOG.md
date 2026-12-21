@@ -2,6 +2,14 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V3.9.0
+Main: Media checks by eye (thumbnails, open file, show in folder, large preview), a clearer Duplicates by folder layout, and a Back arrow with close buttons and Escape across the program.
+- Thumbnails of photos and videos in the Library, in Duplicates (by folder and by file). Click a picture for a large preview with Open file and Show in folder. Videos need ffmpeg on the computer or the built in decoder; files with no picture (audio, camera raw) show the plain icon.
+- Open file and Show in folder on every copy, Open this folder on each side of a pair, Open folder in Single copy. Double click on a file in the Library now opens the file itself; Show in folder selects it in Explorer or Finder.
+- Duplicates by folder: A and B are two separate panels, each with its own Keep this folder button and Open this folder button, plus a small preview strip. Show the files sits above both.
+- Back arrow in the header: closes an open window first, then leaves a project page, the inbox work view or the archive page you are on, then goes back to the previous tab or sub tab.
+- Every window has a close button (top right) and closes with Escape, in the program and in the Projects and Archive frame.
+
 ## V3.8.0
 Main: the Media tab is rebuilt as a file manager with real duplicate tools, and every client and supplier box is now a search that fills in the tax number.
 

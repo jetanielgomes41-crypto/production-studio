@@ -272,11 +272,25 @@ td{padding:9px 12px;border-bottom:1px solid #161616}
 .mm-side .hint2{font-size:11.5px;color:var(--glacier);margin:0}
 
 .psp{position:fixed;z-index:95;background:#000;border:1px solid var(--shadow);overflow:auto;box-shadow:0 6px 20px #000;display:none}.psp div{padding:7px 10px;font-size:13px;cursor:pointer;display:flex;gap:12px;align-items:baseline;border-bottom:1px solid #1a1a1a}.psp div.on,.psp div:hover{background:#2a0000}.psp b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}.psp span{color:var(--glacier);font-size:12px;white-space:nowrap}.psp i{color:var(--glacier);font-size:12px;padding:7px 10px;display:block;font-style:normal}
+
+.mm-cp .mm-fr{flex:0 0 100%}
+.mm-th{width:34px;height:24px;object-fit:cover;flex:none;background:#111;border:1px solid var(--shadow)}.mm-th2{width:56px;height:40px;object-fit:cover;background:#111;border:1px solid var(--shadow)}
+.mm-pair{display:block!important;padding:10px 12px}.mm-pair .top{display:flex;gap:10px;align-items:center;margin-bottom:8px;font-size:12.5px}.mm-pair .top button{margin-left:auto;padding:4px 10px;font-size:12px}
+.mm-pair .two{display:grid;grid-template-columns:minmax(0,1fr) 26px minmax(0,1fr);gap:8px;align-items:stretch}.mm-pair .mid{align-self:center;text-align:center;color:var(--glacier)}
+.mm-side{border:1px solid var(--shadow);padding:8px 10px;background:#0a0a0a;display:flex;flex-direction:column;gap:8px;min-width:0}.mm-side .hd{display:flex;gap:8px;min-width:0;font-size:12.5px}.mm-side .hd b{color:var(--red);flex:none}.mm-side .hd span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.mm-side .th{display:flex;gap:4px;min-height:0}.mm-side .bt{display:flex;gap:6px;flex-wrap:wrap;margin-top:auto}.mm-side .bt button{padding:5px 9px;font-size:12px}
+.mm-fr{display:flex;gap:8px;align-items:center;margin-top:6px}.mm-fr .pv{cursor:zoom-in;flex:none;display:flex;width:60px;height:42px;align-items:center;justify-content:center;background:#111;border:1px solid var(--shadow)}.mm-fr .pv img{width:100%;height:100%;object-fit:cover}.mm-fr .mm-cpy{flex:1;min-width:0;margin:0}.mm-fr .ac{display:flex;gap:4px;flex:none}.mm-fr .ac button{padding:3px 8px;font-size:11.5px}
+
+@media (max-width:1100px){.gsearch{width:150px}}
+.gback{position:relative;z-index:210;background:#111;border:1px solid var(--shadow);color:#fff;width:36px;height:34px;font-size:18px;line-height:1;padding:0;cursor:pointer;flex:none}.gback:hover:not(:disabled){border-color:var(--red);color:var(--red)}.gback:disabled{opacity:.3;cursor:default}
+#xclose{position:fixed;top:12px;right:16px;z-index:200;display:none;width:38px;height:38px;border:1px solid #666;background:#000;color:#fff;font-size:24px;line-height:1;padding:0;cursor:pointer}#xclose:hover{border-color:var(--red);color:var(--red)}
 </style>
 </head>
 <body>
+<button id="xclose" title="Close" aria-label="Close">&times;</button>
 <header>
   <svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><rect x="14.38" y="10.62" width="35.25" height="42.75" rx="2.25" fill="#FFFFFF"/><rect x="14.38" y="10.62" width="11.88" height="42.75" rx="2.25" fill="#1A1A1A"/><rect x="20.62" y="10.62" width="5.62" height="42.75" fill="#1A1A1A"/><g fill="#FFFFFF"><rect x="18.12" y="13.19" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="18.06" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="22.94" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="27.81" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="32.69" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="37.56" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="42.44" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="47.31" width="4.38" height="3.5" rx="0.6"/></g><g fill="#B8B8B8"><rect x="30" y="18.75" width="16.5" height="2.5" rx="1.25"/><rect x="30" y="25" width="11.5" height="2.5" rx="1.25"/><rect x="30" y="31.25" width="16.5" height="2.5" rx="1.25"/><rect x="30" y="37.5" width="11.5" height="2.5" rx="1.25"/><rect x="30" y="43.75" width="16.5" height="2.5" rx="1.25"/></g><circle class="dot" cx="45.62" cy="13.75" r="5.62" fill="#FF0000" stroke="#000000" stroke-width="1.62"/></svg><h1>PRODUCTION STUDIO</h1><span class="tag"><span data-t>Documents and invoices</span><br><b id="hdr_ver" style="color:var(--red)"></b></span>
+  <button id="gback" class="gback" title="Back" aria-label="Back" disabled>&#8592;</button>
   <div class="gnav" id="gnav"></div>
   <input id="gsearch" class="gsearch" type="search" data-ph="Search invoices, suppliers, numbers" placeholder="Search invoices, suppliers, numbers" autocomplete="off">
   <nav id="legacy_nav" style="display:none">
@@ -934,7 +948,7 @@ function applyI18n() {
 }
 async function loadLang(code) {
   LANGPACK = code && code !== "en" ? ((await J("/api/language/" + code)).strings || {}) : {};
-  applyI18n(); updateSaveText();
+  applyI18n(); updateSaveText(); if ($("gback")) { $("gback").title = tr("Back"); $("xclose").title = tr("Close"); }
 }
 
 document.querySelectorAll("nav button").forEach(b => b.onclick = async () => {
@@ -2160,6 +2174,15 @@ const mmLow = s => String(s || "").toLowerCase();
 const mmBase = p => p.slice(p.lastIndexOf("/") + 1), mmDir = p => p.lastIndexOf("/") < 0 ? "" : p.slice(0, p.lastIndexOf("/"));
 const mmJoin = (a, b) => a ? a + "/" + b : b;
 function mmMsg(t, err, id) { const e = $(id || "mm_msg"); if (!e) return; e.className = err ? "msg err" : "msg"; e.textContent = t || ""; }
+const mmThUrl = (drive, rel, w) => "/api/media/thumb?drive=" + encodeURIComponent(drive) + "&rel=" + encodeURIComponent(rel) + "&w=" + (w || 96);
+const mmHasTh = kind => kind === "photo" || kind === "video";
+function mmThErr(img) { const i = document.createElement("i"); i.className = "mm-ic f " + (img.dataset.k || ""); img.replaceWith(i); }
+function mmThImg(drive, rel, kind, w, cls) { return mmHasTh(kind) ? "<img class=\"" + (cls || "mm-th") + "\" loading=\"lazy\" data-k=\"" + esc(kind) + "\" src=\"" + esc(mmThUrl(drive, rel, w)) + "\" onerror=\"mmThErr(this)\">" : ""; }
+function mmOpenRef(ref, mode) { return J("/api/media/fs/open", {drive: ref.drive, rel: ref.rel, mode: mode || "folder"}).then(r => { if (r.error) mmMsg(tr(r.error), true, MED.view === "dups" ? "du_msg" : MED.view === "single" ? "si_msg" : "mm_msg"); return r; }); }
+function mmPreview(ref, name, kind) {
+  mmModal("<h2>" + esc(name) + "</h2><div style=\"text-align:center;background:#0a0a0a;min-height:120px\">" + (mmHasTh(kind) ? "<img src=\"" + esc(mmThUrl(ref.drive, ref.rel, 900)) + "\" style=\"max-width:100%;max-height:60vh\" onerror=\"this.replaceWith(Object.assign(document.createElement('p'),{className:'hint',textContent:'" + tr("No preview for this file. Open it to see it.").replace(/'/g, "\\'") + "'}))\">" : "<p class=\"hint\" style=\"padding:30px\">" + esc(tr("No preview for this file. Open it to see it.")) + "</p>") + "</div><div class=\"hint\">" + esc(ref.rel) + "</div>"
+    + "<div class=\"actions\"><button class=\"btn\" id=\"pv_f\">" + esc(tr("Open file")) + "</button><button class=\"ghost\" id=\"pv_d\">" + esc(tr("Show in folder")) + "</button><button class=\"ghost\" id=\"mm_no\">" + esc(tr("Close")) + "</button></div>", true);
+  $("pv_f").onclick = () => mmOpenRef(ref, "file"); $("pv_d").onclick = () => mmOpenRef(ref, "folder"); $("mm_no").onclick = mmClose; }
 function mmFit() { const t = $("tab-media"); if (!t || !t.offsetParent) return; const z = parseFloat(getComputedStyle(document.body).zoom) || 1;
   t.style.setProperty("--mmh", Math.max(380, innerHeight / z - t.getBoundingClientRect().top / z - 16) + "px"); }
 window.addEventListener("resize", mmFit);
@@ -2237,6 +2260,7 @@ async function mmLoad(retry) {
     .concat(r.files.map(f => ({dir: false, name: f.name, size: f.size, mtime: f.mtime, kind: f.kind, dups: f.copies > 1 ? 1 : 0, copies: f.copies, indexed: f.indexed})));
   mmRender();
 }
+const info_online = () => !!(MED.search || (MED.info && MED.info.online));
 function mmShown() {
   const q = mmLow($("mm_q").value.trim()), ks = MED.kinds; let L = MED.items.slice();
   if (!MED.search) { if (q) L = L.filter(i => mmLow(i.name).includes(q)); if (ks.size) L = L.filter(i => i.dir || ks.has(i.kind)); }
@@ -2257,7 +2281,7 @@ function mmRender() {
   $("mm_kinds").innerHTML = MM_KINDS.map(k => "<button class=\"mm-chip" + (MED.kinds.has(k) ? " on" : "") + "\" data-k=\"" + k + "\">" + esc(tr(k)) + "</button>").join(" ");
   $("mm_kinds").querySelectorAll("button").forEach(b => b.onclick = () => { MED.kinds.has(b.dataset.k) ? MED.kinds.delete(b.dataset.k) : MED.kinds.add(b.dataset.k); if (MED.search) mmSearch(); else mmRender(); });
   $("mm_body").innerHTML = sh.map((i, n) => { const pj = i.project && MED.pmap[i.project];
-    return "<tr class=\"mr" + (MED.sel.has(n) ? " sel" : "") + "\" data-i=\"" + n + "\" draggable=\"true\"><td class=\"ck\"><input type=\"checkbox\"" + (MED.sel.has(n) ? " checked" : "") + "></td><td class=\"nm\" title=\"" + esc(i.search ? i.label + " / " + i.rel : i.name) + "\"><i class=\"mm-ic " + (i.dir ? "d" : "f " + i.kind) + "\"></i><span class=\"t\">" + esc(i.search ? i.rel : i.name) + "</span>"
+    return "<tr class=\"mr" + (MED.sel.has(n) ? " sel" : "") + "\" data-i=\"" + n + "\" draggable=\"true\"><td class=\"ck\"><input type=\"checkbox\"" + (MED.sel.has(n) ? " checked" : "") + "></td><td class=\"nm\" title=\"" + esc(i.search ? i.label + " / " + i.rel : i.name) + "\">" + (!i.dir && info_online() && mmHasTh(i.kind) ? mmThImg(i.search ? i.drive : MED.did, i.search ? i.rel : mmJoin(MED.path, i.name), i.kind, 96) : "<i class=\"mm-ic " + (i.dir ? "d" : "f " + i.kind) + "\"></i>") + "<span class=\"t\">" + esc(i.search ? i.rel : i.name) + "</span>"
       + (i.dups ? "<span class=\"mm-b dup\" title=\"" + esc(tr("A copy with the same name and size exists elsewhere")) + "\">" + esc(tr("DUP")) + (i.dir && i.dups > 1 ? " " + i.dups : "") + "</span>" : "")
       + (i.project ? "<span class=\"mm-b pj\" data-pj=\"" + esc(i.project) + "\" title=\"" + esc(tr("Media folder of a project")) + "\">" + esc(pj ? pj.ref || pj.title : tr("Project")) + "</span>" : "")
       + (i.indexed === false ? "<span class=\"mm-b warn\" title=\"" + esc(tr("Not in the index yet. Scan the drive.")) + "\">" + esc(tr("not scanned")) + "</span>" : "") + "</td>"
@@ -2287,7 +2311,7 @@ function mmSelect(n, e) {
 function mmOpenItem(i) {
   if (i.search) { MED.did = i.drive; MED.path = mmDir(i.rel); $("mm_q").value = ""; mmSide(); mmLoad(); return; }
   if (i.dir) { MED.path = mmJoin(MED.path, i.name); $("mm_q").value = ""; mmLoad(); return; }
-  J("/api/media/fs/open", {drive: MED.did, rel: mmJoin(MED.path, i.name)}).then(r => r.error && mmMsg(tr(r.error), true));
+  mmOpenRef({drive: MED.did, rel: mmJoin(MED.path, i.name)}, "file");
 }
 $("mm_body").addEventListener("click", e => { const tr_ = e.target.closest("tr.mr"); if (!tr_ || e.target.closest("[data-pj]")) return; const n = +tr_.dataset.i;
   if (e.target.matches("input[type=checkbox]")) { MED.sel.has(n) ? MED.sel.delete(n) : MED.sel.add(n); MED.last = n; mmPaint(); return; } mmSelect(n, e); });
@@ -2333,7 +2357,7 @@ async function mmTransfer(items, dest, mode, el) { el = el || "mm_msg"; const r 
   medJobWait(el, j => { mmProblems(j.failed, tr("Some items were not handled")); if (MED.view === "drives") { MED.search ? mmSearch() : mmLoad(); } medDrivesLoad().then(() => MED.view === "drives" && mmSide()); }); }
 async function mmDrop(did, path, copy) { const items = MED.drag; MED.drag = null; if (!items || !items.length) return; const d = MED.drives.find(x => x.id === did); if (!d || !d.online) { mmMsg(tr("The destination drive is not connected."), true); return; }
   if (!copy && items.every(i => i.drive === did && mmDir(i.rel) === path)) return; mmTransfer(items, {drive: did, path}, copy ? "copy" : "move"); }
-function mmOpenFs() { const L = mmSelItems(), it = L[0]; if (it) { const ref = mmItemRef(it); J("/api/media/fs/open", ref).then(r => r.error && mmMsg(tr(r.error), true)); } else if (MED.did) J("/api/media/fs/open", {drive: MED.did, rel: MED.path}).then(r => r.error && mmMsg(tr(r.error), true)); }
+function mmOpenFs() { const L = mmSelItems(), it = L[0]; if (it) mmOpenRef(mmItemRef(it), "folder"); else if (MED.did) mmOpenRef({drive: MED.did, rel: MED.path}, "folder"); }
 async function mmRefresh() { const r = await J("/api/media/fs/refresh", {drive: MED.did, path: MED.path}); if (r.error) { mmMsg(tr(r.error), true); return; } mmMsg(tr("Working...")); medJobWait("mm_msg", () => { mmLoad(); medDrivesLoad().then(mmSide); }); }
 async function mmSendProject() {
   const L = mmSelItems(); if (!L.length) return; await mmProjLoad(); if (!MED.projects.length) { mmMsg(tr("No projects yet."), true); return; }
@@ -2408,19 +2432,30 @@ function duDraw() {
   if (MED.dview === "folders" && !MED.dpair) {
     const P = duPairs(F), pages = Math.ceil(P.length / PAGE); MED.dpage = Math.min(MED.dpage, Math.max(0, pages - 1));
     L.innerHTML = (P.length ? P.slice(MED.dpage * PAGE, (MED.dpage + 1) * PAGE).map((p, i) => { const k = MED.dpage * PAGE + i, mk = p.gs.filter(x => x[0].rm.size).length;
-      return "<div class=\"mm-pair\"><div class=\"p\"><b>A</b><span title=\"" + esc(p.la) + "\">" + esc(p.la) + "</span></div><div class=\"mid\">=</div><div class=\"p\"><b>B</b><span title=\"" + esc(p.lb) + "\">" + esc(p.lb) + "</span></div><div class=\"n\"><b>" + p.n + " " + esc(tr("files")) + "</b>" + mvMb(p.bytes) + "</div>"
-        + "<div class=\"btns\"><button class=\"ghost\" data-pk=\"" + k + "\" data-keep=\"a\">" + esc(tr("Keep A, remove the copies in B")) + "</button><button class=\"ghost\" data-pk=\"" + k + "\" data-keep=\"b\">" + esc(tr("Keep B, remove the copies in A")) + "</button><button class=\"ghost\" data-ps=\"" + k + "\">" + esc(tr("Show the files")) + "</button>" + (mk ? "<span class=\"mk\">" + mk + " " + esc(tr("already marked")) + "</span>" : "") + "</div></div>"; }).join("")
+      const side = (ab, lab, other) => "<div class=\"mm-side\"><div class=\"hd\"><b>" + ab + "</b><span title=\"" + esc(lab) + "\">" + esc(lab) + "</span></div>"
+        + "<div class=\"th\">" + p.gs.slice(0, 4).map(([g, ia, ib]) => mmThImg((ab === "A" ? g.files[ia] : g.files[ib]).drive, (ab === "A" ? g.files[ia] : g.files[ib]).rel, g.kind, 64, "mm-th2")).join("") + "</div>"
+        + "<div class=\"bt\"><button class=\"btn\" data-pk=\"" + k + "\" data-keep=\"" + ab.toLowerCase() + "\">" + esc(tr("Keep this folder, remove the copies in the other")) + "</button>"
+        + "<button class=\"ghost\" data-pf=\"" + k + "\" data-side=\"" + ab.toLowerCase() + "\">" + esc(tr("Open this folder")) + "</button></div></div>";
+      return "<div class=\"mm-pair\"><div class=\"top\"><b>" + p.n + " " + esc(tr("files")) + "</b> | " + mvMb(p.bytes) + (mk ? " | <span class=\"mk\">" + mk + " " + esc(tr("already marked")) + "</span>" : "") + "<button class=\"ghost\" data-ps=\"" + k + "\">" + esc(tr("Show the files")) + "</button></div>"
+        + "<div class=\"two\">" + side("A", p.la) + "<div class=\"mid\">=</div>" + side("B", p.lb) + "</div></div>"; }).join("")
       : "<div class=\"mm-empty\">" + esc(tr("The duplicates are all inside groups of three or more with no clear folder pair. Use By file.")) + "</div>") + duPager(pages);
     MED.pairs = P;
     L.querySelectorAll("[data-pk]").forEach(b => b.onclick = () => { const p = MED.pairs[+b.dataset.pk], keepA = b.dataset.keep === "a"; let c = 0;
       p.gs.forEach(([g, ia, ib]) => { const rmI = keepA ? ib : ia, kpI = keepA ? ia : ib; if (g.rm.has(kpI) || g.rm.has(rmI)) return; if (g.rm.size + 1 >= g.files.length) return; g.rm.add(rmI); c++; });
       mmMsg(c + " " + tr("copies marked"), false, "du_msg"); duDraw(); });
+    L.querySelectorAll("[data-pf]").forEach(b => b.onclick = () => { const p = MED.pairs[+b.dataset.pf], ab = b.dataset.side === "a", [g, ia, ib] = p.gs[0], f = g.files[ab ? ia : ib]; mmOpenRef({drive: f.drive, rel: mmDir(f.rel)}, "folder"); });
     L.querySelectorAll("[data-ps]").forEach(b => b.onclick = () => { const p = MED.pairs[+b.dataset.ps]; MED.dpair = [p.a, p.b]; MED.dview = "files"; MED.dpage = 0; duDraw(); });
   } else {
     const pages = Math.ceil(F.length / PAGE); MED.dpage = Math.min(MED.dpage, Math.max(0, pages - 1)); const gi = new Map(MED.dups.map((g, i) => [g, i]));
     L.innerHTML = bar + F.slice(MED.dpage * PAGE, (MED.dpage + 1) * PAGE).map(g => "<div class=\"mm-g\"><div class=\"h\"><b title=\"" + esc(g.name) + "\">" + esc(g.name) + "</b><span>" + mvMb(g.size) + " x " + g.files.length + "</span>"
       + (g.verified ? "<span style=\"color:#00B050\">" + esc(tr("Same content (checked)")) + "</span>" : g.differs ? "<span style=\"color:var(--red)\">" + esc(tr("Content differs, not duplicates")) + "</span>" : "<span>" + esc(tr("Same name and size, content not checked")) + "</span>") + "</div><div class=\"mm-cp\">"
-      + g.files.map((f, i) => "<span class=\"mm-cpy " + (g.rm.has(i) ? "rm" : "keep") + "\" data-g=\"" + gi.get(g) + "\" data-f=\"" + i + "\" title=\"" + esc(f.label + " / " + f.rel + " | " + mmDate(f.mtime)) + "\"><small>" + esc(f.label) + "</small>" + esc(f.rel) + "</span>").join("") + "</div></div>").join("") + duPager(pages);
+      + g.files.map((f, i) => "<div class=\"mm-fr " + (g.rm.has(i) ? "rm" : "keep") + "\">" + (mmHasTh(g.kind) ? "<a class=\"pv\" data-g=\"" + gi.get(g) + "\" data-f=\"" + i + "\" title=\"" + esc(tr("Preview")) + "\">" + mmThImg(f.drive, f.rel, g.kind, 96) + "</a>" : "<a class=\"pv\" data-g=\"" + gi.get(g) + "\" data-f=\"" + i + "\"><i class=\"mm-ic f " + esc(g.kind) + "\"></i></a>")
+        + "<span class=\"mm-cpy " + (g.rm.has(i) ? "rm" : "keep") + "\" data-g=\"" + gi.get(g) + "\" data-f=\"" + i + "\" title=\"" + esc(f.label + " / " + f.rel + " | " + mmDate(f.mtime)) + "\"><small>" + esc(f.label) + "</small>" + esc(f.rel) + "</span>"
+        + "<span class=\"ac\"><button class=\"ghost\" data-of=\"" + gi.get(g) + "|" + i + "\">" + esc(tr("Open file")) + "</button><button class=\"ghost\" data-od=\"" + gi.get(g) + "|" + i + "\">" + esc(tr("Show in folder")) + "</button></span></div>").join("") + "</div></div>").join("") + duPager(pages);
+    const dref = v => { const [gg, ii] = v.split("|"); const g = MED.dups[+gg]; return [g, g.files[+ii]]; };
+    L.querySelectorAll("[data-of]").forEach(b => b.onclick = () => { const [g, f] = dref(b.dataset.of); mmOpenRef(f, "file"); });
+    L.querySelectorAll("[data-od]").forEach(b => b.onclick = () => { const [g, f] = dref(b.dataset.od); mmOpenRef(f, "folder"); });
+    L.querySelectorAll("a.pv").forEach(a => a.onclick = () => { const g = MED.dups[+a.dataset.g], f = g.files[+a.dataset.f]; mmPreview(f, g.name, g.kind); });
     L.querySelectorAll(".mm-cpy").forEach(c => c.onclick = () => { const g = MED.dups[+c.dataset.g], i = +c.dataset.f; if (g.differs) { mmMsg(tr("The content differs. These are different files with the same name, so nothing can be marked."), true, "du_msg"); return; }
       if (g.rm.has(i)) g.rm.delete(i); else { if (g.rm.size + 1 >= g.files.length) { mmMsg(tr("One copy always stays."), true, "du_msg"); return; } g.rm.add(i); } duDraw(); });
     const up = $("du_unpair"); if (up) up.onclick = () => { MED.dpair = null; MED.dview = "folders"; MED.dpage = 0; duDraw(); };
@@ -2455,7 +2490,8 @@ function siDraw() { const r = MED.singles, T = $("si_tiles"), L = $("si_list");
   T.innerHTML = [[r.files, tr("files with no second copy")], [mvMb(r.bytes), tr("to protect")], [r.folders.length, tr("folders")], [r.drives, tr("drives registered")]].map(t => "<div class=\"mm-tile\"><b>" + esc(String(t[0])) + "</b><span>" + esc(t[1]) + "</span></div>").join("");
   $("si_msg").textContent = "";
   L.innerHTML = (r.drives < 2 ? "<div class=\"mm-g\" style=\"color:var(--red)\"><b>" + esc(tr("Only one drive is registered: everything is a single copy.")) + "</b></div>" : "") + (r.assumed ? "<div class=\"mm-g hint\">" + r.assumed + " " + esc(tr("files with the same name and size on another drive are counted as copies. Check their content under Duplicates to be sure.")) + "</div>" : "")
-    + "<table><thead><tr><th>" + esc(tr("Drive")) + "</th><th>" + esc(tr("Folder")) + "</th><th>" + esc(tr("Files")) + "</th><th>" + esc(tr("Size")) + "</th><th></th></tr></thead><tbody>" + r.folders.map((f, i) => "<tr><td>" + esc(f.label) + "</td><td>" + esc(f.folder || "/") + "</td><td>" + f.files + "</td><td>" + mvMb(f.bytes) + "</td><td style=\"white-space:nowrap\"><button class=\"ghost\" data-cp=\"" + i + "\">" + esc(tr("Copy to another drive...")) + "</button> <button class=\"ghost\" data-sh=\"" + i + "\">" + esc(tr("Show in Library")) + "</button></td></tr>").join("") + "</tbody></table>";
+    + "<table><thead><tr><th>" + esc(tr("Drive")) + "</th><th>" + esc(tr("Folder")) + "</th><th>" + esc(tr("Files")) + "</th><th>" + esc(tr("Size")) + "</th><th></th></tr></thead><tbody>" + r.folders.map((f, i) => "<tr><td>" + esc(f.label) + "</td><td>" + esc(f.folder || "/") + "</td><td>" + f.files + "</td><td>" + mvMb(f.bytes) + "</td><td style=\"white-space:nowrap\"><button class=\"ghost\" data-cp=\"" + i + "\">" + esc(tr("Copy to another drive...")) + "</button> <button class=\"ghost\" data-sh=\"" + i + "\">" + esc(tr("Show in Library")) + "</button> <button class=\"ghost\" data-of=\"" + i + "\">" + esc(tr("Open folder")) + "</button></td></tr>").join("") + "</tbody></table>";
+  L.querySelectorAll("[data-of]").forEach(b => b.onclick = () => { const f = r.folders[+b.dataset.of]; mmOpenRef({drive: f.drive, rel: f.folder || ""}, "folder"); });
   L.querySelectorAll("[data-sh]").forEach(b => b.onclick = () => { const f = r.folders[+b.dataset.sh]; MED.did = f.drive; MED.path = f.folder || ""; goTo({tab: "media", view: "drives"}); });
   L.querySelectorAll("[data-cp]").forEach(b => b.onclick = async () => { const f = r.folders[+b.dataset.cp]; if (!f.folder) { mmMsg(tr("Choose a folder, not the whole drive."), true, "si_msg"); return; }
     const other = MED.drives.find(d => d.online && d.id !== f.drive); const dest = await mmPickFolder({title: tr("Copy to another drive"), ok: tr("Copy here"), drive: other ? other.id : undefined, path: ""}); if (!dest) return;
@@ -3174,6 +3210,39 @@ const GROUPS = [
 function legacyFor(g) { return document.querySelector('#legacy_nav button[data-tab="' + g.tab + '"]' + (g.type ? '[data-type="' + g.type + '"]' : '')); }
 function goTo(g) { const b = legacyFor(g); if (!b) return; if (g.view) b.dataset.view = g.view; else delete b.dataset.view; b.click();
   if (g.preset) setTimeout(() => { const pv = g.preset === "contracts" ? "LSA" : g.preset; if ($("sr_type").value !== pv) { $("sr_type").value = pv; AR.check = ""; runSearch(); } syncNav(); }, 80); }
+
+// ---------- V3.9.0: Back arrow, close buttons, Escape
+const HIST = {list: [], skip: false};
+const OVL = [["cln_modal", ""], ["pa_mdl", "#pa_close,#dg_close,#pa_no"], ["mm_mdl", "#mm_no"]];
+const ovlOpen = () => OVL.find(o => $(o[0]) && $(o[0]).style.display !== "none" && getComputedStyle($(o[0])).display !== "none");
+function closeOverlay() { const o = ovlOpen(); if (!o) return false; const b = o[1] ? $(o[0]).querySelector(o[1]) : null; if (b) b.click(); else { $(o[0]).style.display = "none"; } if (o[0] === "mm_mdl" && $("mm_mdl").style.display !== "none") mmClose(); xSync(); return true; }
+function xSync() { $("xclose").style.display = ovlOpen() ? "block" : "none"; }
+$("xclose").onclick = closeOverlay;
+OVL.forEach(o => { const n = $(o[0]); if (n) new MutationObserver(xSync).observe(n, {attributes: true, attributeFilter: ["style", "class"]}); });
+const stKey = s => [s.tab, s.type, s.view].join("|");
+function histRec() {
+  if (HIST.skip) return; const st = curState(); if (!st.tab) return; const last = HIST.list[HIST.list.length - 1];
+  if (!last || stKey(last) !== stKey(st)) { HIST.list.push(st); if (HIST.list.length > 60) HIST.list.shift(); }
+  backSync();
+}
+function arcOpen() { const f = $("arc_frame"); return !!(f && f.offsetParent && ARCX.loaded); }
+function backSync() { const b = $("gback"); if (!b) return; const can = HIST.list.length > 1 || !!ovlOpen() || $("pj_page").style.display === "block" || arcOpen() || $("ia_inbox").classList.contains("ibwork") || !!(typeof ARSEL !== "undefined" && ARSEL && $("ia_arch").style.display !== "none"); b.disabled = !can; }
+function backPrev() { if (HIST.list.length < 2) return false; HIST.list.pop(); const t = HIST.list[HIST.list.length - 1]; HIST.skip = true; goTo({tab: t.tab, type: t.type || undefined, view: t.view || undefined}); setTimeout(() => { HIST.skip = false; backSync(); }, 150); return true; }
+let backWait = null;
+function goBack() {
+  if (closeOverlay()) return;
+  if ($("pj_page").offsetParent && $("pj_page").style.display !== "none") { showProjectList(); return; }
+  if ($("ia_inbox").classList.contains("ibwork")) { if ($("ia_inbox").classList.contains("big")) ibFocus(false); else ibSelect(""); return; }
+  if (typeof ARSEL !== "undefined" && ARSEL && $("ia_arch").style.display !== "none") { $("ar_fs").classList.contains("on") ? arFs(false) : arClose(); return; }
+  if (arcOpen()) { const f = $("arc_frame"); clearTimeout(backWait); backWait = setTimeout(() => { backWait = null; backPrev(); }, 350); f.contentWindow.postMessage({arc: "back"}, "*"); return; }
+  backPrev();
+}
+$("gback").onclick = goBack; $("gback").title = $("gback").ariaLabel = tr("Back"); $("xclose").title = tr("Close");
+window.addEventListener("message", e => { const m = e.data || {}; if (m.ps === "backed" && backWait) { clearTimeout(backWait); backWait = null; } });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && ovlOpen() && !e.defaultPrevented) { closeOverlay(); } });
+const _sync0 = syncNav; syncNav = function () { _sync0(); histRec(); };
+setTimeout(() => { histRec(); }, 400);
+
 // ---------- V3.0.0: Projects and Archive run in a frame (the Property Investor engine, made for production projects)
 const ARCX = {port: 0, view: "board", loaded: false, want: null};
 const arcFamily = v => v === "settings" ? "settings" : v === "calendar" ? "calendar" : ["board", "proc", "closed"].includes(v) ? "projects" : "archive";
