@@ -50,6 +50,9 @@ def rq(b, p, body=None, method=None):
         except Exception: return e.code, {}
 
 
+DMODES = ('cost', 'income', 'payment', 'project', 'party')
+
+
 async def ui(ab, pid, ids):
     from playwright.async_api import async_playwright
     async with async_playwright() as p:
@@ -62,10 +65,10 @@ async def ui(ab, pid, ids):
         check("the unclassified list shows the documents", len(rows) >= 4, len(rows))
         await rows[0].click(button="right"); await pg.wait_for_timeout(300)
         menu = (await pg.evaluate("document.getElementById('ctxm').innerText")).lower()
-        for w in ("open", "edit details", "change classification", "move to another project", "remove as duplicate", "remove from archive", "folder"):
+        for w in ("open", "edit details", "change what it is", "change classification", "move to another project", "remove as duplicate", "remove from archive", "folder"):
             check(f"the right-click menu on the unclassified list offers: {w}", w in menu, menu)
         # change classification through the menu
-        await pg.evaluate("document.querySelectorAll('#ctxm button')[3].click()"); await pg.wait_for_timeout(500)
+        await pg.evaluate("[...document.querySelectorAll('#ctxm button')].find(b => b.innerText.toLowerCase().includes('change classification')).click()"); await pg.wait_for_timeout(500)
         check("the classification window opens", await pg.query_selector("#dcT") is not None)
         await pg.select_option("#dcT", "contrato"); await pg.click("#dcOk"); await pg.wait_for_timeout(1500)
         left = await pg.evaluate("document.querySelectorAll('#modalBox tbody tr').length")
@@ -95,6 +98,46 @@ async def ui(ab, pid, ids):
             await row.click(button="right"); await pg.wait_for_timeout(300)
             menu = (await pg.evaluate("document.getElementById('ctxm').innerText")).lower()
             check("the project page menu has edit, classify, move and remove", all(w in menu for w in ("edit details", "change classification", "move to another project", "remove from archive")), menu)
+        # archive panel: the full edit
+        await pg.evaluate("show('archive')"); await pg.wait_for_timeout(1500)
+        r1 = await pg.evaluate("docs.length")
+        if r1:
+            await pg.evaluate("pickDoc(docs[0].id)"); await pg.wait_for_timeout(1000)
+            btn = await pg.query_selector("#docInfo button[onclick^='dmFull']")
+            check("the archive panel has the full edit button", btn is not None)
+            if btn:
+                await btn.click(); await pg.wait_for_timeout(500)
+                opts = await pg.evaluate("[...document.querySelectorAll('#dfM option')].map(o => o.value).join(',')")
+                check("the full edit offers every kind of document", opts == "cost,income,payment,project,party", opts)
+                for m in DMODES:
+                    await pg.select_option("#dfM", m); await pg.wait_for_timeout(150)
+                    vis = await pg.evaluate("[...document.querySelectorAll('#modalBox .grid2 > div')].filter(e => e.offsetParent !== null).length")
+                    check(f"the {m} form shows fields", vis >= 3, vis)
+        else:
+            check("the archive lists documents", False)
+        # payment plan: both invoices stay linked when the screen saves
+        await pg.evaluate(f"openProc({pid}, 'expenses')"); await pg.wait_for_timeout(1500)
+        dids = await pg.evaluate("planRaw().map(l => l.doc_id)")
+        check("every payment line that shows an invoice keeps it when the plan is saved", len(dids) == 2 and all(dids) and dids[0] != dids[1], dids)
+        # removed documents window
+        await pg.evaluate("closeModal(); show('archive')"); await pg.wait_for_timeout(1000)
+        await pg.evaluate("document.getElementById('dRemoved').click()"); await pg.wait_for_timeout(1000)
+        txt = (await pg.evaluate("document.getElementById('modalBox').innerText")).lower()
+        check("the archive has a Removed documents window with Restore", "removed documents" in txt and "restore" in txt, txt[:200])
+        await pg.evaluate("closeModal()")
+        # the cost list of a project
+        await pg.evaluate("closeModal()"); await pg.evaluate(f"openProc({pid}, 'expenses')"); await pg.wait_for_timeout(1500)
+        btns = await pg.evaluate("[...document.querySelectorAll('#procPage button[onclick*=costDocEdit]')].length")
+        if btns:
+            check("a cost line that is a document has an Edit button", True)
+            await pg.evaluate("document.querySelector('#procPage button[onclick*=costDocEdit]').click()"); await pg.wait_for_timeout(500)
+            check("it opens the edit window with the amounts", await pg.query_selector("#deA") is not None)
+            await pg.evaluate("closeModal()")
+            await pg.evaluate("document.querySelector('#procPage tr[oncontextmenu^=costCtx]').dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, clientX: 300, clientY: 300}))"); await pg.wait_for_timeout(300)
+            menu = (await pg.evaluate("document.getElementById('ctxm').innerText")).lower()
+            check("the cost menu has edit, change what it is, mark paid and remove", all(w in menu for w in ("edit details", "change what it is", "paid", "remove from archive", "duplicate")), menu)
+        else:
+            check("the project has cost lines that are documents", False)
         check("no script errors", not errs, errs[:2])
         await br.close()
 
@@ -141,6 +184,54 @@ def main():
         check("they are gone from the project", not {d1, d2} & {x["id"] for x in A("/api/properties/%d/files" % pid)[1]["unclassified"]})
         c, r = A("/api/docs/bulk-restore", {"ids": r["ids"]})
         check("Undo brings them back", c == 200 and r["n"] == 2 and {d1, d2} <= {x["id"] for x in A("/api/properties/%d/files" % pid)[1]["unclassified"]}, (c, r))
+        # ---- change what a document is
+        c, r = A("/api/docs/%d/convert" % m1, {"mode": "income", "fields": {"party_name": "Hotel Bellevue SA", "doc_date": "2026-02-02", "number": "FT 1/9", "total": "1500.00", "currency": "EUR", "property_id": pid}})
+        nid = r.get("id")
+        check("a project paper that was really an income invoice can be turned into one", c == 200 and nid and nid != m1, (c, r))
+        P = A("/api/properties/%d" % pid)[1]
+        mine = [x for x in P["invoices"] if x["id"] == nid]
+        check("it is now an income invoice of the project with its amount", mine and mine[0]["kind"] == "income" and str(mine[0]["total"]).startswith("1500"), mine)
+        check("the old record is gone", m1 not in [x["id"] for x in P["docs"]] and m1 not in [x["id"] for x in P["invoices"]])
+        A("/api/properties/%d/plan" % pid, {"lines": [{"label": "L1", "pct": "100", "due_kind": "date", "due": "2027-01-01", "doc_id": inv}]})
+        c, r = A("/api/docs/%d/convert" % inv, {"mode": "project", "fields": {"party_name": "Rent a Camera", "doc_date": "2026-03-01", "doc_type": "contrato", "property_id": pid}})
+        n2 = r.get("id")
+        check("a cost can become a project document", c == 200 and n2, (c, r))
+        pl = A("/api/properties/%d" % pid)[1].get("plan") or []
+        check("the payment plan line follows the document to its new record", pl and pl[0].get("doc_id") in (n2, None) and pl[0].get("doc_id") != inv, pl)
+        c, r = A("/api/docs/%d/convert" % n2, {"mode": "party", "fields": {"party_name": "Rent a Camera", "doc_date": "2026-03-01", "doc_type": "contrato", "party_role": "supplier"}})
+        check("a project document can become a supplier's document", c == 200 and r.get("id"), (c, r))
+        c, r = A("/api/docs/%d/convert" % r.get("id", 0), {"mode": "cost", "fields": {"party_name": "Rent a Camera", "doc_date": "2026-03-01", "total": "10.00", "currency": "EUR"}})
+        check("a supplier's document can become a cost invoice", c == 200 and r.get("id"), (c, r))
+        A("/api/properties/%d/plan" % pid, {"lines": [{"label": "Deposit 50%", "pct": "50", "due_kind": "date", "due": "2027-02-01", "doc_id": nid}, {"label": "Balance 50%", "pct": "50", "due_kind": "date", "due": "2027-03-01"}]})
+        pl = A("/api/properties/%d" % pid)[1]["plan"]
+        check("an issued invoice linked to a 50/50 line shows on the line as invoiced", pl[0]["state"] == "invoiced" and pl[0]["invoice"]["id"] == nid and pl[1]["state"] in ("planned", "late"), [(x["state"], x.get("invoice")) for x in pl])
+        A("/api/paid", {"kind": "doc", "id": nid, "paid": True})
+        pl = A("/api/properties/%d" % pid)[1]["plan"]
+        check("when that invoice is paid the line is paid", pl[0]["state"] == "paid", pl[0]["state"])
+        c, r = A("/api/docs/%d/convert" % ids[6], {"mode": "income", "fields": {"party_name": "Hotel Bellevue SA", "doc_date": "2026-03-05", "number": "FT 1/10", "total": "1500.00", "currency": "EUR", "property_id": pid}})
+        n3 = r.get("id")
+        A("/api/properties/%d/plan" % pid, {"lines": [{"label": "Deposit 50%", "pct": "50", "due_kind": "date", "due": "2027-02-01", "doc_id": n3}, {"label": "Balance 50%", "pct": "50", "due_kind": "date", "due": "2027-03-01", "doc_id": nid}]})
+        pl = A("/api/properties/%d" % pid)[1]["plan"]
+        check("two issued invoices link one to each payment line", [x["invoice"] and x["invoice"]["id"] for x in pl] == [n3, nid], [x["invoice"] for x in pl])
+        A("/api/properties/%d/plan" % pid, {"lines": [{"label": "Deposit 50%", "pct": "50", "due_kind": "date", "due": "2027-02-01"}, {"label": "Balance 50%", "pct": "50", "due_kind": "date", "due": "2027-03-01"}]})
+        pl = A("/api/properties/%d" % pid)[1]["plan"]
+        check("without a manual link the two invoices go to the two lines in date order", [x["invoice"] and x["invoice"]["id"] for x in pl] == [nid, n3], [x["invoice"] for x in pl])
+        c, r = A("/api/docs/%d/convert" % (nid or 0), {"mode": "nonsense", "fields": {}})
+        check("an unknown kind is refused", c == 400)
+        c, r = A("/api/docs/%d/convert" % ids[7], {"mode": "cost", "fields": {"party_name": "Rent a Lens", "doc_date": "2026-03-02", "total": "50.00", "currency": "EUR", "property_id": pid}})
+        check("a cost for the project list is made", c == 200, (c, r))
+        # ---- the removed list and the way back
+        rv = A("/api/docs/removed")[1]["docs"]
+        check("the removed list shows what was removed, with a reason", rv and any(x["reason"] for x in rv), rv[:2])
+        mine = A("/api/docs/removed?property_id=%d" % pid)[1]["docs"]
+        check("it can be limited to one project", mine and all(x["property_id"] == pid for x in mine), mine[:1])
+        check("it can be searched", A("/api/docs/removed?q=zzzznothing")[1]["docs"] == [])
+        did = rv[0]["id"]
+        c, r = A("/api/docs/%d/restore" % did, {})
+        check("a removed document is restored from the list", c == 200 and did not in [x["id"] for x in A("/api/docs/removed")[1]["docs"]], (c, r))
+        # two invoices, two payment lines, no explicit link: the screen keeps both matches when it saves
+        c, r = A("/api/docs/%d/convert" % ids[6], {"mode": "income", "fields": {"party_name": "Hotel Bellevue SA", "doc_date": "2026-04-01", "number": "FT 2/2", "total": "1500.00", "currency": "EUR", "property_id": pid}})
+        A("/api/properties/%d/plan" % pid, {"lines": [{"label": "50%", "pct": "50", "due_kind": "date", "due": "2027-02-01"}, {"label": "50%", "pct": "50", "due_kind": "date", "due": "2027-03-01"}]})
         asyncio.run(ui(ab, pid, ids))
     finally:
         srv.terminate()

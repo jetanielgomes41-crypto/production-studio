@@ -130,18 +130,19 @@ while True: time.sleep(1)
                 # costs: remove button is visible and offers unlink
                 fr.evaluate("procTab = 'expenses'; renderProc()") if fr.evaluate("typeof procTab !== 'undefined'") else None
                 fr.wait_for_timeout(400)
-                rm = fr.locator("button", has_text="Remove")
+                rm = fr.locator("#procPage button[onclick*=costDocEdit]")
                 for i in range(7):
                     if rm.count() >= 2: break
                     fr.evaluate("(()=>{const b=document.querySelectorAll('#procPage .step')[%d]; if(b) b.click();})()" % i); fr.wait_for_timeout(400)
-                    rm = fr.locator("button", has_text="Remove")
-                check("every cost line has a visible Remove button" + tag, rm.count() >= 2, rm.count())
+                    rm = fr.locator("#procPage button[onclick*=costDocEdit]")
+                check("every cost line has a visible Edit button" + tag, rm.count() >= 2, rm.count())
                 unl = "C1"
                 if w == 1366:
-                    fr.evaluate("(()=>{const b=[...document.querySelectorAll('#procPage button')].find(x=>x.textContent.trim()==='Remove'); b.click();})()"); fr.wait_for_timeout(500)
-                    check("removing a cost asks: unlink or delete" + tag, fr.locator("#cuUn").count() == 1 and fr.locator("#cuDel").count() == 1)
+                    fr.evaluate("document.querySelector('#procPage tr[oncontextmenu^=costCtx]').dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, clientX: 300, clientY: 300}))"); fr.wait_for_timeout(400)
+                    menu = fr.inner_text("#ctxm").lower()
+                    check("a cost line menu offers take out and remove" + tag, "take out of this project" in menu and "remove from archive" in menu, menu)
                     before = mine()
-                    fr.evaluate("document.getElementById('cuUn').click()"); fr.wait_for_timeout(900)
+                    fr.evaluate("[...document.querySelectorAll('#ctxm button')].find(b => b.innerText.toLowerCase().includes('take out')).click()"); fr.wait_for_timeout(900)
                     after = mine()
                     gone = [d for d in before if d.get("property_id") == pid and [x for x in after if x["id"] == d["id"] and not x.get("property_id")]]
                     check("unlinking keeps the invoice in the archive but out of the project" + tag, len(after) == len(before) and len(gone) == 1, (before, after))

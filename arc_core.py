@@ -1347,6 +1347,59 @@ def update_document(doc_id, f):
             con.close()
 
 
+def convert_document(doc_id, f):
+    """A filed document turns out to be another kind of document (a cost read as a project paper, an income invoice read as a cost...).
+    The same file is filed again as the new kind, everything that pointed to the old record (plan lines, tasks, receipts) is moved to the
+    new one, and the old record goes to _Removed with the reason. Returns the new record."""
+    import tempfile
+    s = fix_folder_lang(get_settings())
+    con = db(s)
+    try:
+        old = con.execute("SELECT * FROM documents WHERE id=? AND removed=0", (doc_id,)).fetchone()
+    finally:
+        con.close()
+    if not old:
+        raise ValueError("err_not_found")
+    old = dict(old)
+    src = next((x for x in (doc_abs(s, old, 0), doc_abs(s, old, 2)) if x and os.path.exists(x)), "")
+    if not src:
+        raise ValueError("err_file_missing")
+    tmpd = tempfile.mkdtemp(prefix="reclass_")
+    try:
+        name = old.get("original_name") or os.path.basename(src)
+        if not os.path.splitext(name)[1]:
+            name += os.path.splitext(src)[1]
+        tmp = os.path.join(tmpd, name)
+        shutil.copy2(src, tmp)
+        make_writable(tmp)
+        f = dict(f)
+        if not f.get("company_id"):
+            f["company_id"] = old["company_id"]
+        r = file_document(tmp, f, force=True)
+        new_id = r["id"]
+        with lock:
+            con = db(s)
+            try:
+                for (t,) in con.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT IN ('audit','documents')").fetchall():
+                    cols = [c[1] for c in con.execute('PRAGMA table_info("%s")' % t)]
+                    if "doc_id" in cols:
+                        con.execute('UPDATE "%s" SET doc_id=? WHERE doc_id=?' % t, (new_id, doc_id))
+                    if t == "tasks" and "link_kind" in cols:
+                        con.execute("UPDATE tasks SET link_id=? WHERE link_kind='doc' AND link_id=?", (new_id, doc_id))
+                con.execute("UPDATE documents SET pays_id=? WHERE pays_id=?", (new_id, doc_id))
+                dcols = [c[1] for c in con.execute("PRAGMA table_info(documents)")]
+                if "signed_at" in dcols:
+                    con.execute("UPDATE documents SET signed_at=(SELECT signed_at FROM documents WHERE id=?) WHERE id=? AND COALESCE(signed_at,'')=''", (doc_id, new_id))
+                log(con, new_id, "edited", {"reclassified from": [doc_id, ""]})
+                con.commit()
+            finally:
+                con.close()
+        remove_document(doc_id, "reclassified as document %d" % new_id)
+        return r
+    finally:
+        shutil.rmtree(tmpd, ignore_errors=True)
+
+
 def cleanup_empty(folder, stop):
     folder, stop = os.path.abspath(folder), os.path.abspath(stop)
     while folder.startswith(stop) and folder != stop:
@@ -1417,6 +1470,21 @@ def restore_document(doc_id):
                 con.commit()
                 return {"id": doc_id, "rel_path": rel, "rel_path2": ""}
             company = dict(con.execute("SELECT * FROM companies WHERE id=?", (d["company_id"],)).fetchone())
+            if d.get("family") == "partydoc":                # a supplier's, client's or person's document: one copy in that party's folder
+                src = doc_abs(s, d, 0)
+                if not (src and os.path.exists(src)):
+                    raise ValueError("err_file_missing")
+                role = d["kind"] if d.get("kind") in PARTY_ROLES else "supplier"
+                folder = party_doc_folder(s, company, role, d["party_name"], d["doc_date"], con)
+                base = build_prop_name(s.get("prop_name_pattern") or DEFAULT_SETTINGS["prop_name_pattern"],
+                                       {"type": prop_type_name(d.get("doc_type") or "prop_other", flang(s)), "ref": d["party_name"], "doc_date": d["doc_date"],
+                                        "number": d.get("number", ""), "address": "", "issuer": d["party_name"]},
+                                       s["replace_char"], date_fmt=s.get("date_format", "DMY"))
+                rel = _rel(s, _move_locked(src, folder, base, library(s)))
+                con.execute("UPDATE documents SET removed=0, rel_path=?, updated_at=? WHERE id=?", (rel, now(), doc_id))
+                log(con, doc_id, "restored", {"file": rel})
+                con.commit()
+                return {"id": doc_id, "rel_path": rel, "rel_path2": ""}
             base = build_name(s["name_pattern"], dict(d, party_short=d["party_name"], kind_label=kind_label(s, d["kind"])),
                               s["replace_char"], date_fmt=s.get("date_format", "DMY"))
             lib = library(s)

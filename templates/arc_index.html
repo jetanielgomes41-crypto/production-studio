@@ -728,6 +728,7 @@ body.embed .subnav{position:sticky;top:0;z-index:5}
     </div>
     <div class="foot"><span id="docCount"></span><span id="docSelBar"></span><span style="flex:1"></span>
       <button class="btn ghost small" id="dExportList" data-t="export_list">Export this list (ZIP)</button>
+      <button class="btn ghost small" id="dRemoved" data-t="rm_list">Removed documents</button>
       <button class="btn ghost small" onclick="verify()" data-t="verify">Check the archive</button></div>
   </section>
 
@@ -2571,10 +2572,10 @@ function docCtx(ev, did) {
 }
 /* Every document of a project, filed or not: one menu, the same on the project page and on the unclassified list. */
 const dmIsInv = d => (d.family || "") === "invoice" || !!d.kind && d.family !== "property" && d.family !== "partydoc";
-function docMenu(ev, d, after) {
+function docMenu(ev, d, after, extra) {
   const open = !propData || isOpen(propData.property), inv = dmIsInv(d), did = d.id;
-  const items = [[t("cost_open_doc"), () => previewDoc(did, [d])], [t("show_folder"), () => api("/api/open", {doc: did, reveal: true}).catch(fail)]];
-  items.push([t("dm_edit"), () => dmEdit(d, after)]);
+  const items = [[t("cost_open_doc"), () => previewDoc(did, [d])]].concat(extra || [], [ [t("show_folder"), () => api("/api/open", {doc: did, reveal: true}).catch(fail)]]);
+  items.push([t("dm_edit"), () => dmEdit(d, after)], [t("dm_full"), () => dmFull(d, after)]);
   if (!inv) items.push([t("dm_classify"), () => dmClassify(d, after)]);
   items.push([t("dm_move"), () => dmMove(d, after)]);
   if (inv) items.push([t("dm_unlink"), async () => { try { await api(`/api/properties/${d.property_id || curProp}/unlink`, {doc_id: did}); toast(t("dm_unlinked")); await after(); } catch (e) { fail(e); } }]);
@@ -2608,6 +2609,91 @@ function dmMove(d, after) {
   $("dmNo").onclick = async () => { closeModal(); await after(); };
   $("dmOk").onclick = async () => { try { await api("/api/docs/" + d.id, {property_id: +$("dmP").value}); closeModal(); toast(t("dm_moved")); await after(); } catch (e) { $("dmErr").textContent = t(e.message); } };
 }
+/* Everything removed, with when and why, and a way back. Nothing is ever deleted: the files wait in the removed folder. */
+async function removedList(pid, q, after) {
+  q = q || ""; after = after || (async () => { await loadState(); if (curView === "archive") await loadDocs(); else if (propData && curProp) await loadProc(); });
+  let r; try { r = await api("/api/docs/removed?property_id=" + (pid || 0) + "&q=" + encodeURIComponent(q)); } catch (e) { fail(e); return; }
+  const L2 = r.docs;
+  modal(`<h2>${t("rm_title")}</h2><p class="muted small">${t("rm_help")}</p>
+    <div class="actions" style="margin:4px 0 8px"><input type="text" id="rmQ" placeholder="${t("pf_search_ph")}" value="${esc(q)}" style="flex:1"><button class="btn small" id="rmGo">${t("search")}</button></div>
+    ${L2.length ? `<div class="tablewrap"><table class="list"><thead><tr><th style="width:26px"><input type="checkbox" id="rmAll"></th><th>${t("pf_file")}</th><th>${t("rm_when")}</th><th></th></tr></thead><tbody>
+      ${L2.map(d => `<tr><td><input type="checkbox" class="rmck" data-id="${d.id}"></td>
+        <td class="wrap"><b>${esc(d.number || d.original_name || d.note || "#" + d.id)}</b><div class="muted small">${[propTypeName(d.doc_type) || d.kind, fmtD(d.doc_date), d.party_name, d.total ? fmtMoney(num(d.total)) + " " + (d.currency || "") : "", d.prop_ref].filter(Boolean).map(esc).join(" | ")}</div></td>
+        <td class="small muted">${esc(fmtD((d.removed_at || "").slice(0, 10)))}${d.reason ? `<div>${esc(d.reason)}</div>` : ""}</td>
+        <td style="text-align:right"><button class="btn small" onclick="rmRestore([${d.id}])">${t("rm_restore")}</button></td></tr>`).join("")}</tbody></table></div>` : `<p class="muted">${t("rm_none")}</p>`}
+    <div class="actions" style="margin-top:10px">${L2.length ? `<button class="btn" id="rmSel">${t("rm_restore_sel")}</button>` : ""}<button class="btn ghost" id="rmNo">${t("close")}</button></div>`, "wide");
+  window._rmAfter = async () => { await after(); await removedList(pid, ($("rmQ") || {}).value || "", after); };
+  $("rmNo").onclick = async () => { closeModal(); await after(); };
+  $("rmGo").onclick = () => removedList(pid, $("rmQ").value.trim(), after);
+  $("rmQ").onkeydown = e => { if (e.key === "Enter") $("rmGo").click(); };
+  if ($("rmAll")) $("rmAll").onchange = e => document.querySelectorAll(".rmck").forEach(c => c.checked = e.target.checked);
+  if ($("rmSel")) $("rmSel").onclick = () => { const ids = [...document.querySelectorAll(".rmck:checked")].map(c => +c.dataset.id); if (!ids.length) { toast(t("pf_pick_some"), true); return; } rmRestore(ids); };
+}
+async function rmRestore(ids) {
+  let n = 0, bad = "";
+  for (const id of ids) { try { await api("/api/docs/" + id + "/restore", {}); n++; } catch (e) { bad = e.message; } }
+  if (n) toast(t("rm_restored_n").replace("{n}", n)); if (bad) toast(t(bad), true);
+  await window._rmAfter();
+}
+/* Change what a filed document is, with every field the Inbox has: cost, income invoice, payment proof, project document, or a supplier's, client's or person's document. */
+const DM_MODES = ["cost", "income", "payment", "project", "party"];
+const dmModeOf = d => d.family === "payment" ? "payment" : d.family === "invoice" ? (d.kind === "income" ? "income" : "cost") : d.family === "partydoc" ? "party" : "project";
+function dmFull(d, after) {
+  const mode0 = dmModeOf(d), INV = ["despesa", "fatura_comissao", "comprovativo", "videos"];
+  const types = (S.prop_types || []).map(x => x[0]).filter(k => !INV.includes(k)); partyLists();
+  const isInv = ["invoice", "payment"].includes(d.family);
+  modal(`<h2>${t("dm_full")}</h2><p class="muted small">${t("dm_full_help")}</p>
+    <label>${t("dm_is")}</label><select id="dfM">${DM_MODES.map(m => `<option value="${m}" ${m === mode0 ? "selected" : ""}>${t("dm_m_" + m)}</option>`).join("")}</select>
+    <div class="grid2">
+      <div class="dfinv"><label>${t("company")}</label><select id="dfC">${companyOptions(d.company_id)}</select></div>
+      <div class="dfinv"><label>${t("doc_type")}</label><select id="dfIT">${docTypeOptions(isInv ? d.doc_type : "invoice")}</select></div>
+      <div class="dfpay"><label>${t("dm_dir")}</label><select id="dfDir"><option value="out" ${d.kind !== "income" ? "selected" : ""}>${t("dm_dir_out")}</option><option value="in" ${d.kind === "income" ? "selected" : ""}>${t("dm_dir_in")}</option></select></div>
+      <div class="dfdoc"><label>${t("queue_what")}</label><select id="dfT">${types.map(k => `<option value="${k}" ${k === d.doc_type ? "selected" : ""}>${esc(propTypeName(k))}</option>`).join("")}</select></div>
+      <div class="dfparty"><label>${t("dm_role")}</label><select id="dfR">${["supplier", "client", "person"].map(r => `<option value="${r}">${t("dm_role_" + r)}</option>`).join("")}</select></div>
+      <div><label>${t("to_party_who")} *</label><input type="text" id="dfN" list="partyNames" value="${esc(d.party_name || "")}"></div>
+      <div class="dfinv dfparty"><label>NIF</label><input type="text" id="dfX" list="partyTaxes" value="${esc(d.party_tax || "")}"></div>
+      <div><label>${t("issue_date")}</label><input type="text" id="dfD" value="${esc(fmtD(d.doc_date))}" placeholder="${datePh()}"></div>
+      <div><label>${t("inv_number")}</label><input type="text" id="dfU" value="${esc(d.number || "")}"></div>
+      <div class="dfinv dfpay"><label>${t("inv_total")}</label><input type="text" id="dfA" value="${esc(d.total || "")}"></div>
+      <div class="dfinv dfpay"><label>${t("currency")}</label><input type="text" id="dfCur" maxlength="3" value="${esc(d.currency || "EUR")}"></div>
+      <div class="dfinv"><label>${t("inv_vat")}</label><input type="text" id="dfV" value="${esc(d.vat || "")}"></div>
+      <div class="dfinv"><label>${t("category")}</label><input type="text" id="dfK" list="dfKs" value="${esc(d.category || "")}"><datalist id="dfKs">${categoryList()}</datalist></div>
+      <div class="dfdoc dfparty"><label>${t("valid_until")}</label><input type="text" id="dfE" value="${esc(d.expires ? fmtD(d.expires) : "")}" placeholder="${datePh()}"></div>
+    </div>
+    <div class="dfprop"><label id="dfPl">${t("process")}</label><select id="dfP"><option value="">${t("inv_no_proc")}</option>${propOptions(d.property_id || (propData && curProp) || "", false)}</select></div>
+    <label class="check dfinv"><input type="checkbox" id="dfPd" ${d.paid ? "checked" : ""}> ${t("paid")}</label>
+    <label>${t("note")}</label><input type="text" id="dfO" value="${esc(d.note || "")}">
+    <div class="actions"><button class="btn" id="dfOk">${t("save")}</button><button class="btn ghost" id="dfNo">${t("cancel")}</button><span class="status bad" id="dfErr"></span></div>`, "wide");
+  const sync = () => { const m = $("dfM").value, show = (c, on) => document.querySelectorAll("." + c).forEach(e => e.style.display = on ? "" : "none");
+    const inv = m === "cost" || m === "income";
+    document.querySelectorAll(".dfinv").forEach(e => e.style.display = "none"); document.querySelectorAll(".dfpay,.dfdoc,.dfparty,.dfprop").forEach(e => e.style.display = "none");
+    if (inv) { show("dfinv", true); show("dfprop", true); }
+    if (m === "payment") { show("dfpay", true); show("dfprop", true); }
+    if (m === "project") { show("dfdoc", true); show("dfprop", true); }
+    if (m === "party") { show("dfdoc", true); show("dfparty", true); }
+    $("dfP").querySelector("option[value='']").style.display = m === "project" ? "none" : ""; };
+  $("dfM").onchange = sync; sync();
+  $("dfNo").onclick = async () => { closeModal(); await after(); };
+  $("dfOk").onclick = async () => {
+    const m = $("dfM").value, dd = parseD($("dfD").value.trim()); if (!dd) { $("dfErr").textContent = t("err_date"); return; }
+    if (!$("dfN").value.trim()) { $("dfErr").textContent = t("err_party"); return; }
+    const ee = $("dfE").value.trim() ? parseD($("dfE").value.trim()) : ""; if ($("dfE").value.trim() && !ee) { $("dfErr").textContent = t("err_date"); return; }
+    const f = {party_name: $("dfN").value.trim(), party_short: $("dfN").value.trim(), doc_date: dd, number: $("dfU").value.trim(), note: $("dfO").value.trim()};
+    if (m === "cost" || m === "income") Object.assign(f, {company_id: +$("dfC").value, doc_type: $("dfIT").value, party_tax: $("dfX").value.trim(), total: $("dfA").value.trim(), currency: $("dfCur").value.trim().toUpperCase(),
+      vat: $("dfV").value.trim(), category: $("dfK").value.trim(), paid: $("dfPd").checked, property_id: +$("dfP").value || null});
+    if (m === "payment") Object.assign(f, {pay_dir: $("dfDir").value, total: $("dfA").value.trim(), currency: $("dfCur").value.trim().toUpperCase(), property_id: +$("dfP").value || null});
+    if (m === "project") { if (!+$("dfP").value) { $("dfErr").textContent = t("err_prop_missing"); return; } Object.assign(f, {doc_type: $("dfT").value, property_id: +$("dfP").value, expires: ee}); }
+    if (m === "party") Object.assign(f, {doc_type: $("dfT").value, party_role: $("dfR").value, party_tax: $("dfX").value.trim(), expires: ee});
+    try {
+      if (m === mode0 && (m === "cost" || m === "income" || m === "project" || m === "party")) {      // the same kind: a plain edit
+        if (m === "project" || m === "party") await api("/api/docs/" + d.id, {doc_type: f.doc_type, doc_date: dd, party_name: f.party_name, number: f.number, expires: ee, note: f.note, ...(m === "project" ? {property_id: f.property_id} : {})});
+        else await api("/api/invoices/" + d.id, {kind: m === "income" ? "income" : "expense", doc_date: dd, party_name: f.party_name, party_tax: f.party_tax, number: f.number, category: f.category, total: f.total, vat: f.vat, property_id: f.property_id, note: f.note, paid: f.paid, doc_type: f.doc_type, currency: f.currency, company_id: f.company_id});
+      } else await api("/api/docs/" + d.id + "/convert", {mode: m, fields: f});
+      closeModal(); toast(t("saved")); await after();
+    } catch (e) { $("dfErr").textContent = t(e.message); }
+  };
+}
+const dmReload = async () => { await loadState(); const id = curDoc && curDoc.id; await loadDocs(); if (id && docs.find(x => x.id === id)) { curDoc = docs.find(x => x.id === id); renderDocInfo(); } };
 /* Edit every detail of a filed document, including its classification and project. A cost or an income is edited with its amounts. */
 function dmEdit(d, after) {
   const inv = dmIsInv(d), types = (S.prop_types || []).map(x => x[0]); partyLists();
@@ -2623,7 +2709,7 @@ function dmEdit(d, after) {
             : `<div><label>${t("valid_until")}</label><input type="text" id="deE" value="${esc(d.expires ? fmtD(d.expires) : "")}" placeholder="${datePh()}"></div><div></div>`}
     </div>${projSel}
     <label>${t("note")}</label><input type="text" id="deO" value="${esc(d.note || "")}">
-    <div class="actions"><button class="btn" id="deOk">${t("save")}</button><button class="btn ghost" id="deNo">${t("cancel")}</button><span class="status bad" id="deErr"></span></div>`);
+    <div class="actions"><button class="btn" id="deOk">${t("save")}</button><button class="btn ghost" id="deNo">${t("cancel")}</button><span class="status bad" id="deErr"></span></div>`, "wide");
   $("deNo").onclick = async () => { closeModal(); await after(); };
   $("deOk").onclick = async () => {
     const dd = parseD($("deD").value.trim()); if (!dd) { $("deErr").textContent = t("err_date"); return; }
@@ -2641,13 +2727,13 @@ function ctxMenu(ev, items) {
   let i = -1;
   ctxShow(ev, items.map(x => x === "-" ? "<hr>" : (i++, `<button onclick="window._cf[${i}]()">${esc(x[0])}</button>`)).join(""));
 }
-function planRaw() { return (propData.plan || []).map(l => ({id: l.id, label: l.label, pct: l.amount ? "" : l.pct, amount: l.amount || "", due_kind: l.due_kind, due: l.due || "", doc_id: l.doc_id || null})); }
+function planRaw() { return (propData.plan || []).map(l => ({id: l.id, label: l.label, pct: l.amount ? "" : l.pct, amount: l.amount || "", due_kind: l.due_kind, due: l.due || "", doc_id: l.doc_id || (l.invoice && l.invoice.id) || null})); }
 async function planSave(lines, quiet) { try { await api(`/api/properties/${curProp}/plan`, {lines}); await loadState(); await loadProc(); if (!quiet) toast(t("saved")); } catch (e) { fail(e); } }
 async function setPaid(kind, id, paid) { try { await api("/api/paid", {kind, id, paid}); await loadState(); await loadProc(); } catch (e) { fail(e); await loadProc(); } }
 /* An invoice of the project that the plan line does not know yet: link it, so the line shows it and no second one is made. */
 function planLinkSet(lid, did) { const r = planRaw(); const l = r.find(x => x.id === lid); if (!l) return; l.doc_id = did || null; return planSave(r); }
 function planLink(lid) {
-  const used = new Set((propData.plan || []).filter(x => x.doc_id && x.id !== lid).map(x => x.doc_id)), p = propData.property;
+  const used = new Set((propData.plan || []).filter(x => x.id !== lid).map(x => x.doc_id || (x.invoice && x.invoice.id)).filter(Boolean)), p = propData.property;
   const inv = (propData.invoices || []).filter(d => d.kind === "income" && !used.has(d.id));
   if (!inv.length) { toast(t("pl_no_invoice"), true); return; }
   modal(`<h2>${t("pl_link_invoice")}</h2><p class="muted small">${t("pl_link_help")}</p>
@@ -3326,7 +3412,7 @@ function renderProc() {
           <td>${esc(fmtD(e.date))}${!e.paid && e.due ? `<div class="muted small ${e.due < todayIso ? "neg" : ""}">${t("cost_due")} ${esc(fmtD(e.due))}</div>` : ""}</td><td>${esc(cats[e.category] || e.category)}</td>
           <td class="wrap">${esc(e.party || "")}${e.expense_id ? taskMark("expense", e.expense_id) : ""}${e.note ? `<div class="muted small">${esc(e.note)}</div>` : ""}</td>
           <td class="num">${fmtMoney(e.amount) + cs}${e.fx ? `<div class="muted small ${e.fx.state === "missing" ? "neg" : ""}">${e.fx.state === "missing" ? esc(t("fx_missing").replace("{c}", e.fx.cur)) : esc(fmtMoney(e.fx.orig) + " " + e.fx.cur + " x " + e.fx.rate)}</div>` : ""}${e.paid ? "" : `<div class="neg small">${t("cost_unpaid")}</div>`}</td>
-          <td style="text-align:right;white-space:nowrap">${e.doc_id ? `<button class="btn ghost small" onclick="event.stopPropagation();costDocDel(${e.doc_id})">${t("remove")}</button>` : e.expense_id ? `<button class="btn ghost small" onclick="event.stopPropagation();expDel(${e.expense_id})">${t("remove")}</button>` : ""}</td></tr>`; }).join("")}</tbody></table></div>`
+          <td style="text-align:right;white-space:nowrap">${e.doc_id ? `<button class="btn ghost small" onclick="event.stopPropagation();costDocEdit(${e.doc_id})">${t("edit")}</button> <button class="btn ghost small" title="${esc(t("dm_more"))}" onclick="event.stopPropagation();costCtx(event, 0, ${e.doc_id})">&#8943;</button>` : e.expense_id ? `<button class="btn ghost small" onclick="event.stopPropagation();costForm(${e.expense_id})">${t("edit")}</button> <button class="btn ghost small" onclick="event.stopPropagation();expDel(${e.expense_id})">${t("remove")}</button>` : ""}</td></tr>`; }).join("")}</tbody></table></div>`
         : `<p class="muted small">${t("exp_none")}</p>`}
       ${open ? `<h3>${t("exp_new")}</h3>
       <div class="grid3"><div><label>${t("col_date")}</label><input type="text" id="ex_date" placeholder="${datePh()}" value="${esc(fmtD(todayIso))}"></div>
@@ -3547,12 +3633,19 @@ async function expAdd(pid, withFile) {
 const feeSrcText = p => { const ps = p.price_src || ""; return ps.startsWith("proposal ") ? t("fee_src_prop").replace("{r}", ps.slice(9)) : ps === "import" ? t("fee_src_import") : ps === "typed" ? t("fee_src_typed") : ""; };
 function costLine(eid, did) { return ((propData.finance || {}).lines || []).find(l => eid ? l.expense_id === eid : l.doc_id === did); }
 function costOpen(eid, did) { if (did) previewDoc(did); else if (eid && isOpen(propData.property)) costForm(eid); else if (eid) costForm(eid); }
+const costDocAfter = async () => { await loadState(); await loadProc(); };
+function costDocEdit(did) { const d = (propData.invoices || []).find(x => x.id === did); if (d) dmEdit(Object.assign({family: "invoice"}, d), costDocAfter); }
 function costCtx(ev, eid, did) {
   const l = costLine(eid, did); if (!l) return; const p = propData.property, open = isOpen(p), kind = eid ? "expense" : "doc";
-  ctxMenu(ev, [].concat(did ? [[t("cost_open_doc"), () => previewDoc(did)]] : [[t("cost_edit"), () => costForm(eid)]]).concat(open ? [
-    [t(l.paid ? "cost_mark_unpaid" : "cost_mark_paid"), () => setPaid(kind, eid || did, !l.paid)],
-    eid ? [t("tk_add_about"), () => taskForm(0, {kind: "expense", id: eid, title: t("tk_pay_pre") + " " + (l.party || l.note || "")})] : [t("tk_add_about"), () => taskForm(0, {kind: "doc", id: did, title: t("tk_check_pre") + " " + (l.party || "")})],
-    "-"].concat(eid ? [[t("remove"), () => expDel(eid)]] : [[t("cost_doc_remove"), () => costDocDel(did)]]) : [[t("remove"), () => eid ? expDel(eid) : costDocDel(did)]]));
+  if (did) {                                           // a cost that is a document: every action of a document, plus paid and the task
+    const d = (propData.invoices || []).find(x => x.id === did); if (!d) return;
+    docMenu(ev, Object.assign({family: "invoice"}, d), costDocAfter, open ? [[t(l.paid ? "cost_mark_unpaid" : "cost_mark_paid"), () => setPaid(kind, did, !l.paid)]] : []);
+    return;
+  }
+  ctxMenu(ev, [[t("cost_edit"), () => costForm(eid)]].concat(open ? [
+    [t(l.paid ? "cost_mark_unpaid" : "cost_mark_paid"), () => setPaid(kind, eid, !l.paid)],
+    [t("tk_add_about"), () => taskForm(0, {kind: "expense", id: eid, title: t("tk_pay_pre") + " " + (l.party || l.note || "")})],
+    "-", [t("remove"), () => expDel(eid)]] : [[t("remove"), () => expDel(eid)]]));
 }
 function costForm(eid) {
   const l = costLine(eid, 0); if (!l) return; const p = propData.property, open = isOpen(p), cats = (S.exp_cat_names || {})[L] || (S.exp_cat_names || {}).en || {};
@@ -3649,7 +3742,8 @@ function pfDraw() {
         <td style="text-align:right"><button class="btn small" onclick="pfLink(${i})">${t("pf_link")}</button></td></tr>`).join("")}</tbody></table></div>` : (PF.q ? `<p class="muted">${t("pf_search_none")}</p>` : "")}`;
   }
   $("modalBox").innerHTML = `<h2>${t("pf_title")}</h2><div class="seg" style="margin-bottom:10px">${tabs.map(x => `<button class="${x[0] === PF.tab ? "on" : ""}" data-t="${x[0]}">${esc(x[1])}</button>`).join("")}</div>${body}
-    <div class="actions" style="margin-top:12px"><button class="btn ghost" id="mNo">${t("close")}</button></div>`;
+    <div class="actions" style="margin-top:12px"><button class="btn ghost" id="mNo">${t("close")}</button><button class="btn ghost" id="pfRem">${t("rm_list")}</button></div>`;
+  $("pfRem").onclick = () => removedList(PF.pid, "", pfAfter);
   $("modalBox").querySelectorAll(".seg button").forEach(b => b.onclick = () => { PF.tab = b.dataset.t; pfDraw(); });
   if ($("mNo")) $("mNo").onclick = () => { closeModal(); loadProc(); };
   if ($("pfAll")) $("pfAll").onchange = e => document.querySelectorAll(".pfck").forEach(c => { c.checked = e.target.checked; e.target.checked ? PF.sel.add(+c.dataset.id) : PF.sel.delete(+c.dataset.id); });
@@ -3685,15 +3779,6 @@ async function pfApply() {
   try { const r = await api(`/api/properties/${PF.pid}/classify`, {items}); toast(t("pf_classified").replace("{n}", r.n)); PF.sel = new Set(); PF.data = await api(`/api/properties/${PF.pid}/files`); await loadState(); pfDraw(); } catch (e) { fail(e); }
 }
 const pjUnclassified = () => ((propData.docs || []).filter(d => ["", "prop_other"].includes(d.doc_type || "")).length + (propData.invoices || []).filter(d => !num(d.total) || ["", "?"].includes(d.party_name || "")).length);
-async function costDocDel(did) {
-  const l = costLine(0, did) || {}, pid = propData.property.id;
-  modal(`<h2>${t("cost_remove_title")}</h2><p>${esc([l.party, l.date ? fmtD(l.date) : "", l.amount ? fmtMoney(l.amount) : ""].filter(Boolean).join(" | "))}</p>
-    <p class="muted small">${t("cost_remove_help")}</p>
-    <div class="actions"><button class="btn" id="cuUn">${t("cost_unlink")}</button><button class="btn danger" id="cuDel">${t("cost_doc_remove")}</button><button class="btn ghost" id="mNo">${t("cancel")}</button></div>`);
-  $("mNo").onclick = closeModal;
-  $("cuUn").onclick = async () => { try { await api(`/api/properties/${pid}/unlink`, {doc_id: did}); closeModal(); await loadState(); await loadProc(); toast(t("cost_unlinked")); } catch (e) { fail(e); } };
-  $("cuDel").onclick = async () => { try { await api("/api/docs/" + did + "/remove", {reason: "removed from the costs of the project"}); closeModal(); await loadState(); await loadProc(); toast(t("cost_doc_removed")); } catch (e) { fail(e); } };
-}
 async function expDel(id) { if (!await confirmBox(t("exp_del_q"), t("remove"))) return; await api("/api/expenses/" + id, undefined, "DELETE"); await loadProc(); }
 async function expSend(ids) {
   try { const r = await api("/api/expenses/send-ia", {ids}); toast(t("exp_sent_n").replace("{n}", r.sent)); await loadProc(); } catch (e) { fail(e); }
@@ -5270,6 +5355,7 @@ async function zipDocs(ids, name) {
   } catch (e) { fail(e); }
 }
 $("dkAll").onchange = e => { docs.forEach(d => e.target.checked ? docSel.add(d.id) : docSel.delete(d.id)); loadDocs(); };
+$("dRemoved").onclick = () => removedList(0);
 $("dExportList").onclick = () => zipDocs(docs.map(d => d.id), $("fQ").value || "");
 $("fPerson").onchange = loadDocs;
 async function pickDoc(id) {
@@ -5303,6 +5389,7 @@ async function renderDocInfo() {
         <button class="btn ghost small" onclick="docAct('reveal')">${t("show_folder")}</button>
         <button class="btn ghost small" onclick="saveCopy()">${t("save_copy")}</button>
         <button class="btn ghost small" onclick="editing=true;renderDocInfo()">${t("edit")}</button>
+        <button class="btn small" onclick="dmFull(curDoc, dmReload)">${t("dm_full")}</button>
         <button class="btn ghost small" onclick="removeDoc()">${t("remove")}</button>
       </div>
       <h3>${t("history")}</h3><div class="hist" id="hist"></div>`;
@@ -5362,6 +5449,7 @@ function renderPropDocInfo() {
         <button class="btn ghost small" onclick="docAct('reveal')">${t("show_folder")}</button>
         <button class="btn ghost small" onclick="saveCopy()">${t("save_copy")}</button>
         <button class="btn ghost small" onclick="editing=true;renderDocInfo()">${t("edit")}</button>
+        <button class="btn small" onclick="dmFull(curDoc, dmReload)">${t("dm_full")}</button>
         <button class="btn ghost small" onclick="removeDoc()">${t("remove")}</button>
       </div>
       <h3>${t("history")}</h3><div class="hist" id="hist"></div>`;
@@ -5411,6 +5499,7 @@ function renderPartyDocInfo() {
       <button class="btn ghost small" onclick="docAct('reveal')">${t("show_folder")}</button>
       <button class="btn ghost small" onclick="saveCopy()">${t("save_copy")}</button>
       <button class="btn ghost small" onclick="partyDocEdit()">${t("edit")}</button>
+      <button class="btn small" onclick="dmFull(curDoc, dmReload)">${t("dm_full")}</button>
       <button class="btn ghost small" onclick="relatedOpen(curDoc.party_tax || '', curDoc.party_name || '')">${t("rel_all_of")}</button>
       <button class="btn ghost small" onclick="removeDoc()">${t("remove")}</button></div>`;
 }

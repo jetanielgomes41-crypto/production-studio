@@ -2978,6 +2978,64 @@ def doc_remove(doc_id):
     return jsonify(ok=True)
 
 
+@app.route("/api/docs/<int:doc_id>/convert", methods=["POST"])
+def doc_convert(doc_id):
+    """Change what a filed document is: cost, income invoice, payment proof, project document or a party's document."""
+    b = request.get_json() or {}
+    mode = b.get("mode")
+    f = dict(b.get("fields") or {})
+    if mode in ("cost", "income"):
+        f.update(family="invoice", kind="expense" if mode == "cost" else "income")
+        f.setdefault("doc_type", "invoice")
+        f["doc_type"] = f.get("doc_type") or "invoice"
+    elif mode == "payment":
+        f.update(family="property", doc_type="comprovativo")
+    elif mode == "project":
+        f.update(family="property")
+        f.pop("to_party", None)
+    elif mode == "party":
+        f.update(family="property", to_party=True)
+        f.pop("property_id", None)
+    else:
+        return err("err_value")
+    try:
+        return jsonify(core.convert_document(doc_id, f))
+    except ValueError as e:
+        return err(str(e))
+    except PermissionError:
+        return err("err_file_locked")
+
+
+@app.route("/api/docs/removed")
+def docs_removed():
+    """Everything that was removed and can still be brought back: newest first, with when and why."""
+    pid = request.args.get("property_id", type=int)
+    q = (request.args.get("q") or "").strip().lower()
+    con = core.db()
+    try:
+        out = []
+        for d in core.rows(con.execute("SELECT * FROM documents WHERE removed=1 ORDER BY updated_at DESC, id DESC")):
+            if pid and d.get("property_id") != pid:
+                continue
+            a = con.execute("SELECT ts, detail FROM audit WHERE doc_id=? AND action='removed' ORDER BY id DESC LIMIT 1", (d["id"],)).fetchone()
+            reason = ""
+            try:
+                reason = (json.loads(a[1]) or {}).get("reason", "") if a else ""
+            except (ValueError, TypeError):
+                pass
+            prop = core.get_property(con, d["property_id"]) if d.get("property_id") else None
+            b = dict(_doc_brief(d), removed_at=(a[0] if a else d.get("updated_at") or ""), reason=reason, prop_ref=(prop or {}).get("ref", ""))
+            hay = " ".join(str(b.get(k) or "") for k in ("number", "party_name", "original_name", "note", "prop_ref", "doc_type", "total")).lower()
+            if q and q not in hay:
+                continue
+            out.append(b)
+            if len(out) >= 300:
+                break
+        return jsonify(docs=out)
+    finally:
+        con.close()
+
+
 @app.route("/api/docs/bulk-remove", methods=["POST"])
 def docs_bulk_remove():
     """Several documents at once (duplicates, files that do not belong). Nothing is deleted: the files move to _Removed and can be restored."""
