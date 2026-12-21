@@ -736,6 +736,10 @@ body.embed .subnav{position:sticky;top:0;z-index:5}
 
   <!-- SETTINGS -->
   <section class="view" id="v-settings"><div class="page" id="settingsPage"></div></section>
+  <section class="view" id="v-leads"><div class="qpage" id="leadsPage"></div></section>
+  <section class="view" id="v-money"><div class="qpage" id="moneyPage"></div></section>
+  <section class="view" id="v-profit"><div class="qpage" id="profitPage"></div></section>
+  <section class="view" id="v-studio"><div class="qpage" id="studioPage"></div></section>
 </main>
 <div class="toast" id="toast"></div>
 <div class="modal" id="modal"><button id="mx" class="mx" title="Close" aria-label="Close">&times;</button><div class="box" id="modalBox"></div></div>
@@ -984,6 +988,10 @@ function show(v) {
   if (v === "closed") renderClosed();
   if (v === "export") renderExport();
   if (v === "settings") renderSettings();
+  if (v === "leads") renderLeads();
+  if (v === "money") renderMoney();
+  if (v === "profit") renderProfit();
+  if (v === "studio") renderStudio();
 }
 $("lang").onchange = async () => {
   L = $("lang").value; S = await api("/api/settings", {ui_lang: L}); await loadState(); applyT(); refreshAll();
@@ -2470,8 +2478,8 @@ function renderBoard() {
   $("boardWait").innerHTML = boardClosed || !qn ? "" : `<div class="waitbar2"><b>${t("queue_n").replace("{n}", qn)}</b>
       <span class="muted small" style="flex:1">${t("queue_help")}</span><button class="btn small" onclick="openQueue('')">${t("queue_open")}</button></div>`;
   const al = boardClosed ? [] : (S.alerts || []);
-  const alClick = a => a.kind === "tax" ? `psGo('taxes', '', 0)` : ["unpaid", "payment"].includes(a.kind) ? `openProc(${a.property_id}, 'expenses')` : a.kind === "shoot" ? `openProc(${a.property_id}, 'days')` : a.kind === "unclassified" ? `projFiles(${a.property_id}, '', 'new')` : `openProc(${a.property_id})`;
-  const alWhat = a => a.kind === "doc" ? propTypeName(a.doc_type) : a.kind === "task" ? a.task : a.kind === "shoot" ? t("al_shoot") + (a.task ? " | " + a.task : "") : a.kind === "payment" ? t("al_payment") + ": " + (a.task || "") + " " + fmtMoney(a.amount || 0) : a.kind === "delivery" ? t("al_delivery")
+  const alClick = a => a.kind === "tax" ? `psGo('taxes', '', 0)` : a.kind === "followup" ? `show('leads')` : a.kind === "proposal" ? `openProc(${a.property_id}, 'proposta')` : ["unpaid", "payment"].includes(a.kind) ? `openProc(${a.property_id}, 'expenses')` : a.kind === "shoot" ? `openProc(${a.property_id}, 'days')` : a.kind === "unclassified" ? `projFiles(${a.property_id}, '', 'new')` : `openProc(${a.property_id})`;
+  const alWhat = a => a.kind === "followup" ? t("al_followup").replace("{n}", a.count) : a.kind === "proposal" ? t("al_proposal") : a.kind === "doc" ? propTypeName(a.doc_type) : a.kind === "task" ? a.task : a.kind === "shoot" ? t("al_shoot") + (a.task ? " | " + a.task : "") : a.kind === "payment" ? t("al_payment") + ": " + (a.task || "") + " " + fmtMoney(a.amount || 0) : a.kind === "delivery" ? t("al_delivery")
     : a.kind === "unpaid" ? t("al_unpaid").replace("{n}", a.number || "") : a.kind === "tax" ? t("al_tax") : a.kind === "unclassified" ? t("al_unclassified").replace("{n}", a.n) : a.kind;
   $("alertBox").innerHTML = al.length ? `<div class="alerts">${al.slice(0, 40).map(a => `<div class="alertline" onclick="${alClick(a)}">
       <span class="dotw ${a.state}"></span><b>${esc(a.ref)}</b><span class="muted">${esc(a.address || "")}</span><span style="flex:1"></span>
@@ -2509,8 +2517,8 @@ $("bQ").oninput = () => { clearTimeout(qTimer); qTimer = setTimeout(renderBoard,
 let curProp = null, propData = null, procTab = null;
 /* The tabs that used to sit beside the process steps now live inside the step they belong to. Old links still work. */
 const STAGE_TAB = {cal: "preproducao", days: "rodagem", deliv: "posproducao", photos: "rodagem", expenses: "pagamento", contracts: "confirmado", ids: ""};
-const STAGE_CARDS = {proposta: ["budget"], confirmado: ["plan", "contracts"], preproducao: ["cal"], rodagem: ["days", "photos", "costs"],
-  posproducao: ["deliv", "mgr"], entrega: ["deliv"], pagamento: ["plan", "summary", "costs"]};
+const STAGE_CARDS = {proposta: ["accept", "budget", "tpl"], confirmado: ["accept", "plan", "contracts", "tpl"], preproducao: ["cal"], rodagem: ["days", "photos", "costs", "trips", "time"],
+  posproducao: ["deliv", "mgr", "time"], entrega: ["deliv"], pagamento: ["plan", "summary", "costs", "time"]};
 const LINK_STAGE = {plan: "confirmado", expense: "pagamento", day: "rodagem", deliv: "posproducao", event: "preproducao"};
 let procFocus = "";
 async function openProc(id, tab, focus) {
@@ -2734,7 +2742,9 @@ function delivCard(p) {
   const list = propData.deliverables || [], open = isOpen(p);
   const rows = list.map(d => { const over = d.rounds_used > d.rounds_incl;
     return `<tr class="r" data-lk="deliv:${d.id}" oncontextmenu="delivCtx(event, ${d.id});return false"><td onclick="delivForm(${p.id}, ${d.id})"><b>${esc(d.name)}</b>${d.version ? ` <span class="muted small">${esc(d.version)}</span>` : ""}${taskMark("deliv", d.id)}
-        ${d.note ? `<div class="muted small">${esc(d.note)}</div>` : ""}</td>
+        ${d.note ? `<div class="muted small">${esc(d.note)}</div>` : ""}
+        ${d.link || d.sent_to ? `<div class="muted small">${esc(d.sent_to || "")} ${d.link ? `<a href="${esc(d.link)}" target="_blank" onclick="event.stopPropagation()">${t("sx_link")}</a>` : ""}</div>` : ""}
+        ${open && !d.approved ? `<div style="margin-top:4px" onclick="event.stopPropagation()">${d.delivered ? `<button class="btn small" onclick="delivStep(${d.id}, 'approved')">${t("sx_dv_approved_today")}</button>` : `<button class="btn small" onclick="delivStep(${d.id}, 'delivered')">${t("sx_dv_sent_today")}</button>`}</div>` : ""}</td>
       <td class="${over ? "neg" : ""}" style="white-space:nowrap">${t("dv_rounds")}: <b>${d.rounds_used} / ${d.rounds_incl}</b>
         ${open && !d.approved ? `<button class="btn link" title="${esc(t("dv_round_add"))}" onclick="delivRound(${p.id}, ${d.id})">+1</button>` : ""}
         ${over ? `<div class="small">${t("dv_over").replace("{n}", d.rounds_used - d.rounds_incl)}</div>` : ""}</td>
@@ -2744,6 +2754,15 @@ function delivCard(p) {
       ${open ? `<button class="btn small" onclick="delivForm(${p.id}, 0)">+ ${t("dv_add")}</button>` : ""}</div>
     ${list.length ? `<table><tbody>${rows}</tbody></table>` : `<p class="muted small">${t("dv_empty")}</p>`}
     <p class="muted small" style="margin-top:10px">${t("dv_help")}</p></div>`;
+}
+async function delivStep(did, what) {
+  const d = (propData.deliverables || []).find(x => x.id === did); if (!d) return; const today = todayISO();
+  const ch = what === "approved" ? {approved: today, delivered: d.delivered || today} : {delivered: today};
+  if (what === "delivered") { const to = prompt(t("sx_dv_sent_to"), d.sent_to || (propData.property && propData.property.client_contact) || ""); if (to === null) return; ch.sent_to = to.trim(); }
+  try { await api(`/api/properties/${propData.property.id}/deliverables`, Object.assign({}, d, ch)); await loadState(); await loadProc();
+    const all = (propData.deliverables || []).length && (propData.deliverables || []).every(x => x.approved);
+    if (all && isOpen(propData.property) && ["posproducao", "entrega"].includes(propData.property.stage)) { if (confirm(t("sx_dv_all_done"))) { await api(`/api/properties/${propData.property.id}/stage`, {stage: "pagamento"}); procTab = "pagamento"; await loadState(); await loadProc(); } }
+  } catch (e) { fail(e); }
 }
 function delivCtx(ev, did) {
   const d = (propData.deliverables || []).find(x => x.id === did); if (!d) return; const p = propData.property, open = isOpen(p), today = new Date().toISOString().slice(0, 10);
@@ -2770,7 +2789,8 @@ function delivForm(pid, did) {
       <div><label>${t("dv_rounds_used")}</label><input type="number" min="0" id="dvUsed" value="${d.rounds_used}"></div>
       <div><label>${t("dv_rounds_incl")}</label><input type="number" min="0" id="dvIncl" value="${d.rounds_incl}"></div>
       <div><label>${t("dv_delivered")}</label><input type="text" id="dvDel" value="${esc(fmtD(d.delivered || ""))}" placeholder="${datePh()}"></div>
-      <div><label>${t("dv_approved")}</label><input type="text" id="dvApp" value="${esc(fmtD(d.approved || ""))}" placeholder="${datePh()}"></div></div>
+      <div><label>${t("dv_approved")}</label><input type="text" id="dvApp" value="${esc(fmtD(d.approved || ""))}" placeholder="${datePh()}"></div>
+      <div><label>${t("sx_dv_sent_to_l")}</label><input type="text" id="dvTo" value="${esc(d.sent_to || "")}"></div><div><label>${t("sx_dv_link")}</label><input type="text" id="dvLink" value="${esc(d.link || "")}" placeholder="https://"></div></div>
     <label>${t("dy_note")}</label><input type="text" id="dvNote" value="${esc(d.note || "")}">
     <div class="actions"><button class="btn" id="dvSave">${t("save")}</button>${did ? `<button class="btn ghost" id="dvDelB">${t("remove")}</button>` : ""}
       <button class="btn ghost" onclick="closeModal()">${t("cancel")}</button></div>`);
@@ -2778,7 +2798,7 @@ function delivForm(pid, did) {
   $("dvSave").onclick = async () => {
     const dd = id => { const v = $(id).value.trim(); if (!v) return ""; const x = parseD(v); if (!x) throw new Error("err_date"); return x; };
     try { await api(`/api/properties/${pid}/deliverables`, {id: did || undefined, name: $("dvName").value, version: $("dvVer").value, due: dd("dvDue"), delivered: dd("dvDel"),
-      approved: dd("dvApp"), rounds_used: $("dvUsed").value, rounds_incl: $("dvIncl").value, note: $("dvNote").value}); closeModal(); await loadProc(); toast(t("saved")); } catch (e) { fail(e); }
+      approved: dd("dvApp"), rounds_used: $("dvUsed").value, rounds_incl: $("dvIncl").value, note: $("dvNote").value, sent_to: $("dvTo").value, link: $("dvLink").value}); closeModal(); await loadProc(); toast(t("saved")); } catch (e) { fail(e); }
   };
   if ($("dvDelB")) $("dvDelB").onclick = async () => { if (!confirm(t("dv_del_q"))) return;
     try { await api(`/api/properties/${pid}/deliverables/${did}`, undefined, "DELETE"); closeModal(); await loadProc(); } catch (e) { fail(e); } };
@@ -3221,7 +3241,8 @@ function renderProc() {
         <div><label>${t("pj_costs")}</label><b>${eur(F.costs)}</b></div>
         <div><label>${t("pj_invoiced")}</label><b>${eur(F.income)}</b></div>
         <div><label>${t("pj_margin")}</label><b class="${neg(F.margin)}">${eur(F.margin)}</b></div>
-        <div><label>${t("pj_margin_pct")}</label><b>${pct(F.margin_pct)}</b></div></div>
+        <div><label>${t("pj_margin_pct")}</label><b>${pct(F.margin_pct)}</b></div>
+        ${(F.time && F.time.value) || (F.trips && F.trips.value) ? `<div><label>${t("sx_margin_net")}</label><b class="${neg(F.margin_net)}">${eur(F.margin_net)}</b></div>` : ""}</div>
       <div class="kv" style="margin-top:12px">
         <span>${t("pj_received")}</span><span>${eur(F.received || 0)}</span>
         <span>${t("pj_to_receive")}</span><span class="${F.to_receive > 0 ? "neg" : ""}">${eur(F.to_receive || 0)}</span>
@@ -3230,13 +3251,14 @@ function renderProc() {
   const costsUnpaid = (F.lines || []).filter(l => !l.paid).reduce((a, l) => a + (l.amount || 0), 0);
   const cardCosts = () => `<div class="card"><div class="chead"><h2>${t("fin_costs")} <span class="muted">${(F.lines || []).length}</span></h2>
         ${open ? `<span><button class="btn ghost small" onclick="projFiles(${p.id}, 'cost')">${t("pf_link_existing")}</button> <button class="btn ghost small" onclick="addDocsAs(${p.id}, 'despesa')">+ ${t("inv_add")}</button></span>` : ""}</div>
+      ${F.fx && (F.fx.converted || F.fx.missing) ? `<p class="muted small ${F.fx.missing ? "neg" : ""}">${esc(t(F.fx.missing ? "fx_note_missing" : F.fx.approx ? "fx_note_approx" : "fx_note").replace("{c}", F.currency || "EUR").replace("{n}", F.fx.missing || F.fx.converted))}</p>` : ""}
       ${(F.lines || []).length ? `<div class="tablewrap"><table class="list"><thead><tr><th style="width:26px"></th><th>${t("col_date")}</th><th>${t("exp_cat")}</th><th>${t("exp_supplier")}</th><th style="text-align:right">${t("exp_amount")}</th><th></th></tr></thead><tbody>
         ${F.lines.map(e => { const k = e.expense_id ? "expense:" + e.expense_id : "doc:" + e.doc_id;
           return `<tr class="r" data-lk="${k}" onclick="costOpen(${e.expense_id || 0}, ${e.doc_id || 0})" oncontextmenu="costCtx(event, ${e.expense_id || 0}, ${e.doc_id || 0});return false">
           <td>${open ? `<input type="checkbox" title="${esc(t(e.paid ? "cost_mark_unpaid" : "cost_mark_paid"))}" ${e.paid ? "checked" : ""} onclick="event.stopPropagation()" onchange="setPaid('${e.expense_id ? "expense" : "doc"}', ${e.expense_id || e.doc_id}, this.checked)">` : ""}</td>
           <td>${esc(fmtD(e.date))}${!e.paid && e.due ? `<div class="muted small ${e.due < todayIso ? "neg" : ""}">${t("cost_due")} ${esc(fmtD(e.due))}</div>` : ""}</td><td>${esc(cats[e.category] || e.category)}</td>
           <td class="wrap">${esc(e.party || "")}${e.expense_id ? taskMark("expense", e.expense_id) : ""}${e.note ? `<div class="muted small">${esc(e.note)}</div>` : ""}</td>
-          <td class="num">${fmtMoney(e.amount) + cs}${e.paid ? "" : `<div class="neg small">${t("cost_unpaid")}</div>`}</td>
+          <td class="num">${fmtMoney(e.amount) + cs}${e.fx ? `<div class="muted small ${e.fx.state === "missing" ? "neg" : ""}">${e.fx.state === "missing" ? esc(t("fx_missing").replace("{c}", e.fx.cur)) : esc(fmtMoney(e.fx.orig) + " " + e.fx.cur + " x " + e.fx.rate)}</div>` : ""}${e.paid ? "" : `<div class="neg small">${t("cost_unpaid")}</div>`}</td>
           <td style="text-align:right;white-space:nowrap">${e.doc_id ? `<button class="btn ghost small" onclick="event.stopPropagation();costDocDel(${e.doc_id})">${t("remove")}</button>` : e.expense_id ? `<button class="btn ghost small" onclick="event.stopPropagation();expDel(${e.expense_id})">${t("remove")}</button>` : ""}</td></tr>`; }).join("")}</tbody></table></div>`
         : `<p class="muted small">${t("exp_none")}</p>`}
       ${open ? `<h3>${t("exp_new")}</h3>
@@ -3252,7 +3274,7 @@ function renderProc() {
   const cardMgr = () => `<div class="card"><div class="chead"><h2>${t("mgr_title")}</h2><button class="btn small" onclick="mgrOpen()">${t("mgr_open")}</button></div>
       <p class="muted small">${t("mgr_help")}</p></div>`;
   const cards = {budget: cardBudget, plan: () => planCard(p), contracts: cardContracts, cal: () => calProjectCard(p), days: () => daysCard(p), photos: cardPhotos,
-    costs: cardCosts, deliv: () => delivCard(p), mgr: cardMgr, summary: cardSummary};
+    costs: cardCosts, deliv: () => delivCard(p), mgr: cardMgr, summary: cardSummary, accept: () => acceptCard(p), tpl: () => tplCard(p), time: () => timeCard(p), trips: () => tripsCard(p)};
   main += (STAGE_CARDS[procTab] || []).map(k => cards[k] ? cards[k]() : "").join("");
   const allDone = open && bizBase(p.business) !== "hold" && cur === st.length - 1 && !cl.filter(c => c.stage === p.stage && !["na", "later", "ok", "soon"].includes(c.state)).length
     && !tasks.filter(x => x.stage === p.stage && !x.done_at && x.doc_type !== "__archive").length;
@@ -3296,6 +3318,7 @@ function renderProc() {
   if ($("stageSel")) $("stageSel").onchange = async e => { const v = e.target.value; if (!v) return;
     if (await confirmBox(t("stage_change_q").replace("{s}", stageName(v)), t("stage_change"))) moveStage(p.id, v); else e.target.value = ""; };
   if ($("handSel")) $("handSel").onchange = e => setHandler(p.id, procTab, e.target.value);
+  acceptBind(); tplBind(); timeBind(); tripsBind();
   const dz = $("procDrop");
   if (!dz) return;
   ["dragenter", "dragover"].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); e.stopPropagation(); dz.classList.add("over"); }));
@@ -3349,7 +3372,7 @@ function feeCard(p, D, open) {
   const over = !!(F.fee && F.income > F.fee + 0.005);       // invoiced more than the fee: the fee is probably wrong
   const done = !!(F.fee && F.income >= F.fee - 0.005);       // everything the client owes is invoiced: no second invoice by accident
   return `<div class="card"><h2>${t("pj_fee_card")}</h2>
-    <div class="kv"><span>${t("pj_fee")}${open ? ` <button class="btn link" onclick="feeEdit()">${t("edit")}</button>` : ""}</span><span><b>${eur(F.fee || null)}</b>${F.fee && p.price_src ? `<div class="muted small">${esc(feeSrcText(p))}</div>` : ""}</span>
+    <div class="kv"><span>${t("pj_fee")}${open ? ` <button class="btn link" onclick="feeEdit()" title="${esc(t("edit"))}">&#9998;</button>` : ""}</span><span><b>${eur(F.fee || null)}</b>${F.fee && p.price_src ? `<div class="muted small">${esc(feeSrcText(p))}</div>` : ""}</span>
       <span>${t("pj_invoiced")}</span><span>${eur(F.income || 0)}</span>
       <span>${t("pj_received")}</span><span>${eur(F.received || 0)}</span>
       <span>${t("pj_to_receive")}</span><span class="${F.to_receive > 0 ? "neg" : ""}">${eur(F.to_receive || 0)}</span></div>
@@ -3357,7 +3380,7 @@ function feeCard(p, D, open) {
       <td class="num">${fmtMoney(num(d.total)) + cs}</td><td class="small">${+d.paid ? "&#10003; " + t("paid") : `<span class="neg">${t("rel_unpaid")}</span>`}</td></tr>`).join("")}</tbody></table>` : ""}
     ${open && over ? `<div class="notice bad" style="margin-top:8px">${t("pj_fee_low").replace("{f}", eur(F.fee)).replace("{i}", eur(F.income))} <button class="btn link" onclick="feeEdit()">${t("pj_fee_fix")}</button></div>` : ""}
     ${open && done && !over ? `<div class="notice same" style="margin-top:8px">${t(F.to_receive > 0.005 ? "pj_all_invoiced" : "pj_all_paid")} <button class="btn link" onclick="if (confirm(t('pj_invoice_again_q'))) psGo('new', '', ${p.id})">${t("pj_invoice_again")}</button></div>` : ""}
-    ${open ? `<div class="actions" style="margin-top:8px">${done ? "" : `<button class="btn small" onclick="psGo('new', '', ${p.id})">${t("pj_make_invoice")}${F.to_invoice > 0.005 ? " (" + fmtMoney(F.to_invoice) + cs + ")" : ""}</button>`}
+    ${open ? `<div class="actions" style="margin-top:8px">${done ? "" : `<button class="btn small ${F.fee ? "" : "ghost"}" onclick="psGo('new', '', ${p.id})">${t("pj_make_invoice")}${F.to_invoice > 0.005 ? " (" + fmtMoney(F.to_invoice) + cs + ")" : ""}</button>`}
       <button class="btn ghost small" onclick="projFiles(${p.id}, 'income')">${t("pf_link_existing")}</button>
       <button class="btn ghost small" onclick="addDocsAs(${p.id}, 'fatura_comissao')">+ ${t("pj_add_invoice")}</button></div>` : ""}</div>`;
 }
@@ -3749,7 +3772,8 @@ function propForm(p, fromInbox, old) {
   const isNew = !(p && p.id);
   p = Object.assign({business: "flip"}, p || {});
   const lastStage = b => (S.stages[bizBase(b)] || []).slice(-1)[0];
-  return new Promise(res => {
+  return new Promise(async res => {
+    let tpls = []; if (isNew) { try { tpls = (await api("/api/templates")).templates; } catch (e) { tpls = []; } }
     const sel = (id, opts, v) => `<select id="${id}">${opts.map(([k, l]) => `<option value="${k}" ${k === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
     const stageOpts = b => (S.stages[bizBase(b)] || []).map(x => [x, stageName(x)]);
     const dv = k => esc(fmtD(p[k] || ""));
@@ -3762,6 +3786,7 @@ function propForm(p, fromInbox, old) {
           : `<div><label>${t("pj_footage")}</label><input type="text" id="pf_foot" value="${esc(p.footage || "")}" placeholder="${esc(t("pj_footage_ph"))}"></div>`}
         <div><label>${t("pj_type")}</label>${sel("pf_ptype", [["", t("pj_type_none")]].concat((S.project_types || []).map(x => [x.key, ptName(x)])), p.ptype || "")}</div>
         <div><label>${t("pj_proposal_ref")}</label><input type="text" id="pf_prop" value="${esc(p.proposal_ref || "")}" placeholder="EV-PROP-2026-0052"></div>
+        ${isNew && tpls.length ? `<div><label>${t("sx_tpl_use")}</label>${sel("pf_tpl", [["", t("sx_tpl_use_none")]].concat(tpls.map(x => [String(x.id), x.name])), "")}</div>` : ""}
       </div>
       <label>${t("pj_title")} *</label><input type="text" id="pf_addr" value="${esc(p.address || "")}" placeholder="${esc(t("pj_title_ph"))}">
       <div class="grid3">
@@ -3800,6 +3825,7 @@ function propForm(p, fromInbox, old) {
       try {
         const j = await api("/api/properties", body);
         S = j; await loadState();
+        if (isNew && $("pf_tpl") && $("pf_tpl").value) { try { await api(`/api/properties/${j.saved_id}/template`, {template_id: +$("pf_tpl").value}); } catch (e) { toast(t(e.message), true); } }
         if (j.warn) toast(t(j.warn).replace("{n}", j.failed), true); else toast(t("saved"));
         close(j.saved_id);
         if (!fromInbox) openProc(j.saved_id);
@@ -5577,7 +5603,7 @@ function renderSettings() {
       <div class="actions"><button class="btn" onclick="saveLookup()">${t("save")}</button></div>
     </div>
     <div class="card" data-g="${EMBED ? "files" : "program"}"><h2>${t("set_backup_t")}</h2>
-      <p class="muted">${t("backup_last")}: ${s.last_backup ? esc(s.last_backup.replace("T", " ")) : t("backup_never")}</p>
+      <p class="muted">${t("backup_last")}: ${s.last_backup ? esc(fmtD(s.last_backup.slice(0, 10)) + " " + s.last_backup.slice(11, 16)) : t("backup_never")}</p>
       <div class="actions"><button class="btn" onclick="backup()">${t("backup_now")}</button></div>
       <label class="check"><input type="checkbox" id="s_bkrem" ${s.backup_reminder !== false ? "checked" : ""} onchange="api('/api/settings', {backup_reminder: this.checked}).then(x => { S = x; loadState(); })"> ${t("backup_reminder")}</label>
       <h3>${t("set_check")}</h3><p class="muted small">${t("set_check_help")}</p><button class="btn ghost" onclick="verify()">${t("verify")}</button>
@@ -7181,6 +7207,296 @@ window.addEventListener("message", e => { const m = e.data || {}; if (m.arc === 
   if (!needSetup() || EMBED) show(want.get("view") || "board");
   checkUnify();
 })();
+
+/* ---------------------------------------------------------------- V3.11.0: leads, money, profit, studio (crew, gear, templates), acceptance, time, mileage */
+const LEAD_ST = ["new", "contacted", "replied", "meeting", "proposal", "won", "lost"];
+let LD = {show: "open", list: [], cur: null};
+const todayISO = () => new Date().toISOString().slice(0, 10);
+const dField = (id, v) => `<input type="text" id="${id}" value="${esc(fmtD(v || ""))}" placeholder="${datePh()}">`;
+const readD = id => { const v = $(id).value.trim(); if (!v) return ""; const x = parseD(v); if (!x) throw new Error("err_date"); return x; };
+const eur0 = (v, c) => fmtMoney(v || 0, c) + " " + (c || "€");
+async function renderLeads() {
+  let r; try { r = await api(`/api/leads?show=${LD.show}`); } catch (e) { fail(e); return; }
+  LD.list = r.leads;
+  $("leadsPage").innerHTML = `<div class="card"><div class="chead"><h2>${t("sx_leads")} <span class="muted">${r.leads.length}</span></h2>
+      <span><select id="ldShow" style="width:auto">${["open", "all", "won", "lost"].map(k => `<option value="${k}" ${LD.show === k ? "selected" : ""}>${t("sx_lead_show_" + k)}</option>`).join("")}</select>
+      <button class="btn" onclick="leadForm(0)">+ ${t("sx_lead_new")}</button></span></div>
+    ${r.leads.length ? `<table><thead><tr><th>${t("sx_lead_company")}</th><th>${t("sx_lead_status")}</th><th>${t("sx_lead_last")}</th><th>${t("sx_lead_next")}</th><th>${t("sx_lead_value")}</th></tr></thead><tbody>
+      ${r.leads.map(l => `<tr class="r" onclick="leadForm(${l.id})"><td><b>${esc(l.company)}</b><div class="muted small">${esc([l.contact, l.market, l.source].filter(Boolean).join(" | "))}</div></td>
+        <td><span class="chip">${t("sx_ls_" + l.status)}</span></td><td class="muted small">${l.days_since === null ? "" : t("sx_days_ago").replace("{n}", l.days_since)}</td>
+        <td class="${l.due ? "neg" : ""}">${l.next_follow ? esc(fmtD(l.next_follow)) : ""}${l.due ? " " + t("sx_due") : ""}</td><td>${esc(l.value || "")}</td></tr>`).join("")}</tbody></table>`
+      : `<p class="muted">${t("sx_leads_empty")}</p>`}
+    <p class="muted small">${t("sx_leads_help")}</p></div>`;
+  $("ldShow").onchange = e => { LD.show = e.target.value; renderLeads(); };
+}
+async function leadForm(id) {
+  let l = {company: "", contact: "", email: "", phone: "", language: (S.settings && S.settings.ui_lang) || "en", market: "", source: "", status: "new", next_follow: "", value: "", note: "", log: []};
+  if (id) { try { l = await api("/api/leads/" + id); } catch (e) { fail(e); return; } }
+  LD.cur = l;
+  const sel = (i, opts, v) => `<select id="${i}">${opts.map(([k, x]) => `<option value="${k}" ${k === v ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>`;
+  modal(`<h2>${id ? esc(l.company) : t("sx_lead_new")}</h2>
+    <div class="grid3"><div><label>${t("sx_lead_company")} *</label><input type="text" id="ldC" value="${esc(l.company)}"></div>
+      <div><label>${t("sx_lead_contact")}</label><input type="text" id="ldN" value="${esc(l.contact)}"></div>
+      <div><label>${t("sx_lead_lang")}</label>${sel("ldL", [["en", "English"], ["fr", "Français"], ["pt", "Português"], ["es", "Español"]], l.language)}</div>
+      <div><label>${t("sx_lead_email")}</label><input type="text" id="ldE" value="${esc(l.email)}"></div>
+      <div><label>${t("sx_lead_phone")}</label><input type="text" id="ldP" value="${esc(l.phone)}"></div>
+      <div><label>${t("sx_lead_market")}</label><input type="text" id="ldM" value="${esc(l.market)}" placeholder="PT, CH"></div>
+      <div><label>${t("sx_lead_source")}</label><input type="text" id="ldS" value="${esc(l.source)}" placeholder="${esc(t("sx_lead_source_ph"))}"></div>
+      <div><label>${t("sx_lead_status")}</label>${sel("ldT", LEAD_ST.map(k => [k, t("sx_ls_" + k)]), l.status)}</div>
+      <div><label>${t("sx_lead_next")}</label>${dField("ldF", l.next_follow)}</div>
+      <div><label>${t("sx_lead_value")}</label><input type="text" id="ldV" value="${esc(l.value)}"></div></div>
+    <label>${t("note")}</label><textarea id="ldNote">${esc(l.note)}</textarea>
+    <div class="actions"><button class="btn" id="ldSave">${t("save")}</button>
+      ${id ? `<button class="btn ghost" id="ldDraft">${t("sx_lead_draft")}</button><button class="btn ghost" id="ldProp">${t("sx_lead_make_proposal")}</button>` : ""}
+      ${id && l.property_id ? `<button class="btn ghost" id="ldOpen">${t("sx_lead_open_project")}</button>` : ""}
+      ${id ? `<button class="btn ghost" id="ldDel">${t("remove")}</button>` : ""}<button class="btn ghost" onclick="closeModal()">${t("cancel")}</button></div>
+    ${id ? `<h3 style="margin-top:14px">${t("sx_lead_log")}</h3>
+      <div class="grid3"><div><label>${t("sx_lead_log_kind")}</label>${sel("lgK", ["email", "call", "meeting", "reply", "note"].map(k => [k, t("sx_lk_" + k)]), "email")}</div>
+        <div><label>${t("sx_lead_log_text")}</label><input type="text" id="lgT"></div>
+        <div><label>${t("sx_lead_log_follow")}</label><input type="number" min="0" id="lgD" value="${(S.settings && S.settings.followup_days) || 7}"></div></div>
+      <div class="actions"><button class="btn small" id="lgAdd">${t("sx_lead_log_add")}</button></div>
+      <table><tbody>${(l.log || []).map(x => `<tr><td class="muted small" style="white-space:nowrap">${esc(fmtD((x.ts || "").slice(0, 10)))}</td><td><span class="chip">${esc(t("sx_lk_" + x.kind) === "sx_lk_" + x.kind ? x.kind : t("sx_lk_" + x.kind))}</span></td><td>${esc(x.text || "")}</td></tr>`).join("")}</tbody></table>` : ""}`);
+  $("modalBox").classList.add("wide");
+  const save = async () => { try { const r = await api("/api/leads/save", {id: id || undefined, company: $("ldC").value, contact: $("ldN").value, email: $("ldE").value, phone: $("ldP").value, language: $("ldL").value,
+      market: $("ldM").value, source: $("ldS").value, status: $("ldT").value, next_follow: readD("ldF"), value: $("ldV").value, note: $("ldNote").value}); return r.id; } catch (e) { fail(e); return 0; } };
+  $("ldSave").onclick = async () => { if (await save()) { closeModal(); toast(t("saved")); await loadState(); renderLeads(); } };
+  if (id) {
+    $("lgAdd").onclick = async () => { try { await api(`/api/leads/${id}/log`, {kind: $("lgK").value, text: $("lgT").value, follow_days: $("lgD").value}); await loadState(); leadForm(id); renderLeads(); } catch (e) { fail(e); } };
+    $("ldDel").onclick = async () => { if (!confirm(t("sx_lead_del_q"))) return; try { await api("/api/leads/" + id, undefined, "DELETE"); closeModal(); await loadState(); renderLeads(); } catch (e) { fail(e); } };
+    $("ldDraft").onclick = () => leadDraft(id);
+    $("ldProp").onclick = async () => { if (!(await save())) return; closeModal();
+      if (window.parent && window.parent !== window) window.parent.postMessage({ps: "go", tab: "doc", type: "PROP", lead: {id, company: $("ldC").value, language: $("ldL").value, contact: $("ldN").value}}, "*"); else toast(t("pj_only_in_ps"), true); };
+    if ($("ldOpen")) $("ldOpen").onclick = () => { closeModal(); openProc(l.property_id); };
+  }
+}
+async function leadDraft(id) {
+  let d; try { d = await api(`/api/leads/${id}/draft`); } catch (e) { fail(e); return; }
+  modal(`<h2>${t("sx_lead_draft")}</h2><label>${t("sx_to")}</label><input type="text" id="dfTo" value="${esc(d.to)}"><label>${t("sx_subject")}</label><input type="text" id="dfS" value="${esc(d.subject)}">
+    <label>${t("sx_message")}</label><textarea id="dfB" style="min-height:230px">${esc(d.body)}</textarea>
+    <div class="actions"><button class="btn" id="dfMail">${t("sx_open_mail")}</button><button class="btn ghost" id="dfCopy">${t("sx_copy")}</button><button class="btn ghost" id="dfSent">${t("sx_sent_it")}</button>
+      <button class="btn ghost" onclick="leadForm(${id})">${t("sx_back")}</button></div>`);
+  $("modalBox").classList.add("wide");
+  $("dfMail").onclick = () => { location.href = "mailto:" + encodeURIComponent($("dfTo").value) + "?subject=" + encodeURIComponent($("dfS").value) + "&body=" + encodeURIComponent($("dfB").value); };
+  $("dfCopy").onclick = async () => { try { await navigator.clipboard.writeText($("dfS").value + "\n\n" + $("dfB").value); toast(t("sx_copied")); } catch (e) { $("dfB").select(); } };
+  $("dfSent").onclick = async () => { try { await api(`/api/leads/${id}/log`, {kind: "email", text: $("dfS").value}); await loadState(); closeModal(); renderLeads(); toast(t("saved")); } catch (e) { fail(e); } };
+}
+
+/* ---- money: cash view, overdue invoices and reminders, retainers, bank statement */
+let MN = {data: null, stmt: null};
+async function renderMoney() {
+  let r; try { r = await api("/api/money"); } catch (e) { fail(e); return; }
+  MN.data = r;
+  const c = r.cash, max = Math.max(1, ...c.months.map(m => Math.max(m.in, m.out)));
+  const W = 760, H = 200, pad = 34, bw = (W - pad * 2) / c.months.length, M = t("months");
+  const bars = c.months.map((m, i) => { const x = pad + i * bw, hi = (m.in / max) * (H - 50), ho = (m.out / max) * (H - 50);
+    return `<rect x="${x + bw * 0.14}" y="${H - 24 - hi}" width="${bw * 0.34}" height="${hi}" fill="#FF0000"><title>${esc(m.month)}: ${t("sx_cash_in")} ${fmtMoney(m.in)} €</title></rect>
+      <rect x="${x + bw * 0.52}" y="${H - 24 - ho}" width="${bw * 0.34}" height="${ho}" fill="#B8B8B8"><title>${esc(m.month)}: ${t("sx_cash_out")} ${fmtMoney(m.out)} €</title></rect>
+      <text x="${x + bw / 2}" y="${H - 8}" text-anchor="middle" font-size="11" fill="#B8B8B8">${esc((M[+m.month.slice(5) - 1] || "").slice(0, 3))}</text>`; }).join("");
+  const rows = r.receivables.map(x => `<tr><td><b>${esc(x.number)}</b><div class="muted small">${esc(x.party)}${x.ref ? " | " + esc(x.ref) : ""}</div></td><td class="num">${fmtMoney(x.total)} ${esc(x.currency)}</td>
+      <td class="muted small">${esc(fmtD(x.due))}</td><td class="${x.late > 0 ? "neg" : "muted"} small">${x.late > 0 ? t("late_days").replace("{n}", x.late) : t("sx_not_due")}</td>
+      <td class="muted small">${x.level ? t("sx_reminders_sent").replace("{n}", x.level) + (x.reminded ? " " + esc(fmtD(x.reminded)) : "") : ""}</td>
+      <td style="white-space:nowrap"><button class="btn small ${x.late > 0 ? "" : "ghost"}" onclick="dunForm(${x.id})">${t("sx_remind")}</button> <button class="btn ghost small" onclick="mnPaid(${x.id})">${t("sx_mark_paid")}</button></td></tr>`).join("");
+  const due = r.due.map(x => `<tr><td><b>${esc(x.client)}</b><div class="muted small">${esc(x.desc)}</div></td><td class="num">${esc(x.amount)} ${esc(x.currency)}</td><td class="muted small">${esc(fmtD(x.due))}</td>
+      <td style="white-space:nowrap"><button class="btn small" onclick="recInvoice(${x.id}, '${esc(x.period)}')">${t("pj_make_invoice")}</button> <button class="btn ghost small" onclick="recDone(${x.id}, '${esc(x.period)}')">${t("sx_rec_done")}</button></td></tr>`).join("");
+  const rec = r.recurring.map(x => `<tr class="r" onclick="recForm(${x.id})"><td><b>${esc(x.client)}</b><div class="muted small">${esc(x.label)}</div></td><td class="num">${esc(x.amount)} ${esc(x.currency)}</td><td>${t("sx_every_" + x.every)}</td>
+      <td class="muted small">${esc(fmtD(x.start))}${x.end ? " - " + esc(fmtD(x.end)) : ""}</td><td class="muted small">${x.last_period ? t("sx_rec_last") + " " + esc(x.last_period) : ""}${x.active ? "" : " " + t("sx_rec_off")}</td></tr>`).join("");
+  $("moneyPage").innerHTML = `<div class="card"><div class="chead"><h2>${t("sx_cash")}</h2></div>
+      <div class="money"><div><label>${t("sx_overdue")}</label><b class="${c.overdue_in > 0 ? "neg" : ""}">${fmtMoney(c.overdue_in)} €</b></div><div><label>${t("sx_to_receive")}</label><b>${fmtMoney(c.receivable)} €</b></div>
+        <div><label>${t("sx_next_in")}</label><b>${fmtMoney(c.total_in)} €</b></div><div><label>${t("sx_next_out")}</label><b>${fmtMoney(c.total_out)} €</b></div></div>
+      <svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:${W}px;margin-top:10px">${bars}</svg>
+      <div class="muted small"><span class="kdot income"></span> ${t("sx_cash_in")} &nbsp; <span class="kdot expense"></span> ${t("sx_cash_out")} &nbsp; ${t("sx_cash_note")}</div></div>
+    <div class="card"><div class="chead"><h2>${t("sx_receivables")} <span class="muted">${r.receivables.length}</span></h2></div>
+      ${r.receivables.length ? `<table><tbody>${rows}</tbody></table>` : `<p class="muted">${t("sx_receivables_empty")}</p>`}</div>
+    <div class="card"><div class="chead"><h2>${t("sx_retainers")}</h2><button class="btn small" onclick="recForm(0)">+ ${t("sx_rec_new")}</button></div>
+      ${r.due.length ? `<h3>${t("sx_rec_due")}</h3><table><tbody>${due}</tbody></table>` : ""}
+      ${r.recurring.length ? `<table style="margin-top:8px"><tbody>${rec}</tbody></table>` : `<p class="muted">${t("sx_rec_empty")}</p>`}</div>
+    <div class="card"><div class="chead"><h2>${t("sx_stmt")}</h2><button class="btn small" id="stPick">${t("sx_stmt_pick")}</button><input type="file" id="stFile" accept=".csv,.txt,.tsv" style="display:none"></div>
+      <p class="muted small">${t("sx_stmt_help")}</p><div id="stOut"></div></div>`;
+  $("stPick").onclick = () => $("stFile").click();
+  $("stFile").onchange = async e => { const f = e.target.files[0]; if (!f) return; const b64 = await new Promise(res => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(",")[1]); fr.readAsDataURL(f); });
+    try { const j = await api("/api/statement/read", {file_b64: b64}); MN.stmt = j.lines; stmtShow(); } catch (x) { fail(x); } };
+}
+function stmtShow() {
+  const L = MN.stmt || [], n = L.filter(x => x.invoice).length;
+  $("stOut").innerHTML = `<table><thead><tr><th></th><th>${t("date")}</th><th>${t("sx_stmt_text")}</th><th class="num">${t("total")}</th><th>${t("sx_stmt_invoice")}</th></tr></thead><tbody>${L.map((x, i) => `<tr><td>${x.invoice ? `<input type="checkbox" class="stC" data-i="${i}" ${x.how === "number_amount_differs" ? "" : "checked"}>` : ""}</td>
+      <td class="muted small">${esc(fmtD(x.date))}</td><td>${esc(x.text)}</td><td class="num ${x.amount < 0 ? "neg" : ""}">${fmtMoney(x.amount)}</td>
+      <td>${x.invoice ? `<b>${esc(x.invoice.number)}</b> <span class="muted small">${esc(x.invoice.party)} | ${t("sx_how_" + x.how)}</span>` : `<span class="muted small">${t("sx_stmt_none")}</span>`}</td></tr>`).join("")}</tbody></table>
+    <div class="actions"><button class="btn" id="stApply" ${n ? "" : "disabled"}>${t("sx_stmt_apply")}</button></div>`;
+  $("stApply").onclick = async () => { const ids = [...document.querySelectorAll(".stC:checked")].map(c => MN.stmt[+c.dataset.i].invoice.id);
+    if (!ids.length) return; try { const r = await api("/api/statement/apply", {ids}); toast(t("sx_stmt_done").replace("{n}", r.paid)); MN.stmt = null; await loadState(); renderMoney(); } catch (e) { fail(e); } };
+}
+async function mnPaid(id) { try { await api("/api/statement/apply", {ids: [id]}); await loadState(); renderMoney(); toast(t("saved")); } catch (e) { fail(e); } }
+async function dunForm(id, lang) {
+  const lg = lang || (MN.data.receivables.find(x => x.id === id) || {}).lang || (S.settings && S.settings.ui_lang) || "en";
+  let d; try { d = await api(`/api/receivables/${id}/draft?lang=${lg}`); } catch (e) { fail(e); return; }
+  modal(`<h2>${t("sx_remind")} ${esc(d.invoice.number)}</h2><div class="grid3"><div><label>${t("sx_lead_lang")}</label><select id="dnL">${[["en", "English"], ["fr", "Français"], ["pt", "Português"], ["es", "Español"]].map(([k, x]) => `<option value="${k}" ${k === lg ? "selected" : ""}>${x}</option>`).join("")}</select></div>
+      <div><label>${t("sx_level")}</label><input type="text" value="${d.level} / 3" disabled></div></div>
+    <label>${t("sx_subject")}</label><input type="text" id="dnS" value="${esc(d.subject)}"><label>${t("sx_message")}</label><textarea id="dnB" style="min-height:230px">${esc(d.body)}</textarea>
+    <div class="actions"><button class="btn" id="dnMail">${t("sx_open_mail")}</button><button class="btn ghost" id="dnCopy">${t("sx_copy")}</button><button class="btn ghost" id="dnSent">${t("sx_sent_it")}</button><button class="btn ghost" onclick="closeModal()">${t("cancel")}</button></div>`);
+  $("modalBox").classList.add("wide");
+  $("dnL").onchange = () => dunForm(id, $("dnL").value);
+  $("dnMail").onclick = () => { location.href = "mailto:?subject=" + encodeURIComponent($("dnS").value) + "&body=" + encodeURIComponent($("dnB").value); };
+  $("dnCopy").onclick = async () => { try { await navigator.clipboard.writeText($("dnS").value + "\n\n" + $("dnB").value); toast(t("sx_copied")); } catch (e) { $("dnB").select(); } };
+  $("dnSent").onclick = async () => { try { await api(`/api/receivables/${id}/sent`, {}); closeModal(); renderMoney(); toast(t("saved")); } catch (e) { fail(e); } };
+}
+function recForm(id) {
+  const r = (MN.data && MN.data.recurring.find(x => x.id === id)) || {client: "", label: "", amount: "", currency: "EUR", every: "monthly", day: 1, start: todayISO(), end: "", lang: (S.settings && S.settings.ui_lang) || "en", active: 1, note: "", tax: "", property_id: 0};
+  const sel = (i, opts, v) => `<select id="${i}">${opts.map(([k, x]) => `<option value="${k}" ${k === v ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>`;
+  modal(`<h2>${id ? t("sx_rec_edit") : t("sx_rec_new")}</h2><div class="grid3"><div><label>${t("pj_client")} *</label><input type="text" id="rcC" value="${esc(r.client)}" list="partyNames" autocomplete="off"></div>
+      <div><label>${t("pj_client_tax")}</label><input type="text" id="rcX" value="${esc(r.tax)}"></div><div><label>${t("sx_rec_label")}</label><input type="text" id="rcL" value="${esc(r.label)}" placeholder="${esc(t("sx_rec_label_ph"))}"></div>
+      <div><label>${t("total")} *</label><input type="text" id="rcA" value="${esc(r.amount)}"></div><div><label>${t("pj_currency")}</label><input type="text" id="rcU" maxlength="3" value="${esc(r.currency)}" style="text-transform:uppercase"></div>
+      <div><label>${t("sx_every")}</label>${sel("rcE", ["monthly", "quarterly", "yearly"].map(k => [k, t("sx_every_" + k)]), r.every)}</div>
+      <div><label>${t("sx_rec_day")}</label><input type="number" min="1" max="28" id="rcD" value="${r.day}"></div><div><label>${t("sx_rec_start")}</label>${dField("rcS", r.start)}</div><div><label>${t("sx_rec_end")}</label>${dField("rcN", r.end)}</div>
+      <div><label>${t("sx_lead_lang")}</label>${sel("rcG", [["en", "English"], ["fr", "Français"], ["pt", "Português"], ["es", "Español"]], r.lang)}</div>
+      <div><label>${t("sx_rec_active")}</label>${sel("rcV", [["1", t("yes")], ["0", t("no")]], String(r.active))}</div></div>
+    <div class="actions"><button class="btn" id="rcSave">${t("save")}</button>${id ? `<button class="btn ghost" id="rcDel">${t("remove")}</button>` : ""}<button class="btn ghost" onclick="closeModal()">${t("cancel")}</button></div>${partyLists()}`);
+  $("modalBox").classList.add("wide");
+  $("rcSave").onclick = async () => { try { await api("/api/recurring/save", {id: id || undefined, client: $("rcC").value, tax: $("rcX").value, label: $("rcL").value, amount: $("rcA").value, currency: $("rcU").value, every: $("rcE").value,
+      day: $("rcD").value, start: readD("rcS"), end: readD("rcN"), lang: $("rcG").value, active: $("rcV").value}); closeModal(); renderMoney(); toast(t("saved")); } catch (e) { fail(e); } };
+  if (id) $("rcDel").onclick = async () => { if (!confirm(t("sx_rec_del_q"))) return; try { await api("/api/recurring/" + id, undefined, "DELETE"); closeModal(); renderMoney(); } catch (e) { fail(e); } };
+}
+async function recDone(id, period) { try { await api(`/api/recurring/${id}/done`, {period}); renderMoney(); } catch (e) { fail(e); } }
+function recInvoice(id, period) {
+  const x = (MN.data.due || []).find(d => d.id === id && d.period === period); if (!x) return;
+  if (window.parent && window.parent !== window) window.parent.postMessage({ps: "go", tab: "new", type: "", client: {name: x.client, tax: x.tax, lang: x.lang}, line: {amount: String(x.amount).replace(",", "."), currency: x.currency, desc: x.desc}, project: {id: x.property_id || 0}}, "*");
+  else toast(t("pj_only_in_ps"), true);
+}
+
+/* ---- profit report */
+let PRF = {year: new Date().getFullYear()};
+async function renderProfit() {
+  let r; try { r = await api(`/api/profit?year=${PRF.year}`); } catch (e) { fail(e); return; }
+  const T = r.totals, mx = Math.max(1, ...r.by_client.map(x => Math.abs(x.margin)));
+  const bar = v => `<span style="display:inline-block;height:8px;width:${Math.round(Math.abs(v) / mx * 110)}px;background:${v < 0 ? "#B8B8B8" : "#FF0000"};vertical-align:middle"></span>`;
+  const tbl = (arr, first) => `<table><thead><tr><th>${first}</th><th class="num">${t("sx_p_projects")}</th><th class="num">${t("income")}</th><th class="num">${t("expense")}</th><th class="num">${t("pj_margin")}</th><th class="num">%</th><th class="num">${t("sx_p_hours")}</th><th class="num">${t("sx_p_net")}</th><th class="num">${t("sx_p_per_hour")}</th></tr></thead><tbody>
+    ${arr.map(x => `<tr><td><b>${esc(x.name || "-")}</b> ${bar(x.margin)}</td><td class="num">${x.projects}</td><td class="num">${fmtMoney(x.income)}</td><td class="num">${fmtMoney(x.costs)}</td><td class="num ${x.margin < 0 ? "neg" : ""}">${fmtMoney(x.margin)}</td>
+      <td class="num">${x.pct === null ? "" : x.pct + "%"}</td><td class="num">${x.hours ? x.hours : ""}</td><td class="num ${x.margin_net < 0 ? "neg" : ""}">${fmtMoney(x.margin_net)}</td><td class="num">${x.per_hour === null ? "" : fmtMoney(x.per_hour)}</td></tr>`).join("")}</tbody></table>`;
+  $("profitPage").innerHTML = `<div class="card"><div class="chead"><h2>${t("sx_profit")}</h2><span><select id="pfY" style="width:auto">${yearOpts(PRF.year)}</select></span></div>
+      <div class="money"><div><label>${t("income")}</label><b>${fmtMoney(T.income)} €</b></div><div><label>${t("expense")}</label><b>${fmtMoney(T.costs)} €</b></div>
+        <div><label>${t("pj_margin")}</label><b class="${T.margin < 0 ? "neg" : ""}">${fmtMoney(T.margin)} €</b></div><div><label>${t("pj_margin_pct")}</label><b>${T.pct === null ? "-" : T.pct + "%"}</b></div>
+        <div><label>${t("sx_p_hours")}</label><b>${T.hours}</b></div><div><label>${t("sx_p_net")}</label><b class="${T.margin_net < 0 ? "neg" : ""}">${fmtMoney(T.margin_net)} €</b></div></div>
+      <p class="muted small">${t("sx_profit_help")}</p></div>
+    ${r.projects.length ? `<div class="card"><h2>${t("sx_p_by_client")}</h2>${tbl(r.by_client, t("pj_client"))}</div>
+      <div class="card"><h2>${t("sx_p_by_type")}</h2>${tbl(r.by_type.map(x => Object.assign({}, x, {name: x.name || t("pj_type_none")})), t("pj_type"))}</div>
+      <div class="card"><h2>${t("sx_p_projects")}</h2><table><tbody>${r.projects.map(x => `<tr class="r" onclick="openProc(${x.id}, 'pagamento')"><td><b>${esc(x.ref)}</b> ${esc(x.title)}<div class="muted small">${esc(x.client)}</div></td>
+        <td class="num">${fmtMoney(x.income)}</td><td class="num">${fmtMoney(x.costs)}</td><td class="num ${x.margin < 0 ? "neg" : ""}">${fmtMoney(x.margin)}</td><td class="num">${x.pct === null ? "" : x.pct + "%"}</td></tr>`).join("")}</tbody></table></div>`
+      : `<div class="card"><p class="muted">${t("sx_p_empty")}</p></div>`}`;
+  $("pfY").onchange = e => { PRF.year = +e.target.value; renderProfit(); };
+}
+
+/* ---- studio: rates, crew, gear, templates */
+let ST = {crew: [], gear: [], tpl: [], types: []};
+async function renderStudio() {
+  try { const [c, g, tp] = await Promise.all([api("/api/crew"), api("/api/gear"), api("/api/templates")]); ST.crew = c.crew; ST.gear = g.gear; ST.tpl = tp.templates; ST.types = tp.types; } catch (e) { fail(e); return; }
+  const s = S.settings || {};
+  const kits = [...new Set(ST.gear.map(x => x.kit || ""))];
+  $("studioPage").innerHTML = `<div class="card"><div class="chead"><h2>${t("sx_rates")}</h2></div>
+      <div class="grid4"><div><label>${t("sx_hourly")}</label><input type="text" id="stH" value="${esc(s.hourly_rate || "")}" placeholder="40"></div><div><label>${t("sx_km")}</label><input type="text" id="stK" value="${esc(s.km_rate || "")}"></div>
+        <div><label>${t("sx_followup_days")}</label><input type="number" min="1" id="stF" value="${esc(s.followup_days || 7)}"></div><div><label>${t("sx_payment_days")}</label><input type="number" min="0" id="stP" value="${esc(s.payment_days || 30)}"></div></div>
+      <div class="actions"><button class="btn" id="stSave">${t("save")}</button></div><p class="muted small">${t("sx_rates_help")}</p></div>
+    <div class="card"><div class="chead"><h2>${t("sx_crew")} <span class="muted">${ST.crew.length}</span></h2><button class="btn small" onclick="crewForm(0)">+ ${t("sx_crew_new")}</button></div>
+      ${ST.crew.length ? `<table><tbody>${ST.crew.map(c => `<tr class="r" onclick="crewForm(${c.id})"><td><b>${esc(c.name)}</b><div class="muted small">${esc(c.role)}</div></td><td class="muted small">${esc([c.phone, c.email].filter(Boolean).join("  "))}</td><td class="muted small">${esc(c.kit)}</td><td class="num">${esc(c.rate)}</td></tr>`).join("")}</tbody></table>` : `<p class="muted">${t("sx_crew_empty")}</p>`}</div>
+    <div class="card"><div class="chead"><h2>${t("sx_gear")} <span class="muted">${ST.gear.length}</span></h2><button class="btn small" onclick="gearForm(0)">+ ${t("sx_gear_new")}</button></div>
+      ${ST.gear.length ? kits.map(k => `<h3 style="margin:8px 0 2px">${esc(k || t("sx_no_kit"))}</h3><table><tbody>${ST.gear.filter(x => (x.kit || "") === k).map(g => `<tr class="r" onclick="gearForm(${g.id})"><td><b>${esc(g.name)}</b></td><td class="num">${g.qty}x</td><td class="muted small">${esc(g.note)}</td></tr>`).join("")}</tbody></table>`).join("") : `<p class="muted">${t("sx_gear_empty")}</p>`}</div>
+    <div class="card"><div class="chead"><h2>${t("sx_templates")} <span class="muted">${ST.tpl.length}</span></h2><button class="btn small" onclick="tplForm(0)">+ ${t("sx_tpl_new")}</button></div>
+      ${ST.tpl.length ? `<table><tbody>${ST.tpl.map(x => `<tr class="r" onclick="tplForm(${x.id})"><td><b>${esc(x.name)}</b><div class="muted small">${esc(x.note)}</div></td><td class="muted small">${t("sx_tpl_counts").replace("{p}", x.plan.length).replace("{d}", x.deliverables.length).replace("{t}", x.tasks.length).replace("{c}", x.crew.length)}</td></tr>`).join("")}</tbody></table>` : `<p class="muted">${t("sx_tpl_empty")}</p>`}
+      <p class="muted small">${t("sx_tpl_help")}</p></div>`;
+  $("stSave").onclick = async () => { try { S = await api("/api/settings", {hourly_rate: $("stH").value.trim(), km_rate: $("stK").value.trim(), followup_days: +$("stF").value || 7, payment_days: +$("stP").value || 30}); await loadState(); toast(t("saved")); } catch (e) { fail(e); } };
+}
+function simpleForm(title, fields, vals, url, id, after, delUrl) {
+  modal(`<h2>${title}</h2><div class="grid3">${fields.map(([k, lab, w]) => `<div ${w ? `style="grid-column:span ${w}"` : ""}><label>${lab}</label><input type="text" id="sf_${k}" value="${esc(vals[k] === undefined || vals[k] === null ? "" : vals[k])}"></div>`).join("")}</div>
+    <div class="actions"><button class="btn" id="sfSave">${t("save")}</button>${id ? `<button class="btn ghost" id="sfDel">${t("remove")}</button>` : ""}<button class="btn ghost" onclick="closeModal()">${t("cancel")}</button></div>`);
+  $("sfSave").onclick = async () => { const b = {id: id || undefined}; fields.forEach(([k]) => b[k] = $("sf_" + k).value); try { await api(url, b); closeModal(); after(); toast(t("saved")); } catch (e) { fail(e); } };
+  if (id) $("sfDel").onclick = async () => { if (!confirm(t("sx_del_q"))) return; try { await api(delUrl + id, undefined, "DELETE"); closeModal(); after(); } catch (e) { fail(e); } };
+}
+const crewForm = id => simpleForm(id ? t("sx_crew_edit") : t("sx_crew_new"), [["name", t("sx_name") + " *"], ["role", t("sx_role")], ["phone", t("sx_lead_phone")], ["email", t("sx_lead_email")], ["rate", t("sx_day_rate")], ["kit", t("sx_crew_kit")]], ST.crew.find(x => x.id === id) || {}, "/api/crew/save", id, renderStudio, "/api/crew/");
+const gearForm = id => simpleForm(id ? t("sx_gear_edit") : t("sx_gear_new"), [["name", t("sx_name") + " *"], ["kit", t("sx_gear_kit")], ["qty", t("sx_qty")], ["note", t("note")]], ST.gear.find(x => x.id === id) || {qty: 1}, "/api/gear/save", id, renderStudio, "/api/gear/");
+function tplForm(id) {
+  const x = ST.tpl.find(y => y.id === id) || {name: "", ptype: "", plan: [], deliverables: [], tasks: [], crew: [], gear_kit: "", note: ""};
+  const stg = S.stages && S.stages.flip || ["proposta", "confirmado", "preproducao", "rodagem", "posproducao", "entrega", "pagamento"];
+  modal(`<h2>${id ? t("sx_tpl_edit") : t("sx_tpl_new")}</h2><div class="grid3"><div><label>${t("sx_name")} *</label><input type="text" id="tpN" value="${esc(x.name)}"></div>
+      <div><label>${t("pj_type")}</label><select id="tpT"><option value="">${t("pj_type_none")}</option>${ST.types.map(y => `<option value="${y.key}" ${y.key === x.ptype ? "selected" : ""}>${esc(ptName(y))}</option>`).join("")}</select></div>
+      <div><label>${t("sx_gear_kit")}</label><input type="text" id="tpK" value="${esc(x.gear_kit || "")}" list="kitList"><datalist id="kitList">${[...new Set(ST.gear.map(g => g.kit).filter(Boolean))].map(k => `<option value="${esc(k)}">`).join("")}</datalist></div></div>
+    <label>${t("sx_tpl_plan")}</label><textarea id="tpP" rows="3" placeholder="Deposit | 50 | signing">${esc(x.plan.map(l => [l.label, l.pct, l.due_kind].join(" | ")).join("\n"))}</textarea>
+    <label>${t("sx_tpl_deliv")}</label><textarea id="tpD" rows="3" placeholder="Hero film 90s | 2">${esc(x.deliverables.map(d => d.name + " | " + (d.rounds_incl ?? 2)).join("\n"))}</textarea>
+    <label>${t("sx_tpl_tasks")}</label><textarea id="tpK2" rows="4" placeholder="preproducao | Scout the location">${esc(x.tasks.map(k => (k.stage || "") + " | " + k.title).join("\n"))}</textarea>
+    <label>${t("sx_tpl_crew")}</label><textarea id="tpC" rows="3" placeholder="Marc Dupont | Sound">${esc(x.crew.map(c => c.name + " | " + (c.role || "")).join("\n"))}</textarea>
+    <label>${t("note")}</label><input type="text" id="tpO" value="${esc(x.note || "")}"><p class="muted small">${t("sx_tpl_form_help")}</p>
+    <div class="actions"><button class="btn" id="tpSave">${t("save")}</button>${id ? `<button class="btn ghost" id="tpDel">${t("remove")}</button>` : ""}<button class="btn ghost" onclick="closeModal()">${t("cancel")}</button></div>`);
+  $("modalBox").classList.add("wide");
+  const lines = id2 => $(id2).value.split("\n").map(l => l.split("|").map(s => s.trim())).filter(a => a[0] || a[1]);
+  $("tpSave").onclick = async () => { try { await api("/api/templates/save", {id: id || undefined, name: $("tpN").value, ptype: $("tpT").value, gear_kit: $("tpK").value, note: $("tpO").value,
+      plan: lines("tpP").map(a => ({label: a[0], pct: a[1] || "", due_kind: ["signing", "date", "shoot", "delivery"].includes(a[2]) ? a[2] : "date"})),
+      deliverables: lines("tpD").map(a => ({name: a[0], rounds_incl: a[1] === undefined || a[1] === "" ? 2 : +a[1]})),
+      tasks: lines("tpK2").map(a => a.length > 1 ? ({stage: stg.includes(a[0]) ? a[0] : "", title: a[1]}) : ({stage: "", title: a[0]})),
+      crew: lines("tpC").map(a => ({name: a[0], role: a[1] || ""}))}); closeModal(); renderStudio(); toast(t("saved")); } catch (e) { fail(e); } };
+  if (id) $("tpDel").onclick = async () => { if (!confirm(t("sx_del_q"))) return; try { await api("/api/templates/" + id, undefined, "DELETE"); closeModal(); renderStudio(); } catch (e) { fail(e); } };
+}
+
+/* ---- project cards: acceptance and signed copies, time, mileage, template */
+const SX = () => (propData && propData.studio) || {};
+function acceptCard(p) {
+  const A = SX().acceptance || {}, open = isOpen(p), docs = A.docs || [];
+  const need = A.need || {};
+  const steps = [need.agreement ? `<button class="btn small" onclick="psGo('doc', 'LSA', ${p.id})">${t("sx_make_agreement")}</button>` : "", need.release ? `<button class="btn ghost small" onclick="psGo('doc', 'RLS', ${p.id})">${t("sx_make_release")}</button>` : "",
+    need.plan ? `<button class="btn ghost small" onclick="acPlan('50_50')">${t("sx_plan_50")}</button><button class="btn ghost small" onclick="acPlan('30_40_30')">${t("sx_plan_30")}</button>` : ""].filter(Boolean).join(" ");
+  return `<div class="card"><div class="chead"><h2>${t("sx_acceptance")}</h2>
+      ${A.accepted_at ? `<span class="chip pl-paid">${t("sx_accepted")} ${esc(fmtD(A.accepted_at))}</span>` : A.expired ? `<span class="chip st-expired">${t("sx_expired")}</span>` : `<span class="chip">${t("sx_waiting")}</span>`}</div>
+    ${open && !A.accepted_at ? `<div class="grid3"><div><label>${t("sx_valid_until")}</label>${dField("acV", A.valid_until)}</div><div></div><div></div></div>
+      <div class="actions"><button class="btn" id="acGo">${t("sx_accept")}</button><button class="btn ghost" id="acV2">${t("sx_valid_save")}</button></div>` : ""}
+    ${A.accepted_at && open ? `<div class="actions" style="margin-top:0">${steps}<button class="btn link" id="acUndo">${t("sx_unaccept")}</button></div>` : ""}
+    ${docs.length ? `<table style="margin-top:8px"><tbody>${docs.map(d => `<tr><td><b>${esc(propTypeName(d.doc_type))}</b> <span class="muted small">${esc(d.number || d.name)}</span></td><td class="muted small">${esc(fmtD(d.date))}</td>
+      <td style="white-space:nowrap">${d.signed_at ? `<span class="chip pl-paid">${t("sx_signed")} ${esc(fmtD(d.signed_at))}</span>` : `<span class="chip">${t("sx_unsigned")}</span>`}
+        ${open ? `<button class="btn link" onclick="acSign(${d.id}, ${d.signed_at ? "false" : "true"})">${d.signed_at ? t("sx_unmark_signed") : t("sx_mark_signed")}</button>` : ""}</td></tr>`).join("")}</tbody></table>` : ""}
+    <p class="muted small">${t("sx_accept_help")}</p></div>`;
+}
+async function acDo(fn) { try { await fn(); await loadState(); await loadProc(); } catch (e) { fail(e); } }
+const acPlan = preset => acDo(() => api(`/api/properties/${curProp}/plan`, {preset}));
+const acSign = (id, signed) => acDo(() => api(`/api/documents/${id}/signed`, {signed}));
+function acceptBind() {
+  if ($("acGo")) $("acGo").onclick = () => acDo(async () => { await api(`/api/properties/${curProp}/accept`, {}); toast(t("sx_accepted_toast")); });
+  if ($("acV2")) $("acV2").onclick = () => acDo(() => api(`/api/properties/${curProp}/valid`, {day: readD("acV")}));
+  if ($("acUndo")) $("acUndo").onclick = () => { if (confirm(t("sx_unaccept_q"))) acDo(() => api(`/api/properties/${curProp}/accept`, {undo: true})); };
+}
+function tplCard(p) {
+  const tp = SX().templates || [], open = isOpen(p);
+  if (!open) return "";
+  return `<div class="card"><div class="chead"><h2>${t("sx_templates")}</h2></div><div class="grid3">
+      ${tp.length ? `<div><label>${t("sx_tpl_apply")}</label><select id="tpA">${tp.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join("")}</select></div><div style="align-self:end"><button class="btn small" id="tpApply">${t("sx_tpl_apply_btn")}</button></div>` : `<div class="muted small" style="grid-column:span 2">${t("sx_tpl_none_yet")}</div>`}</div>
+    <div class="grid3" style="margin-top:6px"><div><label>${t("sx_tpl_save_as")}</label><input type="text" id="tpName" placeholder="${esc(t("sx_tpl_name_ph"))}"></div><div style="align-self:end"><button class="btn ghost small" id="tpSaveAs">${t("sx_tpl_save_btn")}</button></div></div>
+    <p class="muted small">${t("sx_tpl_card_help")}</p></div>`;
+}
+function tplBind() {
+  if ($("tpApply")) $("tpApply").onclick = () => acDo(async () => { const r = await api(`/api/properties/${curProp}/template`, {template_id: +$("tpA").value}); toast(t("sx_tpl_applied").replace("{d}", r.deliverables).replace("{t}", r.tasks)); });
+  if ($("tpSaveAs")) $("tpSaveAs").onclick = () => { const n = $("tpName").value.trim(); if (!n) { $("tpName").focus(); return; } acDo(async () => { await api(`/api/properties/${curProp}/template`, {save_as: n}); toast(t("saved")); }); };
+}
+function timeCard(p) {
+  const T = (SX().time || {entries: [], hours: 0, rate: 0, value: 0}), open = isOpen(p);
+  return `<div class="card"><div class="chead"><h2>${t("sx_time")} <span class="muted">${T.hours} h</span></h2></div>
+    ${open ? `<div class="grid4"><div><label>${t("date")}</label>${dField("tmD", todayISO())}</div><div><label>${t("sx_hours")}</label><input type="text" id="tmH" placeholder="2,5"></div>
+      <div><label>${t("sx_time_kind")}</label><input type="text" id="tmK" list="tmKinds" placeholder="${esc(t("sx_time_kind_ph"))}"><datalist id="tmKinds">${["edit", "shoot", "grade", "sound", "meeting", "travel"].map(k => `<option value="${k}">`).join("")}</datalist></div>
+      <div style="align-self:end"><button class="btn small" id="tmAdd">${t("sx_time_add")}</button></div></div>` : ""}
+    ${T.entries.length ? `<table style="margin-top:6px"><tbody>${T.entries.slice(0, 40).map(e => `<tr><td class="muted small">${esc(fmtD(e.day))}</td><td class="num"><b>${e.hours} h</b></td><td>${esc(e.kind || "")}</td><td class="muted small">${esc(e.note || "")}</td>
+      <td>${open ? `<button class="btn link" onclick="tmDel(${e.id})">${t("remove")}</button>` : ""}</td></tr>`).join("")}</tbody></table>` : `<p class="muted small">${t("sx_time_empty")}</p>`}
+    <p class="muted small">${T.rate ? t("sx_time_value").replace("{h}", T.hours).replace("{r}", T.rate).replace("{v}", fmtMoney(T.value)) : t("sx_time_no_rate")}</p></div>`;
+}
+function timeBind() {
+  if ($("tmAdd")) $("tmAdd").onclick = () => acDo(async () => { await api(`/api/properties/${curProp}/time`, {day: readD("tmD"), hours: $("tmH").value, kind: $("tmK").value}); toast(t("saved")); });
+}
+const tmDel = id => acDo(() => api(`/api/properties/${curProp}/time/${id}`, undefined, "DELETE"));
+function tripsCard(p) {
+  const T = SX().trips || {trips: [], km: 0, value: 0, rate: 0}, open = isOpen(p);
+  return `<div class="card"><div class="chead"><h2>${t("sx_trips")} <span class="muted">${T.km} km</span></h2></div>
+    ${open ? `<div class="grid4"><div><label>${t("date")}</label>${dField("trD", todayISO())}</div><div><label>${t("sx_trip_from")}</label><input type="text" id="trF"></div><div><label>${t("sx_trip_to")}</label><input type="text" id="trT"></div>
+      <div><label>km</label><input type="text" id="trK" placeholder="65"></div></div><div class="actions" style="margin-top:4px"><label class="chk"><input type="checkbox" id="trR"> ${t("sx_trip_round")}</label><button class="btn small" id="trAdd">${t("sx_trip_add")}</button></div>` : ""}
+    ${T.trips.length ? `<table><tbody>${T.trips.slice(0, 40).map(e => `<tr><td class="muted small">${esc(fmtD(e.day))}</td><td>${esc(e.from_place)} ${e.to_place ? "&rarr; " + esc(e.to_place) : ""}</td><td class="num">${e.km_total} km</td><td class="num">${fmtMoney(e.value)}</td>
+      <td>${open ? `<button class="btn link" onclick="trDel(${e.id})">${t("remove")}</button>` : ""}</td></tr>`).join("")}</tbody></table>` : `<p class="muted small">${t("sx_trips_empty")}</p>`}
+    <p class="muted small">${t("sx_trips_value").replace("{k}", T.km).replace("{r}", T.rate).replace("{v}", fmtMoney(T.value))}</p></div>`;
+}
+function tripsBind() {
+  if ($("trAdd")) $("trAdd").onclick = () => acDo(async () => { await api("/api/trips/save", {property_id: curProp, day: readD("trD"), from_place: $("trF").value, to_place: $("trT").value, km: $("trK").value, round_trip: $("trR").checked}); toast(t("saved")); });
+}
+const trDel = id => acDo(() => api(`/api/trips/${id}`, undefined, "DELETE"));
 </script>
 </body>
 </html>

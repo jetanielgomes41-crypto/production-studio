@@ -335,8 +335,20 @@ def parse_text(text):
             if amts:
                 totals.append(to_amount(amts[-1]))
     totals = [t for t in totals if t]
+    if not totals:                                     # V3.11.0: a recibo verde says "Valor", "Importancia liquida" or "a receber"
+        for line in text.splitlines():
+            if re.search(r"\bvalor\b|import[\u00e2a]ncia|l[i\u00ed]quido|a receber|honor[\u00e1a]rios", line, re.I) and not re.search(r"iva|reten|imposto|taxa|base de|unit", line, re.I):
+                amts = re.findall(AMOUNT, line)
+                if amts:
+                    totals.append(to_amount(amts[-1]))
+        totals = [t for t in totals if t]
     if totals:
         out["total"] = max(totals, key=lambda x: Decimal(x))
+    m = re.search(r"(?:prestador(?:\s+de\s+servi[\u00e7c]os)?|emitente|issued\s+by|[\u00e9e]metteur)\s*[:\-]\s*([^\n]{3,70}?)(?:\s+(?:nif|nipc|n\.?\s?[\u00ba\u00b0o])\b.*)?$", text, re.I | re.M)
+    if m:
+        out["party_name"] = m.group(1).strip(" .,-")
+    if re.search(r"\brecibo\s+verde\b|\brecibo\b(?!.*\bfatura\b)", text, re.I) and not re.search(r"\bfatura\b|\bfactura\b|\binvoice\b", text, re.I):
+        out["doc_type"] = "receipt"
     taxes = []
     for m in re.finditer(r"(?:NIF|NIPC|N\.?\s?I\.?\s?F\.?|contribuinte|VAT(?:\s?(?:no|number|reg))?|TVA|UID|IDE|MWST)\s*(?:n\.?\s?[°ºo]?)?\s*[:.]?\s*"
                          r"((?:PT|CHE[\s\-]?)?[\d][\d\s.\-]{7,14}\d)", text, re.I):

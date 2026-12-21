@@ -5,7 +5,29 @@ CODES = ["PROP", "CLSHT", "SHTLST", "PRPT", "INV", "RLS", "LSA", "AUD"]
 LABELS = {"PROP": "Proposal", "CLSHT": "Call sheet", "SHTLST": "Shotlist", "PRPT": "Report",
           "INV": "Invoice", "RLS": "Release", "LSA": "Agreement", "AUD": "Audio"}
 PREFIX = {"PROP": "PROP", "CLSHT": "CS", "SHTLST": "SL", "PRPT": "RPT", "INV": "INV", "RLS": "REL", "LSA": "AGR", "AUD": "AUD"}
-DEFAULT_NUMBERING = {c: {"pattern": PREFIX[c] + "-{YYYY}-{NNNN}", "next": 1} for c in CODES}
+DEFAULT_NUMBERING = {c: {"pattern": "EV-" + c + "-{YYYY}-{NNNN}", "next": {"PROP": 52, "INV": 6}.get(c, 1)} for c in CODES}     # V3.11.0: the scheme decided for Eiger Visuals
+
+# What a document needs before a number is used: the fields and tables that make it something, not an empty form (the Agreement checks its own clauses)
+REQUIRED = {"PROP": ["client", "project_title", "pack"], "CLSHT": ["project_title", "days"], "SHTLST": ["production_title", "rows"],
+            "PRPT": ["title", "sections"], "RLS": ["client"], "AUD": ["title", "sequences"]}
+
+
+def _empty(v):
+    if v is None:
+        return True
+    if isinstance(v, str):
+        return not v.strip()
+    if isinstance(v, (list, tuple)):
+        return not any(not _empty(x) for x in v)
+    if isinstance(v, dict):
+        return not any(not _empty(x) for k, x in v.items() if k not in ("_id", "id", "key"))
+    return False
+
+
+def missing_fields(code, d):
+    """The labels of the required fields that are empty, so an empty form never takes a reference number."""
+    sch = {f["k"]: f for f in SCHEMAS.get(code, []) if f.get("k")}
+    return [sch[k].get("label") or k for k in REQUIRED.get(code, []) if k in sch and _empty(d.get(k))]
 
 SAFE_FONTS = ["Arial", "Arial Black", "Trebuchet MS", "Verdana", "Tahoma", "Georgia", "Times New Roman", "Impact", "Courier New"]
 CURRENCIES = ["EUR", "USD", "GBP", "CHF", "CAD", "AUD", "JPY", "SEK", "NOK", "DKK", "PLN", "CZK", "HUF", "BRL", "MXN", "INR", "CNY", "ZAR", "AED"]
@@ -44,6 +66,9 @@ PROP = [
     T("currency", "Currency", "currency", val="EUR"),
     T("date", "Date", "date"),
     T("place", "Place"),
+    T("valid_days", "Proposal valid for (days, empty = no limit)", val="30"),
+    T("revision", "This is a new version of a proposal already made (keeps the old file, adds -R2, -R3)", "check"),
+    T("pdf", "Also make a PDF to send", "check", val=True),
     HEAD("h_open", "Opening paragraph", "Short intro under the title. Not numbered.", plain=True),
     T("intro", "Introduction", "area", rows=4, key="lang", defs=L4(
         "Na sequência dos nossos contactos sobre a produção de conteúdos visuais para {client}, apresentamos a seguinte proposta. Os valores e as condições abaixo podem ser ajustados às vossas necessidades.",
@@ -152,6 +177,7 @@ SHTLST = [
     T("lang", "Language of this document", "select", opts=LANGS, val="en"),
     T("production_title", "Production title"), T("sheet_no", "Sheet #"), T("director", "Director"), T("date", "Date", "date"),
     T("locations", "Locations"), T("scenes", "Scenes #"),
+    T("deliverables", "Deliverables this shotlist feeds (optional, printed under the header)"),
     T("rows", "Shots", "table", cols=[
         T("scene", "Scene"), T("shot", "Shot"), T("take", "Take"),
         T("stype", "Shot type", opts=["-", "Establishing", "Master", "Two-shot", "Over-the-shoulder", "POV", "Insert", "Cutaway", "Reaction", "Detail", "B-roll", "Interview", "Pick-up", "Aerial / drone", "Tracking", "Time-lapse", "Slow motion", "Transition"]),

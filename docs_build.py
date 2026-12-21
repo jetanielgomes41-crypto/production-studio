@@ -2,7 +2,7 @@
 Header and footer are real Word header/footer parts, never body text."""
 import io
 import re
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal, ROUND_HALF_UP
 
 from docx import Document
@@ -535,6 +535,17 @@ def note_box(doc, usable, text):
     spacer(doc, 3)
 
 
+def valid_until_of(d):
+    """The last day of a proposal: its date plus the days it is valid (empty = no limit)."""
+    try:
+        n = int(float(str(d.get("valid_days") or "").replace(",", ".")))
+        if n <= 0:
+            return ""
+        return (date.fromisoformat((d.get("date") or "")[:10]) + timedelta(days=n)).isoformat()
+    except Exception:
+        return ""
+
+
 def build_prop(doc, usable, d, s):
     lang = d.get("lang", "en")
     T = PROP_T.get(lang, PROP_T["en"])
@@ -548,7 +559,9 @@ def build_prop(doc, usable, d, s):
 
     para(doc, "", after=0)
     para(doc, f"{T['title']} - {client.upper()}", TITLE, 16, BLACK, after=4)
-    para(doc, f"**{T['ref']} {d['number']}**\n{place + ', ' if place else ''}{fdate(d.get('date'), lang)}", size=10.5, after=8)
+    vu = valid_until_of(d)
+    vtxt = ({"pt": "Proposta válida até", "fr": "Proposition valable jusqu'au", "es": "Propuesta válida hasta"}.get(lang, "Proposal valid until") + " " + fdate(vu, lang)) if vu else ""
+    para(doc, f"**{T['ref']} {d['number']}**\n{place + ', ' if place else ''}{fdate(d.get('date'), lang)}" + ("\n" + vtxt if vtxt else ""), size=10.5, after=8)
     body(doc, d.get("intro", ""))
 
     n = 0
@@ -907,6 +920,8 @@ def build_shtlst(doc, usable, d, s):
                 cell_para(c, v, size=9.5, bold=True, italic=True)
             else:
                 cell_para(c, v, size=9.5)
+    if (d.get("deliverables") or "").strip():
+        para(doc, "**" + {"pt": "Entregáveis", "fr": "Livrables", "es": "Entregables"}.get(LANG, "Deliverables") + ":** " + d["deliverables"].strip(), size=9.5, after=0)
     spacer(doc, 8)
     cols = X("sl_cols")
     rel = [0.05, 0.05, 0.05, 0.11, 0.10, 0.09, 0.13, 0.06, 0.21, 0.08, 0.07]

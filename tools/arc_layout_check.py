@@ -237,7 +237,8 @@ SCREENS = [
     ("queue-full", "void (async () => { qView = 'list'; qFocusSet(true); })()"),
     ("documents", "qFocusSet(false, true); show('archive')"), ("invoices", "show('invoices')"),
     ("parties", "show('parties')"), ("contracts", "show('contracts')"),
-    ("settings-procs", "show('settings'); setTabGo('procs')"), ("settings-files", "show('settings'); setTabGo('files')"),
+    ("leads", "closeModal(); show('leads')"), ("money", "closeModal(); show('money')"), ("profit", "closeModal(); show('profit')"), ("studio", "closeModal(); show('studio')"),
+    ("lead-form", "show('leads'); leadForm()"), ("settings-procs", "show('settings'); setTabGo('procs')"), ("settings-files", "show('settings'); setTabGo('files')"),
 ]
 
 

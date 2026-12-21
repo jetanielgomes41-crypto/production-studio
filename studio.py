@@ -30,7 +30,7 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "3.10.0"
+VERSION = "3.11.0"
 try:
     from build_info import BUILD
 except ImportError:
@@ -71,10 +71,12 @@ def load_updates():
 
 UPDATES_LOADED = load_updates()
 import invoice_pdf  # noqa: E402
+import docs_build  # noqa: E402
 import pricelist  # noqa: E402
 import records  # noqa: E402
 from docs_build import build_doc  # noqa: E402
 from docs_schema import CODES, DEFAULT_NUMBERING, LABELS, SCHEMAS, SETTINGS_FORM, CURRENCIES  # noqa: E402
+import docs_schema  # noqa: E402
 
 DATA = os.path.join(APP_DIR, "data")
 OUT = os.path.join(APP_DIR, "invoices_pdf")
@@ -1052,12 +1054,21 @@ def doc_create(code):
     if code not in SCHEMAS:
         return jsonify(error="Unknown document type."), 404
     d = jbody()
+    miss = docs_schema.missing_fields(code, d)
+    if miss:                                         # V3.11.0: an empty form is not a document and does not take a reference number
+        return jsonify(error="Fill in: " + ", ".join(m.split(" (")[0] for m in miss) + "."), 400
     with lock:
         s = get_settings()
         number = (d.get("number") or "").strip() or ref_for(code, s)
         d["number"] = number
         label = (d.get("client") or d.get("project_title") or d.get("production_title") or d.get("title") or "").strip()
         fname = file_name(s, number, d, ".docx")
+        rev_n = 0
+        prev_hist = next((h for h in load("docs.json", []) if h["number"] == number), None)
+        if code == "PROP" and d.get("revision") and prev_hist:     # V3.11.0: a new version keeps the old file
+            rev_n = int(prev_hist.get("rev") or 1) + 1
+            b0, e0 = os.path.splitext(fname)
+            fname = "%s_R%d%s" % (b0, rev_n, e0)
         extra_files = []
         try:
             logo = logo_path() if os.path.exists(logo_path()) else None
@@ -1098,14 +1109,34 @@ def doc_create(code):
         if old and not project_id:
             project_id = old.get("project_id", "")
         hist = [h for h in load("docs.json", []) if h["number"] != number]
-        hist.insert(0, {"number": number, "code": code, "label": label, "file": fname, "project_id": project_id,
+        hist.insert(0, {"number": number, "code": code, "label": label, "file": fname, "project_id": project_id, "rev": rev_n or (prev_hist or {}).get("rev") or 1,
                         "saved": datetime.now().isoformat(timespec="seconds"), "form": d})
         save("docs.json", hist)
         if arc_pid(project_id) and code in ARC_DOC_TYPES:     # the document is filed in its project, as made (Word)
             for k, fn in enumerate([fname] + extra_files):
                 arc_file_copy(os.path.join(DOCS, fn), {"family": "property", "property_id": arc_pid(project_id), "doc_type": ARC_DOC_TYPES[code],
                                                        "doc_date": date.today().isoformat(), "party_name": d.get("client") or "",
-                                                       "note": label}, number + ("" if not k else "-%d" % k))
+                                                       "note": label}, number + ("" if not k else "-%d" % k) + ("-R%d" % rev_n if rev_n else ""))
+        pdf_name = ""
+        if code == "PROP" and d.get("pdf"):          # V3.11.0: the same proposal as a PDF to send
+            try:
+                pdf_name = os.path.splitext(fname)[0] + ".pdf"
+                invoice_pdf.proposal_pdf(d, s, logo_path() if os.path.exists(logo_path()) else None, os.path.join(DOCS, pdf_name))
+                extra_files.append(pdf_name)
+            except Exception as e:
+                print("proposal pdf:", repr(e), flush=True)
+                pdf_name = ""
+        if code == "PROP" and arc_pid(project_id) and ARC["port"]:
+            try:
+                pid_ = arc_pid(project_id)
+                vu = docs_build.valid_until_of(d)
+                if vu:
+                    _arc().set_valid_until(pid_, vu)
+                lid = _arc().lead_by_company(d.get("client") or "")
+                if lid:
+                    _arc().lead_link(lid, pid_)
+            except Exception as e:
+                print("proposal link:", repr(e), flush=True)
         return jsonify(file=fname, files=[fname] + extra_files, number=number, project_id=project_id,
                        counters=get_settings()["numbering"])
 
@@ -2279,21 +2310,43 @@ def _m_dup_groups(min_bytes):
             rs = con.execute("SELECT drive, rel, size, mtime, kind, hash FROM files WHERE size>=? AND size IN (SELECT size FROM files WHERE size>=? GROUP BY size HAVING COUNT(*)>1)", (min_bytes, min_bytes)).fetchall()
         finally:
             con.close()
-    g = {}
+    # V3.11.0: the same content under another name is a duplicate too. Files with a checked content are grouped by it; the others by name,
+    # and when one size holds several names that were not checked yet they form one group "same size, other names" until the check
+    base = lambda r: os.path.basename(r["rel"]).lower()
+    buckets = {}
     for r in rs:
-        key = (r["size"], os.path.basename(r["rel"]).lower())
-        g.setdefault(key, []).append(r)
+        buckets.setdefault(r["size"], []).append(r)
+    g = {}
+    for size, fl in buckets.items():
+        byhash, used = {}, set()
+        for r in fl:
+            if r["hash"]:
+                byhash.setdefault(r["hash"], []).append(r)
+        for h, v in byhash.items():
+            if len(v) > 1 and len({base(x) for x in v}) > 1:
+                g[(size, "#" + h)] = v
+                used.update((x["drive"], x["rel"]) for x in v)
+        rest = [r for r in fl if (r["drive"], r["rel"]) not in used]
+        nohash = [r for r in rest if not r["hash"]]
+        if len(nohash) > 1 and len({base(x) for x in nohash}) > 1:
+            g[(size, "*")] = nohash
+            rest = [r for r in rest if r["hash"]]
+        for r in rest:
+            g.setdefault((size, base(r)), []).append(r)
     return [(k, v, labels) for k, v in g.items() if len(v) > 1]
 
 
 @app.route("/api/media/dups", methods=["POST"])
 def media_dups():
-    mb = float(jbody().get("min_mb") or 1)
+    mv = jbody().get("min_mb")
+    mb = 1.0 if mv in (None, "") else float(mv)               # 0 means every size (it used to fall back to 1)
     out, wasted = [], 0
     for (size, name), fl, labels in _m_dup_groups(int(mb * 1048576)):
         hs = {f["hash"] for f in fl if f["hash"]}
         verified = len(hs) == 1 and all(f["hash"] for f in fl)
-        out.append({"key": "%d|%s" % (size, name), "name": name, "size": size, "kind": fl[0]["kind"], "verified": verified, "differs": len(hs) > 1,
+        shown = os.path.basename(fl[0]["rel"]) if name[:1] in ("#", "*") else name
+        out.append({"key": "%d|%s" % (size, name), "name": shown, "size": size, "kind": fl[0]["kind"], "verified": verified, "differs": len(hs) > 1,
+                    "renamed": name[:1] in ("#", "*"),
                     "files": [{"drive": f["drive"], "label": labels.get(f["drive"], "?"), "rel": f["rel"], "mtime": f["mtime"]} for f in fl]})
         wasted += size * (len(fl) - 1)
     out.sort(key=lambda x: -(x["size"] * (len(x["files"]) - 1)))
@@ -2312,6 +2365,7 @@ def media_dups_verify():
     if _mj() and _mj().get("status") == "working":
         return jsonify(error="Another job is running. Wait for it to finish."), 400
     keys = jbody().get("keys") or []
+    jbody_all = bool(jbody().get("all"))
     job = {"kind": "verify", "status": "working", "done": 0, "total": 0, "now": "", "failed": []}
     MEDIA_JOB["job"] = job
 
@@ -2319,6 +2373,10 @@ def media_dups_verify():
         try:
             groups = {"%d|%s" % (k[0], k[1]): v for k, v, _ in _m_dup_groups(0)}
             todo = [f for k in keys for f in groups.get(k, [])]
+            if jbody_all:                                   # V3.11.0: also every file that shares a size with another, whatever its name
+                seen = {(f["drive"], f["rel"]) for f in todo}
+                for v in groups.values():
+                    todo += [f for f in v if (f["drive"], f["rel"]) not in seen and not seen.add((f["drive"], f["rel"]))]
             job["total"] = len(todo)
             with MEDIA_LOCK:
                 con = _md()
@@ -3855,7 +3913,7 @@ def move_export():
         os.makedirs(out_dir, exist_ok=True)
     except OSError as e:
         return jsonify(error="That folder cannot be used: " + str(e)[:80]), 400
-    name = "ProductionStudio-move-%s.zip" % datetime.now().strftime("%Y-%m-%d_%H%M")
+    name = "ProductionStudio-move-%s.zip" % datetime.now().strftime("%Y-%m-%d_%H%M%S")
     job = {"kind": "export", "status": "working", "done": 0, "total": 0, "now": "", "path": os.path.join(out_dir, name), "failed": [], "files": files}
     MOVE["job"] = job
     threading.Thread(target=_mv_export_run, args=(job,), daemon=True).start()
@@ -6204,6 +6262,11 @@ ARC_DOC_TYPES = {"PROP": "proposta", "CLSHT": "call_sheet", "SHTLST": "shotlist"
 ARC_STATUS = {"open": "Open", "done": "Done", "withdrawn": "Archived", "declined": "Declined"}
 
 
+def _arc():
+    import arc_core as _c
+    return _c
+
+
 def arc_pid(project_id):
     """A project of the archive is written "a12" in the screens of this program (Documents, Billing)."""
     m = re.fullmatch(r"a(\d+)", str(project_id or "").strip())
@@ -6443,6 +6506,241 @@ def arc_migrate():
     print("archive migration:", n, len(report), "notes", flush=True)
 
 
+# ---------------------------------------------------------------- V3.11.0: backups, update finder, notifications, accountant bundle, mileage
+BACKUP = {"running": False, "last_error": ""}
+
+
+def backup_cfg():
+    s = get_settings()
+    folder = (s.get("backup_folder") or "").strip() or os.path.join(EXPORTS, "backups")
+    return {"every": s.get("backup_every") or "weekly", "folder": folder, "keep": max(1, int(s.get("backup_keep") or 7)),
+            "last": s.get("backup_last") or "", "files": bool(s.get("backup_files", False))}
+
+
+def backup_list(folder):
+    try:
+        names = sorted((n for n in os.listdir(folder) if n.startswith("ProductionStudio-backup-") and n.endswith(".zip")), reverse=True)
+    except OSError:
+        return []
+    return [{"name": n, "size": os.path.getsize(os.path.join(folder, n)), "path": os.path.join(folder, n)} for n in names]
+
+
+def backup_run():
+    """Zips the data and the archive database into the backup folder and keeps the newest N."""
+    if BACKUP["running"]:
+        return {"ok": False, "error": "A backup is already running."}
+    BACKUP["running"] = True
+    try:
+        cfg = backup_cfg()
+        os.makedirs(cfg["folder"], exist_ok=True)
+        name = "ProductionStudio-backup-%s.zip" % datetime.now().strftime("%Y-%m-%d_%H%M%S")
+        job = {"kind": "export", "status": "working", "done": 0, "total": 0, "now": "", "path": os.path.join(cfg["folder"], name), "failed": [], "files": cfg["files"]}
+        _mv_export_run(job)
+        if job.get("status") == "error" or not os.path.exists(job["path"]):
+            BACKUP["last_error"] = str(job.get("error") or "The backup could not be written.")
+            return {"ok": False, "error": BACKUP["last_error"]}
+        for old in backup_list(cfg["folder"])[cfg["keep"]:]:
+            try:
+                os.remove(old["path"])
+            except OSError:
+                pass
+        with lock:
+            st = load("settings.json", {})
+            st["backup_last"] = datetime.now().isoformat(timespec="minutes")
+            save("settings.json", st)
+        BACKUP["last_error"] = ""
+        return {"ok": True, "name": name, "path": job["path"]}
+    except Exception as e:
+        BACKUP["last_error"] = str(e)[:200]
+        return {"ok": False, "error": BACKUP["last_error"]}
+    finally:
+        BACKUP["running"] = False
+
+
+def backup_due():
+    cfg = backup_cfg()
+    if cfg["every"] == "off":
+        return False
+    if not cfg["last"]:
+        return True
+    try:
+        age = datetime.now() - datetime.fromisoformat(cfg["last"])
+    except ValueError:
+        return True
+    return age.days >= (1 if cfg["every"] == "daily" else 7)
+
+
+def backup_loop():
+    time.sleep(90)
+    while True:
+        try:
+            if backup_due():
+                r = backup_run()
+                print("auto backup:", r, flush=True)
+        except Exception as e:
+            print("auto backup failed:", repr(e), flush=True)
+        time.sleep(1800)
+
+
+@app.route("/api/backup")
+def backup_state():
+    cfg = backup_cfg()
+    return jsonify(cfg=cfg, list=backup_list(cfg["folder"])[:10], running=BACKUP["running"], error=BACKUP["last_error"])
+
+
+@app.route("/api/backup/save", methods=["POST"])
+def backup_save():
+    d = jbody()
+    if d.get("every") not in ("off", "daily", "weekly"):
+        return jsonify(error="Choose off, daily or weekly."), 400
+    try:
+        keep = int(d.get("keep") or 7)
+        if not 1 <= keep <= 60:
+            raise ValueError
+    except ValueError:
+        return jsonify(error="Keep a number of backups from 1 to 60."), 400
+    folder = str(d.get("folder") or "").strip().strip('"')
+    if folder:
+        try:
+            os.makedirs(folder, exist_ok=True)
+        except OSError as e:
+            return jsonify(error="That folder cannot be used: " + str(e)[:80]), 400
+    with lock:
+        st = load("settings.json", {})
+        st.update(backup_every=d["every"], backup_keep=keep, backup_folder=folder, backup_files=bool(d.get("files")))
+        save("settings.json", st)
+    return jsonify(ok=True)
+
+
+@app.route("/api/backup/run", methods=["POST"])
+def backup_now():
+    r = backup_run()
+    return (jsonify(r), 200) if r.get("ok") else (jsonify(r), 400)
+
+
+def _ver_tuple(v):
+    m = re.search(r"(\d+)\.(\d+)\.(\d+)", str(v))
+    return tuple(int(x) for x in m.groups()) if m else (0, 0, 0)
+
+
+def update_candidates():
+    """UPDATE zips of a newer version in Downloads, Desktop and Documents."""
+    home = os.path.expanduser("~")
+    out = []
+    for d in ("Downloads", "Desktop", "Documents"):
+        base = os.path.join(home, d)
+        try:
+            names = os.listdir(base)
+        except OSError:
+            continue
+        for n in names:
+            m = re.fullmatch(r"ProductionStudio-V(\d+\.\d+\.\d+)-UPDATE(?: \(\d+\))?\.zip", n)
+            if m and _ver_tuple(m.group(1)) > _ver_tuple(VERSION):
+                out.append({"name": n, "version": m.group(1), "path": os.path.join(base, n)})
+    out.sort(key=lambda x: _ver_tuple(x["version"]), reverse=True)
+    return out[:3]
+
+
+@app.route("/api/update/found")
+def update_found():
+    return jsonify(found=update_candidates(), version=VERSION)
+
+
+@app.route("/api/update/file")
+def update_file():
+    name = request.args.get("name", "")
+    hit = next((c for c in update_candidates() if c["name"] == name), None)
+    if not hit:
+        return jsonify(error="That update file is not available."), 404
+    return send_file(hit["path"], mimetype="application/zip")
+
+
+@app.route("/api/notify")
+def notify_api():
+    """What needs attention now: the alerts of the projects, the money, a backup that failed, an update waiting."""
+    items = []
+    if ARC["port"]:
+        try:
+            import arc_core
+            con = arc_core.db()
+            try:
+                items = arc_core.investor_alerts(con, arc_core.get_settings(), date.today())
+            finally:
+                con.close()
+        except Exception as e:
+            print("notify:", repr(e), flush=True)
+    upd = update_candidates()
+    return jsonify(alerts=items, update=upd[0] if upd else None, backup_error=BACKUP["last_error"], count=len(items) + (1 if upd else 0) + (1 if BACKUP["last_error"] else 0))
+
+
+@app.route("/api/studio/bundle", methods=["POST"])
+def studio_bundle():
+    """The invoices of one month (issued and received) in one zip with a list, for the accountant."""
+    d = jbody()
+    try:
+        y, m = int(d.get("year")), int(d.get("month"))
+        if not (2000 <= y <= 2100 and 1 <= m <= 12):
+            raise ValueError
+    except (TypeError, ValueError):
+        return jsonify(error="Choose a year and a month."), 400
+    if not ARC["port"]:
+        return jsonify(error="The archive is not running."), 400
+    import arc_core
+    ym = "%04d-%02d" % (y, m)
+    ids = [x["id"] for x in arc_core.list_invoices() if str(x.get("doc_date") or "").startswith(ym)]
+    if not ids:
+        return jsonify(error="No invoices dated in that month."), 400
+    try:
+        r = arc_core.invoices_zip(ids, ym)
+    except Exception as e:
+        return jsonify(error=str(e)), 400
+    return jsonify(ok=True, count=len(ids), **{k: v for k, v in (r or {}).items() if k in ("path", "files", "missing", "folder")})
+
+
+@app.route("/api/studio/reveal", methods=["POST"])
+def studio_reveal():
+    p = str(jbody().get("path") or "")
+    target = p if os.path.isdir(p) else os.path.dirname(p)
+    if not os.path.isdir(target):
+        return jsonify(error="Folder not found."), 404
+    return _open_path(target)
+
+
+@app.route("/api/studio/trips")
+def studio_trips():
+    if not ARC["port"]:
+        return jsonify(trips=[], km=0, value=0, rate=0)
+    import arc_core
+    return jsonify(arc_core.trips_list(None, request.args.get("year") or None))
+
+
+@app.route("/api/studio/trips.csv")
+def studio_trips_csv():
+    import arc_core, csv as _csv
+    year = request.args.get("year") or None
+    t = arc_core.trips_list(None, year)
+    buf = io.StringIO()
+    w = _csv.writer(buf, delimiter=";")
+    w.writerow(["date", "project", "from", "to", "km", "round trip", "km total", "rate", "value", "note"])
+    for r in sorted(t["trips"], key=lambda x: x["day"]):
+        w.writerow([r["day"], r["ref"], r["from_place"], r["to_place"], str(r["km"]).replace(".", ","), "yes" if r["round_trip"] else "", str(r["km_total"]).replace(".", ","),
+                    str(t["rate"]).replace(".", ","), ("%.2f" % r["value"]).replace(".", ","), r["note"]])
+    w.writerow(["total", "", "", "", "", "", str(t["km"]).replace(".", ","), "", ("%.2f" % t["value"]).replace(".", ","), ""])
+    return Response("\ufeff" + buf.getvalue(), mimetype="text/csv", headers={"Content-Disposition": "attachment; filename=mileage_%s.csv" % (year or "all")})
+
+
+@app.route("/api/docfill/<code>/<pid>")
+def docfill_api(code, pid):
+    """V3.11.0: what a project fills into a call sheet or a shotlist (days, crew, kit, locations, deliverables)."""
+    if not ARC["port"] or not arc_pid(pid) or code not in ("CLSHT", "SHTLST"):
+        return jsonify(fill={})
+    try:
+        import arc_core
+        return jsonify(fill=arc_core.docfill(arc_pid(pid), code))
+    except Exception as e:
+        return jsonify(error=str(e)), 400
+
+
 @app.route("/api/arc")
 def arc_api():
     return jsonify(port=ARC["port"], error=ARC["error"], starting=bool(ARC.get("starting")))
@@ -6473,6 +6771,7 @@ def serve(port):
         import traceback
         print("archive engine did not start:", repr(e), flush=True)
         traceback.print_exc()
+    threading.Thread(target=backup_loop, daemon=True).start()
     app.run(host="127.0.0.1", port=port, debug=False, use_reloader=False, threaded=True)
 
 
@@ -6519,7 +6818,67 @@ def chrome_window(url):
     return True
 
 
+def selftest():
+    """V3.11.0: `ProductionStudio --selftest` starts the program without a window, uses the main parts the way a person would
+    (pages, languages, Word documents, the archive, the price list) and exits 0 only when all of them work. The build
+    runs it on the finished Windows and Mac programs, so a package that starts but is missing a file never gets published."""
+    import urllib.request
+    lines, bad = [], []
+
+    def step(name, fn):
+        try:
+            r = fn()
+            ok = r is not False
+        except Exception as e:
+            ok, r = False, repr(e)
+        lines.append(("ok    " if ok else "FAIL  ") + name + ("" if ok else " -> " + str(r)[:200]))
+        if not ok:
+            bad.append(name)
+
+    port = free_port()
+    threading.Thread(target=serve, args=(port,), daemon=True).start()
+    if not wait_ready(port):
+        lines.append("FAIL  the program did not start"); bad.append("start")
+    else:
+        base = f"http://127.0.0.1:{port}"
+        get = lambda u, t=60: urllib.request.urlopen(base + u, timeout=t).read()
+        post = lambda u, b: json.loads(urllib.request.urlopen(urllib.request.Request(base + u, json.dumps(b).encode(), {"Content-Type": "application/json"}), timeout=90).read() or b"{}")
+        step("main page", lambda: b"Production Studio" in get("/"))
+        step("version", lambda: VERSION in get("/api/version").decode())
+        step("document types", lambda: len(json.loads(get("/api/doctypes"))["codes"]) >= 7)
+        step("languages", lambda: all(len(json.loads(get("/api/language/" + c)).get("strings", {})) > 50 for c in ("pt", "fr", "es")))
+        step("price list", lambda: "rows" in json.loads(get("/api/pricelist")))
+        for _ in range(60):
+            if ARC.get("port"):
+                break
+            time.sleep(0.5)
+        step("archive engine", lambda: bool(ARC.get("port")))
+        if ARC.get("port"):
+            ab = f"http://127.0.0.1:{ARC['port']}"
+            step("archive page and script", lambda: b"<html" in urllib.request.urlopen(ab + "/", timeout=30).read().lower() and len(urllib.request.urlopen(ab + "/static/arc_i18n.js", timeout=30).read()) > 1000)
+            step("archive state", lambda: isinstance(json.loads(urllib.request.urlopen(ab + "/api/state", timeout=30).read()), dict))
+        def make_doc():
+            r = post("/api/doc/PROP", {"client": "Self test", "project_title": "Self test", "language": "English", "currency": "EUR", "total": "100",
+                                       "pack": [{"name": "Test", "detail": "", "qty": "1", "price": "100", "line": "100"}]})
+            return bool(r.get("file")) and os.path.exists(os.path.join(DOCS, r["file"]))
+        step("a Word document is built", make_doc)
+        step("fonts are packaged", lambda: any(n.endswith(".ttf") for n in os.listdir(os.path.join(RES_DIR, "static", "fonts"))))
+    out = "\n".join(lines) + ("\nSELFTEST FAILED: " + ", ".join(bad) if bad else "\nSELFTEST OK") + "\n"
+    try:
+        with open(os.path.join(APP_DIR, "selftest.txt"), "w", encoding="utf-8") as f:
+            f.write(out)
+    except Exception:
+        pass
+    try:
+        print(out, flush=True)
+    except Exception:
+        pass
+    os._exit(1 if bad else 0)
+
+
 def main():
+    if "--selftest" in sys.argv:
+        selftest()
     wait_for_previous()
     if getattr(sys, "frozen", False) or sys.stdout is None:
         sys.stdout = sys.stderr = open(os.path.join(APP_DIR, "studio.log"), "a", encoding="utf-8", buffering=1)

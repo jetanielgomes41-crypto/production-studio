@@ -2,6 +2,24 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V3.11.0
+Main: Leads with follow-up reminders, proposal acceptance, project templates, crew and gear, time and mileage, money (overdue invoices, reminders, retainers, bank statement, cash view), profit reports, automatic backup, update finder and a notification bell. Also fixes found in the audit.
+- Leads (Projects > Leads): companies you write to, a contact log (email, call, meeting, reply), the next follow-up date, a follow-up email in four languages. A lead turns Won when its proposal is accepted. Alerts for follow-ups that are due.
+- Proposal: validity in days (printed under the reference and saved on the project), a PDF to send, a new version keeps the old file as -R2, -R3. A proposal links the lead of the same company.
+- Acceptance card: The client accepted confirms the project and writes the date. Agreement, release and payment plan buttons, a Signed copy received tick per document.
+- Project templates and a template choice when you start a project: type, payment plan, deliverables, starting tasks, crew.
+- Crew and gear (Settings): saved people with role, rate, contact and kit, gear in kits. A project's call sheet and shotlist fill from its shoot days, crew, kit, locations and deliverables.
+- Time and mileage cards on the project. The margin shows the result after time and trips. Mileage log and CSV in Taxes.
+- Delivery steps: Sent today, Approved today, who it was sent to and a download link. When every deliverable is approved, the program offers the Paid stage.
+- Money (Projects > Money): unpaid invoices with reminders in three levels, retainers (monthly, quarterly, yearly) that tell you when to invoice, a bank statement CSV matched to invoices, and a six month cash view.
+- Reports (Projects > Reports): profit by client, by type of project and by project, hours and result per hour.
+- Foreign amounts are converted at the ECB rate of the document date in project figures.
+- Taxes: Accountant bundle (the month's invoices in one zip with a list) and the mileage log.
+- Automatic backup (Settings > Storage): daily or weekly, folder, how many to keep, back up now.
+- A bell in the header shows what needs attention and finds a newer UPDATE zip in Downloads, Desktop or Documents to install.
+- Audit fixes: invoices you issued are read as income, a payment proof is matched to its invoice, recibo verde is read, documents made in Documents no longer move the stage, empty documents are refused and take no number, numbering is EV-CODE-YEAR-NNNN, duplicates by content and 0 MB lists everything.
+- The program checks itself before release: a start-up self-test runs from source and in the built Windows and Mac programs.
+
 ## V3.10.0
 Main: Project costs can be removed or unlinked, existing files are linked instead of copied, a fully invoiced project no longer offers a new invoice, the project fee shows where it came from, and unclassified papers are found and alerted.
 - Cost lines have a visible Remove button. It asks: unlink from this project (the invoice stays in the archive) or remove it from the archive.

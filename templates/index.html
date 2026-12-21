@@ -256,6 +256,7 @@ td{padding:9px 12px;border-bottom:1px solid #161616}
 .mm-box{background:var(--panel);border:1px solid var(--shadow);padding:8px 10px;margin-bottom:8px;display:flex;gap:10px;flex-wrap:wrap;align-items:end}.mm-box>div{min-width:0}.mm-box label{margin-bottom:2px}.mm-box input,.mm-box select{padding:6px 8px}
 .mm-list{flex:1;min-height:0;overflow:auto;border:1px solid var(--shadow);background:var(--panel)}
 .mm-g{padding:9px 12px;border-bottom:1px solid #1a1a1a}.mm-g .h{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}.mm-g .h b{font-size:13.5px}.mm-g .h span{color:var(--glacier);font-size:12px}
+.mm-g .h .warn{color:#F0A030}
 .mm-cp{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.mm-cpy{border:1px solid var(--shadow);padding:3px 8px;font-size:12px;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#0a0a0a}.mm-cpy.keep{border-color:#00B050;color:#9fe0b4}.mm-cpy.rm{border-color:var(--red);background:#2a0000;color:#ff9a9a;text-decoration:line-through}.mm-cpy small{color:var(--glacier);margin-right:6px;text-decoration:none;display:inline-block}
 .mm-pair{display:grid;grid-template-columns:minmax(0,1fr) 34px minmax(0,1fr) 150px;gap:10px;align-items:center;padding:10px 12px;border-bottom:1px solid #1a1a1a}.mm-pair .p{min-width:0;font-size:12.5px}.mm-pair .p b{display:block;font-size:11px;color:var(--glacier);text-transform:uppercase;letter-spacing:.04em}.mm-pair .p span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mm-pair .mid{text-align:center;color:var(--glacier);font-size:18px}.mm-pair .n{font-size:12px;color:var(--glacier)}.mm-pair .n b{color:#fff;font-size:14px;display:block}
 .mm-pair .btns{display:flex;flex-direction:column;gap:4px;grid-column:1/-1;flex-direction:row;flex-wrap:wrap}.mm-pair .btns button{padding:5px 9px;font-size:12px}.mm-pair .mk{color:#ff8a8a;font-size:11.5px}
@@ -282,7 +283,10 @@ td{padding:9px 12px;border-bottom:1px solid #161616}
 .mm-fr{display:flex;gap:8px;align-items:center;margin-top:6px}.mm-fr .pv{cursor:zoom-in;flex:none;display:flex;width:60px;height:42px;align-items:center;justify-content:center;background:#111;border:1px solid var(--shadow)}.mm-fr .pv img{width:100%;height:100%;object-fit:cover}.mm-fr .mm-cpy{flex:1;min-width:0;margin:0}.mm-fr .ac{display:flex;gap:4px;flex:none}.mm-fr .ac button{padding:3px 8px;font-size:11.5px}
 
 @media (max-width:1100px){.gsearch{width:150px}}
+header h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1 auto}header .tag{white-space:nowrap}
+@media (max-width:1500px){header .tag>span{display:none}header .tag br{display:none}}
 #du_hb:empty{display:none!important}
+#du_rules>div{min-width:0}#du_rule,#du_rdrive{max-width:100%;min-width:0;text-overflow:ellipsis}
 .gback{position:relative;z-index:210;background:#111;border:1px solid var(--shadow);color:#fff;height:34px;font-size:18px;line-height:1;padding:0 11px;cursor:pointer;flex:none;display:flex;align-items:center;gap:8px;white-space:nowrap}.gback .lb{font:700 12.5px var(--sub);text-transform:uppercase;letter-spacing:.3px;max-width:190px;overflow:hidden;text-overflow:ellipsis}.gback .lb:empty{display:none}@media (max-width:1250px){.gback .lb{display:none}}.gback:hover:not(:disabled){border-color:var(--red);color:var(--red)}.gback:disabled{opacity:.3;cursor:default}
 #xclose{position:fixed;top:12px;right:16px;z-index:200;display:none;width:38px;height:38px;border:1px solid #666;background:#000;color:#fff;font-size:24px;line-height:1;padding:0;cursor:pointer}#xclose:hover{border-color:var(--red);color:var(--red)}
 </style>
@@ -293,6 +297,7 @@ td{padding:9px 12px;border-bottom:1px solid #161616}
   <svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><rect x="14.38" y="10.62" width="35.25" height="42.75" rx="2.25" fill="#FFFFFF"/><rect x="14.38" y="10.62" width="11.88" height="42.75" rx="2.25" fill="#1A1A1A"/><rect x="20.62" y="10.62" width="5.62" height="42.75" fill="#1A1A1A"/><g fill="#FFFFFF"><rect x="18.12" y="13.19" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="18.06" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="22.94" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="27.81" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="32.69" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="37.56" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="42.44" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="47.31" width="4.38" height="3.5" rx="0.6"/></g><g fill="#B8B8B8"><rect x="30" y="18.75" width="16.5" height="2.5" rx="1.25"/><rect x="30" y="25" width="11.5" height="2.5" rx="1.25"/><rect x="30" y="31.25" width="16.5" height="2.5" rx="1.25"/><rect x="30" y="37.5" width="11.5" height="2.5" rx="1.25"/><rect x="30" y="43.75" width="16.5" height="2.5" rx="1.25"/></g><circle class="dot" cx="45.62" cy="13.75" r="5.62" fill="#FF0000" stroke="#000000" stroke-width="1.62"/></svg><h1>PRODUCTION STUDIO</h1><span class="tag"><span data-t>Documents and invoices</span><br><b id="hdr_ver" style="color:var(--red)"></b></span>
   <button id="gback" class="gback" title="Back" aria-label="Back" disabled><span>&#8592;</span><span class="lb"></span></button>
   <div class="gnav" id="gnav"></div>
+  <button id="bell" class="ghost" style="display:none;padding:4px 10px;white-space:nowrap" title="Needs attention"><span id="bell_n"></span></button>
   <input id="gsearch" class="gsearch" type="search" data-ph="Search invoices, suppliers, numbers" placeholder="Search invoices, suppliers, numbers" autocomplete="off">
   <nav id="legacy_nav" style="display:none">
     <button class="on" data-tab="projects" data-t>Projects</button>
@@ -615,13 +620,23 @@ td{padding:9px 12px;border-bottom:1px solid #161616}
    <div class="card"><h2 data-t>Your own obligations</h2>
     <p class="hint" data-t>Add any other recurring deadline: a monthly declaration, a yearly return, a payment.</p>
     <div id="tx_custom"></div>
-    <div class="row" style="grid-template-columns:2fr 1fr 1fr 1fr"><div><label data-t>Name</label><input id="tc_title"></div><div><label data-t>How often</label><select id="tc_freq"><option value="monthly" data-t>Monthly</option><option value="quarterly" data-t>Quarterly</option><option value="yearly" data-t>Yearly</option></select></div><div><label data-t>Day of month (0 = last)</label><input id="tc_day" inputmode="numeric" value="0"></div><div><label data-t>Months after end</label><input id="tc_off" inputmode="numeric" value="1"></div></div>
+    <div class="row" style="grid-template-columns:2fr 1fr 1fr 1fr"><div><label data-t>Name</label><input id="tc_title"></div><div><label data-t>How often</label><select id="tc_freq"><option value="monthly" data-t>Monthly</option><option value="quarterly" data-t>Quarterly</option><option value="yearly" data-t>Yearly</option></select></div><div><label data-t>Day (0 = last)</label><input id="tc_day" inputmode="numeric" value="0"></div><div><label data-t>Months after end</label><input id="tc_off" inputmode="numeric" value="1"></div></div>
     <div class="actions"><button class="ghost" id="tc_add" data-t>Add obligation</button><span class="msg" id="tc_msg"></span></div>
    </div>
    <div class="card"><h2 data-t>VAT worksheet</h2>
     <p class="hint" data-t>Sales and purchases of a period with the VAT you entered on each invoice, as an Excel file. It helps whoever fills in the return. It is not the return.</p>
     <div class="row c3"><div><label data-t>From</label><input type="date" id="vw_from"></div><div><label data-t>To</label><input type="date" id="vw_to"></div><div><label>&nbsp;</label><button class="btn" id="vw_go" data-t>Create worksheet</button></div></div>
     <div class="actions"><button class="ghost" id="vw_open" style="display:none" data-t>Show exports folder</button><span class="msg" id="vw_msg"></span></div>
+   </div>
+   <div class="card"><h2 data-t>Accountant bundle</h2>
+    <p class="hint" data-t>Every invoice dated in the month, issued and received, in one zip with an Excel list. Send this to your accountant.</p>
+    <div class="row c3"><div><label data-t>Invoice month</label><select id="ab_month"></select></div><div></div><div><label>&nbsp;</label><button class="btn" id="ab_go" data-t>Make the zip</button></div></div>
+    <div class="actions"><button class="ghost" id="ab_open" style="display:none" data-t>Show the folder</button><span class="msg" id="ab_msg"></span></div>
+   </div>
+   <div class="card"><h2 data-t>Mileage log</h2>
+    <p class="hint" data-t>The trips you note in the projects, for the year of the list above. The value uses your rate per km.</p>
+    <div style="overflow-x:auto"><table><thead><tr><th data-t>Date</th><th data-t>Project</th><th data-t>From</th><th data-t>To</th><th class="r" data-t>km</th><th class="r" data-t>Value</th></tr></thead><tbody id="mk_rows"></tbody></table></div>
+    <div class="actions"><button class="ghost" id="mk_csv" data-t>Download CSV</button><span class="msg" id="mk_total"></span></div>
    </div>
    <div class="card"><h2 data-t>Check a client's EU VAT number</h2>
     <p class="hint" data-t>Asks the EU VAT number service (VIES). Keep the result: it is your proof that you checked.</p>
@@ -868,6 +883,13 @@ td{padding:9px 12px;border-bottom:1px solid #161616}
  </div>
  <div id="st_storage" style="display:none">
  <div class="grid2">
+  <div class="card"><h2 data-t>Automatic backup</h2>
+   <p class="hint" data-t>A zip with your documents, settings and the archive database, saved in a folder you choose. The oldest are deleted when there are more than you want to keep. Put the folder on another disk or a synced folder.</p>
+   <div class="row c3"><div><label data-t>How often</label><select id="bk_every"><option value="off" data-t>Off</option><option value="daily" data-t>Every day</option><option value="weekly" data-t>Every week</option></select></div><div><label data-t>Keep</label><input id="bk_keep" type="number" min="1" max="60"></div><div><label class="chk" style="margin-top:22px"><input type="checkbox" id="bk_files"><span data-t>Include the archive files</span></label></div></div>
+   <div class="row"><div><label data-t>Backup folder (empty = the exports folder)</label><input id="bk_folder"></div></div>
+   <div class="actions"><button class="btn" id="bk_save" data-t>Save</button><button class="ghost" id="bk_run" data-t>Back up now</button><button class="ghost" id="bk_open" data-t>Open the folder</button><span class="msg" id="bk_msg"></span></div>
+   <div class="hint" id="bk_info"></div>
+  </div>
   <div class="card"><h2 data-t>Where the invoice archive is stored</h2>
    <p class="hint" data-t>Invoices, receipts and project files are kept in one folder. You can move it to another disk, an external drive or a network share when this computer runs out of space.</p>
    <div class="row"><div><label data-t>Current folder</label><input id="sto_cur" readonly></div></div>
@@ -930,6 +952,7 @@ td{padding:9px 12px;border-bottom:1px solid #161616}
 </main>
 <div id="cln_modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:98;align-items:center;justify-content:center"><div class="card" style="max-width:620px;margin:0;max-height:86vh;overflow:auto">
 <h3 style="margin:0 0 10px" data-t>Old copies from earlier versions</h3><div id="cln_text"></div><p class="msg" id="cln_msg"></p><div class="actions" id="cln_actions"></div></div></div>
+<div id="nt_modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:97;align-items:flex-start;justify-content:center;padding-top:70px"><div class="card" style="max-width:560px;margin:0;width:100%"><h2 data-t>Needs attention</h2><div id="nt_list"></div><div class="actions"><button class="ghost" id="nt_close" data-t>Close</button></div></div></div>
 <div id="upd_modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:99;align-items:center;justify-content:center"><div class="card" style="max-width:480px;margin:0"><p id="upd_text" style="margin:0 0 14px"></p><div class="actions" id="upd_actions"></div></div></div>
 <script>
 const $ = id => document.getElementById(id);
@@ -1611,7 +1634,8 @@ function renderForm(fields) {
           if (hit.client) { if (map.client && map.client.pick) map.client.pick(hit.client); docDirty.client = true; form.refresh(); track(); }
           else if (hit.doc) pullFrom(hit.doc);
           else { const d = lastDoc(hit.project.id); if (d) pullFrom(d); else pullFrom({code: "", number: "", form: {client: hit.project.client, project_title: hit.project.title}}); const pj = $("doc_project"); if (pj) pj.value = hit.project.id;
-            const cc = clients.find(c => c.name.toLowerCase() === (hit.project.client || "").toLowerCase()); if (cc && map.client && map.client.pick) map.client.pick(cc); } }
+            const cc = clients.find(c => c.name.toLowerCase() === (hit.project.client || "").toLowerCase()); if (cc && map.client && map.client.pick) map.client.pick(cc);
+            if (["CLSHT", "SHTLST"].includes(curType) && /^a\d+$/.test(hit.project.id)) fillFromProject(hit.project.id); } }
         else fill(); });
       wrap.append(el("label", "", esc(tr(f.label))), inp, dl); o = {el: wrap};
     } else {
@@ -1674,6 +1698,10 @@ function renderPicker(f, map) {
   return {el: wrap};
 }
 
+async function fillFromProject(pid) {          // V3.11.0: shoot days, crew, kit, locations and deliverables of the project
+  try { const r = await (await fetch("/api/docfill/" + curType + "/" + pid)).json(); const f = r.fill || {}; const m = form.map;
+    Object.entries(f).forEach(([k, v]) => { if (v == null || v === "" || (Array.isArray(v) && !v.length)) return; if (m[k] && m[k].set) { m[k].set(v); docDirty[k] = true; } });
+    form.refresh(); track(); } catch (e) { /* the form stays as it is */ } }
 function pullFrom(src) {
   const f = src.form || {}, days = f.days || [], m = form.map;
   const first = (arr, fn) => { for (const x of arr) { const v = fn(x); if (v) return v; } return ""; };
@@ -2108,7 +2136,7 @@ function stoWatch() {
 }
 $("sto_home").onclick = async () => { if (!confirm(tr("Copy the archive, the inbox and the exports to Documents/Production Studio and switch to them? The old folders are not deleted."))) return;
   const r = await J("/api/storage/home", {}); if (r.error) { $("sto_msg").className = "msg err"; $("sto_msg").textContent = tr(r.error); return; } $("sto_home").disabled = true; stoWatch(); };
-async function loadStorage() { const r = await J("/api/storage"); $("sto_cur").value = r.archive; $("sto_inb").value = r.inbox; $("sto_exp").value = r.exports;
+async function loadStorage() { loadBackup(); const r = await J("/api/storage"); $("sto_cur").value = r.archive; $("sto_inb").value = r.inbox; $("sto_exp").value = r.exports;
   $("sto_homeinfo").textContent = r.in_documents ? tr("Everything is in your Documents folder:") + " " + r.home : ""; $("sto_home").style.display = r.in_documents ? "none" : "";
   J("/api/storage/status").then(j => { if (j.status === "running") { $("sto_home").disabled = true; stoWatch(); } });
   $("sto_info").textContent = r.reachable ? r.files + " " + tr("files") + "  |  " + mb(r.size) + "  |  " + mb(r.free) + " " + tr("free on this disk") + (r.custom ? "" : "  |  " + tr("default location")) : "";
@@ -2451,7 +2479,7 @@ function duDraw() {
     L.querySelectorAll("[data-ps]").forEach(b => b.onclick = () => { const p = MED.pairs[+b.dataset.ps]; MED.dpair = [p.a, p.b]; MED.dview = "files"; MED.dpage = 0; duDraw(); });
   } else {
     const pages = Math.ceil(F.length / PAGE); MED.dpage = Math.min(MED.dpage, Math.max(0, pages - 1)); const gi = new Map(MED.dups.map((g, i) => [g, i]));
-    L.innerHTML = bar + F.slice(MED.dpage * PAGE, (MED.dpage + 1) * PAGE).map(g => "<div class=\"mm-g\"><div class=\"h\"><b title=\"" + esc(g.name) + "\">" + esc(g.name) + "</b><span>" + mvMb(g.size) + " x " + g.files.length + "</span>"
+    L.innerHTML = bar + F.slice(MED.dpage * PAGE, (MED.dpage + 1) * PAGE).map(g => "<div class=\"mm-g\"><div class=\"h\"><b title=\"" + esc(g.name) + "\">" + esc(g.name) + "</b>" + (g.renamed ? "<span class=\"warn\">" + esc(g.verified ? tr("same content, different names") : tr("same size, different names: check the content")) + "</span>" : "") + "<span>" + mvMb(g.size) + " x " + g.files.length + "</span>"
       + (g.verified ? "<span style=\"color:#00B050\">" + esc(tr("Same content (checked)")) + "</span>" : g.differs ? "<span style=\"color:var(--red)\">" + esc(tr("Content differs, not duplicates")) + "</span>" : "<span>" + esc(tr("Same name and size, content not checked")) + "</span>") + "</div><div class=\"mm-cp\">"
       + g.files.map((f, i) => "<div class=\"mm-fr " + (g.rm.has(i) ? "rm" : "keep") + "\">" + (mmHasTh(g.kind) ? "<a class=\"pv\" data-g=\"" + gi.get(g) + "\" data-f=\"" + i + "\" title=\"" + esc(tr("Preview")) + "\">" + mmThImg(f.drive, f.rel, g.kind, 96) + "</a>" : "<a class=\"pv\" data-g=\"" + gi.get(g) + "\" data-f=\"" + i + "\"><i class=\"mm-ic f " + esc(g.kind) + "\"></i></a>")
         + "<span class=\"mm-cpy " + (g.rm.has(i) ? "rm" : "keep") + "\" data-g=\"" + gi.get(g) + "\" data-f=\"" + i + "\" title=\"" + esc(f.label + " / " + f.rel + " | " + mmDate(f.mtime)) + "\"><small>" + esc(f.label) + "</small>" + esc(f.rel) + "</span>"
@@ -2481,7 +2509,7 @@ $("du_rule").onchange = duDraw; $("du_drive").onchange = $("du_q").oninput = () 
 document.querySelectorAll("#du_view button").forEach(b => b.onclick = () => { MED.dview = b.dataset.v; MED.dpage = 0; MED.dpair = null; duDraw(); });
 $("du_find").onclick = () => duFind(false);
 $("du_all").onclick = async () => { if (!MED.dups) await duFind(false); const keys = duFiltered(true).map(g => g.key); if (!keys.length) { mmMsg(tr("Find duplicates first."), true, "du_msg"); return; }
-  const r = await J("/api/media/dups/verify", {keys}); if (r.error) { mmMsg(tr(r.error), true, "du_msg"); return; } medJobWait("du_msg", () => duFind(true)); };
+  const r = await J("/api/media/dups/verify", {keys, all: true}); if (r.error) { mmMsg(tr(r.error), true, "du_msg"); return; } medJobWait("du_msg", () => duFind(true)); };
 async function duRun(action) { const m = duMarked(); if (!m.n) return;
   const ok = await mmConfirm(tr(action === "delete" ? "Delete the marked copies?" : "Move the marked copies?"), esc(m.n + " " + tr("copies") + " (" + mvMb(m.b) + ") " + tr("in") + " " + m.gs + " " + tr("groups") + ". " + (action === "delete" ? tr("They go to the Recycle Bin of this computer.") : tr("They go to a folder named _Duplicates_to_review on the same drive, so you can look before deleting anything.")) + " " + tr("Before each copy is touched, its content is compared with the copy that stays. A copy that differs is left alone.")), tr(action === "delete" ? "Delete" : "Move"), action === "delete"); if (!ok) return;
   const plan = MED.dups.filter(g => g.rm.size && !g.differs).map(g => ({keep: g.files.filter((_, i) => !g.rm.has(i)).map(f => ({drive: f.drive, rel: f.rel})), remove: [...g.rm].map(i => ({drive: g.files[i].drive, rel: g.files[i].rel}))}));
@@ -3204,12 +3232,12 @@ $("ar_date").value = iso(new Date());
 
 // ---------- V2.10.0: grouped navigation (top groups, a second row of sub tabs)
 const GROUPS = [
-  {id: "projects", label: "Projects", subs: [["Projects", {tab: "arc", view: "board"}], ["Calendar", {tab: "arc", view: "calendar"}]], go: {tab: "arc", view: "board"}},
+  {id: "projects", label: "Projects", subs: [["Projects", {tab: "arc", view: "board"}], ["Calendar", {tab: "arc", view: "calendar"}], ["Leads", {tab: "arc", view: "leads"}], ["Money", {tab: "arc", view: "money"}], ["Reports", {tab: "arc", view: "profit"}]], go: {tab: "arc", view: "board"}},
   {id: "docs", label: "Documents", subs: [["Proposal", {tab: "doc", type: "PROP"}], ["Call sheet", {tab: "doc", type: "CLSHT"}], ["Shotlist", {tab: "doc", type: "SHTLST"}], ["Report", {tab: "doc", type: "PRPT"}], ["Release", {tab: "doc", type: "RLS"}], ["Agreement", {tab: "doc", type: "LSA"}], ["Audio", {tab: "doc", type: "AUD"}], ["Billing", {tab: "new"}]]},
   {id: "money", label: "Archive", badge: true, subs: [], go: {tab: "arc", view: "queue"}},
   {id: "media", label: "Media", subs: [["Library", {tab: "media", view: "drives"}], ["Project media", {tab: "media", view: "projects"}], ["Duplicates", {tab: "media", view: "dups"}], ["Single copy", {tab: "media", view: "single"}], ["Resolve", {tab: "media", view: "resolve"}]], go: {tab: "media", view: "drives"}},
   {id: "taxes", label: "Taxes", subs: [], go: {tab: "taxes"}},
-  {id: "settings", label: "Settings", subs: [["Settings", {tab: "settings", view: "main"}], ["Archive", {tab: "arc", view: "settings"}], ["Clients", {tab: "settings", view: "clients"}], ["Price list", {tab: "settings", view: "price"}], ["Storage", {tab: "settings", view: "storage"}], ["Help", {tab: "settings", view: "help"}]]}
+  {id: "settings", label: "Settings", subs: [["Settings", {tab: "settings", view: "main"}], ["Archive", {tab: "arc", view: "settings"}], ["Crew and gear", {tab: "arc", view: "studio"}], ["Clients", {tab: "settings", view: "clients"}], ["Price list", {tab: "settings", view: "price"}], ["Storage", {tab: "settings", view: "storage"}], ["Help", {tab: "settings", view: "help"}]]}
 ];
 function legacyFor(g) { return document.querySelector('#legacy_nav button[data-tab="' + g.tab + '"]' + (g.type ? '[data-type="' + g.type + '"]' : '')); }
 function goTo(g) { const b = legacyFor(g); if (!b) return; if (g.view) b.dataset.view = g.view; else delete b.dataset.view; b.click();
@@ -3263,7 +3291,7 @@ setTimeout(backSync, 400);
 
 // ---------- V3.0.0: Projects and Archive run in a frame (the Property Investor engine, made for production projects)
 const ARCX = {port: 0, view: "board", loaded: false, want: null, up: ""};
-const arcFamily = v => v === "settings" ? "settings" : v === "calendar" ? "calendar" : ["board", "proc", "closed"].includes(v) ? "projects" : "archive";
+const arcFamily = v => ["leads", "money", "profit", "studio"].includes(v) ? v : v === "settings" ? "settings" : v === "calendar" ? "calendar" : ["board", "proc", "closed"].includes(v) ? "projects" : "archive";
 function arcFit() { const f = $("arc_frame"); if (!f || !f.offsetParent) return; const z = parseFloat(getComputedStyle(document.body).zoom) || 1; f.style.height = Math.max(300, innerHeight / z - f.getBoundingClientRect().top / z) + "px"; }
 window.addEventListener("resize", arcFit);
 async function arcShow(view) {
@@ -3302,6 +3330,9 @@ window.addEventListener("message", async e => {
     goTo({tab: m.tab, type: m.type || undefined});
     const pj = m.project || {};
     if (m.tab === "media") { medView("projects"); setTimeout(async () => { if (pj.id && $("mp_proj")) { $("mp_proj").value = "a" + pj.id; $("mp_proj").dispatchEvent(new Event("change")); } }, 900); return; }
+    if (!pj.id && m.client && m.tab === "new") { setTimeout(() => { if ($("n_name")) { $("n_name").value = m.client.name || ""; $("n_name").dispatchEvent(new Event("input")); }
+        if (m.line && m.line.amount) { if (m.line.currency && $("currency")) { $("currency").value = m.line.currency; $("currency").dispatchEvent(new Event("change")); } $("items").innerHTML = ""; addLine(m.line.desc || "", Number(m.line.amount).toFixed(2)); recalc(); } }, 400); }
+    if (m.lead && m.tab === "doc") { setTimeout(() => { const pf = window.pullFrom; if (typeof pf === "function") pf({code: "", number: "", form: {client: m.lead.company || "", lang: m.lead.language || ""}}); }, 500); }
     if (pj.id) { await loadProjects(); const id = "a" + pj.id;
       if (m.tab === "doc" && $("doc_project")) { $("doc_project").value = id; $("doc_project").dispatchEvent(new Event("change")); }
       if (m.tab === "new" && $("inv_project")) { $("inv_project").value = id; if (!$("n_name").value.trim() && pj.client) { $("n_name").value = pj.client; $("n_name").dispatchEvent(new Event("input")); }
@@ -3576,6 +3607,61 @@ function clnWatch() {
 // Scale the whole interface to the window width so it reads well on small laptops and large screens.
 function fitScreen() { const w = window.innerWidth || 1500; const z = Math.max(0.85, Math.min(1.5, w / 1500)).toFixed(2); document.body.style.zoom = String(z); document.documentElement.style.setProperty("--z", z); }
 window.addEventListener("resize", fitScreen);
+
+// ---------- V3.11.0: automatic backup, accountant bundle, mileage log, update finder, notifications
+const fmtBytes = n => n > 1e9 ? (n / 1e9).toFixed(1) + " GB" : n > 1e6 ? (n / 1e6).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1e3)) + " KB";
+async function loadBackup() {
+  const r = await J("/api/backup"); const c = r.cfg;
+  $("bk_every").value = c.every; $("bk_keep").value = c.keep; $("bk_folder").value = c.folder; $("bk_files").checked = !!c.files;
+  $("bk_info").textContent = (c.last ? tr("Last backup") + ": " + fmtD(c.last.slice(0, 10)) + " " + c.last.slice(11, 16) + ". " : tr("No backup yet.") + " ") + (r.list.length ? r.list.slice(0, 3).map(x => { const m = x.name.match(/(\d{4}-\d{2}-\d{2})_(\d{2})(\d{2})/); return (m ? fmtD(m[1]) + " " + m[2] + ":" + m[3] : x.name) + " (" + fmtBytes(x.size) + ")"; }).join(", ") : "") + (r.error ? " " + tr(r.error) : "");
+}
+$("bk_save").onclick = async () => { const r = await J("/api/backup/save", {every: $("bk_every").value, keep: $("bk_keep").value, folder: $("bk_folder").value, files: $("bk_files").checked});
+  $("bk_msg").className = r.error ? "msg err" : "msg"; $("bk_msg").textContent = r.error ? tr(r.error) : tr("Saved."); if (!r.error) loadBackup(); };
+$("bk_run").onclick = async () => { $("bk_msg").className = "msg"; $("bk_msg").textContent = tr("Backing up..."); $("bk_run").disabled = true;
+  await $("bk_save").onclick(); const r = await J("/api/backup/run", {}); $("bk_run").disabled = false;
+  $("bk_msg").className = r.ok ? "msg" : "msg err"; $("bk_msg").textContent = r.ok ? tr("Backup saved") + ": " + r.name : tr(r.error || "The backup could not be written."); loadBackup(); };
+$("bk_open").onclick = async () => { const c = (await J("/api/backup")).cfg; const r = await J("/api/studio/reveal", {path: c.folder}); if (r.error) { $("bk_msg").className = "msg err"; $("bk_msg").textContent = tr(r.error); } };
+
+(function () {
+  const mn = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"], now = new Date(); let h = "";
+  for (let i = 1; i <= 18; i++) { const d = new Date(now.getFullYear(), now.getMonth() - i, 1); h += '<option value="' + d.getFullYear() + "-" + (d.getMonth() + 1) + '">' + tr(mn[d.getMonth()]) + " " + d.getFullYear() + "</option>"; }
+  $("ab_month").innerHTML = h;
+})();
+let abPath = "";
+$("ab_go").onclick = async () => { $("ab_msg").className = "msg"; $("ab_msg").textContent = tr("Working...");
+  const r = await J("/api/studio/bundle", {year: $("ab_month").value.split("-")[0], month: $("ab_month").value.split("-")[1]});
+  if (r.error) { $("ab_msg").className = "msg err"; $("ab_msg").textContent = tr(r.error); $("ab_open").style.display = "none"; return; }
+  abPath = r.path || ""; $("ab_msg").textContent = tr("{n} invoices in the zip.").replace("{n}", r.count) + (r.missing && r.missing.length ? " " + tr("{n} without a file.").replace("{n}", r.missing.length) : ""); $("ab_open").style.display = abPath ? "" : "none"; };
+$("ab_open").onclick = () => J("/api/studio/reveal", {path: abPath});
+async function loadMileage() {
+  const r = await J("/api/studio/trips?year=" + TXY); const tb = $("mk_rows"); tb.innerHTML = "";
+  (r.trips || []).sort((a, b) => a.day < b.day ? 1 : -1).forEach(t => { const tr_ = document.createElement("tr"); tr_.innerHTML = "<td>" + esc(t.day) + "</td><td>" + esc(t.ref || "") + "</td><td>" + esc(t.from_place || "") + "</td><td>" + esc(t.to_place || "") + "</td><td class='r'>" + t.km_total + "</td><td class='r'>" + (t.value || 0).toFixed(2) + "</td>"; tb.appendChild(tr_); });
+  if (!(r.trips || []).length) tb.innerHTML = "<tr><td colspan='6' class='hint'>" + esc(tr("No trips in this year.")) + "</td></tr>";
+  $("mk_total").textContent = (r.trips || []).length ? r.km + " km, " + (r.value || 0).toFixed(2) : "";
+}
+$("mk_csv").onclick = () => { location.href = "/api/studio/trips.csv?year=" + TXY; };
+const _lt0 = loadTaxes; loadTaxes = async function () { await _lt0(); loadMileage(); };
+
+// notifications: a bell with the count, a list, an OS notice for what is new, and the update finder
+const NT = {seen: new Set(), last: null};
+const NT_KIND = {shoot: "Shoot coming up", payment: "Payment due", delivery: "Delivery coming up", tax: "Tax deadline", doc: "A document is waiting", task: "Task due"};
+const ntText = a => (a.kind === "followup" ? tr("{n} lead follow-up(s) due").replace("{n}", a.count) : a.kind === "proposal" ? tr("A proposal is about to expire") : a.kind === "unpaid" ? tr("Invoice still unpaid") + (a.number ? " " + a.number : "") : a.kind === "unclassified" ? tr("{n} documents to classify").replace("{n}", a.n || "") : tr(NT_KIND[a.kind] || a.kind) + (a.task ? ": " + a.task : "")) + (a.ref ? " (" + a.ref + ")" : "");
+async function pollNotify() {
+  let r; try { r = await J("/api/notify"); } catch (e) { return; }
+  NT.last = r; $("bell").style.display = r.count ? "" : "none"; $("bell_n").textContent = "\uD83D\uDD14 " + r.count;
+  r.alerts.forEach(a => { const k = (a.kind || "") + ":" + (a.property_id || "") + ":" + (a.task || a.number || a.expires || a.n || ""); if (!NT.seen.has(k)) { NT.seen.add(k); if (NT.seen.size > 1 && window.Notification && Notification.permission === "granted") { try { new Notification("Production Studio", {body: ntText(a)}); } catch (e) { /* no OS notices here */ } } } });
+}
+$("bell").onclick = () => {
+  const r = NT.last || {alerts: []}; const L = $("nt_list"); L.innerHTML = "";
+  if (r.update) { const d = document.createElement("div"); d.className = "notice"; d.innerHTML = esc(tr("A newer update was found in your folders:")) + " <b>" + esc(r.update.name) + "</b> <button class='btn small' id='nt_upd'>" + esc(tr("Install it")) + "</button>"; L.appendChild(d); d.querySelector("#nt_upd").onclick = async () => { $("nt_modal").style.display = "none"; const b = await (await fetch("/api/update/file?name=" + encodeURIComponent(r.update.name))).blob(); installUpdate(new File([b], r.update.name)); }; }
+  if (r.backup_error) { const d = document.createElement("div"); d.className = "notice"; d.textContent = tr("The last automatic backup failed:") + " " + r.backup_error; L.appendChild(d); }
+  r.alerts.forEach(a => { const d = document.createElement("div"); d.className = "notice"; d.style.cursor = "pointer"; d.textContent = ntText(a); d.onclick = () => { $("nt_modal").style.display = "none"; if (a.kind === "followup") goTo({tab: "arc", view: "leads"}); else if (a.property_id) { goTo({tab: "arc", view: "board"}); } else goTo({tab: "arc", view: "board"}); }; L.appendChild(d); });
+  if (!L.children.length) L.innerHTML = "<p class='hint'>" + esc(tr("Nothing needs attention.")) + "</p>";
+  $("nt_modal").style.display = "flex";
+  if (window.Notification && Notification.permission === "default") { try { Notification.requestPermission(); } catch (e) { /* ignore */ } }
+};
+$("nt_close").onclick = () => { $("nt_modal").style.display = "none"; };
+setTimeout(pollNotify, 4000); setInterval(pollNotify, 300000);
 </script>
 </body>
 </html>

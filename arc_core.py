@@ -67,6 +67,7 @@ def documents_dir():
 DEFAULT_LIBRARY = os.environ.get("PS_ARCHIVE") or os.path.join(documents_dir(), "Production Studio", "Archive")
 
 DEFAULT_SETTINGS = {
+    "hourly_rate": "", "km_rate": "0.36", "followup_days": 7, "payment_days": 30,       # V3.11.0: time, mileage, leads, due dates
     "ui_lang": "",                  # empty: the program picks the computer language on first start
     "library": DEFAULT_LIBRARY,
     "inbox": "",                     # empty: <library>/_Inbox
@@ -375,7 +376,16 @@ def db_path(s=None):
     return os.path.join(library(s), "_archive", "archive.db")
 
 
+_MIG = threading.Lock()
+
+
 def db(s=None):
+    """A connection with the schema and every migration applied. One at a time: two threads opening the archive together must not both add the same column."""
+    with _MIG:
+        return _db_open(s)
+
+
+def _db_open(s=None):
     ensure_dirs(s)
     con = sqlite3.connect(db_path(s), timeout=10)
     con.row_factory = sqlite3.Row
@@ -388,6 +398,8 @@ def db(s=None):
     if "shot_at" not in [r[1] for r in con.execute("PRAGMA table_info(shoot_days)")]:     # V3.5: a shoot day can be marked as shot
         con.execute("ALTER TABLE shoot_days ADD COLUMN shot_at TEXT DEFAULT ''")
     con.executescript(CAL_SCHEMA)
+    con.executescript(STUDIO_SCHEMA)
+    studio_cols(con)
     cols = [r[1] for r in con.execute("PRAGMA table_info(documents)")]
     if "rel_path2" not in cols:                       # archive made by the first version
         con.execute("ALTER TABLE documents ADD COLUMN rel_path2 TEXT")
@@ -460,6 +472,8 @@ def db(s=None):
             if k:
                 con.execute("UPDATE tasks SET doc_type=? WHERE id=?", (k, t["id"]))
         con.execute("PRAGMA user_version=2")
+    con.executescript(STUDIO_SCHEMA)                  # V3.11.0: leads, time, mileage, recurring billing, crew, gear, templates
+    studio_cols(con)
     con.commit()
     return con
 
@@ -2949,7 +2963,7 @@ def file_property_doc(src_path, f, force=False):
                 exp_id = add_expense(con, {"property_id": p["id"], "exp_date": f["doc_date"], "category": f.get("exp_cat") or guess_exp_cat(f),
                                            "supplier": f.get("party_short") or f.get("party_name") or "", "supplier_tax": f.get("party_tax") or "",
                                            "amount": f.get("total") or "", "note": f.get("note") or "", "doc_id": doc_id}, s)
-            advanced = auto_advance(con, p, f)
+            advanced = "" if f.get("source") == "production-studio" else auto_advance(con, p, f)      # V3.11.0: a document made here is a plan, not proof the stage started
             advanced = complete_stages(con, p, s) or advanced
             con.commit()
         except Exception:
@@ -5680,6 +5694,83 @@ def rent_income(con, pid, date_from="", date_to=""):
     return {k: round(v, 2) for k, v in out.items()}
 
 
+# ---------------------------------------------------------------- exchange rates for project money (V3.11.0)
+FX_FAIL = {"until": 0.0}
+FX_FETCH = None                       # tests replace this: FX_FETCH(cur, day_iso) -> (per_eur Decimal, day_iso) or raises
+
+
+def _fx_ecb(cur, day):
+    """Units of cur per 1 EUR on the last ECB publication day on or before day."""
+    import csv as _csv, io as _io, urllib.request as _ur, ssl as _ssl
+    from decimal import Decimal as _D
+    d0 = date.fromisoformat(day)
+    url = ("https://data-api.ecb.europa.eu/service/data/EXR/D." + cur + ".EUR.SP00.A?startPeriod=" + (d0 - timedelta(days=10)).isoformat()
+           + "&endPeriod=" + d0.isoformat() + "&format=csvdata")
+    req = _ur.Request(url, headers={"User-Agent": "ProductionStudio/1.0"})
+    text = None
+    ctxs = []
+    try:
+        import certifi
+        ctxs.append(_ssl.create_default_context(cafile=certifi.where()))
+    except Exception:
+        pass
+    ctxs.append(_ssl.create_default_context())
+    for ctx in ctxs:
+        try:
+            with _ur.urlopen(req, timeout=6, context=ctx) as r:
+                text = r.read().decode("utf-8-sig")
+            break
+        except Exception:
+            continue
+    if text is None:
+        raise OSError("no connection")
+    best = None
+    for row in _csv.DictReader(_io.StringIO(text)):
+        dd, v = row.get("TIME_PERIOD"), row.get("OBS_VALUE")
+        if dd and v and dd <= day and (best is None or dd > best[0]):
+            best = (dd, v)
+    if not best:
+        raise ValueError("no rate")
+    return _D(best[1]), best[0]
+
+
+def fx_per_eur(con, cur, day):
+    """(per_eur Decimal, exact) for cur on day. Cached in the archive; offline it uses the nearest rate already known (exact False); None when none is known."""
+    import time as _t
+    from decimal import Decimal as _D
+    cur = (cur or "").upper()
+    if cur in ("", "EUR"):
+        return _D(1), True
+    day = day or date.today().isoformat()
+    con.execute("CREATE TABLE IF NOT EXISTS fx_rates(day TEXT, cur TEXT, per_eur TEXT, PRIMARY KEY(day, cur))")
+    r = con.execute("SELECT per_eur FROM fx_rates WHERE day=? AND cur=?", (day, cur)).fetchone()
+    if r:
+        return _D(r[0]), True
+    if _t.time() >= FX_FAIL["until"]:
+        try:
+            v, got = (FX_FETCH or _fx_ecb)(cur, day)
+            con.execute("INSERT OR REPLACE INTO fx_rates(day, cur, per_eur) VALUES(?,?,?)", (day, cur, str(v)))
+            con.commit()
+            return _D(v), True
+        except Exception:
+            FX_FAIL["until"] = _t.time() + 120          # offline: do not wait for the network again for two minutes
+    r = con.execute("SELECT per_eur FROM fx_rates WHERE cur=? ORDER BY ABS(julianday(day) - julianday(?)) LIMIT 1", (cur, day)).fetchone()
+    return (_D(r[0]), False) if r else (None, False)
+
+
+def fx_convert(con, amount, cur_from, cur_to, day):
+    """(value in cur_to, rate used, state) with state ok, approx (nearest known rate) or missing (value left as typed)."""
+    cf, ct = (cur_from or cur_to or "EUR").upper(), (cur_to or "EUR").upper()
+    if cf == ct:
+        return amount, 1.0, "ok"
+    a, ea = fx_per_eur(con, cf, day)
+    b, eb = fx_per_eur(con, ct, day)
+    if not a or not b:
+        return amount, None, "missing"
+    rate = float(b / a)
+    return round(amount * rate, 2), round(rate, 6), "ok" if (ea and eb) else "approx"
+
+
 def property_finance(pid):
     """The money of one project: the fee agreed with the client, the budget against what was spent per category, what
     was invoiced and received, and the margin. Costs count without VAT when the invoice says how much VAT it has (a
@@ -5691,6 +5782,22 @@ def property_finance(pid):
         if not p:
             raise ValueError("err_not_found")
         budget = {r["category"]: _num(r["amount"]) or 0 for r in rows(con.execute("SELECT * FROM budgets WHERE property_id=?", (pid,)))}
+        pcur = (p.get("currency") or "EUR").upper()
+        fxs = {"converted": 0, "approx": 0, "missing": 0}
+
+        def conv(v, cur, day):
+            """The amount in the project's currency, with what was done to it."""
+            cur = (cur or pcur).upper()
+            if cur == pcur:
+                return v, None
+            nv, rate, st = fx_convert(con, v, cur, pcur, day)
+            if st == "missing":
+                fxs["missing"] += 1
+                return v, {"cur": cur, "rate": None, "state": st}
+            fxs["converted"] += 1
+            if st == "approx":
+                fxs["approx"] += 1
+            return nv, {"cur": cur, "rate": rate, "state": st, "orig": v}
         actual, lines = {}, []
         for e in list_expenses(con, pid):
             if e.get("doc_id"):
@@ -5706,15 +5813,17 @@ def property_finance(pid):
             if v is None:
                 continue
             if d["kind"] == "income":
+                v, _fi = conv(v, d.get("currency"), d.get("doc_date"))
                 invoiced += v
                 if int(d.get("paid") or 0):
                     received += v
                 continue
             net = v - (_num(d.get("vat")) or 0) if _num(d.get("vat")) else v
+            net, fi = conv(net, d.get("currency"), d.get("doc_date"))
             k = _cat_key(d.get("category"))
             actual[k] = actual.get(k, 0) + net
             lines.append({"date": d["doc_date"], "category": k, "party": d.get("party_name") or "", "amount": round(net, 2), "doc_id": d["id"],
-                          "note": d.get("note") or "", "paid": bool(int(d.get("paid") or 0)), "due": ""})
+                          "note": d.get("note") or "", "paid": bool(int(d.get("paid") or 0)), "due": "", "fx": fi})
         costs = round(sum(actual.values()), 2)
         fee = _num(p.get("price")) or 0
         budget_total = round(sum(budget.values()), 2) or (_num(p.get("budget_total")) or 0)
@@ -5726,12 +5835,19 @@ def property_finance(pid):
         for k in EXP_CATS:
             if k in budget or k in actual:
                 cats.append({"category": k, "budget": round(budget.get(k, 0), 2) if k in budget else None, "actual": round(actual.get(k, 0), 2)})
-        return {"fee": fee, "currency": p.get("currency") or "EUR", "budget_total": budget_total, "costs": costs, "income": income,
+        tm = time_summary(con, pid, s)
+        km_rate = _num(s.get("km_rate")) or 0
+        trips = [dict(t) for t in con.execute("SELECT km, round_trip FROM trips WHERE property_id=?", (pid,))]
+        trip_v = round(sum(trip_value(t, km_rate) for t in trips), 2)
+        trip_km = round(sum(t["km"] * (2 if t["round_trip"] else 1) for t in trips), 1)
+        net = round(margin - tm["value"] - trip_v, 2) if margin is not None else None
+        return {"time": {"hours": tm["hours"], "rate": tm["rate"], "value": tm["value"]}, "trips": {"km": trip_km, "value": trip_v}, "margin_net": net,
+                "fee": fee, "currency": p.get("currency") or "EUR", "budget_total": budget_total, "costs": costs, "income": income,
                 "received": round(received, 2), "to_receive": round(invoiced - received, 2), "to_invoice": round(fee - invoiced, 2) if fee else None,
                 "margin": margin, "margin_pct": round(margin / base * 100, 1) if margin is not None and base else None,
                 "plan_margin": plan_margin, "plan_margin_pct": round(plan_margin / fee * 100, 1) if plan_margin is not None and fee else None,
                 "over_budget": round(costs - budget_total, 2) if budget_total and costs > budget_total else 0,
-                "categories": cats, "lines": sorted(lines, key=lambda x: x["date"] or "", reverse=True)}
+                "categories": cats, "fx": fxs, "lines": sorted(lines, key=lambda x: x["date"] or "", reverse=True)}
     finally:
         con.close()
 
@@ -6013,7 +6129,7 @@ EXTRA_ALERTS = None
 def investor_alerts(con, s, today):
     """Alerts of a production company: a shoot or a delivery coming within 7 days, a delivered project not invoiced
     in full, a project invoice still unpaid 30 days after its date."""
-    out = []
+    out = studio_alerts(con, today)                       # V3.11.0: lead follow-ups and proposals past their validity
     for p in list_properties(con, include_closed=False):
         base = {"property_id": p["id"], "ref": p["ref"], "address": p.get("address") or ""}
         out += production_alerts(con, p, today)          # V3.1: every shoot day and the payment plan
@@ -7023,7 +7139,7 @@ def save_deliverable(pid, d):
     try:
         vals = (str(d.get("name") or "").strip()[:160], str(d.get("version") or "").strip()[:40], max(0, int(d.get("rounds_used") or 0)),
                 max(0, int(d.get("rounds_incl") if d.get("rounds_incl") not in (None, "") else get_settings().get("rounds_included", 2))),
-                dt("due"), dt("delivered"), dt("approved"), str(d.get("note") or "").strip()[:500])
+                dt("due"), dt("delivered"), dt("approved"), str(d.get("note") or "").strip()[:500], str(d.get("link") or "").strip()[:300], str(d.get("sent_to") or "").strip()[:160])
     except ValueError:
         raise ValueError("err_date")
     if not vals[0]:
@@ -7032,13 +7148,13 @@ def save_deliverable(pid, d):
         con = db()
         try:
             if d.get("id"):
-                con.execute("UPDATE deliverables SET name=?, version=?, rounds_used=?, rounds_incl=?, due=?, delivered=?, approved=?, note=? "
+                con.execute("UPDATE deliverables SET name=?, version=?, rounds_used=?, rounds_incl=?, due=?, delivered=?, approved=?, note=?, link=?, sent_to=? "
                             "WHERE id=? AND property_id=?", vals + (int(d["id"]), pid))
                 i = int(d["id"])
             else:
                 n = con.execute("SELECT COUNT(*) FROM deliverables WHERE property_id=?", (pid,)).fetchone()[0]
-                i = con.execute("INSERT INTO deliverables(name, version, rounds_used, rounds_incl, due, delivered, approved, note, property_id, sort, created) "
-                                "VALUES(?,?,?,?,?,?,?,?,?,?,?)", vals + (pid, n, now())).lastrowid
+                i = con.execute("INSERT INTO deliverables(name, version, rounds_used, rounds_incl, due, delivered, approved, note, link, sent_to, property_id, sort, created) "
+                                "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)", vals + (pid, n, now())).lastrowid
             plog(con, pid, "deliverable", {"name": vals[0]})
             con.commit()
             return i
@@ -7289,3 +7405,972 @@ def calendar_move(source, i, day):
             con.commit()
         finally:
             con.close()
+
+
+# ---------------------------------------------------------------- V3.11.0: leads, acceptance, time, mileage, money, crew, templates, reports
+STUDIO_SCHEMA = """
+CREATE TABLE IF NOT EXISTS leads(id INTEGER PRIMARY KEY, company TEXT, contact TEXT DEFAULT '', email TEXT DEFAULT '', phone TEXT DEFAULT '',
+  language TEXT DEFAULT 'en', market TEXT DEFAULT '', source TEXT DEFAULT '', status TEXT DEFAULT 'new', next_follow TEXT DEFAULT '',
+  value TEXT DEFAULT '', note TEXT DEFAULT '', property_id INTEGER DEFAULT 0, last_contact TEXT DEFAULT '', created TEXT, updated TEXT);
+CREATE TABLE IF NOT EXISTS lead_log(id INTEGER PRIMARY KEY, lead_id INTEGER, ts TEXT, kind TEXT, text TEXT);
+CREATE TABLE IF NOT EXISTS time_entries(id INTEGER PRIMARY KEY, property_id INTEGER, day TEXT, hours REAL, kind TEXT DEFAULT '', note TEXT DEFAULT '', created TEXT);
+CREATE TABLE IF NOT EXISTS trips(id INTEGER PRIMARY KEY, property_id INTEGER DEFAULT 0, day TEXT, from_place TEXT DEFAULT '', to_place TEXT DEFAULT '',
+  km REAL DEFAULT 0, round_trip INTEGER DEFAULT 0, note TEXT DEFAULT '', created TEXT);
+CREATE TABLE IF NOT EXISTS recurring(id INTEGER PRIMARY KEY, client TEXT, tax TEXT DEFAULT '', property_id INTEGER DEFAULT 0, label TEXT, amount TEXT,
+  currency TEXT DEFAULT 'EUR', every TEXT DEFAULT 'monthly', day INTEGER DEFAULT 1, start TEXT, end TEXT DEFAULT '', last_period TEXT DEFAULT '',
+  lang TEXT DEFAULT 'en', note TEXT DEFAULT '', active INTEGER DEFAULT 1, created TEXT);
+CREATE TABLE IF NOT EXISTS crew(id INTEGER PRIMARY KEY, name TEXT, role TEXT DEFAULT '', phone TEXT DEFAULT '', email TEXT DEFAULT '', rate TEXT DEFAULT '',
+  kit TEXT DEFAULT '', note TEXT DEFAULT '', created TEXT);
+CREATE TABLE IF NOT EXISTS gear(id INTEGER PRIMARY KEY, name TEXT, kit TEXT DEFAULT '', qty INTEGER DEFAULT 1, note TEXT DEFAULT '', created TEXT);
+CREATE TABLE IF NOT EXISTS proj_templates(id INTEGER PRIMARY KEY, name TEXT, ptype TEXT DEFAULT '', plan TEXT DEFAULT '[]', crew TEXT DEFAULT '[]',
+  deliverables TEXT DEFAULT '[]', tasks TEXT DEFAULT '[]', gear_kit TEXT DEFAULT '', note TEXT DEFAULT '', created TEXT);
+CREATE TABLE IF NOT EXISTS dunning(id INTEGER PRIMARY KEY, doc_id INTEGER, ts TEXT, level INTEGER);
+"""
+
+
+def studio_cols(con):
+    """Columns the version adds to older tables."""
+    def add(table, col, ddl):
+        if col not in [r[1] for r in con.execute("PRAGMA table_info(%s)" % table)]:
+            con.execute("ALTER TABLE %s ADD COLUMN %s %s" % (table, col, ddl))
+    add("properties", "accepted_at", "TEXT DEFAULT ''")
+    add("properties", "valid_until", "TEXT DEFAULT ''")
+    add("properties", "crew_default", "TEXT DEFAULT '[]'")
+    add("properties", "gear_kit", "TEXT DEFAULT ''")
+    add("documents", "signed_at", "TEXT DEFAULT ''")
+    add("deliverables", "link", "TEXT DEFAULT ''")
+    add("deliverables", "sent_to", "TEXT DEFAULT ''")
+
+
+def _today():
+    return date.today()
+
+
+def _d(v, empty_ok=True):
+    v = str(v or "").strip()
+    if not v:
+        if empty_ok:
+            return ""
+        raise ValueError("err_date")
+    try:
+        date.fromisoformat(v)
+    except ValueError:
+        raise ValueError("err_date")
+    return v
+
+
+def _studio(fn):
+    """Runs fn(con) in the lock with a connection and commits."""
+    with lock:
+        con = db()
+        try:
+            r = fn(con)
+            con.commit()
+            return r
+        finally:
+            con.close()
+
+
+# ---- leads
+LEAD_STATUS = ("new", "contacted", "replied", "meeting", "proposal", "won", "lost")
+LEAD_KINDS = ("email", "call", "meeting", "reply", "note")
+
+
+def _lead_out(con, r, today):
+    d = dict(r)
+    d["due"] = bool(d["next_follow"]) and d["next_follow"] <= today.isoformat() and d["status"] not in ("won", "lost")
+    d["days_since"] = (today - date.fromisoformat(d["last_contact"])).days if d.get("last_contact") else None
+    return d
+
+
+def leads_sync(con):
+    """A lead linked to a project is won when the client accepted it and lost when the project was declined."""
+    for r in con.execute("SELECT l.id, l.status, p.accepted_at, p.state FROM leads l JOIN properties p ON p.id=l.property_id WHERE l.property_id>0"):
+        want = "won" if r["accepted_at"] else "lost" if r["state"] == "declined" else None
+        if want and r["status"] != want:
+            con.execute("UPDATE leads SET status=?, next_follow='', updated=? WHERE id=?", (want, now(), r["id"]))
+            con.execute("INSERT INTO lead_log(lead_id, ts, kind, text) VALUES(?,?,?,?)", (r["id"], now(), "status", want))
+
+
+def leads_list(show="open"):
+    con = db()
+    try:
+        _studio_write(con, leads_sync)
+        today = _today()
+        out = [_lead_out(con, r, today) for r in con.execute("SELECT * FROM leads ORDER BY CASE WHEN next_follow='' THEN 1 ELSE 0 END, next_follow, company COLLATE NOCASE")]
+    finally:
+        con.close()
+    if show == "open":
+        out = [x for x in out if x["status"] not in ("won", "lost")]
+    elif show in ("won", "lost"):
+        out = [x for x in out if x["status"] == show]
+    return out
+
+
+def _studio_write(con, fn):
+    fn(con)
+    con.commit()
+
+
+def lead_get(lid):
+    con = db()
+    try:
+        r = con.execute("SELECT * FROM leads WHERE id=?", (lid,)).fetchone()
+        if not r:
+            raise ValueError("err_not_found")
+        d = _lead_out(con, r, _today())
+        d["log"] = rows(con.execute("SELECT * FROM lead_log WHERE lead_id=? ORDER BY ts DESC, id DESC", (lid,)))
+        return d
+    finally:
+        con.close()
+
+
+def save_lead(d):
+    company = str(d.get("company") or "").strip()[:160]
+    if not company:
+        raise ValueError("err_required")
+    status = d.get("status") if d.get("status") in LEAD_STATUS else "new"
+    lang = d.get("language") if d.get("language") in ("en", "fr", "pt", "es") else "en"
+    vals = (company, str(d.get("contact") or "").strip()[:120], str(d.get("email") or "").strip()[:160], str(d.get("phone") or "").strip()[:60], lang,
+            str(d.get("market") or "").strip()[:20], str(d.get("source") or "").strip()[:80], status, _d(d.get("next_follow")),
+            str(d.get("value") or "").strip()[:30], str(d.get("note") or "").strip()[:2000])
+
+    def go(con):
+        if d.get("id"):
+            con.execute("UPDATE leads SET company=?, contact=?, email=?, phone=?, language=?, market=?, source=?, status=?, next_follow=?, value=?, note=?, updated=? WHERE id=?",
+                        vals + (now(), int(d["id"])))
+            return int(d["id"])
+        return con.execute("INSERT INTO leads(company, contact, email, phone, language, market, source, status, next_follow, value, note, created, updated) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                           vals + (now(), now())).lastrowid
+    return _studio(go)
+
+
+def delete_lead(lid):
+    def go(con):
+        con.execute("DELETE FROM lead_log WHERE lead_id=?", (lid,))
+        con.execute("DELETE FROM leads WHERE id=?", (lid,))
+    _studio(go)
+
+
+def lead_log_add(lid, kind, text, follow_days=None, status=None):
+    """Writes down an email, a call, a meeting or a reply. Contact moves a new lead to Contacted, a reply to Replied, and the next follow-up
+    is set (7 days by default) unless the lead is already a proposal, won or lost."""
+    kind = kind if kind in LEAD_KINDS else "note"
+    s = get_settings()
+    n = int(follow_days if follow_days not in (None, "") else (s.get("followup_days") or 7))
+
+    def go(con):
+        r = con.execute("SELECT * FROM leads WHERE id=?", (lid,)).fetchone()
+        if not r:
+            raise ValueError("err_not_found")
+        con.execute("INSERT INTO lead_log(lead_id, ts, kind, text) VALUES(?,?,?,?)", (lid, now(), kind, str(text or "").strip()[:2000]))
+        st, nf, lc = r["status"], r["next_follow"], r["last_contact"]
+        if kind in ("email", "call", "meeting", "reply"):
+            lc = _today().isoformat()
+        if status in LEAD_STATUS:
+            st = status
+        elif kind == "reply" and st in ("new", "contacted"):
+            st = "replied"
+        elif kind == "meeting" and st in ("new", "contacted", "replied"):
+            st = "meeting"
+        elif kind in ("email", "call") and st == "new":
+            st = "contacted"
+        if st in ("won", "lost"):
+            nf = ""
+        elif st != "proposal" and kind != "note":
+            nf = (_today() + timedelta(days=max(0, n))).isoformat()
+        con.execute("UPDATE leads SET status=?, next_follow=?, last_contact=?, updated=? WHERE id=?", (st, nf, lc, now(), lid))
+    _studio(go)
+
+
+def lead_link(lid, pid):
+    """The lead got a proposal: it is linked to the project and set to Proposal."""
+    def go(con):
+        con.execute("UPDATE leads SET property_id=?, status=CASE WHEN status IN ('won','lost') THEN status ELSE 'proposal' END, next_follow='', updated=? WHERE id=?", (pid, now(), lid))
+        con.execute("INSERT INTO lead_log(lead_id, ts, kind, text) VALUES(?,?,?,?)", (lid, now(), "status", "proposal"))
+    _studio(go)
+
+
+def lead_by_company(name):
+    con = db()
+    try:
+        r = con.execute("SELECT id FROM leads WHERE LOWER(company)=LOWER(?) AND status NOT IN ('won','lost') ORDER BY id DESC", (str(name or "").strip(),)).fetchone()
+        return r[0] if r else 0
+    finally:
+        con.close()
+
+
+_FOLLOW = {
+    "en": ("Following up on my email", "Hello {name},\n\nI am coming back to my message of {date}. Did you get a chance to look at it?\n\nIf now is not a good time, just tell me and I will get back to you later.\n\nKind regards,\n{sig}"),
+    "fr": ("Suite à mon message", "Bonjour {name},\n\nJe reviens vers vous au sujet de mon message du {date}. Avez-vous pu y jeter un œil ?\n\nSi le moment n'est pas le bon, dites-le moi simplement et je reviendrai plus tard.\n\nBien cordialement,\n{sig}"),
+    "pt": ("Seguimento da minha mensagem", "Olá {name},\n\nVolto à minha mensagem de {date}. Teve oportunidade de a ver?\n\nSe agora não for o momento, diga-me e volto a contactá-lo mais tarde.\n\nCom os melhores cumprimentos,\n{sig}"),
+    "es": ("Seguimiento de mi mensaje", "Hola {name},\n\nVuelvo sobre mi mensaje del {date}. ¿Ha podido echarle un vistazo?\n\nSi ahora no es buen momento, dígamelo y vuelvo a escribirle más tarde.\n\nUn cordial saludo,\n{sig}"),
+}
+_FOLLOW_GREET = {"en": "there", "fr": "", "pt": "", "es": ""}
+
+
+def lead_draft(lid, sig=""):
+    """A short follow-up in the language of the lead. The first message is written by hand from the visual audit; this one only asks."""
+    lead = lead_get(lid)
+    lang = lead.get("language") if lead.get("language") in _FOLLOW else "en"
+    subj, body = _FOLLOW[lang]
+    name = (lead.get("contact") or "").strip() or _FOLLOW_GREET[lang]
+    last = next((l for l in lead["log"] if l["kind"] == "email"), None)
+    when = (last["ts"] if last else lead.get("last_contact") or "")[:10]
+    body = body.format(name=name, date=when or "", sig=sig or "Eiger Visuals").replace("Hello ,", "Hello,").replace("Bonjour ,", "Bonjour,").replace("Olá ,", "Olá,").replace("Hola ,", "Hola,")
+    body = body.replace(" of .", ".").replace(" du .", ".").replace(" de .", ".").replace(" del .", ".")
+    return {"to": lead.get("email") or "", "subject": subj, "body": body, "language": lang}
+
+
+# ---- acceptance, validity, signed copies
+def accept_project(pid, day="", offers=None):
+    """The client accepted the proposal: the project is Confirmed, the date is written down and the linked lead is won. The result says what the
+    acceptance still needs: the agreement, the release, a payment plan and a signed copy."""
+    day = _d(day) or _today().isoformat()
+
+    def go(con):
+        p = get_property(con, pid)
+        if not p:
+            raise ValueError("err_not_found")
+        if p.get("archived_year") or p["state"] != "open":
+            raise ValueError("err_archived")
+        con.execute("UPDATE properties SET accepted_at=?, updated=? WHERE id=?", (day, now(), pid))
+        st = stages_of(p)
+        if "confirmado" in st and st.index(p["stage"]) < st.index("confirmado"):
+            con.execute("UPDATE properties SET stage='confirmado' WHERE id=?", (pid,))
+            plog(con, pid, "stage", {"from": p["stage"], "to": "confirmado", "auto": True})
+        plog(con, pid, "accepted", {"day": day})
+        leads_sync(con)
+    _studio(go)
+    return acceptance(pid)
+
+
+def unaccept_project(pid):
+    _studio(lambda con: con.execute("UPDATE properties SET accepted_at='' WHERE id=?", (pid,)))
+
+
+def sign_document(doc_id, signed):
+    def go(con):
+        r = con.execute("SELECT id, property_id FROM documents WHERE id=? AND removed=0", (doc_id,)).fetchone()
+        if not r:
+            raise ValueError("err_not_found")
+        con.execute("UPDATE documents SET signed_at=? WHERE id=?", (_today().isoformat() if signed else "", doc_id))
+        if r["property_id"]:
+            plog(con, r["property_id"], "signed" if signed else "unsigned", {"doc": doc_id})
+    _studio(go)
+
+
+SIGNABLE = ("proposta", "contrato", "release", "adjudicacao")
+
+
+def acceptance(pid):
+    """What the acceptance of a project looks like: when, which documents need a signature and have it, and what is still to make."""
+    con = db()
+    try:
+        p = get_property(con, pid)
+        if not p:
+            raise ValueError("err_not_found")
+        docs = [d for d in property_docs(con, pid) if d.get("doc_type") in SIGNABLE]
+        docs = [{"id": d["id"], "doc_type": d["doc_type"], "number": d.get("number") or "", "date": d.get("doc_date") or "", "signed_at": d.get("signed_at") or "",
+                 "name": os.path.basename(d.get("rel_path") or "")} for d in docs]
+        have = {d["doc_type"] for d in docs}
+        plan = con.execute("SELECT COUNT(*) FROM pay_plan WHERE property_id=?", (pid,)).fetchone()[0]
+        return {"accepted_at": p.get("accepted_at") or "", "valid_until": p.get("valid_until") or "", "docs": docs,
+                "need": {"agreement": "contrato" not in have, "release": "release" not in have, "plan": plan == 0,
+                         "signed": any(not d["signed_at"] for d in docs if d["doc_type"] in ("contrato", "release", "proposta"))},
+                "expired": bool(p.get("valid_until")) and p["valid_until"] < _today().isoformat() and not p.get("accepted_at") and p["state"] == "open"}
+    finally:
+        con.close()
+
+
+def set_valid_until(pid, day):
+    _studio(lambda con: con.execute("UPDATE properties SET valid_until=? WHERE id=?", (_d(day), pid)))
+
+
+# ---- time and mileage
+def _hours(v):
+    try:
+        h = float(str(v).replace(",", "."))
+    except ValueError:
+        raise ValueError("err_hours")
+    if h <= 0 or h > 24:
+        raise ValueError("err_hours")
+    return round(h, 2)
+
+
+def save_time(pid, d):
+    h, day = _hours(d.get("hours")), _d(d.get("day"), False)
+
+    def go(con):
+        if not get_property(con, pid):
+            raise ValueError("err_not_found")
+        v = (day, h, str(d.get("kind") or "").strip()[:40], str(d.get("note") or "").strip()[:300])
+        if d.get("id"):
+            con.execute("UPDATE time_entries SET day=?, hours=?, kind=?, note=? WHERE id=? AND property_id=?", v + (int(d["id"]), pid))
+            return int(d["id"])
+        return con.execute("INSERT INTO time_entries(day, hours, kind, note, property_id, created) VALUES(?,?,?,?,?,?)", v + (pid, now())).lastrowid
+    return _studio(go)
+
+
+def delete_time(pid, tid):
+    _studio(lambda con: con.execute("DELETE FROM time_entries WHERE id=? AND property_id=?", (tid, pid)))
+
+
+def time_summary(con, pid, s=None):
+    s = s or get_settings()
+    rate = _num(s.get("hourly_rate")) or 0
+    ent = rows(con.execute("SELECT * FROM time_entries WHERE property_id=? ORDER BY day DESC, id DESC", (pid,)))
+    hrs = round(sum(e["hours"] for e in ent), 2)
+    return {"entries": ent, "hours": hrs, "rate": rate, "value": round(hrs * rate, 2)}
+
+
+def trip_value(t, rate):
+    return round((t["km"] or 0) * (2 if t.get("round_trip") else 1) * rate, 2)
+
+
+def save_trip(d):
+    try:
+        km = float(str(d.get("km")).replace(",", "."))
+    except ValueError:
+        raise ValueError("err_km")
+    if km <= 0 or km > 5000:
+        raise ValueError("err_km")
+    day = _d(d.get("day"), False)
+    pid = int(d.get("property_id") or 0)
+
+    def go(con):
+        v = (pid, day, str(d.get("from_place") or "").strip()[:120], str(d.get("to_place") or "").strip()[:120], round(km, 1), 1 if d.get("round_trip") else 0, str(d.get("note") or "").strip()[:300])
+        if d.get("id"):
+            con.execute("UPDATE trips SET property_id=?, day=?, from_place=?, to_place=?, km=?, round_trip=?, note=? WHERE id=?", v + (int(d["id"]),))
+            return int(d["id"])
+        return con.execute("INSERT INTO trips(property_id, day, from_place, to_place, km, round_trip, note, created) VALUES(?,?,?,?,?,?,?,?)", v + (now(),)).lastrowid
+    return _studio(go)
+
+
+def delete_trip(tid):
+    _studio(lambda con: con.execute("DELETE FROM trips WHERE id=?", (tid,)))
+
+
+def trips_list(pid=None, year=None):
+    s = get_settings()
+    rate = _num(s.get("km_rate")) or 0
+    con = db()
+    try:
+        q, a = "SELECT t.*, COALESCE(p.ref,'') AS ref FROM trips t LEFT JOIN properties p ON p.id=t.property_id WHERE 1=1", []
+        if pid is not None:
+            q += " AND t.property_id=?"; a.append(pid)
+        if year:
+            q += " AND substr(t.day,1,4)=?"; a.append(str(year))
+        out = rows(con.execute(q + " ORDER BY t.day DESC, t.id DESC", a))
+    finally:
+        con.close()
+    for t in out:
+        t["km_total"] = round(t["km"] * (2 if t["round_trip"] else 1), 1)
+        t["value"] = trip_value(t, rate)
+    return {"trips": out, "km": round(sum(t["km_total"] for t in out), 1), "value": round(sum(t["value"] for t in out), 2), "rate": rate}
+
+
+# ---- crew, gear, project templates
+def _simple_save(table, cols, d, req):
+    vals = []
+    for c in cols:
+        v = d.get(c)
+        vals.append(int(v or 0) if c == "qty" else str(v or "").strip()[:300])
+    if not str(d.get(req) or "").strip():
+        raise ValueError("err_required")
+
+    def go(con):
+        if d.get("id"):
+            con.execute("UPDATE %s SET %s WHERE id=?" % (table, ", ".join(c + "=?" for c in cols)), vals + [int(d["id"])])
+            return int(d["id"])
+        return con.execute("INSERT INTO %s(%s, created) VALUES(%s)" % (table, ", ".join(cols), ", ".join("?" * (len(cols) + 1))), vals + [now()]).lastrowid
+    return _studio(go)
+
+
+def crew_list():
+    con = db()
+    try:
+        return rows(con.execute("SELECT * FROM crew ORDER BY name COLLATE NOCASE"))
+    finally:
+        con.close()
+
+
+def save_crew(d):
+    return _simple_save("crew", ["name", "role", "phone", "email", "rate", "kit", "note"], d, "name")
+
+
+def delete_crew(i):
+    _studio(lambda con: con.execute("DELETE FROM crew WHERE id=?", (i,)))
+
+
+def gear_list():
+    con = db()
+    try:
+        return rows(con.execute("SELECT * FROM gear ORDER BY kit COLLATE NOCASE, name COLLATE NOCASE"))
+    finally:
+        con.close()
+
+
+def save_gear(d):
+    d = dict(d, qty=max(1, int(d.get("qty") or 1)))
+    return _simple_save("gear", ["name", "kit", "qty", "note"], d, "name")
+
+
+def delete_gear(i):
+    _studio(lambda con: con.execute("DELETE FROM gear WHERE id=?", (i,)))
+
+
+def templates_list():
+    con = db()
+    try:
+        out = rows(con.execute("SELECT * FROM proj_templates ORDER BY name COLLATE NOCASE"))
+    finally:
+        con.close()
+    for t in out:
+        for k in ("plan", "crew", "deliverables", "tasks"):
+            try:
+                t[k] = json.loads(t.get(k) or "[]")
+            except ValueError:
+                t[k] = []
+    return out
+
+
+def save_template(d):
+    name = str(d.get("name") or "").strip()[:80]
+    if not name:
+        raise ValueError("err_required")
+    j = lambda k: json.dumps([x for x in (d.get(k) or []) if isinstance(x, dict)], ensure_ascii=False)
+
+    def go(con):
+        v = (name, str(d.get("ptype") or ""), j("plan"), j("crew"), j("deliverables"), j("tasks"), str(d.get("gear_kit") or "").strip()[:60], str(d.get("note") or "").strip()[:300])
+        if d.get("id"):
+            con.execute("UPDATE proj_templates SET name=?, ptype=?, plan=?, crew=?, deliverables=?, tasks=?, gear_kit=?, note=? WHERE id=?", v + (int(d["id"]),))
+            return int(d["id"])
+        return con.execute("INSERT INTO proj_templates(name, ptype, plan, crew, deliverables, tasks, gear_kit, note, created) VALUES(?,?,?,?,?,?,?,?,?)", v + (now(),)).lastrowid
+    return _studio(go)
+
+
+def delete_template(i):
+    _studio(lambda con: con.execute("DELETE FROM proj_templates WHERE id=?", (i,)))
+
+
+def template_from_project(pid, name):
+    """What a project is made of (its type, payment plan percentages, deliverables, open tasks and crew) saved as a template for the next one."""
+    con = db()
+    try:
+        p = get_property(con, pid)
+        if not p:
+            raise ValueError("err_not_found")
+        plan = [{"label": l["label"], "pct": l["pct"] or "", "due_kind": l["due_kind"] or "date"} for l in rows(con.execute("SELECT * FROM pay_plan WHERE property_id=? ORDER BY sort, id", (pid,))) if l["pct"]]
+        deliv = [{"name": d["name"], "rounds_incl": d["rounds_incl"]} for d in deliverables(con, pid)]
+        tasks = [{"stage": t["stage"], "title": t["title"]} for t in rows(con.execute("SELECT stage, title FROM tasks WHERE property_id=? ORDER BY sort, id", (pid,)))]
+        crew = {}
+        for dd in shoot_days(con, p):
+            for c in dd.get("crew") or []:
+                crew[c.get("name")] = {"name": c.get("name"), "role": c.get("role") or ""}
+        base = {"name": name, "ptype": p.get("ptype") or "", "plan": plan, "deliverables": deliv, "tasks": tasks, "crew": list(crew.values()), "gear_kit": p.get("gear_kit") or ""}
+    finally:
+        con.close()
+    return save_template(base)
+
+
+def apply_template(pid, tid):
+    """Fills a project from a template. Nothing that already exists is overwritten: the plan, deliverables and tasks are added only where the project has none."""
+    t = next((x for x in templates_list() if x["id"] == tid), None)
+    if not t:
+        raise ValueError("err_not_found")
+    con = db()
+    try:
+        p = get_property(con, pid)
+        if not p:
+            raise ValueError("err_not_found")
+        has_plan = con.execute("SELECT COUNT(*) FROM pay_plan WHERE property_id=?", (pid,)).fetchone()[0]
+        has_del = con.execute("SELECT COUNT(*) FROM deliverables WHERE property_id=?", (pid,)).fetchone()[0]
+        titles = {(r[0] or "").lower() for r in con.execute("SELECT title FROM tasks WHERE property_id=?", (pid,))}
+    finally:
+        con.close()
+    if t["ptype"] and t["ptype"] != (p.get("ptype") or ""):
+        _studio(lambda con: apply_ptype(con, pid, t["ptype"], p.get("ptype") or None))
+    if t["plan"] and not has_plan:
+        save_plan(pid, t["plan"])
+    if not has_del:
+        for d in t["deliverables"]:
+            save_deliverable(pid, {"name": d.get("name"), "rounds_incl": d.get("rounds_incl")})
+    for k in t["tasks"]:
+        if (k.get("title") or "").lower() not in titles:
+            save_task({"property_id": pid, "stage": k.get("stage") or p["stage"], "title": k.get("title")})
+    _studio(lambda con: con.execute("UPDATE properties SET crew_default=?, gear_kit=? WHERE id=?", (json.dumps(t["crew"], ensure_ascii=False), t["gear_kit"], pid)))
+    return {"plan": bool(t["plan"] and not has_plan), "deliverables": 0 if has_del else len(t["deliverables"]), "tasks": len(t["tasks"]), "crew": len(t["crew"])}
+
+
+def docfill(pid, code):
+    """What the document form fills from a project: the shoot days with their crew and calls for a call sheet, the title and locations
+    for a shotlist, the deliverables for the delivery tracker. The crew list and the gear kit of the project complete it."""
+    con = db()
+    try:
+        p = get_property(con, pid)
+        if not p:
+            raise ValueError("err_not_found")
+        days = shoot_days(con, p)
+        dels = deliverables(con, pid)
+        try:
+            dflt = json.loads(p.get("crew_default") or "[]")
+        except ValueError:
+            dflt = []
+        kit = p.get("gear_kit") or ""
+        gear = rows(con.execute("SELECT * FROM gear WHERE kit=? ORDER BY name COLLATE NOCASE", (kit,))) if kit else []
+        crew_db = {c["name"].lower(): c for c in rows(con.execute("SELECT * FROM crew"))}
+    finally:
+        con.close()
+    title, client = p.get("address") or "", p.get("owner_name") or ""
+
+    def crew_rows(lst):
+        out = []
+        for c in lst:
+            k = crew_db.get((c.get("name") or "").lower(), {})
+            out.append({"role": c.get("role") or k.get("role") or "", "name": c.get("name") or "", "contact": " ".join(x for x in (k.get("phone"), k.get("email")) if x), "call": "", "kit": k.get("kit") or ""})
+        return out
+    out = {"project_title": title, "client": client, "project_ref": p.get("ref") or ""}
+    if code == "CLSHT":
+        d_out = []
+        for i, d in enumerate(days):
+            ds = d.get("day") or ""
+            txt = ""
+            try:
+                txt = date.fromisoformat(ds).strftime("%d/%m/%Y")
+            except ValueError:
+                pass
+            note = d.get("note") or ""
+            gl = ("Gear: " + ", ".join(("%dx " % g["qty"] if g["qty"] > 1 else "") + g["name"] for g in gear)) if gear else ""
+            d_out.append({"day_label": "DAY %d OF %d" % (i + 1, len(days)), "date_text": txt, "general_call": d.get("call_time") or "", "shoot_call": d.get("call_time") or "",
+                          "location": d.get("location") or "", "crew": crew_rows(d.get("crew") or dflt),
+                          "deliverables": "\n".join(x["name"] for x in dels), "general_notes": "\n".join(x for x in (note, gl) if x)})
+        out["days"] = d_out
+        out["tracker"] = [{"what": x["name"], "due": x.get("due") or "", "to": x.get("sent_to") or "", "method": x.get("link") or "", "ok": x.get("approved") or ""} for x in dels] or None
+    elif code == "SHTLST":
+        out["production_title"] = title
+        out["locations"] = "; ".join(sorted({d.get("location") for d in days if d.get("location")}))
+        out["date"] = next((d["day"] for d in days if d.get("day")), "")
+        out["deliverables"] = ", ".join(x["name"] for x in dels)
+    return out
+
+
+# ---- money: overdue invoices, reminders, recurring billing, bank statement, cash view
+def _due_of(d, s):
+    base = d.get("doc_date") or ""
+    try:
+        return (date.fromisoformat(base) + timedelta(days=int(s.get("payment_days") or 30))).isoformat()
+    except ValueError:
+        return ""
+
+
+def _eur(con, v, cur, day):
+    if not cur or cur.upper() == "EUR":
+        return v
+    nv, _r, st = fx_convert(con, v, cur.upper(), "EUR", day)
+    return nv
+
+
+def receivables(con=None, s=None):
+    """Income invoices not paid yet, with their due date (invoice date + payment days), the days late and the reminders already sent."""
+    s = s or get_settings()
+    own = con is None
+    con = con or db(s)
+    try:
+        today = _today().isoformat()
+        out = []
+        sent = {}
+        for r in con.execute("SELECT doc_id, MAX(level) AS lv, MAX(ts) AS ts FROM dunning GROUP BY doc_id"):
+            sent[r["doc_id"]] = (r["lv"], r["ts"])
+        for d in con.execute("SELECT * FROM documents WHERE removed=0 AND family='invoice' AND kind='income' AND COALESCE(paid,0)=0 AND COALESCE(doc_type,'') NOT IN ('credit_note','receipt','payment_proof')"):
+            d = dict(d)
+            v = signed_total(d)
+            if not v or v <= 0:
+                continue
+            due = _due_of(d, s)
+            late = (_today() - date.fromisoformat(due)).days if due and due < today else 0
+            lv, ts = sent.get(d["id"], (0, ""))
+            p = get_property(con, d["property_id"]) if d.get("property_id") else None
+            out.append({"id": d["id"], "number": d.get("number") or "", "party": d.get("party_name") or "", "total": v, "currency": (d.get("currency") or "EUR").upper(),
+                        "date": d.get("doc_date") or "", "due": due, "late": late, "level": lv or 0, "reminded": (ts or "")[:10], "project_id": d.get("property_id") or 0,
+                        "ref": (p or {}).get("ref") or "", "title": (p or {}).get("address") or ""})
+        out.sort(key=lambda x: (-x["late"], x["due"] or "9999"))
+        return out
+    finally:
+        if own:
+            con.close()
+
+
+_DUN = {
+    "en": [("Payment reminder: invoice {num}", "Hello {name},\n\nA quick note about invoice {num} of {date} for {amount}, due on {due}. It still shows as open on our side.\n\nIf it has already been paid, please ignore this message and send me the transfer date so I can match it.\n\nKind regards,\n{sig}"),
+           ("Second reminder: invoice {num}", "Hello {name},\n\nInvoice {num} for {amount} was due on {due} and is now {late} days late. I wrote to you on {last}.\n\nPlease arrange the payment this week, or tell me the date it will be paid.\n\nKind regards,\n{sig}"),
+           ("Final reminder: invoice {num}", "Hello {name},\n\nInvoice {num} for {amount}, due on {due}, is {late} days late and my earlier reminders went unanswered.\n\nI need the payment within 7 days. After that I will have to take the next step under our terms.\n\nKind regards,\n{sig}")],
+    "fr": [("Rappel de paiement : facture {num}", "Bonjour {name},\n\nUn petit mot au sujet de la facture {num} du {date} d'un montant de {amount}, échue le {due}. Elle apparaît encore ouverte chez nous.\n\nSi elle a déjà été réglée, ignorez ce message et indiquez-moi la date du virement pour que je la rapproche.\n\nBien cordialement,\n{sig}"),
+           ("Deuxième rappel : facture {num}", "Bonjour {name},\n\nLa facture {num} de {amount} était échue le {due} et accuse {late} jours de retard. Je vous ai écrit le {last}.\n\nMerci d'organiser le paiement cette semaine, ou de m'indiquer la date à laquelle il sera effectué.\n\nBien cordialement,\n{sig}"),
+           ("Dernier rappel : facture {num}", "Bonjour {name},\n\nLa facture {num} de {amount}, échue le {due}, a {late} jours de retard et mes rappels précédents sont restés sans réponse.\n\nJ'ai besoin du paiement sous 7 jours. Passé ce délai, je devrai passer à l'étape suivante prévue par nos conditions.\n\nBien cordialement,\n{sig}")],
+    "pt": [("Lembrete de pagamento: fatura {num}", "Olá {name},\n\nUma nota rápida sobre a fatura {num} de {date}, no valor de {amount}, com vencimento em {due}. Continua em aberto do nosso lado.\n\nSe já foi paga, ignore esta mensagem e diga-me a data da transferência para eu a regularizar.\n\nCom os melhores cumprimentos,\n{sig}"),
+           ("Segundo lembrete: fatura {num}", "Olá {name},\n\nA fatura {num}, de {amount}, venceu em {due} e tem {late} dias de atraso. Escrevi-lhe em {last}.\n\nPeço que organize o pagamento esta semana, ou me indique a data em que será feito.\n\nCom os melhores cumprimentos,\n{sig}"),
+           ("Último lembrete: fatura {num}", "Olá {name},\n\nA fatura {num}, de {amount}, com vencimento em {due}, tem {late} dias de atraso e os lembretes anteriores ficaram sem resposta.\n\nPreciso do pagamento em 7 dias. Depois disso terei de avançar para o passo seguinte previsto nas nossas condições.\n\nCom os melhores cumprimentos,\n{sig}")],
+    "es": [("Recordatorio de pago: factura {num}", "Hola {name},\n\nUna nota rápida sobre la factura {num} del {date}, por {amount}, con vencimiento el {due}. Sigue abierta por nuestra parte.\n\nSi ya se pagó, ignore este mensaje e indíqueme la fecha de la transferencia para conciliarla.\n\nUn cordial saludo,\n{sig}"),
+           ("Segundo recordatorio: factura {num}", "Hola {name},\n\nLa factura {num}, por {amount}, venció el {due} y lleva {late} días de retraso. Le escribí el {last}.\n\nOrganice el pago esta semana o indíqueme la fecha en que se hará.\n\nUn cordial saludo,\n{sig}"),
+           ("Último recordatorio: factura {num}", "Hola {name},\n\nLa factura {num}, por {amount}, con vencimiento el {due}, lleva {late} días de retraso y mis recordatorios anteriores no tuvieron respuesta.\n\nNecesito el pago en 7 días. Pasado ese plazo tendré que dar el paso siguiente previsto en nuestras condiciones.\n\nUn cordial saludo,\n{sig}")],
+}
+
+
+def dunning_draft(doc_id, lang="en", sig=""):
+    """The reminder text for an overdue invoice, in the client's language. The level goes up with each reminder sent (friendly, firm, final)."""
+    r = next((x for x in receivables() if x["id"] == doc_id), None)
+    if not r:
+        raise ValueError("err_not_found")
+    lang = lang if lang in _DUN else "en"
+    lvl = min(r["level"], 2)
+    subj, body = _DUN[lang][lvl]
+    amount = ("%.2f" % r["total"]).replace(".", ",") + " " + r["currency"] if lang != "en" else "%.2f %s" % (r["total"], r["currency"])
+    f = lambda v: "/".join(reversed(v.split("-"))) if v else ""
+    d = dict(num=r["number"], name=r["party"], date=f(r["date"]), due=f(r["due"]), amount=amount, late=max(r["late"], 0), last=f(r["reminded"]) or "-", sig=sig or "Eiger Visuals")
+    return {"subject": subj.format(**d), "body": body.format(**d), "level": lvl + 1, "invoice": r}
+
+
+def dunning_mark(doc_id):
+    def go(con):
+        lv = con.execute("SELECT COALESCE(MAX(level),0) FROM dunning WHERE doc_id=?", (doc_id,)).fetchone()[0]
+        con.execute("INSERT INTO dunning(doc_id, ts, level) VALUES(?,?,?)", (doc_id, now(), lv + 1))
+        return lv + 1
+    return _studio(go)
+
+
+# recurring billing (retainers)
+EVERY = ("monthly", "quarterly", "yearly")
+
+
+def recurring_list():
+    con = db()
+    try:
+        return rows(con.execute("SELECT * FROM recurring ORDER BY active DESC, client COLLATE NOCASE"))
+    finally:
+        con.close()
+
+
+def save_recurring(d):
+    client = str(d.get("client") or "").strip()[:160]
+    amount = str(d.get("amount") or "").strip()
+    if not client or not amount:
+        raise ValueError("err_required")
+    if _num(amount) is None or _num(amount) <= 0:
+        raise ValueError("err_total")
+    every = d.get("every") if d.get("every") in EVERY else "monthly"
+    start = _d(d.get("start"), False)
+    day = max(1, min(28, int(d.get("day") or 1)))
+    v = (client, str(d.get("tax") or "").strip()[:40], int(d.get("property_id") or 0), str(d.get("label") or "").strip()[:160] or client, amount, (str(d.get("currency") or "EUR").upper())[:3],
+         every, day, start, _d(d.get("end")), d.get("lang") if d.get("lang") in ("en", "fr", "pt", "es") else "en", str(d.get("note") or "").strip()[:300], 0 if d.get("active") in (0, False, "0") else 1)
+
+    def go(con):
+        if d.get("id"):
+            con.execute("UPDATE recurring SET client=?, tax=?, property_id=?, label=?, amount=?, currency=?, every=?, day=?, start=?, end=?, lang=?, note=?, active=? WHERE id=?", v + (int(d["id"]),))
+            return int(d["id"])
+        return con.execute("INSERT INTO recurring(client, tax, property_id, label, amount, currency, every, day, start, end, lang, note, active, created) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)", v + (now(),)).lastrowid
+    return _studio(go)
+
+
+def delete_recurring(i):
+    _studio(lambda con: con.execute("DELETE FROM recurring WHERE id=?", (i,)))
+
+
+def _periods(r, today):
+    """The periods of a recurring item that are due and not invoiced yet (at most 12, oldest first)."""
+    try:
+        d0 = date.fromisoformat(r["start"])
+    except ValueError:
+        return []
+    step = {"monthly": 1, "quarterly": 3, "yearly": 12}.get(r["every"], 1)
+    end = r.get("end") or ""
+    out, i = [], 0
+    while len(out) < 60:
+        y, m = d0.year + (d0.month - 1 + i * step) // 12, (d0.month - 1 + i * step) % 12 + 1
+        due = date(y, m, min(r["day"], 28))
+        if due > today or (end and due.isoformat() > end):
+            break
+        label = "%04d-%02d" % (y, m) if r["every"] == "monthly" else "%04d-Q%d" % (y, (m - 1) // 3 + 1) if r["every"] == "quarterly" else "%04d" % y
+        if label > (r.get("last_period") or ""):
+            out.append({"period": label, "due": due.isoformat()})
+        i += 1
+    return out[-12:]
+
+
+def recurring_due(today=None):
+    today = today or _today()
+    out = []
+    for r in recurring_list():
+        if not r["active"]:
+            continue
+        for p in _periods(r, today):
+            out.append(dict(r, period=p["period"], due=p["due"], desc="%s %s" % (r["label"], p["period"])))
+    out.sort(key=lambda x: x["due"])
+    return out
+
+
+def recurring_done(rid, period):
+    def go(con):
+        r = con.execute("SELECT last_period FROM recurring WHERE id=?", (rid,)).fetchone()
+        if not r:
+            raise ValueError("err_not_found")
+        if period > (r[0] or ""):
+            con.execute("UPDATE recurring SET last_period=? WHERE id=?", (period, rid))
+    _studio(go)
+
+
+# bank statement
+def _stmt_num(v):
+    v = str(v or "").strip().replace("\xa0", "").replace(" ", "")
+    if not v:
+        return None
+    neg = v.startswith("-") or v.endswith("-") or v.startswith("(")
+    v = re.sub(r"[^\d,.]", "", v)
+    if "," in v and "." in v:
+        v = v.replace(".", "").replace(",", ".") if v.rfind(",") > v.rfind(".") else v.replace(",", "")
+    elif "," in v:
+        v = v.replace(",", ".")
+    try:
+        x = float(v)
+    except ValueError:
+        return None
+    return -x if neg else x
+
+
+def parse_statement(text):
+    """Lines of a bank statement exported as CSV (comma or semicolon): date, description and the amount (one signed column, or debit and credit)."""
+    text = (text or "").replace("\r", "")
+    lines = [l for l in text.split("\n") if l.strip()]
+    if not lines:
+        return []
+    delim = ";" if lines[0].count(";") >= lines[0].count(",") else ","
+    import csv as _csv
+    grid = list(_csv.reader(lines, delimiter=delim))
+    hdr_i = next((i for i, r in enumerate(grid[:15]) if sum(bool(re.search(r"data|date|valor|amount|montante|descri|libell|movimento|d[ée]bito|cr[ée]dito|credit|debit", c, re.I)) for c in r) >= 2), None)
+    if hdr_i is None:
+        return []
+    H = [c.strip().lower() for c in grid[hdr_i]]
+    find = lambda *pats: next((i for i, c in enumerate(H) if any(re.search(p, c) for p in pats)), None)
+    ci_date, ci_desc = find(r"^data( mov| op)?", r"date", r"data"), find(r"descri", r"libell", r"movimento", r"detail", r"text")
+    ci_amt, ci_deb, ci_cre = find(r"^(valor|amount|montante|betrag)$"), find(r"d[ée]bit", r"debit"), find(r"cr[ée]dit", r"credit")
+    out = []
+    for r in grid[hdr_i + 1:]:
+        if ci_date is None or ci_date >= len(r):
+            continue
+        ds = r[ci_date].strip()
+        m = re.match(r"(\d{4})-(\d{2})-(\d{2})", ds) or re.match(r"(\d{2})[-/.](\d{2})[-/.](\d{4})", ds)
+        if not m:
+            continue
+        day = "%s-%s-%s" % m.groups() if len(m.group(1)) == 4 else "%s-%s-%s" % (m.group(3), m.group(2), m.group(1))
+        amt = _stmt_num(r[ci_amt]) if ci_amt is not None and ci_amt < len(r) else None
+        if amt is None:
+            cr = _stmt_num(r[ci_cre]) if ci_cre is not None and ci_cre < len(r) else None
+            db_ = _stmt_num(r[ci_deb]) if ci_deb is not None and ci_deb < len(r) else None
+            amt = (cr or 0) - abs(db_ or 0) if (cr or db_) else None
+        if not amt:
+            continue
+        out.append({"date": day, "text": (r[ci_desc].strip() if ci_desc is not None and ci_desc < len(r) else ""), "amount": round(amt, 2)})
+    return out
+
+
+def match_statement(lines):
+    """Each credit is matched to an unpaid income invoice, each debit to an unpaid cost invoice: by the invoice number written in the text, or by an
+    exact amount (when only one invoice has it)."""
+    norm = lambda v: re.sub(r"[^A-Z0-9]", "", (v or "").upper())
+    con = db()
+    try:
+        inv = [dict(d) for d in con.execute("SELECT id, kind, number, party_name, total, currency, doc_date, doc_type FROM documents WHERE removed=0 AND family='invoice' AND COALESCE(paid,0)=0")]
+    finally:
+        con.close()
+    res, used = [], set()
+    for ln in lines:
+        kind = "income" if ln["amount"] > 0 else "expense"
+        pool = [d for d in inv if d["kind"] == kind and d["id"] not in used and signed_total(d) and signed_total(d) > 0]
+        t = norm(ln["text"])
+        hit, how = None, ""
+        for d in pool:
+            n = norm(d["number"])
+            if len(n) >= 4 and n in t and abs(abs(ln["amount"]) - signed_total(d)) < 0.015:
+                hit, how = d, "number"
+                break
+        if not hit:
+            for d in pool:
+                n = norm(d["number"])
+                if len(n) >= 4 and n in t:
+                    hit, how = d, "number_amount_differs"
+                    break
+        if not hit:
+            same = [d for d in pool if abs(abs(ln["amount"]) - signed_total(d)) < 0.015]
+            if len(same) == 1:
+                hit, how = same[0], "amount"
+        if hit:
+            used.add(hit["id"])
+        res.append(dict(ln, kind=kind, invoice={"id": hit["id"], "number": hit["number"], "party": hit["party_name"], "total": signed_total(hit), "currency": hit["currency"]} if hit else None, how=how))
+    return res
+
+
+def apply_statement(ids):
+    n = 0
+    for i in ids:
+        try:
+            set_paid_invoice(int(i))
+            n += 1
+        except ValueError:
+            pass
+    return n
+
+
+def set_paid_invoice(doc_id):
+    def go(con):
+        r = con.execute("SELECT id, property_id FROM documents WHERE id=? AND removed=0 AND family='invoice'", (doc_id,)).fetchone()
+        if not r:
+            raise ValueError("err_not_found")
+        con.execute("UPDATE documents SET paid=1, updated_at=? WHERE id=?", (now(), doc_id))
+        if r["property_id"]:
+            plog(con, r["property_id"], "invoice_paid", {"doc": doc_id})
+    _studio(go)
+
+
+def cash_view(months=6):
+    """What is coming in and going out in the next months: unpaid invoices at their due date, payment plan lines not invoiced yet, recurring billing.
+    Everything is shown in euros (other currencies at the rate of the invoice date)."""
+    s = get_settings()
+    con = db(s)
+    try:
+        today = _today()
+        mo = lambda d: d[:7]
+        first = today.replace(day=1)
+        keys = []
+        for i in range(months):
+            y, m = first.year + (first.month - 1 + i) // 12, (first.month - 1 + i) % 12 + 1
+            keys.append("%04d-%02d" % (y, m))
+        grid = {k: {"month": k, "in": 0.0, "out": 0.0} for k in keys}
+        overdue_in = overdue_out = 0.0
+        items = []
+
+        def put(due, amount_eur, direction, label, extra):
+            nonlocal overdue_in, overdue_out
+            late = bool(due) and due < today.isoformat()
+            k = mo(due) if due and not late else keys[0]
+            if late:
+                if direction == "in":
+                    overdue_in += amount_eur
+                else:
+                    overdue_out += amount_eur
+            if k in grid:
+                grid[k][direction] += amount_eur
+            items.append(dict(extra, direction=direction, label=label, due=due, late=late, amount=round(amount_eur, 2)))
+        for r in receivables(con, s):
+            put(r["due"] or today.isoformat(), _eur(con, r["total"], r["currency"], r["date"]), "in", "%s %s" % (r["number"], r["party"]), {"kind": "invoice", "id": r["id"], "project_id": r["project_id"]})
+        for d in con.execute("SELECT * FROM documents WHERE removed=0 AND family='invoice' AND kind='expense' AND COALESCE(paid,0)=0 AND COALESCE(doc_type,'') NOT IN ('credit_note','receipt','payment_proof')"):
+            d = dict(d)
+            v = signed_total(d)
+            if v and v > 0:
+                put(_due_of(d, s) or today.isoformat(), _eur(con, v, d.get("currency"), d.get("doc_date")), "out", "%s %s" % (d.get("number") or "", d.get("party_name") or ""), {"kind": "expense", "id": d["id"], "project_id": d.get("property_id") or 0})
+        for p in list_properties(con, include_closed=False):
+            for l in plan_lines(con, p, s):
+                if l["state"] in ("planned", "late") and l.get("due_date"):
+                    put(l["due_date"], _eur(con, l["value"], p.get("currency"), l["due_date"]), "in", "%s %s" % (p["ref"], l.get("label") or ""), {"kind": "plan", "id": l["id"], "project_id": p["id"]})
+        for r in recurring_list():
+            if not r["active"]:
+                continue
+            step = {"monthly": 1, "quarterly": 3, "yearly": 12}[r["every"]]
+            try:
+                d0 = date.fromisoformat(r["start"])
+            except ValueError:
+                continue
+            for i in range(0, 400):
+                y, m = d0.year + (d0.month - 1 + i * step) // 12, (d0.month - 1 + i * step) % 12 + 1
+                due = date(y, m, min(r["day"], 28))
+                if r.get("end") and due.isoformat() > r["end"]:
+                    break
+                lab = "%04d-%02d" % (y, m) if r["every"] == "monthly" else "%04d-Q%d" % (y, (m - 1) // 3 + 1) if r["every"] == "quarterly" else "%04d" % y
+                if due.isoformat() < today.isoformat() or lab <= (r.get("last_period") or ""):
+                    continue
+                if mo(due.isoformat()) > keys[-1]:
+                    break
+                put(due.isoformat(), _eur(con, _num(r["amount"]) or 0, r["currency"], due.isoformat()), "in", "%s %s" % (r["label"], lab), {"kind": "recurring", "id": r["id"], "project_id": r["property_id"]})
+        run = 0.0
+        for k in keys:
+            g = grid[k]
+            g["in"], g["out"] = round(g["in"], 2), round(g["out"], 2)
+            g["net"] = round(g["in"] - g["out"], 2)
+            run += g["net"]
+            g["running"] = round(run, 2)
+        items.sort(key=lambda x: x["due"] or "")
+        return {"months": [grid[k] for k in keys], "overdue_in": round(overdue_in, 2), "overdue_out": round(overdue_out, 2),
+                "total_in": round(sum(g["in"] for g in grid.values()), 2), "total_out": round(sum(g["out"] for g in grid.values()), 2), "items": items,
+                "receivable": round(sum(i["amount"] for i in items if i["direction"] == "in" and i["kind"] == "invoice"), 2)}
+    finally:
+        con.close()
+
+
+# ---- reports: profit by client and by type
+def profit_report(year):
+    """For a calendar year: income and costs of every project (documents dated in that year), in euros, grouped by client and by type of project."""
+    s = get_settings()
+    con = db(s)
+    try:
+        ptypes = {t["key"]: (t["name"].get(s.get("ui_lang") or "en") or t["name"].get("en") or t["key"]) for t in project_types(s)}
+        km_rate = _num(s.get("km_rate")) or 0
+        hr = _num(s.get("hourly_rate")) or 0
+        y = str(year)
+        projects = []
+        for p in list_properties(con, include_closed=True):
+            inc = cost = 0.0
+            n_inv = 0
+            for d in property_invoices(con, p["id"]):
+                if (d.get("doc_date") or "")[:4] != y:
+                    continue
+                v = signed_total(d)
+                if v is None:
+                    continue
+                if d["kind"] == "income":
+                    inc += _eur(con, v, d.get("currency"), d.get("doc_date"))
+                    n_inv += 1
+                else:
+                    net = v - (_num(d.get("vat")) or 0) if _num(d.get("vat")) else v
+                    cost += _eur(con, net, d.get("currency"), d.get("doc_date"))
+            for e in list_expenses(con, p["id"]):
+                if not e.get("doc_id") and (e.get("exp_date") or "")[:4] == y:
+                    cost += _eur(con, _num(e.get("amount")) or 0, p.get("currency"), e.get("exp_date"))
+            hours = con.execute("SELECT COALESCE(SUM(hours),0) FROM time_entries WHERE property_id=? AND substr(day,1,4)=?", (p["id"], y)).fetchone()[0]
+            trips = sum(trip_value(dict(t), km_rate) for t in con.execute("SELECT km, round_trip FROM trips WHERE property_id=? AND substr(day,1,4)=?", (p["id"], y)))
+            if not (inc or cost or hours or trips):
+                continue
+            projects.append({"id": p["id"], "ref": p["ref"], "title": p.get("address") or "", "client": (p.get("owner_name") or "").strip() or "-", "ptype": p.get("ptype") or "",
+                             "type_name": ptypes.get(p.get("ptype") or "", ""), "income": round(inc, 2), "costs": round(cost, 2), "hours": round(hours, 2),
+                             "time_value": round(hours * hr, 2), "trips": round(trips, 2), "margin": round(inc - cost, 2),
+                             "margin_net": round(inc - cost - hours * hr - trips, 2), "pct": round((inc - cost) / inc * 100, 1) if inc else None})
+    finally:
+        con.close()
+
+    def group(key, name):
+        g = {}
+        for p in projects:
+            k = p[key] or ""
+            x = g.setdefault(k, {"name": p[name] if name else k, "projects": 0, "income": 0.0, "costs": 0.0, "hours": 0.0, "margin": 0.0, "margin_net": 0.0})
+            x["projects"] += 1
+            for f in ("income", "costs", "hours", "margin", "margin_net"):
+                x[f] = round(x[f] + p[f], 2)
+        for x in g.values():
+            x["pct"] = round(x["margin"] / x["income"] * 100, 1) if x["income"] else None
+            x["per_hour"] = round(x["margin_net"] / x["hours"], 2) if x["hours"] else None
+        return sorted(g.values(), key=lambda x: -x["margin"])
+    tot = {f: round(sum(p[f] for p in projects), 2) for f in ("income", "costs", "hours", "margin", "margin_net")}
+    tot["pct"] = round(tot["margin"] / tot["income"] * 100, 1) if tot["income"] else None
+    return {"year": int(year), "by_client": group("client", "client"), "by_type": group("ptype", "type_name"), "projects": sorted(projects, key=lambda x: -x["margin"]), "totals": tot}
+
+
+def studio_alerts(con, today):
+    """Things that need a look: follow-ups due, proposals past their validity, invoices late."""
+    out = []
+    n = sum(1 for r in con.execute("SELECT 1 FROM leads WHERE next_follow<>'' AND next_follow<=? AND status NOT IN ('won','lost')", (today.isoformat(),)))
+    if n:
+        out.append({"kind": "followup", "count": n, "property_id": 0, "ref": "", "address": "", "expires": today.isoformat(), "left": 0, "state": "soon"})
+    for p in list_properties(con, include_closed=False):
+        if p.get("valid_until") and not p.get("accepted_at") and p["stage"] == "proposta":
+            left = (date.fromisoformat(p["valid_until"]) - today).days
+            if left <= 5:
+                out.append({"kind": "proposal", "property_id": p["id"], "ref": p["ref"], "address": p.get("address") or "", "left": left, "expires": p["valid_until"], "state": "expired" if left < 0 else "soon"})
+    return out

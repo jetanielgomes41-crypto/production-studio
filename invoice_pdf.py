@@ -326,3 +326,115 @@ def build_invoice(data, s, out_path):
     c.showPage()
     c.save()
     return {"total": str(total), "eq": str(eq) if eq else ""}
+
+
+def proposal_pdf(d, s, logo, out_path):
+    """V3.11.0: the proposal as a PDF to send (same texts and prices as the Word file)."""
+    from decimal import Decimal as _D
+    from xml.sax.saxutils import escape
+    from reportlab.lib import colors
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, Image, KeepTogether
+    import docs_build as db
+    from reportlab.lib.fonts import addMapping
+    for nm in ("Body", "BodyB", "BodyI", "Title", "Sub"):      # platypus finds a font through its family mapping
+        for b_ in (0, 1):
+            for i_ in (0, 1):
+                addMapping(nm, b_, i_, nm)
+    lang = d.get("lang") if d.get("lang") in ("pt", "fr", "en", "es") else "en"
+    T = db.PROP_T.get(lang, db.PROP_T["en"])
+    cur = (d.get("currency") or "EUR").strip().upper()
+    ACC, DARK = hexrgb(s.get("color_accent"), "FF0000"), hexrgb(s.get("color_dark"), "111111")
+    acc, dark = colors.Color(*ACC), colors.Color(*DARK)
+    base = ParagraphStyle("b", fontName="Body", fontSize=10, leading=13.5, spaceAfter=5)
+    small = ParagraphStyle("s", parent=base, fontSize=9, leading=11.5, textColor=colors.Color(.3, .3, .3))
+    h1 = ParagraphStyle("h1", fontName=F_TITLE, fontSize=16, leading=20, spaceAfter=4)
+    h2 = ParagraphStyle("h2", fontName=F_SUB, fontSize=11.5, leading=15, spaceBefore=10, spaceAfter=4)
+    cell = ParagraphStyle("c", parent=base, fontSize=9.5, leading=12, spaceAfter=0)
+    cellw = ParagraphStyle("cw", parent=cell, textColor=colors.white)
+    cellb = ParagraphStyle("cb", parent=cellw, fontName="BodyB")
+    P = lambda t, st=base: Paragraph(escape(str(t or "")).replace("\n", "<br/>"), st)
+    story = []
+    if logo and os.path.exists(logo):
+        story.append(Image(logo, width=150, height=32, kind="proportional", hAlign="LEFT"))
+        story.append(Spacer(1, 6))
+    client = (d.get("client") or "").strip()
+    story.append(P(f"{T['title']} - {client.upper()}", h1))
+    vu = db.valid_until_of(d)
+    vt = ({"pt": "Proposta válida até", "fr": "Proposition valable jusqu'au", "es": "Propuesta válida hasta"}.get(lang, "Proposal valid until") + " " + db.fdate(vu, lang)) if vu else ""
+    place = (d.get("place") or "").strip()
+    story.append(P(f"{T['ref']} {d['number']}\n{place + ', ' if place else ''}{db.fdate(d.get('date'), lang)}" + ("\n" + vt if vt else ""), small))
+    if (d.get("intro") or "").strip():
+        story.append(P(d["intro"]))
+    n = 0
+    packs = [r for r in d.get("pack", []) if (r.get("name") or "").strip()]
+
+    def line_of(r):
+        q = db.num(r.get("qty")) if str(r.get("qty", "")).strip() else _D(1)
+        return (q if q > 0 else _D(1)) * db.num(r.get("price"))
+    total = db.num(d.get("total")) if str(d.get("total", "")).strip() else sum((line_of(r) for r in packs), _D(0))
+
+    def section(title, text):
+        nonlocal n
+        n += 1
+        story.append(P(f"{n}. {title}", h2))
+        if (text or "").strip():
+            story.append(P(text))
+
+    def grid(rows, widths, head_fill):
+        t = Table(rows, colWidths=widths, repeatRows=1)
+        t.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), head_fill), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                               ("GRID", (0, 0), (-1, -1), 0.4, colors.Color(.75, .75, .75)), ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4)]))
+        story.append(t)
+    W_ = W - 2 * ML
+    if d.get("show_proj", True) and (d.get("proj_text") or "").strip():
+        section(d.get("proj_title", ""), d.get("proj_text"))
+    if d.get("show_deliv", True):
+        section(d.get("deliv_title", ""), d.get("deliv_text"))
+        dl = [r for r in d.get("deliv", []) if (r.get("name") or "").strip()]
+        if dl:
+            grid([[P(T["cold"][0], cellb), P(T["cold"][1], cellb)]] + [[P(r["name"], cell), P(r.get("detail", ""), cell)] for r in dl], [W_ * .35, W_ * .65], dark)
+    if d.get("show_s1", True):
+        section(d.get("s1_title", ""), d.get("s1_text"))
+        itemized = str(d.get("price_mode", "")).startswith("Itemized")
+        rows = [[P(T["cols1"][0], cellb), P(T["cols1"][1], cellb), P(T["cols1"][2] + f" ({cur})", cellb)]]
+        for r in packs:
+            has = str(r.get("price", "")).strip() != ""
+            rows.append([P(r["name"], cell), P(r.get("detail", ""), cell), P(db.money(line_of(r), cur, lang) if (itemized and has) else "", cell)])
+        if not itemized:
+            rows.append([P(T["total"], cell), "", P(db.money(total, cur, lang), cell)])
+        else:
+            rows.append([P(T["total"], cell), "", P(db.money(total, cur, lang), cell)])
+        grid(rows, [W_ * .30, W_ * .42, W_ * .28], acc)
+        disc = [r for r in d.get("discounts", []) if (r.get("label") or "").strip()]
+        if d.get("show_s2", False) and disc:
+            story.append(P(d.get("s2_title", ""), h2))
+            grid([[P(x, cellb) for x in T["cols2"]]] + [[P(r["label"], cell), P("-%s%%" % db.num(r.get("pct")).normalize(), cell),
+                  P(db.money(total * (_D(100) - db.num(r.get("pct"))) / _D(100), cur, lang), cell)] for r in disc], [W_ * .5, W_ * .2, W_ * .3], acc)
+        ex = [r for r in d.get("extras", []) if (r.get("name") or "").strip()]
+        if d.get("show_s3", False) and ex:
+            story.append(P(d.get("s3_title", ""), h2))
+            grid([[P(x, cellb) for x in T["cols3"]]] + [[P(r["name"], cell), P(r.get("detail", ""), cell),
+                  P((db.money(r["price"], cur, lang) + (" / " + r["unit"].strip() if (r.get("unit") or "").strip() else "")) if str(r.get("price", "")).strip() else "", cell)] for r in ex], [W_ * .32, W_ * .42, W_ * .26], dark)
+    if d.get("show_terms", True) and (d.get("terms_text") or "").strip():
+        section(d.get("terms_title", ""), d["terms_text"])
+    if d.get("show_add", False) and (d.get("add_text") or "").strip():
+        section(d.get("add_title", ""), d["add_text"])
+    sl = [x for x in s.get("sign_lines", []) if x.strip()]
+    if d.get("show_sign", True):
+        section(d.get("sign_title", ""), d.get("sign_text"))
+    if (d.get("closing") or "").strip():
+        story.append(Spacer(1, 6)); story.append(P(d["closing"]))
+    if sl:
+        story.append(P("\n".join(sl), small))
+    if d.get("show_sign", True):
+        L = T["sign"]
+        t = Table([[P(L["provider"] + "\n" + s.get("company_legal", "") + "\n\n______________________\n" + L["date"] + ": ____________", cell),
+                    P(L["client"] + "\n" + client + "\n\n______________________\n" + L["date"] + ": ____________", cell)]], colWidths=[W_ / 2, W_ / 2])
+        story.append(Spacer(1, 10)); story.append(KeepTogether(t))
+
+    def footer(c, doc):
+        c.saveState(); c.setFont("Body", 8); c.setFillColorRGB(.4, .4, .4)
+        c.drawString(ML, 28, " | ".join(x for x in [s.get("company_legal", ""), s.get("website", ""), d["number"]] if x))
+        c.drawRightString(MR, 28, str(doc.page)); c.restoreState()
+    SimpleDocTemplate(out_path, pagesize=A4, leftMargin=ML, rightMargin=ML, topMargin=48, bottomMargin=48, title=d["number"]).build(story, onFirstPage=footer, onLaterPages=footer)

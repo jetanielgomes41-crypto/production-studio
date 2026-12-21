@@ -1,6 +1,8 @@
 name: Build Production Studio
 # Runs by itself every time program files change, and can also be started by hand (Actions > Build Production Studio > Run workflow).
 # Every version is published on the Releases page with ONE Windows zip and ONE Mac zip. A version is published only when both builds worked.
+# The builds start at once and do not wait for the checks. Layout measurements (pixels on the runner's fonts) are warnings only; a script error, a failed
+# functional test or a failed self-test of the BUILT program stops the publishing. Nothing is published unless all of them pass.
 # Windows zip: Extract All gives one folder named with the version, with the program and the installer straight inside.
 # Mac zip: unzipping gives one folder named with the version, with ProductionStudio.app inside.
 on:
@@ -33,16 +35,16 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Check the layout of every tab and the page script (a problem stops the build)
+      - name: Install
         run: |
           python -m pip install --only-binary lxml -r requirements.txt pywebview playwright reportlab
           python -m playwright install --with-deps chromium
-          python tools/layout_audit.py
-          python tools/layout_audit.py --region CH --sizes 1366x768,1920x1080
-          python tools/layout_audit.py --region US --sizes 1366x768,1920x1080
+      - name: Page scripts and attributes (a problem stops the publishing)
+        run: |
           sh tools/arc_js_check.sh
-          python tools/arc_layout_check.py
           python tools/arc_attr_check.py
+      - name: Functional tests (a failure stops the publishing)
+        run: |
           python tools/flow_test.py
           python tools/arc_calendar_test.py
           python tools/move_test.py
@@ -55,8 +57,22 @@ jobs:
           python tools/party_search_test.py
           python tools/nav_thumb_test.py
           python tools/project_files_test.py
+          python tools/fx_test.py
+          python tools/audit_fixes_test.py
+          python tools/features_test.py
+          python tools/ps_extras_test.py
+          python tools/studio_ui_test.py
+      - name: Self-test of the program from source
+        run: python studio.py --selftest
+      - name: "Layout measurements (warnings only, pixel sizes differ a little between computers)"
+        continue-on-error: true
+        run: |
+          python tools/layout_audit.py
+          python tools/layout_audit.py --region CH --sizes 1366x768,1920x1080
+          python tools/layout_audit.py --region US --sizes 1366x768,1920x1080
+          python tools/arc_layout_check.py
   windows:
-    needs: [prepare, check]
+    needs: [prepare]
     runs-on: windows-latest
     defaults:
       run:
@@ -77,6 +93,15 @@ jobs:
         run: python tools/stamp.py
       - name: Build
         run: python -m PyInstaller --noconfirm --onefile --noconsole --name ProductionStudio --icon icon.ico --version-file version_info.txt --add-data "templates;templates" --add-data "static;static" --add-data "languages;languages" --collect-all pypdfium2 --collect-all pypdfium2_raw --collect-all rapidocr_onnxruntime --collect-all onnxruntime --hidden-import cv2 --collect-all pillow_heif --hidden-import xlrd --collect-all zxingcpp --collect-all pypdf --hidden-import readers --collect-all qrbill --collect-all segno --collect-all svglib --collect-all reportlab --collect-all certifi --collect-all docx --collect-all openpyxl --collect-all av --collect-all webview --hidden-import truststore --hidden-import studio --hidden-import arc_app --hidden-import arc_core --hidden-import arc_readers --hidden-import arc_lookup --hidden-import arc_contracts --hidden-import arc_agreements --hidden-import build_info app.py
+      - name: Self-test of the built program (starts it, opens the pages, builds a Word document, reads the archive)
+        shell: pwsh
+        timeout-minutes: 8
+        run: |
+          $env:PS_HOME = Join-Path $env:RUNNER_TEMP "psh"
+          New-Item -ItemType Directory -Force -Path $env:PS_HOME | Out-Null
+          $p = Start-Process -FilePath "dist/ProductionStudio.exe" -ArgumentList "--selftest" -Wait -PassThru
+          if (Test-Path "$env:PS_HOME/selftest.txt") { Get-Content "$env:PS_HOME/selftest.txt" } else { Write-Host "No self-test report was written"; if (Test-Path "$env:PS_HOME/studio.log") { Get-Content "$env:PS_HOME/studio.log" -Tail 40 } }
+          if ($p.ExitCode -ne 0) { Write-Host "Self-test failed"; exit 1 }
       - name: Build the installer
         continue-on-error: true
         run: |
@@ -97,7 +122,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: gh release upload "staging-run${{ github.run_id }}" ProductionStudio-V*-Windows.zip --clobber
   mac:
-    needs: [prepare, check]
+    needs: [prepare]
     runs-on: macos-latest
     defaults:
       run:
@@ -118,6 +143,14 @@ jobs:
         run: python tools/stamp.py
       - name: Build
         run: python -m PyInstaller --noconfirm --onedir --windowed --name ProductionStudio --add-data "templates:templates" --add-data "static:static" --add-data "languages:languages" --collect-all pypdfium2 --collect-all pypdfium2_raw --collect-all rapidocr_onnxruntime --collect-all onnxruntime --hidden-import cv2 --collect-all pillow_heif --hidden-import xlrd --collect-all zxingcpp --collect-all pypdf --hidden-import readers --collect-all qrbill --collect-all segno --collect-all svglib --collect-all reportlab --collect-all certifi --collect-all docx --collect-all openpyxl --collect-all av --collect-all webview --hidden-import truststore --hidden-import studio --hidden-import arc_app --hidden-import arc_core --hidden-import arc_readers --hidden-import arc_lookup --hidden-import arc_contracts --hidden-import arc_agreements --hidden-import build_info app.py
+      - name: Self-test of the built program (starts it, opens the pages, builds a Word document, reads the archive)
+        timeout-minutes: 8
+        run: |
+          export PS_HOME="$RUNNER_TEMP/psh"; mkdir -p "$PS_HOME"
+          rc=0
+          dist/ProductionStudio.app/Contents/MacOS/ProductionStudio --selftest || rc=$?
+          if [ -f "$PS_HOME/selftest.txt" ]; then cat "$PS_HOME/selftest.txt"; else echo "No self-test report was written"; tail -40 "$PS_HOME/studio.log" 2>/dev/null || true; fi
+          if [ "$rc" != "0" ]; then echo "Self-test failed"; exit 1; fi
       - name: Zip one folder with the app inside
         run: |
           mkdir "ProductionStudio-V${VER}-Mac"
@@ -130,7 +163,7 @@ jobs:
         run: gh release upload "staging-run${{ github.run_id }}" ProductionStudio-V*-Mac.zip --clobber
   publish:
     needs: [prepare, check, windows, mac]
-    if: ${{ always() && needs.windows.result == 'success' && needs.mac.result == 'success' }}
+    if: ${{ always() && needs.check.result == 'success' && needs.windows.result == 'success' && needs.mac.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

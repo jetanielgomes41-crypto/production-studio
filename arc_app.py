@@ -1,3 +1,5 @@
+import base64
+import csv
 import io
 import json
 import os
@@ -427,6 +429,18 @@ def inbox_files():
     return out
 
 
+_CLIENT_LINE = re.compile(r"^\s*(?:cliente|client|customer|kunde|destinat[a\u00e1]rio|exmo\.?\(s\)\.?\s*sr\.?\(s\)?\.?)\s*[:\-]\s*(.+?)(?:\s+(?:nif|nipc|vat|tva|uid|n[.\u00ba\u00b0]?\s*contribuinte)\b.*)?\s*$", re.I)
+
+
+def client_from_text(lines):
+    """The client named on an invoice you issued: the line that starts with Cliente, Client, Customer or Kunde."""
+    for l in lines:
+        m = _CLIENT_LINE.match(l)
+        if m and len(m.group(1).strip()) >= 2:
+            return m.group(1).strip()
+    return ""
+
+
 def suggestion(found, comps, con):
     """Works out company, expense or income, and the other party from what the reader found."""
     s = {"company_id": None, "kind": "expense", "party_tax": "", "party_name": "", "party_short": "", "party_legal": "",
@@ -441,6 +455,13 @@ def suggestion(found, comps, con):
         if c["tax_id"] and issuer and core.same_tax(c["tax_id"], issuer):
             s.update(company_id=c["id"], kind="income")
             break
+    if s["company_id"] is None:                  # V3.11.0: your own tax number is the first one printed and your name is at the top: you issued it
+        cands = found.get("tax_candidates", [])
+        top = " ".join((found.get("header_lines") or [])[:3]).lower()
+        for c in comps:
+            if c["tax_id"] and cands and core.same_tax(c["tax_id"], cands[0]) and any(n and n.lower() in top for n in (c.get("name"), c.get("short"))):
+                s.update(company_id=c["id"], kind="income")
+                break
     if s["company_id"] is None and len(comps) == 1:
         s["company_id"] = comps[0]["id"]
     if s["company_id"] is None:
@@ -452,7 +473,12 @@ def suggestion(found, comps, con):
     own = company["tax_id"] if company else ""
     if s["kind"] == "income":
         party = buyer
-        s["party_name"] = found.get("buyer_name", "")
+        s["party_name"] = found.get("buyer_name", "") or client_from_text(found.get("header_lines") or [])
+        if not party:
+            for t in found.get("tax_candidates", []):
+                if not (own and core.same_tax(own, t)):
+                    party = t
+                    break
     else:
         party = issuer
         if not party:
@@ -588,6 +614,18 @@ def photo_date(filename):
     return date.today().isoformat()
 
 
+def invoice_by_reference(con, text):
+    """The unpaid invoice whose number is written in the text of a payment proof (spaces, slashes and dashes ignored)."""
+    norm = lambda v: re.sub(r"[^A-Z0-9]", "", (v or "").upper())
+    t = norm(text)
+    best = None
+    for r in con.execute("SELECT id, kind, number, party_name FROM documents WHERE removed=0 AND family='invoice' AND COALESCE(paid,0)=0 AND COALESCE(number,'')<>''"):
+        n = norm(r["number"])
+        if len(n) >= 4 and n in t and (best is None or len(n) > best[0]):
+            best = (len(n), dict(r))
+    return best[1] if best else None
+
+
 def transfer_suggestion(sug, text, con):
     """A payment or transfer receipt: who (the saved supplier, client or person when the bank's name matches one), the
     amount, the direction (our company as the receiver means we received), and the unpaid invoice it pays."""
@@ -596,8 +634,15 @@ def transfer_suggestion(sug, text, con):
     is_own = lambda n: bool(n) and any(w and (w <= core._name_words(n) or core._name_words(n) <= w) for w in own)
     if tr.get("to") and is_own(tr["to"]):
         sug["pay_dir"], who = "in", tr.get("from") or ""
+    elif not tr.get("to") and tr.get("from") and not is_own(tr["from"]):      # only the payer is named and it is not us: money came in
+        sug["pay_dir"], who = "in", tr["from"]
     else:
         sug["pay_dir"], who = "out", (tr.get("to") if not is_own(tr.get("to")) else "") or ""
+    ref = invoice_by_reference(con, text)                                    # V3.11.0: the invoice number is written on the proof
+    if ref:
+        sug["pay_dir"] = "in" if ref["kind"] == "income" else "out"
+        sug["pays_id"], sug["pays_auto"] = ref["id"], True
+        who = who or ref.get("party_name") or ""
     if tr.get("amount"):
         sug["total"] = str(tr["amount"]).replace(".", ",")
     tax = re.sub(r"\D", "", sug.get("party_tax") or "")
@@ -608,7 +653,7 @@ def transfer_suggestion(sug, text, con):
     elif who:
         sug["party_name"] = sug["party_short"] = who.title() if who.isupper() else who
     amt = core._num(sug.get("total"))
-    if amt:
+    if amt and not sug.get("pays_id"):
         cands = core.invoices_for_payment(con, amt, sug.get("party_tax") or "", sug.get("party_short") or "", "income" if sug["pay_dir"] == "in" else "expense")
         same = [d for d in cands if d["same_party"]]
         pick = same[0] if len(same) == 1 else (cands[0] if len(cands) == 1 else None)
@@ -1656,8 +1701,19 @@ def property_detail(pid):
                    totals=[{"kind": k[0], "currency": k[1], "sum": round(v, 2)} for k, v in sorted(totals.items())],
                    folder=core.property_folder(s, p), history=mine[:60], waiting=waiting, expenses=expenses, contracts=contracts.register(pid),
                    listings=listings, media=media, handlers=core.handlers_of(p, s),
+                   studio=safe(studio_detail, pid) or {},
                    finance=safe(core.property_finance, pid) or {}, units=safe(rentals_brief) and [u for u in rentals_brief() if u["property_id"] == pid],
                    ia_inbox=core.ia_inbox(s), **production_detail(s, pid))
+
+
+def studio_detail(pid):
+    """V3.11.0: acceptance and signed copies, time entries, trips, the templates to apply."""
+    con = core.db()
+    try:
+        tm = core.time_summary(con, pid)
+    finally:
+        con.close()
+    return {"acceptance": core.acceptance(pid), "time": tm, "trips": core.trips_list(pid), "templates": [{"id": t["id"], "name": t["name"]} for t in core.templates_list()]}
 
 
 def production_detail(s, pid):
@@ -4021,3 +4077,304 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+# ---------------------------------------------------------------- V3.11.0: leads, acceptance, time, mileage, money, crew, templates, reports
+def _sig():
+    """The name under which a drafted message is signed: the first lines of the signature block set in Production Studio."""
+    try:
+        st = sys.modules.get("studio")
+        lines = (st.get_settings().get("sign_lines") or []) if st else []
+        return "\n".join(str(l) for l in lines[:2] if l) or "Eiger Visuals"
+    except Exception:
+        return "Eiger Visuals"
+
+
+@app.route("/api/leads")
+def leads_api():
+    return jsonify(leads=core.leads_list(request.args.get("show") or "open"), status=list(core.LEAD_STATUS))
+
+
+@app.route("/api/leads/<int:lid>")
+def lead_api(lid):
+    try:
+        return jsonify(core.lead_get(lid))
+    except ValueError as e:
+        return err(str(e))
+
+
+@app.route("/api/leads/save", methods=["POST"])
+def lead_save_api():
+    try:
+        return jsonify(ok=True, id=core.save_lead(request.get_json() or {}))
+    except ValueError as e:
+        return err(str(e))
+
+
+@app.route("/api/leads/<int:lid>", methods=["DELETE"])
+def lead_del_api(lid):
+    core.delete_lead(lid)
+    return jsonify(ok=True)
+
+
+@app.route("/api/leads/<int:lid>/log", methods=["POST"])
+def lead_log_api(lid):
+    b = request.get_json() or {}
+    try:
+        core.lead_log_add(lid, b.get("kind") or "note", b.get("text") or "", b.get("follow_days"), b.get("status"))
+    except ValueError as e:
+        return err(str(e))
+    return jsonify(ok=True)
+
+
+@app.route("/api/leads/<int:lid>/draft")
+def lead_draft_api(lid):
+    try:
+        return jsonify(core.lead_draft(lid, _sig()))
+    except ValueError as e:
+        return err(str(e))
+
+
+@app.route("/api/leads/<int:lid>/link", methods=["POST"])
+def lead_link_api(lid):
+    core.lead_link(lid, int((request.get_json() or {}).get("property_id") or 0))
+    return jsonify(ok=True)
+
+
+@app.route("/api/properties/<int:pid>/accept", methods=["POST"])
+def accept_api(pid):
+    b = request.get_json() or {}
+    try:
+        if b.get("undo"):
+            core.unaccept_project(pid)
+            return jsonify(core.acceptance(pid))
+        return jsonify(core.accept_project(pid, b.get("day") or ""))
+    except ValueError as e:
+        return err(str(e))
+
+
+@app.route("/api/properties/<int:pid>/acceptance")
+def acceptance_api(pid):
+    try:
+        return jsonify(core.acceptance(pid))
+    except ValueError as e:
+        return err(str(e))
+
+
+@app.route("/api/properties/<int:pid>/valid", methods=["POST"])
+def valid_api(pid):
+    try:
+        core.set_valid_until(pid, (request.get_json() or {}).get("day") or "")
+    except ValueError as e:
+        return err(str(e))
+    return jsonify(ok=True)
+
+
+@app.route("/api/documents/<int:did>/signed", methods=["POST"])
+def signed_api(did):
+    try:
+        core.sign_document(did, bool((request.get_json() or {}).get("signed")))
+    except ValueError as e:
+        return err(str(e))
+    return jsonify(ok=True)
+
+
+@app.route("/api/properties/<int:pid>/time")
+def time_get_api(pid):
+    con = core.db()
+    try:
+        return jsonify(core.time_summary(con, pid))
+    finally:
+        con.close()
+
+
+@app.route("/api/properties/<int:pid>/time", methods=["POST"])
+def time_api(pid):
+    try:
+        return jsonify(ok=True, id=core.save_time(pid, request.get_json() or {}))
+    except ValueError as e:
+        return err(str(e))
+
+
+@app.route("/api/properties/<int:pid>/time/<int:tid>", methods=["DELETE"])
+def time_del_api(pid, tid):
+    core.delete_time(pid, tid)
+    return jsonify(ok=True)
+
+
+@app.route("/api/trips")
+def trips_api():
+    pid = request.args.get("pid")
+    return jsonify(core.trips_list(int(pid) if pid not in (None, "") else None, request.args.get("year") or None))
+
+
+@app.route("/api/trips/save", methods=["POST"])
+def trip_save_api():
+    try:
+        return jsonify(ok=True, id=core.save_trip(request.get_json() or {}))
+    except ValueError as e:
+        return err(str(e))
+
+
+@app.route("/api/trips/<int:tid>", methods=["DELETE"])
+def trip_del_api(tid):
+    core.delete_trip(tid)
+    return jsonify(ok=True)
+
+
+@app.route("/api/trips.csv")
+def trips_csv_api():
+    t = core.trips_list(None, request.args.get("year") or None)
+    buf = io.StringIO()
+    w = csv.writer(buf, delimiter=";")
+    w.writerow(["date", "project", "from", "to", "km", "round trip", "km total", "rate", "value", "note"])
+    for r in sorted(t["trips"], key=lambda x: x["day"]):
+        w.writerow([r["day"], r["ref"], r["from_place"], r["to_place"], str(r["km"]).replace(".", ","), "yes" if r["round_trip"] else "", str(r["km_total"]).replace(".", ","),
+                    str(t["rate"]).replace(".", ","), ("%.2f" % r["value"]).replace(".", ","), r["note"]])
+    w.writerow(["total", "", "", "", "", "", str(t["km"]).replace(".", ","), "", ("%.2f" % t["value"]).replace(".", ","), ""])
+    return Response("\ufeff" + buf.getvalue(), mimetype="text/csv", headers={"Content-Disposition": "attachment; filename=mileage_%s.csv" % (request.args.get("year") or "all")})
+
+
+@app.route("/api/crew")
+def crew_api():
+    return jsonify(crew=core.crew_list())
+
+
+@app.route("/api/crew/save", methods=["POST"])
+def crew_save_api():
+    try:
+        return jsonify(ok=True, id=core.save_crew(request.get_json() or {}))
+    except ValueError as e:
+        return err(str(e))
+
+
+@app.route("/api/crew/<int:i>", methods=["DELETE"])
+def crew_del_api(i):
+    core.delete_crew(i)
+    return jsonify(ok=True)
+
+
+@app.route("/api/gear")
+def gear_api():
+    return jsonify(gear=core.gear_list())
+
+
+@app.route("/api/gear/save", methods=["POST"])
+def gear_save_api():
+    try:
+        return jsonify(ok=True, id=core.save_gear(request.get_json() or {}))
+    except ValueError as e:
+        return err(str(e))
+
+
+@app.route("/api/gear/<int:i>", methods=["DELETE"])
+def gear_del_api(i):
+    core.delete_gear(i)
+    return jsonify(ok=True)
+
+
+@app.route("/api/templates")
+def templates_api():
+    return jsonify(templates=core.templates_list(), types=core.project_types())
+
+
+@app.route("/api/templates/save", methods=["POST"])
+def template_save_api():
+    try:
+        return jsonify(ok=True, id=core.save_template(request.get_json() or {}))
+    except ValueError as e:
+        return err(str(e))
+
+
+@app.route("/api/templates/<int:i>", methods=["DELETE"])
+def template_del_api(i):
+    core.delete_template(i)
+    return jsonify(ok=True)
+
+
+@app.route("/api/properties/<int:pid>/template", methods=["POST"])
+def template_apply_api(pid):
+    b = request.get_json() or {}
+    try:
+        if b.get("save_as"):
+            return jsonify(ok=True, id=core.template_from_project(pid, str(b["save_as"]).strip()))
+        return jsonify(ok=True, **core.apply_template(pid, int(b.get("template_id") or 0)))
+    except ValueError as e:
+        return err(str(e))
+
+
+@app.route("/api/properties/<int:pid>/docfill/<code>")
+def docfill_api(pid, code):
+    try:
+        return jsonify(core.docfill(pid, code))
+    except ValueError as e:
+        return err(str(e))
+
+
+@app.route("/api/money")
+def money_api():
+    return jsonify(cash=core.cash_view(int(request.args.get("months") or 6)), receivables=core.receivables(), recurring=core.recurring_list(), due=core.recurring_due())
+
+
+@app.route("/api/receivables/<int:did>/draft")
+def dunning_draft_api(did):
+    try:
+        return jsonify(core.dunning_draft(did, request.args.get("lang") or "en", _sig()))
+    except ValueError as e:
+        return err(str(e))
+
+
+@app.route("/api/receivables/<int:did>/sent", methods=["POST"])
+def dunning_sent_api(did):
+    return jsonify(ok=True, level=core.dunning_mark(did))
+
+
+@app.route("/api/recurring/save", methods=["POST"])
+def recurring_save_api():
+    try:
+        return jsonify(ok=True, id=core.save_recurring(request.get_json() or {}))
+    except ValueError as e:
+        return err(str(e))
+
+
+@app.route("/api/recurring/<int:i>", methods=["DELETE"])
+def recurring_del_api(i):
+    core.delete_recurring(i)
+    return jsonify(ok=True)
+
+
+@app.route("/api/recurring/<int:i>/done", methods=["POST"])
+def recurring_done_api(i):
+    try:
+        core.recurring_done(i, str((request.get_json() or {}).get("period") or ""))
+    except ValueError as e:
+        return err(str(e))
+    return jsonify(ok=True)
+
+
+@app.route("/api/statement/read", methods=["POST"])
+def statement_read_api():
+    b = request.get_json() or {}
+    text = b.get("text") or ""
+    if b.get("file_b64"):
+        raw = base64.b64decode(b["file_b64"])
+        for enc in ("utf-8-sig", "cp1252", "latin-1"):
+            try:
+                text = raw.decode(enc)
+                break
+            except UnicodeDecodeError:
+                continue
+    lines = core.parse_statement(text)
+    if not lines:
+        return err("err_statement")
+    return jsonify(lines=core.match_statement(lines))
+
+
+@app.route("/api/statement/apply", methods=["POST"])
+def statement_apply_api():
+    return jsonify(ok=True, paid=core.apply_statement((request.get_json() or {}).get("ids") or []))
+
+
+@app.route("/api/profit")
+def profit_api():
+    return jsonify(core.profit_report(int(request.args.get("year") or date.today().year)))
