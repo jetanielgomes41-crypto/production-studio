@@ -30,7 +30,7 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "3.2.3"
+VERSION = "3.3.0"
 try:
     from build_info import BUILD
 except ImportError:
@@ -1957,6 +1957,435 @@ def _imp_scan(job, root):
         job.update(status="done", projects=out, loose=len(loose), now="")
     except Exception as e:
         job.update(status="error", error="The scan stopped: " + repr(e)[:120])
+
+
+# ---------------------------------------------------------------- V3.3.0: move everything to another computer
+# One package (a zip) holds the data of the program (clients, numbering, price list, documents made, settings), the archive
+# with its database and, if wanted, the files. On the other computer (Windows or Mac) the package is read, the folders are
+# chosen again, and every stored path is rewritten to the new places. Nothing on the old computer is changed or deleted.
+MOVE = {"job": None, "info": None}
+MOVE_DIRS = ("data", "pricelist", "documents", "invoices_pdf", "languages", "fonts")
+MOVE_ILLEGAL = '<>:"|?*'
+
+
+def _mv_win(p):
+    return bool(re.match(r"^[A-Za-z]:[\\/]", p)) or p.startswith("\\\\")
+
+
+def _mv_lp(p):
+    """Windows: allow paths longer than 260 characters."""
+    p = os.path.abspath(p)
+    if os.name == "nt" and len(p) > 240 and not p.startswith("\\\\?\\"):
+        return "\\\\?\\UNC\\" + p[2:] if p.startswith("\\\\") else "\\\\?\\" + p
+    return p
+
+
+def _mv_roots():
+    import arc_core
+    lib = arc_core.library()
+    out = {"home": APP_DIR, "archive": ARCHIVE, "inbox": INBOX, "exports": EXPORTS}
+    if os.path.abspath(lib) != os.path.abspath(ARCHIVE):
+        out["library"] = lib
+    return out
+
+
+def _mv_pairs(pairs):
+    """[(old, new)] normalised with forward slashes, longest old first."""
+    ps = [(str(a).replace("\\", "/").rstrip("/"), str(b)) for a, b in pairs if a and b]
+    return sorted(ps, key=lambda x: -len(x[0]))
+
+
+def _mv_map(v, pairs):
+    """v is a stored text. If it starts with an old folder, give it back under the new one (and the new system's separators)."""
+    if not isinstance(v, str) or len(v) < 2:
+        return v
+    nv = v.replace("\\", "/")
+    low = nv.lower()
+    for old, new in pairs:
+        ol = old.lower()
+        if low == ol or low.startswith(ol + "/"):
+            res = new.rstrip("/\\") + nv[len(old):]
+            return res.replace("/", "\\") if _mv_win(new) else res.replace("\\", "/")
+    return v
+
+
+def _mv_walk(o, pairs, hits=None):
+    if isinstance(o, str):
+        n = _mv_map(o, pairs)
+        if hits is not None and n != o:
+            hits[0] += 1
+        return n
+    if isinstance(o, list):
+        return [_mv_walk(x, pairs, hits) for x in o]
+    if isinstance(o, dict):
+        return {k: _mv_walk(x, pairs, hits) for k, x in o.items()}
+    return o
+
+
+def _mv_pathlike(v):
+    return isinstance(v, str) and len(v) > 3 and (re.match(r"^[A-Za-z]:[\\/]", v) or v.startswith(("/", "\\\\")) and v.count("/") + v.count("\\") >= 2)
+
+
+def _mv_base(p):
+    """The part of a path that changes from one computer to the next: a drive letter, /Volumes/Name, /Users/name."""
+    q = p.replace("\\", "/")
+    m = re.match(r"^([A-Za-z]:)/", q)
+    if m:
+        return m.group(1).upper()
+    if q.startswith("//"):
+        return "//" + "/".join(q[2:].split("/")[:2])
+    parts = q.split("/")
+    if len(parts) > 2 and parts[1] in ("Volumes", "Users", "home", "mnt", "media"):
+        return "/" + "/".join(parts[1:3])
+    return "/" + parts[1] if len(parts) > 1 else q
+
+
+def _mv_json_files(root):
+    for dp, dn, fs in os.walk(root):
+        for f in fs:
+            if f.endswith(".json"):
+                yield os.path.join(dp, f)
+
+
+def _mv_strings(o):
+    if isinstance(o, str):
+        yield o
+    elif isinstance(o, list):
+        for x in o:
+            yield from _mv_strings(x)
+    elif isinstance(o, dict):
+        for x in o.values():
+            yield from _mv_strings(x)
+
+
+def _mv_db_cols(con):
+    out = []
+    for name, sql in con.execute("SELECT name, sql FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").fetchall():
+        if "VIRTUAL" in (sql or "").upper():
+            continue
+        for c in con.execute('PRAGMA table_info("%s")' % name.replace('"', '""')).fetchall():
+            if str(c[2]).upper() in ("", "TEXT") or "CHAR" in str(c[2]).upper():
+                out.append((name, c[1]))
+    return out
+
+
+_MV_WHERE = "typeof(\"{c}\")='text' AND length(\"{c}\")>3 AND (substr(\"{c}\",2,2) IN (':\\',':/') OR substr(\"{c}\",1,1) IN ('/','\\'))"
+
+
+def _mv_db_paths(dbfile):
+    """Every stored text in the database that looks like a full path."""
+    import sqlite3
+    found = []
+    con = sqlite3.connect(dbfile)
+    try:
+        for t, c in _mv_db_cols(con):
+            try:
+                for (v,) in con.execute('SELECT "%s" FROM "%s" WHERE %s' % (c, t, _MV_WHERE.format(c=c))):
+                    if _mv_pathlike(v):
+                        found.append(v)
+            except Exception:
+                continue
+    finally:
+        con.close()
+    return found
+
+
+def _mv_db_remap(dbfile, pairs):
+    import sqlite3
+    n = 0
+    con = sqlite3.connect(dbfile)
+    try:
+        for t, c in _mv_db_cols(con):
+            try:
+                rows = con.execute('SELECT rowid, "%s" FROM "%s" WHERE %s' % (c, t, _MV_WHERE.format(c=c))).fetchall()
+            except Exception:
+                continue
+            for rid, v in rows:
+                nv = _mv_map(v, pairs)
+                if nv != v:
+                    con.execute('UPDATE "%s" SET "%s"=? WHERE rowid=?' % (t, c), (nv, rid))
+                    n += 1
+        con.commit()
+    finally:
+        con.close()
+    return n
+
+
+def _mv_size(path):
+    tot = 0
+    for dp, dn, fs in os.walk(path):
+        dn[:] = [d for d in dn if d not in ("_trash", "update", "__pycache__", "_before_move")]
+        for f in fs:
+            try:
+                tot += os.path.getsize(os.path.join(dp, f))
+            except OSError:
+                pass
+    return tot
+
+
+@app.route("/api/move/estimate")
+def move_estimate():
+    r = _mv_roots()
+    home = sum(_mv_size(os.path.join(APP_DIR, d)) for d in MOVE_DIRS)
+    return jsonify(home=home, archive=_mv_size(r["archive"]) if os.path.isdir(r["archive"]) else 0,
+                   inbox=_mv_size(r["inbox"]) if os.path.isdir(r["inbox"]) else 0, exports=EXPORTS, system=sys.platform)
+
+
+@app.route("/api/move/export", methods=["POST"])
+def move_export():
+    if MOVE["job"] and MOVE["job"].get("status") in ("working",):
+        return jsonify(error="Another move is running."), 400
+    d = jbody()
+    out_dir = str(d.get("folder") or "").strip().strip('"') or EXPORTS
+    files = bool(d.get("files", True))
+    try:
+        os.makedirs(out_dir, exist_ok=True)
+    except OSError as e:
+        return jsonify(error="That folder cannot be used: " + str(e)[:80]), 400
+    name = "ProductionStudio-move-%s.zip" % datetime.now().strftime("%Y-%m-%d_%H%M")
+    job = {"kind": "export", "status": "working", "done": 0, "total": 0, "now": "", "path": os.path.join(out_dir, name), "failed": [], "files": files}
+    MOVE["job"] = job
+    threading.Thread(target=_mv_export_run, args=(job,), daemon=True).start()
+    return jsonify(ok=True)
+
+
+def _mv_export_run(job):
+    import sqlite3, tempfile, zipfile
+    import arc_core
+    try:
+        roots = _mv_roots()
+        todo = []              # (source file, name inside the zip)
+
+        def add_tree(src, prefix, skip=()):
+            if not os.path.isdir(src):
+                return
+            for dp, dn, fs in os.walk(src):
+                dn[:] = [x for x in dn if x not in ("_trash", "update", "__pycache__", "_before_move") and x not in skip]
+                for f in fs:
+                    if f.endswith((".tmp", ".lock")) or f.startswith("archive.db"):
+                        continue
+                    sp = os.path.join(dp, f)
+                    todo.append((sp, prefix + "/" + os.path.relpath(sp, src).replace("\\", "/")))
+        for dname in MOVE_DIRS:
+            add_tree(os.path.join(APP_DIR, dname), "home/" + dname)
+        if os.path.isfile(os.path.join(APP_DIR, "logo.png")):
+            todo.append((os.path.join(APP_DIR, "logo.png"), "home/logo.png"))
+        tmp = tempfile.mkdtemp(prefix="psmove_")
+        dbs = []
+        for key in ("archive", "library"):
+            if key not in roots:
+                continue
+            dbf = os.path.join(roots[key], "_archive", "archive.db")
+            if os.path.isfile(dbf):          # a consistent copy, even while the program has the database open
+                dst = os.path.join(tmp, key + ".db")
+                a = sqlite3.connect(dbf)
+                b = sqlite3.connect(dst)
+                a.backup(b)
+                a.close()
+                b.close()
+                dbs.append(dst)
+                todo.append((dst, key + "/_archive/archive.db"))
+            if job["files"]:
+                add_tree(roots[key], key, skip=())
+        if job["files"] and os.path.isdir(roots["inbox"]):
+            add_tree(roots["inbox"], "inbox")
+        # which full paths outside these folders are stored (footage drives and so on)?
+        known = [v for v in roots.values()]
+        ext = {}
+        strings = []
+        for jf in _mv_json_files(os.path.join(APP_DIR, "data")):
+            try:
+                with open(jf, encoding="utf-8") as f:
+                    strings += [s for s in _mv_strings(json.load(f)) if _mv_pathlike(s)]
+            except Exception:
+                pass
+        for dbf in dbs:
+            strings += _mv_db_paths(dbf)
+        kn = [k.replace("\\", "/").lower().rstrip("/") for k in known]
+        for s in strings:
+            q = s.replace("\\", "/").lower()
+            if any(q == k or q.startswith(k + "/") for k in kn):
+                continue
+            b = _mv_base(s)
+            e = ext.setdefault(b, {"base": b, "count": 0, "example": s})
+            e["count"] += 1
+        manifest = {"format": 1, "program": "Production Studio", "version": VERSION, "system": sys.platform, "created": datetime.now().isoformat(timespec="seconds"),
+                    "roots": roots, "files_included": job["files"], "external": sorted(ext.values(), key=lambda x: -x["count"])[:30],
+                    "has_library": "library" in roots}
+        job["total"] = len(todo)
+        with zipfile.ZipFile(job["path"] + ".part", "w", zipfile.ZIP_STORED, allowZip64=True) as z:
+            z.writestr("manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2))
+            for sp, nm in todo:
+                job["now"] = os.path.basename(sp)
+                try:
+                    z.write(sp, nm)
+                except OSError as e:
+                    job["failed"].append("%s (%s)" % (sp, str(e)[:60]))
+                job["done"] += 1
+        os.replace(job["path"] + ".part", job["path"])
+        for dbf in dbs:
+            try:
+                os.remove(dbf)
+            except OSError:
+                pass
+        job.update(status="done", size=os.path.getsize(job["path"]), external=manifest["external"])
+    except Exception as e:
+        job.update(status="error", error="%s %s" % (type(e).__name__, str(e)[:160]))
+
+
+@app.route("/api/move/status")
+def move_status():
+    j = MOVE["job"]
+    return jsonify(j or {"status": "none"})
+
+
+@app.route("/api/move/pick", methods=["POST"])
+def move_pick():
+    w = WINDOW.get("w")
+    if not w:
+        return jsonify(error="No file window here. Type or paste the path."), 400
+    try:
+        import webview
+        r = w.create_file_dialog(webview.OPEN_DIALOG, file_types=("Move package (*.zip)",))
+    except Exception as e:
+        return jsonify(error="The file window could not open: " + repr(e)[:80]), 400
+    return jsonify(path=(r[0] if r else ""))
+
+
+@app.route("/api/move/inspect", methods=["POST"])
+def move_inspect():
+    import zipfile
+    p = str(jbody().get("path", "")).strip().strip('"')
+    if not p or not os.path.isfile(p):
+        return jsonify(error="That file was not found."), 400
+    try:
+        with zipfile.ZipFile(p) as z:
+            man = json.loads(z.read("manifest.json").decode("utf-8"))
+            total = sum(i.file_size for i in z.infolist())
+            n = len(z.infolist())
+    except (KeyError, zipfile.BadZipFile, ValueError):
+        return jsonify(error="This is not a Production Studio move package."), 400
+    if man.get("program") != "Production Studio":
+        return jsonify(error="This is not a Production Studio move package."), 400
+    here = {"archive": DEFAULT_ARCHIVE, "inbox": DEFAULT_INBOX, "exports": DEFAULT_EXPORTS}
+    cur = {"archive": ARCHIVE, "inbox": INBOX, "exports": EXPORTS}
+    newer = False
+    try:
+        newer = tuple(int(x) for x in str(man.get("version", "0")).split(".")[:3]) > tuple(int(x) for x in VERSION.split(".")[:3])
+    except ValueError:
+        pass
+    has_data = bool(load("clients.json", [])) or bool(load("docs.json", [])) or os.path.isfile(os.path.join(ARCHIVE, "_archive", "archive.db"))
+    return jsonify(ok=True, manifest=man, files=n, bytes=total, here=cur, defaults=here, system=sys.platform, newer=newer, has_data=has_data)
+
+
+@app.route("/api/move/import", methods=["POST"])
+def move_import():
+    if MOVE["job"] and MOVE["job"].get("status") == "working":
+        return jsonify(error="Another move is running."), 400
+    d = jbody()
+    p = str(d.get("path", "")).strip().strip('"')
+    if not os.path.isfile(p):
+        return jsonify(error="That file was not found."), 400
+    tg = d.get("targets") or {}
+    for k in ("archive", "inbox", "exports"):
+        v = str(tg.get(k) or "").strip().strip('"')
+        if not v:
+            return jsonify(error="Choose the %s folder." % k), 400
+        tg[k] = v
+    job = {"kind": "import", "status": "working", "done": 0, "total": 0, "now": "", "failed": [], "remapped": 0}
+    MOVE["job"] = job
+    threading.Thread(target=_mv_import_run, args=(job, p, tg, d.get("media") or []), daemon=True).start()
+    return jsonify(ok=True)
+
+
+def _mv_import_run(job, pkg, tg, media):
+    import shutil, zipfile
+    try:
+        with zipfile.ZipFile(pkg) as z:
+            man = json.loads(z.read("manifest.json").decode("utf-8"))
+            names = [i for i in z.infolist() if i.filename != "manifest.json" and not i.is_dir()]
+            job["total"] = len(names)
+            need = sum(i.file_size for i in names)
+            for k in ("archive", "inbox"):
+                os.makedirs(tg[k], exist_ok=True)
+            free = shutil.disk_usage(tg["archive"]).free
+            if need > free:
+                raise OSError("Not enough free space in %s: %d MB needed, %d MB free." % (tg["archive"], need // 1048576, free // 1048576))
+            old = man.get("roots") or {}
+            # what is on this computer now is kept aside, never overwritten
+            stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+            aside = os.path.join(APP_DIR, "_before_move", stamp)
+            for dname in MOVE_DIRS:
+                src = os.path.join(APP_DIR, dname)
+                if os.path.isdir(src) and os.listdir(src):
+                    os.makedirs(aside, exist_ok=True)
+                    shutil.move(src, os.path.join(aside, dname))
+                os.makedirs(src, exist_ok=True)
+            for k in ("archive", "inbox"):
+                for dbp in (os.path.join(tg[k], "_archive", "archive.db"),):
+                    if os.path.isfile(dbp):
+                        os.makedirs(aside, exist_ok=True)
+                        shutil.copy2(dbp, os.path.join(aside, k + "_archive.db"))
+            dest = {"home": APP_DIR, "archive": tg["archive"], "library": tg["archive"] if not man.get("has_library") else tg.get("library") or tg["archive"], "inbox": tg["inbox"]}
+            win = os.name == "nt"
+            for i in names:
+                parts = i.filename.split("/")
+                base = dest.get(parts[0])
+                if base is None:
+                    continue
+                rel = parts[1:]
+                if win:
+                    rel = [("".join("_" if c in MOVE_ILLEGAL else c for c in x)).rstrip(" .") or "_" for x in rel]
+                tp = os.path.join(base, *rel)
+                if os.path.commonpath([os.path.abspath(base), os.path.abspath(tp)]) != os.path.abspath(base):
+                    job["failed"].append(i.filename + " (outside the folder)")
+                    continue
+                job["now"] = parts[-1]
+                try:
+                    os.makedirs(os.path.dirname(_mv_lp(tp)), exist_ok=True)
+                    with z.open(i) as s, open(_mv_lp(tp), "wb") as o:
+                        shutil.copyfileobj(s, o, 1 << 20)
+                    if os.path.getsize(_mv_lp(tp)) != i.file_size:
+                        raise OSError("size differs")
+                except OSError as e:
+                    job["failed"].append("%s (%s)" % ("/".join(parts[1:]), str(e)[:50]))
+                job["done"] += 1
+        # every stored path now points to this computer
+        pairs = [(old.get("archive"), tg["archive"]), (old.get("library"), tg["archive"]), (old.get("inbox"), tg["inbox"]), (old.get("exports"), tg["exports"]), (old.get("home"), APP_DIR)]
+        pairs += [(m.get("from"), m.get("to")) for m in media if str(m.get("from") or "").strip() and str(m.get("to") or "").strip()]
+        pairs = _mv_pairs(pairs)
+        hits = [0]
+        for jf in _mv_json_files(os.path.join(APP_DIR, "data")):
+            try:
+                with open(jf, encoding="utf-8") as f:
+                    obj = json.load(f)
+                new = _mv_walk(obj, pairs, hits)
+                if new != obj:
+                    with open(jf, "w", encoding="utf-8") as f:
+                        json.dump(new, f, ensure_ascii=False, indent=2)
+            except Exception:
+                job["failed"].append(os.path.basename(jf) + " (settings file could not be read)")
+        dbf = os.path.join(tg["archive"], "_archive", "archive.db")
+        if os.path.isfile(dbf):
+            hits[0] += _mv_db_remap(dbf, pairs)
+        # where the program looks on the next start
+        st = load("storage.json", {})
+        for key, val, dflt in (("archive_dir", tg["archive"], DEFAULT_ARCHIVE), ("inbox_dir", tg["inbox"], DEFAULT_INBOX), ("exports_dir", tg["exports"], DEFAULT_EXPORTS)):
+            st[key] = "" if os.path.abspath(val) == os.path.abspath(dflt) else val
+        save("storage.json", st)
+        try:
+            import arc_core
+            with open(arc_core.settings_path(), encoding="utf-8") as f:
+                a = json.load(f)
+            a.update(library=tg["archive"], inbox=tg["inbox"], export_dir=tg["exports"])
+            with open(arc_core.settings_path(), "w", encoding="utf-8") as f:
+                json.dump(a, f, ensure_ascii=False, indent=2)
+        except Exception:
+            pass
+        os.makedirs(tg["exports"], exist_ok=True)
+        job.update(status="done", remapped=hits[0], aside=aside if os.path.isdir(aside) else "")
+    except Exception as e:
+        job.update(status="error", error="%s %s" % (type(e).__name__, str(e)[:200]))
 
 
 @app.route("/api/import/pick", methods=["POST"])

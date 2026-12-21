@@ -2,6 +2,14 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V3.3.0
+Main: move everything to another computer, Windows to Mac or back. Settings > Storage.
+
+- Export: one package with the clients, numbering, price list, documents made, settings and the archive with its database and files (or without the files, if you prefer to copy that folder yourself). Nothing on the old computer is changed.
+- Import: on the new computer you pick the package, choose where the archive, inbox and exports go, and say where each footage drive is now (for example D: becomes /Volumes/MyDrive). Every stored path is rewritten, including the Windows and Mac separators. What was on that computer is kept in a folder called _before_move.
+- Checked: sizes of what is copied, free disk space first, files that cannot be written are listed, and a package cannot write outside the folders you choose.
+- Tests added to the build: a package made from Windows style paths is imported into a Mac style layout.
+
 ## V3.2.3
 Main: the brand red #FF0000 everywhere, the real cause of the pink buttons fixed.
 

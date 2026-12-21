@@ -44,6 +44,8 @@ jobs:
           python tools/arc_layout_check.py
           python tools/arc_attr_check.py
           python tools/flow_test.py
+          python tools/arc_calendar_test.py
+          python tools/move_test.py
   windows:
     needs: [prepare, check]
     runs-on: windows-latest

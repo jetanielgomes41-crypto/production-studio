@@ -712,6 +712,30 @@ td{padding:9px 12px;border-bottom:1px solid #161616}
    <p class="hint" data-t>The old folder is never deleted by the program. When you have checked that everything works from the new place, you can delete the old folder yourself. A network share or external drive must be connected when you start the program.</p>
   </div>
  </div>
+<div class="grid2">
+  <div class="card"><h2 data-t>Move to another computer: export</h2>
+   <p class="hint" data-t>Makes one package with everything: clients, numbering, price list, documents made, settings and the archive with its database. Use it when you change computer, also from Windows to Mac or the other way. Nothing on this computer is changed.</p>
+   <div class="hint" id="mv_est"></div>
+   <div class="row"><label class="chk"><input type="checkbox" id="mv_files" checked><span data-t>Include the archive files and the inbox (can be large). Untick it to copy the archive folder yourself.</span></label></div>
+   <div class="row"><div><label data-t>Save the package in this folder</label><input id="mv_out"></div></div>
+   <div class="actions"><button class="ghost" id="mv_outpick" data-t>Choose folder</button><button class="btn" id="mv_exp" data-t>Make the package</button><span class="msg" id="mv_expmsg"></span></div>
+   <div class="hint" id="mv_expinfo"></div>
+  </div>
+  <div class="card"><h2 data-t>Move to another computer: import</h2>
+   <p class="hint" data-t>On the new computer, pick the package made by the export. You choose where the archive, inbox and exports go, and where your footage drives are now. Every stored path is rewritten. What is here now is kept in a folder called _before_move.</p>
+   <div class="row"><div><label data-t>Package file</label><input id="mv_pkg"></div></div>
+   <div class="actions"><button class="ghost" id="mv_pkgpick" data-t>Choose file</button><button class="ghost" id="mv_read" data-t>Read the package</button><span class="msg" id="mv_readmsg"></span></div>
+   <div id="mv_form" style="display:none">
+    <div class="hint" id="mv_sum"></div>
+    <div class="row"><div><label data-t>Archive folder on this computer</label><input id="mv_t_archive"></div></div>
+    <div class="row"><div><label data-t>Inbox folder</label><input id="mv_t_inbox"></div><div><label data-t>Exports folder</label><input id="mv_t_exports"></div></div>
+    <div id="mv_ext"></div>
+    <div class="actions"><button class="btn" id="mv_imp" data-t>Import everything</button><span class="msg" id="mv_impmsg"></span></div>
+   </div>
+   <div class="hint" id="mv_impinfo"></div>
+   <div class="actions" id="mv_restart" style="display:none"><button class="btn" id="mv_rs" data-t>Restart now</button></div>
+  </div>
+ </div>
  </div>
  <div id="st_help" style="display:none">
  <div class="card"><h2 data-t>Help</h2>
@@ -1889,7 +1913,7 @@ $("imp_go").onclick = async () => {
 // --- Settings sub tabs: Settings, History, Help
 function stView(v) { ["main", "clients", "price", "storage", "help"].forEach(k => { $("st_" + k).style.display = k === v ? "" : "none"; $("st_b_" + k).classList.toggle("on", k === v); });
   if (v === "price") { drawTiers(); loadPrice(); } if (v === "clients") { J("/api/clients").then(c => { clients = c; renderClients(); }); loadMeta().then(loadParties); }
-  if (v === "storage") loadStorage();
+  if (v === "storage") { loadStorage(); mvLoad(); }
   if (v === "help") drawManuals(); }
 ["main", "clients", "price", "storage", "help"].forEach(k => $("st_b_" + k).onclick = () => stView(k));
 function openSettingsView(v) { document.querySelector('nav button[data-tab="settings"]').click(); stView(v); }
@@ -1920,6 +1944,57 @@ async function loadStorage() { const r = await J("/api/storage"); $("sto_cur").v
   J("/api/storage/status").then(j => { if (j.status === "running") { $("sto_home").disabled = true; stoWatch(); } });
   $("sto_info").textContent = r.reachable ? r.files + " " + tr("files") + "  |  " + mb(r.size) + "  |  " + mb(r.free) + " " + tr("free on this disk") + (r.custom ? "" : "  |  " + tr("default location")) : "";
   $("sto_warn").textContent = r.reachable ? "" : tr("This folder cannot be reached. Connect the drive or the network share, then open this page again."); }
+
+// ---------- V3.3.0: move to another computer
+const mvMb = n => n > 1073741824 ? (n / 1073741824).toFixed(1) + " GB" : Math.round(n / 1048576) + " MB";
+async function mvLoad() { const r = await J("/api/move/estimate"); if (r.error) return; $("mv_est").textContent = tr("Data of the program") + ": " + mvMb(r.home) + "  |  " + tr("Archive") + ": " + mvMb(r.archive) + "  |  " + tr("Inbox") + ": " + mvMb(r.inbox); if (!$("mv_out").value) $("mv_out").value = r.exports; }
+$("mv_outpick").onclick = async () => { const r = await J("/api/import/pick", {}); if (r.error) { $("mv_expmsg").className = "msg err"; $("mv_expmsg").textContent = r.error; return; } if (r.path) $("mv_out").value = r.path; };
+$("mv_pkgpick").onclick = async () => { const r = await J("/api/move/pick", {}); if (r.error) { $("mv_readmsg").className = "msg err"; $("mv_readmsg").textContent = r.error; return; } if (r.path) { $("mv_pkg").value = r.path; $("mv_read").click(); } };
+async function mvWatch(kind) {
+  const j = await J("/api/move/status"); if (j.kind !== kind) return;
+  const box = kind === "export" ? "mv_expmsg" : "mv_impmsg", info = kind === "export" ? "mv_expinfo" : "mv_impinfo";
+  if (j.status === "working") { $(box).className = "msg"; $(box).textContent = j.done + " / " + j.total + "  " + (j.now || ""); setTimeout(() => mvWatch(kind), 700); return; }
+  $("mv_exp").disabled = false; $("mv_imp").disabled = false;
+  if (j.status === "error") { $(box).className = "msg err"; $(box).textContent = j.error; return; }
+  $(box).className = "msg"; $(box).textContent = tr("Done");
+  const bad = (j.failed || []).length ? "<br><b>" + tr("Could not copy") + " (" + j.failed.length + "):</b> " + esc(j.failed.slice(0, 8).join("; ")) : "";
+  if (kind === "export") {
+    $(info).innerHTML = esc(j.path) + "  (" + mvMb(j.size) + ")<br>" + tr("Copy this file to the new computer, install the program there and use Import in Settings > Storage.") + bad;
+  } else {
+    $(info).innerHTML = tr("Paths rewritten") + ": " + j.remapped + (j.aside ? "<br>" + tr("What was here before is kept in") + " " + esc(j.aside) : "") + bad + "<br>" + tr("Restart the program to use the moved data.");
+    $("mv_restart").style.display = "";
+  }
+}
+$("mv_exp").onclick = async () => {
+  $("mv_expmsg").className = "msg"; $("mv_expmsg").textContent = ""; $("mv_expinfo").textContent = "";
+  const r = await J("/api/move/export", {folder: $("mv_out").value, files: $("mv_files").checked});
+  if (r.error) { $("mv_expmsg").className = "msg err"; $("mv_expmsg").textContent = r.error; return; }
+  $("mv_exp").disabled = true; mvWatch("export");
+};
+$("mv_read").onclick = async () => {
+  $("mv_readmsg").className = "msg"; $("mv_readmsg").textContent = ""; $("mv_form").style.display = "none";
+  const r = await J("/api/move/inspect", {path: $("mv_pkg").value});
+  if (r.error) { $("mv_readmsg").className = "msg err"; $("mv_readmsg").textContent = r.error; return; }
+  const m = r.manifest, sysn = {win32: "Windows", darwin: "Mac", linux: "Linux"};
+  $("mv_sum").innerHTML = tr("Made with version") + " V" + esc(m.version) + " " + tr("on") + " " + (sysn[m.system] || esc(m.system)) + ", " + esc((m.created || "").replace("T", " ")) + "  |  " + r.files + " " + tr("files") + ", " + mvMb(r.bytes)
+    + (m.files_included ? "" : "<br>" + tr("The archive files are not in this package. Copy the old archive folder to the archive folder you choose below."))
+    + (r.newer ? "<br><b>" + tr("This package comes from a newer version than this program. Install the newest update first.") + "</b>" : "")
+    + (r.has_data ? "<br><b>" + tr("This computer already holds data. It is kept aside in a folder called _before_move.") + "</b>" : "");
+  $("mv_t_archive").value = r.here.archive; $("mv_t_inbox").value = r.here.inbox; $("mv_t_exports").value = r.here.exports;
+  const ext = m.external || [];
+  $("mv_ext").innerHTML = ext.length ? "<p class=\"hint\">" + tr("These places outside the archive are stored in your data (footage drives, project folders). Type where each one is on this computer. Leave it empty to keep it as it is.") + "</p>"
+    + ext.map((e, i) => "<div class=\"row\"><div><label>" + esc(e.base) + "  (" + e.count + "x, " + esc(e.example) + ")</label><input data-mv=\"" + i + "\" placeholder=\"/Volumes/MyDrive\"></div></div>").join("") : "";
+  $("mv_form").style.display = ""; window._mvExt = ext;
+};
+$("mv_imp").onclick = async () => {
+  const media = [...document.querySelectorAll("#mv_ext input[data-mv]")].map(i => ({from: window._mvExt[+i.dataset.mv].base, to: i.value.trim()})).filter(x => x.to);
+  if (!confirm(tr("Import everything now? What is on this computer is kept aside first."))) return;
+  $("mv_impmsg").className = "msg"; $("mv_impmsg").textContent = "";
+  const r = await J("/api/move/import", {path: $("mv_pkg").value, targets: {archive: $("mv_t_archive").value, inbox: $("mv_t_inbox").value, exports: $("mv_t_exports").value}, media});
+  if (r.error) { $("mv_impmsg").className = "msg err"; $("mv_impmsg").textContent = r.error; return; }
+  $("mv_imp").disabled = true; mvWatch("import");
+};
+$("mv_rs").onclick = () => J("/api/restart", {});
 $("sto_open").onclick = () => J("/api/open", {dir: "archive"});
 $("sto_pick").onclick = async () => { const r = await J("/api/import/pick", {}); if (r.error) { $("sto_msg").textContent = r.error; return; } if (r.path) $("sto_new").value = r.path; };
 $("sto_go").onclick = async () => {
