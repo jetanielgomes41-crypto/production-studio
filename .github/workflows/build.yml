@@ -39,6 +39,7 @@ jobs:
         run: |
           python -m pip install --only-binary lxml -r requirements.txt pywebview playwright reportlab
           python -m playwright install --with-deps chromium
+          sudo apt-get install -y -q ffmpeg
       - name: Page scripts and attributes (a problem stops the publishing)
         run: |
           sh tools/arc_js_check.sh
