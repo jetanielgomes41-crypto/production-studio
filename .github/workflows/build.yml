@@ -46,6 +46,8 @@ jobs:
           python tools/flow_test.py
           python tools/arc_calendar_test.py
           python tools/move_test.py
+          python tools/media_test.py
+          python tools/media_ui_test.py
   windows:
     needs: [prepare, check]
     runs-on: windows-latest

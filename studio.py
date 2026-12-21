@@ -30,7 +30,7 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "3.3.0"
+VERSION = "3.4.0"
 try:
     from build_info import BUILD
 except ImportError:
@@ -1957,6 +1957,1047 @@ def _imp_scan(job, root):
         job.update(status="done", projects=out, loose=len(loose), now="")
     except Exception as e:
         job.update(status="error", error="The scan stopped: " + repr(e)[:120])
+
+
+# ---------------------------------------------------------------- V3.4.0: media manager
+# Drives (SSD, HDD, NAS) are registered once and recognised by a small marker file on the drive, so they are found again
+# on any computer. A scan lists what is on a drive (names and sizes, no content). Copies are always checked with a
+# checksum. Nothing is moved or deleted unless the screen says so and you confirm.
+import hashlib
+import sqlite3
+
+MEDIA_LOCK = threading.RLock()
+MEDIA_JOB = {"job": None}
+MEDIA_MARK = ".eiger-drive"
+MEDIA_STD = ("01_Footage", "02_Audio", "03_Stills", "04_Graphics", "05_Music", "06_Exports", "07_Resolve", "08_Docs")
+MEDIA_KINDS = {"video": {"mp4", "mov", "mxf", "braw", "r3d", "avi", "mkv", "mts", "m2ts", "m4v", "mpg", "crm", "ari"},
+               "photo": {"jpg", "jpeg", "png", "cr2", "cr3", "nef", "arw", "raf", "dng", "heic", "tif", "tiff", "gif", "psd", "orf", "rw2"},
+               "audio": {"wav", "mp3", "aif", "aiff", "flac", "m4a", "bwf", "ogg"},
+               "project": {"drp", "drt", "prproj", "fcpxml", "fcpbundle", "aep", "dra"},
+               "doc": {"pdf", "docx", "xlsx", "txt", "pptx", "csv"}}
+MEDIA_SKIP_DIRS = {"$recycle.bin", "system volume information", ".trashes", ".spotlight-v100", ".fseventsd", ".temporaryitems", "__macosx", "_duplicates_to_review"}
+MEDIA_SKIP_FILES = {".ds_store", "thumbs.db", "desktop.ini", MEDIA_MARK}
+
+
+def _md_path():
+    return os.path.join(DATA, "media.db")
+
+
+def _md():
+    con = sqlite3.connect(_md_path(), timeout=30)
+    con.row_factory = sqlite3.Row
+    con.executescript("""
+CREATE TABLE IF NOT EXISTS drives(id TEXT PRIMARY KEY, label TEXT, kind TEXT, notes TEXT, last_root TEXT, last_seen TEXT, last_scan TEXT, created TEXT);
+CREATE TABLE IF NOT EXISTS files(drive TEXT, rel TEXT, size INTEGER, mtime REAL, kind TEXT, hash TEXT, PRIMARY KEY(drive, rel));
+CREATE INDEX IF NOT EXISTS files_sn ON files(size);
+CREATE TABLE IF NOT EXISTS media_projects(project_id TEXT PRIMARY KEY, drive TEXT, rel_root TEXT);
+CREATE TABLE IF NOT EXISTS offloads(id INTEGER PRIMARY KEY, project_id TEXT, day TEXT, card TEXT, source TEXT, files INTEGER, bytes INTEGER, started TEXT, finished TEXT, status TEXT, dests TEXT);
+CREATE TABLE IF NOT EXISTS checkouts(id INTEGER PRIMARY KEY, project_id TEXT, drive TEXT, rel TEXT, local TEXT, status TEXT, created TEXT, back TEXT);
+CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT);
+""")
+    return con
+
+
+def _mj():
+    return MEDIA_JOB["job"]
+
+
+def _m_kind(name):
+    ext = os.path.splitext(name)[1].lower().lstrip(".")
+    for k, s in MEDIA_KINDS.items():
+        if ext in s:
+            return k
+    return "other"
+
+
+def _m_hash(path, quick=False):
+    h = hashlib.blake2b(digest_size=20)
+    try:
+        size = os.path.getsize(path)
+        with open(_mv_lp(path), "rb") as f:
+            if quick and size > 8 * 1048576:
+                h.update(f.read(4 * 1048576))
+                f.seek(max(0, size - 4 * 1048576))
+                h.update(f.read(4 * 1048576))
+                h.update(str(size).encode())
+            else:
+                while True:
+                    b = f.read(4 * 1048576)
+                    if not b:
+                        break
+                    h.update(b)
+    except OSError:
+        return ""
+    return h.hexdigest()
+
+
+def _m_mounts():
+    out = []
+    if os.name == "nt":
+        import string
+        out = [c + ":\\" for c in string.ascii_uppercase if os.path.exists(c + ":\\")]
+    elif sys.platform == "darwin":
+        out = [os.path.join("/Volumes", x) for x in os.listdir("/Volumes")] if os.path.isdir("/Volumes") else []
+    else:
+        for b in ("/media", "/run/media", "/mnt"):
+            if os.path.isdir(b):
+                for x in os.listdir(b):
+                    p = os.path.join(b, x)
+                    out.append(p)
+                    if os.path.isdir(p):
+                        out += [os.path.join(p, y) for y in os.listdir(p)]
+    return [p for p in out if os.path.isdir(p)]
+
+
+def _m_marker(root):
+    try:
+        with open(os.path.join(root, MEDIA_MARK), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def _m_locate(d):
+    """Where is this drive on this computer right now? '' when it is not connected."""
+    cands = [d["last_root"]] if d["last_root"] else []
+    cands += _m_mounts()
+    for c in cands:
+        m = _m_marker(c) if c and os.path.isdir(c) else None
+        if m and m.get("id") == d["id"]:
+            return c
+    return ""
+
+
+def _m_drive_view(d):
+    root = _m_locate(d)
+    out = {k: d[k] for k in ("id", "label", "kind", "notes", "last_scan", "last_seen")}
+    out["online"] = bool(root)
+    out["root"] = root or d["last_root"] or ""
+    if root:
+        try:
+            u = shutil.disk_usage(root)
+            out["free"], out["total"] = u.free, u.total
+        except OSError:
+            pass
+    return out
+
+
+@app.route("/api/media/drives")
+def media_drives():
+    with MEDIA_LOCK:
+        con = _md()
+        try:
+            res = []
+            for d in con.execute("SELECT * FROM drives ORDER BY label").fetchall():
+                v = _m_drive_view(d)
+                s = con.execute("SELECT COUNT(*), COALESCE(SUM(size),0) FROM files WHERE drive=?", (d["id"],)).fetchone()
+                v["files"], v["bytes"] = s[0], s[1]
+                v["by_kind"] = {r[0]: [r[1], r[2]] for r in con.execute("SELECT kind, COUNT(*), COALESCE(SUM(size),0) FROM files WHERE drive=? GROUP BY kind", (d["id"],))}
+                res.append(v)
+            return jsonify(drives=res, system=sys.platform)
+        finally:
+            con.close()
+
+
+@app.route("/api/media/drive/add", methods=["POST"])
+def media_drive_add():
+    d = jbody()
+    root = str(d.get("path") or "").strip().strip('"')
+    label = str(d.get("label") or "").strip()[:60]
+    if not root or not os.path.isdir(root):
+        return jsonify(error="That folder was not found. Connect the drive first."), 400
+    if not label:
+        return jsonify(error="Give the drive a name, for example EV-ARCH-01."), 400
+    mk = _m_marker(root)
+    did = (mk or {}).get("id") or uuid.uuid4().hex[:12]
+    try:
+        with open(os.path.join(root, MEDIA_MARK), "w", encoding="utf-8") as f:
+            json.dump({"id": did, "label": label, "program": "Production Studio"}, f)
+    except OSError as e:
+        return jsonify(error="The drive cannot be written to: " + str(e)[:80]), 400
+    with MEDIA_LOCK:
+        con = _md()
+        try:
+            old = con.execute("SELECT 1 FROM drives WHERE id=?", (did,)).fetchone()
+            if old:
+                con.execute("UPDATE drives SET label=?, kind=?, notes=?, last_root=?, last_seen=? WHERE id=?",
+                            (label, d.get("kind") or "ssd", str(d.get("notes") or "")[:300], root, datetime.now().isoformat(timespec="seconds"), did))
+            else:
+                con.execute("INSERT INTO drives(id,label,kind,notes,last_root,last_seen,created) VALUES(?,?,?,?,?,?,?)",
+                            (did, label, d.get("kind") or "ssd", str(d.get("notes") or "")[:300], root, datetime.now().isoformat(timespec="seconds"), datetime.now().isoformat(timespec="seconds")))
+            con.commit()
+        finally:
+            con.close()
+    return jsonify(ok=True, id=did)
+
+
+@app.route("/api/media/open", methods=["POST"])
+def media_open():
+    """Opens the media folder of a project in the file manager."""
+    pid = str(jbody().get("project") or "")
+    with MEDIA_LOCK:
+        con = _md()
+        try:
+            root, why = _m_proj_root(con, pid)
+        finally:
+            con.close()
+    if not root or not os.path.isdir(root):
+        return jsonify(error=why or "Folder not found."), 404
+    try:
+        if os.name == "nt":
+            os.startfile(root)
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", root])
+        else:
+            subprocess.Popen(["xdg-open", root])
+    except Exception as e:
+        return jsonify(error=str(e)[:80]), 500
+    return jsonify(ok=True)
+
+
+@app.route("/api/media/drive/remove", methods=["POST"])
+def media_drive_remove():
+    did = str(jbody().get("id") or "")
+    with MEDIA_LOCK:
+        con = _md()
+        try:
+            con.execute("DELETE FROM files WHERE drive=?", (did,))
+            con.execute("DELETE FROM drives WHERE id=?", (did,))
+            con.commit()
+        finally:
+            con.close()
+    return jsonify(ok=True)       # the drive and its files are untouched; only the list in this program is cleared
+
+
+@app.route("/api/media/drive/scan", methods=["POST"])
+def media_drive_scan():
+    if _mj() and _mj().get("status") == "working":
+        return jsonify(error="Another job is running. Wait for it to finish."), 400
+    did = str(jbody().get("id") or "")
+    with MEDIA_LOCK:
+        con = _md()
+        try:
+            d = con.execute("SELECT * FROM drives WHERE id=?", (did,)).fetchone()
+        finally:
+            con.close()
+    if not d:
+        return jsonify(error="Drive not found."), 404
+    root = _m_locate(d)
+    if not root:
+        return jsonify(error="This drive is not connected to this computer."), 400
+    job = {"kind": "scan", "status": "working", "done": 0, "total": 0, "now": "", "drive": did, "failed": []}
+    MEDIA_JOB["job"] = job
+    threading.Thread(target=_m_scan_run, args=(job, did, root), daemon=True).start()
+    return jsonify(ok=True)
+
+
+def _m_scan_run(job, did, root):
+    try:
+        rows_ = []
+        for dp, dn, fs in os.walk(root):
+            dn[:] = [x for x in dn if x.lower() not in MEDIA_SKIP_DIRS]
+            job["now"] = dp[-60:]
+            for f in fs:
+                if f.lower() in MEDIA_SKIP_FILES or f.startswith("._"):
+                    continue
+                p = os.path.join(dp, f)
+                try:
+                    st = os.stat(_mv_lp(p))
+                except OSError:
+                    job["failed"].append(p[-80:])
+                    continue
+                rows_.append((did, os.path.relpath(p, root).replace("\\", "/"), st.st_size, st.st_mtime, _m_kind(f), ""))
+                job["done"] += 1
+        with MEDIA_LOCK:
+            con = _md()
+            try:
+                old = {r[0]: r[1] for r in con.execute("SELECT rel, hash FROM files WHERE drive=?", (did,))}   # keep the checksums of unchanged files
+                oldm = {r[0]: (r[1], r[2]) for r in con.execute("SELECT rel, size, mtime FROM files WHERE drive=?", (did,))}
+                con.execute("DELETE FROM files WHERE drive=?", (did,))
+                keep = []
+                for r in rows_:
+                    h = old.get(r[1], "") if oldm.get(r[1]) == (r[2], r[3]) else ""
+                    keep.append(r[:5] + (h,))
+                con.executemany("INSERT INTO files(drive,rel,size,mtime,kind,hash) VALUES(?,?,?,?,?,?)", keep)
+                con.execute("UPDATE drives SET last_scan=?, last_seen=?, last_root=? WHERE id=?",
+                            (datetime.now().isoformat(timespec="seconds"), datetime.now().isoformat(timespec="seconds"), root, did))
+                con.commit()
+            finally:
+                con.close()
+        job.update(status="done", total=len(rows_))
+    except Exception as e:
+        job.update(status="error", error="%s %s" % (type(e).__name__, str(e)[:160]))
+
+
+@app.route("/api/media/job")
+def media_job():
+    return jsonify(_mj() or {"status": "none"})
+
+
+@app.route("/api/media/drive/folders", methods=["POST"])
+def media_folders():
+    d = jbody()
+    did, pre = str(d.get("id") or ""), str(d.get("path") or "").strip("/")
+    with MEDIA_LOCK:
+        con = _md()
+        try:
+            like = (pre + "/") if pre else ""
+            rs = con.execute("SELECT rel, size, kind FROM files WHERE drive=? AND rel LIKE ? ESCAPE '\\'", (did, like.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%")).fetchall()
+        finally:
+            con.close()
+    groups, files = {}, []
+    for r in rs:
+        rest = r["rel"][len(like):]
+        if "/" in rest:
+            g = groups.setdefault(rest.split("/")[0], {"name": rest.split("/")[0], "files": 0, "bytes": 0})
+            g["files"] += 1
+            g["bytes"] += r["size"]
+        else:
+            files.append({"name": rest, "size": r["size"], "kind": r["kind"]})
+    return jsonify(path=pre, folders=sorted(groups.values(), key=lambda x: -x["bytes"]), files=sorted(files, key=lambda x: -x["size"])[:200])
+
+
+def _m_dup_groups(min_bytes):
+    """Files that share a size and a name, on one drive or on several."""
+    with MEDIA_LOCK:
+        con = _md()
+        try:
+            labels = {r["id"]: r["label"] for r in con.execute("SELECT id, label FROM drives")}
+            rs = con.execute("SELECT drive, rel, size, mtime, kind, hash FROM files WHERE size>=? AND size IN (SELECT size FROM files WHERE size>=? GROUP BY size HAVING COUNT(*)>1)", (min_bytes, min_bytes)).fetchall()
+        finally:
+            con.close()
+    g = {}
+    for r in rs:
+        key = (r["size"], os.path.basename(r["rel"]).lower())
+        g.setdefault(key, []).append(r)
+    return [(k, v, labels) for k, v in g.items() if len(v) > 1]
+
+
+@app.route("/api/media/dups", methods=["POST"])
+def media_dups():
+    mb = float(jbody().get("min_mb") or 1)
+    out, wasted = [], 0
+    for (size, name), fl, labels in _m_dup_groups(int(mb * 1048576)):
+        hs = {f["hash"] for f in fl if f["hash"]}
+        verified = len(hs) == 1 and all(f["hash"] for f in fl)
+        out.append({"key": "%d|%s" % (size, name), "name": name, "size": size, "kind": fl[0]["kind"], "verified": verified, "differs": len(hs) > 1,
+                    "files": [{"drive": f["drive"], "label": labels.get(f["drive"], "?"), "rel": f["rel"], "mtime": f["mtime"]} for f in fl]})
+        wasted += size * (len(fl) - 1)
+    out.sort(key=lambda x: -(x["size"] * (len(x["files"]) - 1)))
+    return jsonify(groups=out[:500], total=len(out), wasted=wasted)
+
+
+def _m_abs(con, drive, rel):
+    d = con.execute("SELECT * FROM drives WHERE id=?", (drive,)).fetchone()
+    root = _m_locate(d) if d else ""
+    return os.path.join(root, *rel.split("/")) if root else ""
+
+
+@app.route("/api/media/dups/verify", methods=["POST"])
+def media_dups_verify():
+    """Checks the content of the files of the given groups (full checksum) and remembers it."""
+    if _mj() and _mj().get("status") == "working":
+        return jsonify(error="Another job is running. Wait for it to finish."), 400
+    keys = jbody().get("keys") or []
+    job = {"kind": "verify", "status": "working", "done": 0, "total": 0, "now": "", "failed": []}
+    MEDIA_JOB["job"] = job
+
+    def run():
+        try:
+            groups = {"%d|%s" % (k[0], k[1]): v for k, v, _ in _m_dup_groups(0)}
+            todo = [f for k in keys for f in groups.get(k, [])]
+            job["total"] = len(todo)
+            with MEDIA_LOCK:
+                con = _md()
+                try:
+                    for f in todo:
+                        pth = _m_abs(con, f["drive"], f["rel"])
+                        job["now"] = os.path.basename(f["rel"])
+                        if not pth or not os.path.isfile(pth):
+                            job["failed"].append("%s (drive not connected)" % f["rel"][-60:])
+                        else:
+                            h = _m_hash(pth)
+                            if h:
+                                con.execute("UPDATE files SET hash=? WHERE drive=? AND rel=?", (h, f["drive"], f["rel"]))
+                        job["done"] += 1
+                    con.commit()
+                finally:
+                    con.close()
+            job["status"] = "done"
+        except Exception as e:
+            job.update(status="error", error="%s %s" % (type(e).__name__, str(e)[:160]))
+    threading.Thread(target=run, daemon=True).start()
+    return jsonify(ok=True)
+
+
+@app.route("/api/media/dups/act", methods=["POST"])
+def media_dups_act():
+    """Remove chosen copies of a duplicate group. A copy is only removed when another copy with the same checksum stays."""
+    d = jbody()
+    key, items, action = str(d.get("key") or ""), d.get("items") or [], d.get("action") or "move"
+    groups = {"%d|%s" % (k[0], k[1]): v for k, v, _ in _m_dup_groups(0)}
+    fl = groups.get(key)
+    if not fl:
+        return jsonify(error="This group is not in the scan any more. Scan again."), 400
+    gone = {(i.get("drive"), i.get("rel")) for i in items}
+    keep = [f for f in fl if (f["drive"], f["rel"]) not in gone]
+    if not keep:
+        return jsonify(error="Keep at least one copy."), 400
+    done, skipped = [], []
+    with MEDIA_LOCK:
+        con = _md()
+        try:
+            kp = next(((p, f) for f in keep for p in [_m_abs(con, f["drive"], f["rel"])] if p and os.path.isfile(p)), None)
+            if not kp:
+                return jsonify(error="The copy you keep is not connected. Connect its drive first."), 400
+            kh = _m_hash(kp[0])
+            for f in fl:
+                if (f["drive"], f["rel"]) not in gone:
+                    continue
+                p = _m_abs(con, f["drive"], f["rel"])
+                if not p or not os.path.isfile(p):
+                    skipped.append(f["rel"] + " (drive not connected)")
+                    continue
+                if _m_hash(p) != kh or not kh:
+                    skipped.append(f["rel"] + " (content differs, left alone)")
+                    continue
+                try:
+                    if action == "delete":
+                        to_recycle_bin(p)
+                    else:
+                        root = _m_locate(con.execute("SELECT * FROM drives WHERE id=?", (f["drive"],)).fetchone())
+                        dst = os.path.join(root, "_Duplicates_to_review", *f["rel"].split("/"))
+                        os.makedirs(os.path.dirname(_mv_lp(dst)), exist_ok=True)
+                        shutil.move(_mv_lp(p), _mv_lp(dst))
+                    con.execute("DELETE FROM files WHERE drive=? AND rel=?", (f["drive"], f["rel"]))
+                    done.append(f["rel"])
+                except Exception as e:
+                    skipped.append("%s (%s)" % (f["rel"], str(e)[:50]))
+            con.commit()
+        finally:
+            con.close()
+    return jsonify(ok=True, done=done, skipped=skipped)
+
+
+@app.route("/api/media/single", methods=["POST"])
+def media_single():
+    """Media files that exist in one place only: no second copy on any registered drive."""
+    kinds = tuple(jbody().get("kinds") or ("video", "photo", "audio", "project"))
+    with MEDIA_LOCK:
+        con = _md()
+        try:
+            labels = {r["id"]: r["label"] for r in con.execute("SELECT id, label FROM drives")}
+            allr = con.execute("SELECT drive, rel, size, kind, hash FROM files WHERE size>0").fetchall()
+            ndr = con.execute("SELECT COUNT(*) FROM drives").fetchone()[0]
+        finally:
+            con.close()
+    grp = {}
+    for r in allr:
+        grp.setdefault((r["size"], os.path.basename(r["rel"]).lower()), []).append(r)
+    rs, assumed = [], 0
+    for k, fl in grp.items():
+        for r in fl:
+            if r["kind"] not in kinds:
+                continue
+            others = [o for o in fl if o is not r]
+            if not others:
+                rs.append(r)
+            elif r["hash"] and all(o["hash"] and o["hash"] != r["hash"] for o in others):
+                rs.append(r)             # same name and size, but the content was checked and it is another file
+            elif not (r["hash"] and any(o["hash"] == r["hash"] for o in others)):
+                assumed += 1             # counted as copied because of name and size, content not checked
+    # by drive and folder, two levels down
+    g = {}
+    for r in rs:
+        # only treat as single when no other file of the same size AND name exists (the SQL above is the quick filter)
+        parts = r["rel"].split("/")
+        top = "/".join(parts[:2]) if len(parts) > 2 else (parts[0] if len(parts) > 1 else "")
+        e = g.setdefault((r["drive"], top), {"drive": r["drive"], "label": labels.get(r["drive"], "?"), "folder": top, "files": 0, "bytes": 0})
+        e["files"] += 1
+        e["bytes"] += r["size"]
+    out = sorted(g.values(), key=lambda x: -x["bytes"])
+    return jsonify(folders=out[:300], files=len(rs), bytes=sum(r["size"] for r in rs), drives=ndr, assumed=assumed)
+
+
+# ---- projects: folder structure, offload with checksum, check out and check in
+def _m_project(pid):
+    import arc_core
+    con = arc_core.db()
+    try:
+        p = arc_core.get_property(con, arc_pid(pid)) if arc_pid(pid) else None
+        if not p:
+            return None
+        days = [d["day"] for d in arc_core.shoot_days(con, p)]
+    finally:
+        con.close()
+    return {"id": pid, "ref": p["ref"], "title": p.get("address") or p["ref"], "days": days}
+
+
+def _m_safe(s):
+    return re.sub(r"\s+", " ", re.sub(r'[<>:"/\\|?*\x00-\x1f]', " ", str(s))).strip(" .")[:60] or "Project"
+
+
+@app.route("/api/media/projects")
+def media_projects():
+    pr = arc_projects()
+    with MEDIA_LOCK:
+        con = _md()
+        try:
+            links = {r["project_id"]: dict(r) for r in con.execute("SELECT * FROM media_projects")}
+            labels = {r["id"]: r["label"] for r in con.execute("SELECT id, label FROM drives")}
+            offs = {}
+            for r in con.execute("SELECT project_id, COUNT(*), COALESCE(SUM(bytes),0) FROM offloads WHERE status='done' GROUP BY project_id"):
+                offs[r[0]] = [r[1], r[2]]
+        finally:
+            con.close()
+    for p in pr:
+        l = links.get(p["id"])
+        p["media"] = {"drive": l["drive"], "label": labels.get(l["drive"], "?"), "rel": l["rel_root"]} if l else None
+        p["offloads"] = offs.get(p["id"], [0, 0])
+    return jsonify(projects=pr, work_dir=_m_work_dir())
+
+
+@app.route("/api/media/project/structure", methods=["POST"])
+def media_structure():
+    d = jbody()
+    pid, did = str(d.get("project") or ""), str(d.get("drive") or "")
+    pr = _m_project(pid)
+    if not pr:
+        return jsonify(error="Choose a project."), 400
+    with MEDIA_LOCK:
+        con = _md()
+        try:
+            dr = con.execute("SELECT * FROM drives WHERE id=?", (did,)).fetchone()
+            root = _m_locate(dr) if dr else ""
+            if not root:
+                return jsonify(error="Choose a connected drive."), 400
+            base = str(d.get("base") or "Projects").strip("/\\") or "Projects"
+            rel = "/".join([_m_safe(base), _m_safe(pr["ref"] + " " + pr["title"])])
+            cams = [_m_safe(c) for c in (d.get("cams") or ["A-Cam", "B-Cam", "Audio"]) if str(c).strip()]
+            days = [x for x in (d.get("days") or pr["days"]) if re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(x))]
+            made = []
+            for sub in MEDIA_STD:
+                os.makedirs(os.path.join(root, *rel.split("/"), sub), exist_ok=True)
+                made.append(rel + "/" + sub)
+            for i, day in enumerate(sorted(days), 1):
+                for c in cams:
+                    pth = os.path.join(root, *rel.split("/"), "01_Footage", "%s_Day%02d" % (day, i), c)
+                    os.makedirs(pth, exist_ok=True)
+                    made.append("%s/01_Footage/%s_Day%02d/%s" % (rel, day, i, c))
+            con.execute("INSERT OR REPLACE INTO media_projects(project_id, drive, rel_root) VALUES(?,?,?)", (pid, did, rel))
+            con.commit()
+        finally:
+            con.close()
+    return jsonify(ok=True, rel=rel, made=len(made), days=len(days))
+
+
+@app.route("/api/media/project/link", methods=["POST"])
+def media_link():
+    d = jbody()
+    with MEDIA_LOCK:
+        con = _md()
+        try:
+            if d.get("unlink"):
+                con.execute("DELETE FROM media_projects WHERE project_id=?", (str(d.get("project")),))
+            else:
+                con.execute("INSERT OR REPLACE INTO media_projects(project_id, drive, rel_root) VALUES(?,?,?)", (str(d.get("project")), str(d.get("drive")), str(d.get("rel") or "").strip("/")))
+            con.commit()
+        finally:
+            con.close()
+    return jsonify(ok=True)
+
+
+def _m_proj_root(con, pid):
+    l = con.execute("SELECT * FROM media_projects WHERE project_id=?", (pid,)).fetchone()
+    if not l:
+        return None, "This project has no media folder yet. Create the folders first."
+    dr = con.execute("SELECT * FROM drives WHERE id=?", (l["drive"],)).fetchone()
+    root = _m_locate(dr) if dr else ""
+    if not root:
+        return None, "The drive of this project is not connected."
+    return os.path.join(root, *l["rel_root"].split("/")), ""
+
+
+def _m_copy_verified(src, dst, job=None):
+    """Copy one file, then compare the checksum of both. Returns (ok, message)."""
+    os.makedirs(os.path.dirname(_mv_lp(dst)), exist_ok=True)
+    tmp = _mv_lp(dst) + ".part"
+    h = hashlib.blake2b(digest_size=20)
+    with open(_mv_lp(src), "rb") as a, open(tmp, "wb") as b:
+        while True:
+            c = a.read(4 * 1048576)
+            if not c:
+                break
+            h.update(c)
+            b.write(c)
+    os.replace(tmp, _mv_lp(dst))
+    try:
+        shutil.copystat(_mv_lp(src), _mv_lp(dst))
+    except OSError:
+        pass
+    if _m_hash(dst) != h.hexdigest():
+        return False, "checksum differs"
+    return True, h.hexdigest()
+
+
+def _m_files_of(folder):
+    out = []
+    for dp, dn, fs in os.walk(folder):
+        dn[:] = [x for x in dn if x.lower() not in MEDIA_SKIP_DIRS]
+        for f in fs:
+            if f.lower() in MEDIA_SKIP_FILES or f.startswith("._") or f.endswith(".part"):
+                continue
+            out.append(os.path.join(dp, f))
+    return out
+
+
+@app.route("/api/media/offload", methods=["POST"])
+def media_offload():
+    """Copy a card (or any folder) to one or more places, check every file, and log it for the shoot day."""
+    if _mj() and _mj().get("status") == "working":
+        return jsonify(error="Another job is running. Wait for it to finish."), 400
+    d = jbody()
+    src = str(d.get("source") or "").strip().strip('"')
+    pid, day, card = str(d.get("project") or ""), str(d.get("day") or ""), _m_safe(d.get("card") or "Card")
+    dests = [str(x).strip().strip('"') for x in (d.get("dests") or []) if str(x).strip()]
+    if not os.path.isdir(src):
+        return jsonify(error="The card or folder was not found."), 400
+    with MEDIA_LOCK:
+        con = _md()
+        try:
+            if not dests and pid:
+                root, why = _m_proj_root(con, pid)
+                if not root:
+                    return jsonify(error=why), 400
+                dests = [os.path.join(root, "01_Footage", day or datetime.now().strftime("%Y-%m-%d"), card)]
+        finally:
+            con.close()
+    if not dests:
+        return jsonify(error="Choose where to copy to."), 400
+    job = {"kind": "offload", "status": "working", "done": 0, "total": 0, "now": "", "failed": [], "results": []}
+    MEDIA_JOB["job"] = job
+    threading.Thread(target=_m_offload_run, args=(job, src, dests, pid, day, card), daemon=True).start()
+    return jsonify(ok=True)
+
+
+def _m_offload_run(job, src, dests, pid, day, card):
+    try:
+        files = _m_files_of(src)
+        job["total"] = len(files) * len(dests)
+        size = sum(os.path.getsize(_mv_lp(f)) for f in files)
+        started = datetime.now().isoformat(timespec="seconds")
+        res = []
+        for dst in dests:
+            free = shutil.disk_usage(dst if os.path.isdir(dst) else os.path.dirname(os.path.abspath(dst)) if os.path.isdir(os.path.dirname(os.path.abspath(dst))) else os.path.expanduser("~")).free
+            ok_n, bad = 0, []
+            if free < size:
+                bad.append("not enough free space")
+            else:
+                for f in files:
+                    rel = os.path.relpath(f, src)
+                    job["now"] = os.path.basename(f)
+                    try:
+                        okc, msg = _m_copy_verified(f, os.path.join(dst, rel))
+                    except OSError as e:
+                        okc, msg = False, str(e)[:60]
+                    if okc:
+                        ok_n += 1
+                    else:
+                        bad.append("%s (%s)" % (rel, msg))
+                    job["done"] += 1
+            res.append({"dest": dst, "ok": ok_n, "failed": bad[:20], "verified": not bad and ok_n == len(files)})
+        job["results"] = res
+        st = "done" if all(r["verified"] for r in res) else "problem"
+        with MEDIA_LOCK:
+            con = _md()
+            try:
+                con.execute("INSERT INTO offloads(project_id,day,card,source,files,bytes,started,finished,status,dests) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                            (pid, day, card, src, len(files), size, started, datetime.now().isoformat(timespec="seconds"), st, json.dumps(res)))
+                con.commit()
+            finally:
+                con.close()
+        job.update(status="done" if st == "done" else "problem", files=len(files), bytes=size)
+    except Exception as e:
+        job.update(status="error", error="%s %s" % (type(e).__name__, str(e)[:160]))
+
+
+@app.route("/api/media/offloads", methods=["POST"])
+def media_offloads():
+    pid = str(jbody().get("project") or "")
+    with MEDIA_LOCK:
+        con = _md()
+        try:
+            rs = con.execute("SELECT * FROM offloads WHERE project_id=? ORDER BY id DESC", (pid,)).fetchall() if pid else con.execute("SELECT * FROM offloads ORDER BY id DESC LIMIT 200").fetchall()
+        finally:
+            con.close()
+    out = []
+    for r in rs:
+        dests = json.loads(r["dests"] or "[]")
+        nv = sum(1 for x in dests if x.get("verified"))
+        out.append({"id": r["id"], "project": r["project_id"], "day": r["day"], "card": r["card"], "files": r["files"], "bytes": r["bytes"], "finished": r["finished"],
+                    "status": r["status"], "copies": nv, "dests": [x["dest"] for x in dests], "can_wipe": nv >= 2})
+    return jsonify(offloads=out)
+
+
+def _m_work_dir():
+    with MEDIA_LOCK:
+        con = _md()
+        try:
+            r = con.execute("SELECT v FROM kv WHERE k='work_dir'").fetchone()
+        finally:
+            con.close()
+    return r[0] if r else os.path.join(documents_dir(), "Production Studio", "Working")
+
+
+@app.route("/api/media/workdir", methods=["POST"])
+def media_workdir():
+    v = str(jbody().get("path") or "").strip().strip('"')
+    if not v:
+        return jsonify(error="Type a folder."), 400
+    try:
+        os.makedirs(v, exist_ok=True)
+    except OSError as e:
+        return jsonify(error="That folder cannot be used: " + str(e)[:60]), 400
+    with MEDIA_LOCK:
+        con = _md()
+        try:
+            con.execute("INSERT OR REPLACE INTO kv(k,v) VALUES('work_dir',?)", (v,))
+            con.commit()
+        finally:
+            con.close()
+    return jsonify(ok=True)
+
+
+@app.route("/api/media/checkout", methods=["POST"])
+def media_checkout():
+    """Copy a project's footage from the drive to the fast local folder, every file checked."""
+    if _mj() and _mj().get("status") == "working":
+        return jsonify(error="Another job is running. Wait for it to finish."), 400
+    d = jbody()
+    pid = str(d.get("project") or "")
+    subs = [s for s in (d.get("folders") or ["01_Footage", "02_Audio"]) if s in MEDIA_STD]
+    pr = _m_project(pid)
+    with MEDIA_LOCK:
+        con = _md()
+        try:
+            root, why = _m_proj_root(con, pid)
+            l = con.execute("SELECT * FROM media_projects WHERE project_id=?", (pid,)).fetchone()
+        finally:
+            con.close()
+    if not root or not pr:
+        return jsonify(error=why or "Choose a project."), 400
+    local = os.path.join(_m_work_dir(), _m_safe(pr["ref"] + " " + pr["title"]))
+    job = {"kind": "checkout", "status": "working", "done": 0, "total": 0, "now": "", "failed": [], "local": local}
+    MEDIA_JOB["job"] = job
+
+    def run():
+        try:
+            todo = []
+            for s in subs:
+                for f in _m_files_of(os.path.join(root, s)):
+                    todo.append((f, os.path.join(local, s, os.path.relpath(f, os.path.join(root, s)))))
+            need = sum(os.path.getsize(_mv_lp(a)) for a, b in todo if not os.path.isfile(_mv_lp(b)))
+            os.makedirs(local, exist_ok=True)
+            if shutil.disk_usage(local).free < need:
+                raise OSError("Not enough free space on this computer: %d MB needed." % (need // 1048576))
+            job["total"] = len(todo)
+            for a, b in todo:
+                job["now"] = os.path.basename(a)
+                if os.path.isfile(_mv_lp(b)) and os.path.getsize(_mv_lp(b)) == os.path.getsize(_mv_lp(a)):
+                    job["done"] += 1
+                    continue
+                okc, msg = _m_copy_verified(a, b)
+                if not okc:
+                    job["failed"].append("%s (%s)" % (os.path.relpath(a, root), msg))
+                job["done"] += 1
+            with MEDIA_LOCK:
+                con = _md()
+                try:
+                    con.execute("INSERT INTO checkouts(project_id, drive, rel, local, status, created) VALUES(?,?,?,?,?,?)",
+                                (pid, l["drive"], l["rel_root"], local, "out" if not job["failed"] else "problem", datetime.now().isoformat(timespec="seconds")))
+                    con.commit()
+                finally:
+                    con.close()
+            job["status"] = "done" if not job["failed"] else "problem"
+        except Exception as e:
+            job.update(status="error", error="%s %s" % (type(e).__name__, str(e)[:160]))
+    threading.Thread(target=run, daemon=True).start()
+    return jsonify(ok=True, local=local)
+
+
+@app.route("/api/media/checkouts", methods=["POST"])
+def media_checkouts():
+    with MEDIA_LOCK:
+        con = _md()
+        try:
+            rs = [dict(r) for r in con.execute("SELECT * FROM checkouts WHERE status IN ('out','problem') ORDER BY id DESC")]
+        finally:
+            con.close()
+    return jsonify(checkouts=rs)
+
+
+@app.route("/api/media/checkin", methods=["POST"])
+def media_checkin():
+    """Send new and changed files from the local folder back to the drive. Nothing on the drive is deleted. The local copy is
+    only cleared when asked and when every file is on the drive with the same content."""
+    if _mj() and _mj().get("status") == "working":
+        return jsonify(error="Another job is running. Wait for it to finish."), 400
+    d = jbody()
+    cid = int(d.get("id") or 0)
+    clear = bool(d.get("clear"))
+    with MEDIA_LOCK:
+        con = _md()
+        try:
+            c = con.execute("SELECT * FROM checkouts WHERE id=?", (cid,)).fetchone()
+            root, why = _m_proj_root(con, c["project_id"]) if c else (None, "Check-out not found.")
+        finally:
+            con.close()
+    if not root:
+        return jsonify(error=why), 400
+    job = {"kind": "checkin", "status": "working", "done": 0, "total": 0, "now": "", "failed": [], "sent": 0, "cleared": False}
+    MEDIA_JOB["job"] = job
+
+    def run():
+        try:
+            local = c["local"]
+            files = _m_files_of(local)
+            job["total"] = len(files)
+            allok = True
+            for f in files:
+                rel = os.path.relpath(f, local)
+                dst = os.path.join(root, rel)
+                job["now"] = os.path.basename(f)
+                same = os.path.isfile(_mv_lp(dst)) and os.path.getsize(_mv_lp(dst)) == os.path.getsize(_mv_lp(f)) and abs(os.path.getmtime(_mv_lp(dst)) - os.path.getmtime(_mv_lp(f))) < 2
+                if not same:
+                    if os.path.isfile(_mv_lp(dst)) and _m_hash(dst) == _m_hash(f):
+                        same = True
+                    else:
+                        okc, msg = _m_copy_verified(f, dst)
+                        if not okc:
+                            job["failed"].append("%s (%s)" % (rel, msg))
+                            allok = False
+                        else:
+                            job["sent"] += 1
+                job["done"] += 1
+            if clear and allok:
+                for f in files:           # last check before anything local is removed: same content on the drive
+                    dst = os.path.join(root, os.path.relpath(f, local))
+                    if not os.path.isfile(_mv_lp(dst)) or _m_hash(dst) != _m_hash(f):
+                        allok = False
+                        job["failed"].append(os.path.relpath(f, local) + " (not safely on the drive, local copy kept)")
+                        break
+                if allok:
+                    to_recycle_bin(local)
+                    job["cleared"] = True
+            with MEDIA_LOCK:
+                con = _md()
+                try:
+                    con.execute("UPDATE checkouts SET status=?, back=? WHERE id=?", ("in" if (allok and clear) else "out", datetime.now().isoformat(timespec="seconds"), cid))
+                    con.commit()
+                finally:
+                    con.close()
+            job["status"] = "done" if not job["failed"] else "problem"
+        except Exception as e:
+            job.update(status="error", error="%s %s" % (type(e).__name__, str(e)[:160]))
+    threading.Thread(target=run, daemon=True).start()
+    return jsonify(ok=True)
+
+
+# ---- DaVinci Resolve (Studio): through the scripting interface Blackmagic provides
+def _resolve_app():
+    """Returns (resolve, error). Needs DaVinci Resolve Studio running on this computer."""
+    paths = []
+    if os.environ.get("RESOLVE_SCRIPT_API"):
+        paths.append(os.path.join(os.environ["RESOLVE_SCRIPT_API"], "Modules"))
+    if os.name == "nt":
+        paths.append(os.path.join(os.environ.get("PROGRAMDATA", r"C:\ProgramData"), "Blackmagic Design", "DaVinci Resolve", "Support", "Developer", "Scripting", "Modules"))
+        lib = r"C:\Program Files\Blackmagic Design\DaVinci Resolve\fusionscript.dll"
+    elif sys.platform == "darwin":
+        paths.append("/Library/Application Support/Blackmagic Design/DaVinci Resolve/Developer/Scripting/Modules")
+        lib = "/Applications/DaVinci Resolve/DaVinci Resolve.app/Contents/Libraries/Fusion/fusionscript.so"
+    else:
+        paths.append("/opt/resolve/Developer/Scripting/Modules")
+        lib = "/opt/resolve/libs/Fusion/fusionscript.so"
+    os.environ.setdefault("RESOLVE_SCRIPT_LIB", lib)
+    for p in paths:
+        if os.path.isdir(p) and p not in sys.path:
+            sys.path.append(p)
+    try:
+        import DaVinciResolveScript as dvr
+    except ImportError:
+        return None, "DaVinci Resolve's scripting module was not found. Install DaVinci Resolve Studio on this computer."
+    try:
+        app_ = dvr.scriptapp("Resolve")
+    except Exception as e:
+        return None, "Could not reach DaVinci Resolve: " + str(e)[:80]
+    if not app_:
+        return None, "DaVinci Resolve is not running, or external scripting is off. In Resolve: Preferences > System > General > External scripting using: Local."
+    return app_, ""
+
+
+@app.route("/api/media/resolve/status")
+def media_resolve_status():
+    r, why = _resolve_app()
+    if not r:
+        return jsonify(ok=False, error=why)
+    try:
+        return jsonify(ok=True, product=r.GetProductName(), version=r.GetVersionString())
+    except Exception as e:
+        return jsonify(ok=False, error=str(e)[:100])
+
+
+@app.route("/api/media/resolve/send", methods=["POST"])
+def media_resolve_send():
+    """Creates the project in Resolve (or opens it), bins like the folders, imports the footage, makes the stringout and edit timelines."""
+    pid = str(jbody().get("project") or "")
+    pr = _m_project(pid)
+    with MEDIA_LOCK:
+        con = _md()
+        try:
+            root, why = _m_proj_root(con, pid)
+        finally:
+            con.close()
+    if not pr or not root:
+        return jsonify(error=why or "Choose a project."), 400
+    r, why = _resolve_app()
+    if not r:
+        return jsonify(error=why), 400
+    try:
+        name = _m_safe(pr["ref"] + " " + pr["title"])
+        pm = r.GetProjectManager()
+        proj = pm.LoadProject(name) or pm.CreateProject(name)
+        if not proj:
+            return jsonify(error="Resolve would not create the project. Close any open dialog in Resolve and try again."), 400
+        mp = proj.GetMediaPool()
+        top = mp.GetRootFolder()
+        imported, bins = 0, []
+        for sub in ("01_Footage", "02_Audio", "03_Stills", "04_Graphics", "05_Music"):
+            base = os.path.join(root, sub)
+            if not os.path.isdir(base):
+                continue
+            sb = mp.AddSubFolder(top, sub)
+            mp.SetCurrentFolder(sb or top)
+            kids = sorted(x for x in os.listdir(base) if os.path.isdir(os.path.join(base, x))) if sub == "01_Footage" else []
+            targets = [(k, os.path.join(base, k), False) for k in kids]
+            loose = [os.path.join(base, x) for x in sorted(os.listdir(base)) if os.path.isfile(os.path.join(base, x)) and not x.startswith(".")]
+            if loose or not targets:
+                targets.insert(0, ("", base, True))
+            for kname, kp, only_loose in targets:
+                fl = loose if only_loose else _m_files_of(kp)
+                if not fl:
+                    continue
+                if kname:
+                    f2 = mp.AddSubFolder(sb, kname)
+                    mp.SetCurrentFolder(f2 or sb)
+                items = mp.ImportMedia(fl) or []
+                imported += len(items)
+                bins.append("%s/%s" % (sub, kname) if kname else sub)
+                mp.SetCurrentFolder(sb or top)
+        mp.SetCurrentFolder(top)
+        tl = []
+        for tn in ("%s STRINGOUT" % pr["ref"], "%s EDIT" % pr["ref"]):
+            if mp.CreateEmptyTimeline(tn):
+                tl.append(tn)
+        exp = os.path.join(root, "06_Exports")
+        os.makedirs(exp, exist_ok=True)
+        proj.SetRenderSettings({"TargetDir": exp})
+        return jsonify(ok=True, project=name, imported=imported, bins=bins, timelines=tl, exports=exp)
+    except Exception as e:
+        return jsonify(error="Resolve answered with an error: %s %s" % (type(e).__name__, str(e)[:120])), 400
+
+
+@app.route("/api/media/resolve/render", methods=["POST"])
+def media_resolve_render():
+    """Queues a render with the output folder and file name set for the deliverable. Nothing to choose by hand in Resolve."""
+    d = jbody()
+    pid, name = str(d.get("project") or ""), _m_safe(d.get("name") or "")
+    ver = _m_safe(d.get("version") or "V1")
+    pr = _m_project(pid)
+    with MEDIA_LOCK:
+        con = _md()
+        try:
+            root, why = _m_proj_root(con, pid)
+        finally:
+            con.close()
+    if not pr or not root or not name:
+        return jsonify(error=why or "Choose a project and a deliverable."), 400
+    r, why = _resolve_app()
+    if not r:
+        return jsonify(error=why), 400
+    try:
+        proj = r.GetProjectManager().GetCurrentProject()
+        if not proj:
+            return jsonify(error="No project is open in Resolve."), 400
+        exp = os.path.join(root, "06_Exports")
+        os.makedirs(exp, exist_ok=True)
+        custom = "%s_%s_%s" % (_m_safe(pr["ref"]), name, ver)
+        ok = proj.SetRenderSettings({"TargetDir": exp, "CustomName": custom})
+        if d.get("preset"):
+            proj.LoadRenderPreset(str(d["preset"]))
+            proj.SetRenderSettings({"TargetDir": exp, "CustomName": custom})
+        job = proj.AddRenderJob()
+        if not job:
+            return jsonify(error="Resolve did not queue the render. Check that a timeline is open and has clips."), 400
+        if d.get("start"):
+            proj.StartRendering(job)
+        return jsonify(ok=True, file=custom, folder=exp, started=bool(d.get("start")), settings_ok=bool(ok))
+    except Exception as e:
+        return jsonify(error="Resolve answered with an error: %s %s" % (type(e).__name__, str(e)[:120])), 400
+
+
+@app.route("/api/media/exports", methods=["POST"])
+def media_exports():
+    """Files in the project's 06_Exports folder, matched to the deliverables of the project."""
+    import arc_core
+    pid = str(jbody().get("project") or "")
+    with MEDIA_LOCK:
+        con = _md()
+        try:
+            root, why = _m_proj_root(con, pid)
+        finally:
+            con.close()
+    if not root:
+        return jsonify(error=why), 400
+    c = arc_core.db()
+    try:
+        dl = arc_core.deliverables(c, arc_pid(pid))
+    finally:
+        c.close()
+    out = []
+    exp = os.path.join(root, "06_Exports")
+    for f in (sorted(os.listdir(exp)) if os.path.isdir(exp) else []):
+        p = os.path.join(exp, f)
+        if not os.path.isfile(p) or f.startswith("."):
+            continue
+        low = f.lower()
+        match = next((x for x in dl if _m_safe(x["name"]).lower() in low), None)
+        out.append({"file": f, "size": os.path.getsize(p), "mtime": datetime.fromtimestamp(os.path.getmtime(p)).isoformat(timespec="minutes"), "deliverable": match["id"] if match else None,
+                    "linked": bool(match and f in (match.get("note") or ""))})
+    return jsonify(files=out, deliverables=[{"id": x["id"], "name": x["name"], "version": x.get("version") or ""} for x in dl], folder=exp)
+
+
+@app.route("/api/media/exports/link", methods=["POST"])
+def media_exports_link():
+    """Writes the file name into the deliverable's note, so the project shows which file is which deliverable."""
+    import arc_core
+    d = jbody()
+    pid, fn, did = str(d.get("project") or ""), str(d.get("file") or ""), int(d.get("deliverable") or 0)
+    c = arc_core.db()
+    try:
+        x = next((q for q in arc_core.deliverables(c, arc_pid(pid)) if q["id"] == did), None)
+    finally:
+        c.close()
+    if not x or not fn:
+        return jsonify(error="Choose a deliverable."), 400
+    note = (x.get("note") or "")
+    if fn not in note:
+        note = (note + "\n" if note else "") + "File: " + fn
+    try:
+        arc_core.save_deliverable(arc_pid(pid), {"id": did, "name": x["name"], "version": x.get("version"), "rounds_used": x.get("rounds_used"), "rounds_incl": x.get("rounds_incl"),
+                                                 "due": x.get("due"), "delivered": x.get("delivered"), "approved": x.get("approved"), "note": note[:500]})
+    except ValueError as e:
+        return jsonify(error=str(e)), 400
+    return jsonify(ok=True)
 
 
 # ---------------------------------------------------------------- V3.3.0: move everything to another computer

@@ -241,6 +241,7 @@ td{padding:9px 12px;border-bottom:1px solid #161616}
     <button data-tab="new" data-t>Billing</button>
     <button data-tab="inbox"><span data-t>Invoice Archive</span><b id="ib_badge" style="color:var(--red);margin-left:4px"></b></button>
     <button data-tab="taxes" data-t>Taxes</button>
+    <button data-tab="media" data-t>Media</button>
     <button data-tab="settings" data-t>Settings</button>
     <button data-tab="arc">Projects and Archive</button>
   </nav>
@@ -429,6 +430,75 @@ td{padding:9px 12px;border-bottom:1px solid #161616}
  </div>
 </section>
 
+<section id="tab-media" class="tab">
+ <div id="md_drives">
+  <div class="card"><h2 data-t>Drives</h2>
+   <p class="hint" data-t>Register each SSD, HDD or NAS once. The program writes a small marker file on the drive, so it knows the drive again on any computer, Windows or Mac. It only reads names and sizes when it scans. It never moves or deletes anything by itself.</p>
+   <div id="md_dlist"></div>
+  </div>
+  <div class="card"><h2 data-t>Add a drive</h2>
+   <div class="row"><div><label data-t>Drive or folder (connect the drive first)</label><input id="md_path"></div><div><label data-t>Name of the drive</label><input id="md_label" placeholder="EV-ARCH-01"></div><div><label data-t>Type</label><select id="md_kind"><option value="ssd">SSD</option><option value="hdd">HDD</option><option value="nas">NAS</option><option value="other" data-t>Other</option></select></div></div>
+   <div class="actions"><button class="ghost" id="md_pick" data-t>Choose folder</button><button class="btn" id="md_add" data-t>Register the drive</button><span class="msg" id="md_msg"></span></div>
+  </div>
+  <div class="card" id="md_browse" style="display:none"><h2 id="md_btitle"></h2><div class="hint" id="md_bcrumb"></div><div id="md_btable"></div></div>
+ </div>
+ <div id="md_projects" style="display:none">
+  <div class="card"><h2 data-t>Project media</h2>
+   <p class="hint" data-t>Pick a project. Create its folders on a drive once, then copy cards to it with checking, and take the footage to this computer to edit.</p>
+   <div class="row"><div><label data-t>Project</label><select id="mp_proj"></select></div><div><label data-t>Drive</label><select id="mp_drive"></select></div></div>
+   <div class="hint" id="mp_state"></div>
+   <div class="row"><div><label data-t>Camera folders for each shoot day (comma separated)</label><input id="mp_cams" value="A-Cam, B-Cam, Audio"></div></div>
+   <div class="actions"><button class="btn" id="mp_make" data-t>Create the project folders</button><button class="ghost" id="mp_open" data-t>Open the project folder</button><span class="msg" id="mp_msg"></span></div>
+  </div>
+  <div class="grid2">
+   <div class="card"><h2 data-t>Copy a card or folder (offload)</h2>
+    <p class="hint" data-t>Every file is copied and checked with a checksum. A card can be wiped only when two checked copies exist.</p>
+    <div class="row"><div><label data-t>Card or folder</label><input id="of_src"></div></div>
+    <div class="actions"><button class="ghost" id="of_pick" data-t>Choose folder</button></div>
+    <div class="row"><div><label data-t>Shoot day</label><input id="of_day" type="date"></div><div><label data-t>Card name</label><input id="of_card" placeholder="A001"></div></div>
+    <div class="row"><div><label data-t>Extra copy to (one folder per line, leave empty for the project folder only)</label><textarea id="of_dests" rows="2"></textarea></div></div>
+    <div class="actions"><button class="btn" id="of_go" data-t>Copy and check</button><span class="msg" id="of_msg"></span></div>
+    <div class="hint" id="of_res"></div>
+   </div>
+   <div class="card"><h2 data-t>Edit on this computer (check out and check in)</h2>
+    <p class="hint" data-t>Check out copies the footage from the drive to the fast folder of this computer. Check in sends back only what is new or changed, then you can clear the local copy. Nothing on the drive is deleted.</p>
+    <div class="row"><div><label data-t>Working folder on this computer</label><input id="co_dir"></div></div>
+    <div class="actions"><button class="ghost" id="co_dirsave" data-t>Save folder</button><button class="btn" id="co_out" data-t>Check out this project</button><span class="msg" id="co_msg"></span></div>
+    <div id="co_list"></div>
+   </div>
+  </div>
+  <div class="card"><h2 data-t>Shoot day log</h2><div id="of_log"></div></div>
+ </div>
+ <div id="md_dups" style="display:none">
+  <div class="card"><h2 data-t>Duplicates</h2>
+   <p class="hint" data-t>Files with the same name and size, on one drive or on several. Check the content first, then choose what to move or delete. At least one copy always stays, and a copy is only removed when its content is identical to the one that stays.</p>
+   <div class="row"><div><label data-t>Smallest file (MB)</label><input id="du_min" value="1" style="max-width:120px"></div></div>
+   <div class="actions"><button class="btn" id="du_find" data-t>Find duplicates</button><button class="ghost" id="du_all" data-t>Check the content of all groups</button><span class="msg" id="du_msg"></span></div>
+   <div class="hint" id="du_sum"></div><div id="du_list"></div>
+  </div>
+ </div>
+ <div id="md_single" style="display:none">
+  <div class="card"><h2 data-t>Single copy</h2>
+   <p class="hint" data-t>Media that exists in one place only, with no copy on any registered drive. Scan all your drives first.</p>
+   <div class="actions"><button class="btn" id="si_go" data-t>Find single copies</button><span class="msg" id="si_msg"></span></div>
+   <div class="hint" id="si_sum"></div><div id="si_list"></div>
+  </div>
+ </div>
+ <div id="md_resolve" style="display:none">
+  <div class="card"><h2>DaVinci Resolve</h2>
+   <p class="hint" data-t>Works with DaVinci Resolve Studio running on this computer. In Resolve turn on Preferences > System > General > External scripting using: Local.</p>
+   <div class="actions"><button class="ghost" id="rs_check" data-t>Check the connection</button><span class="msg" id="rs_msg"></span></div>
+   <div class="row"><div><label data-t>Project</label><select id="rs_proj"></select></div></div>
+   <div class="actions"><button class="btn" id="rs_send" data-t>Send the project to Resolve</button></div>
+   <div class="hint" id="rs_sendres"></div>
+  </div>
+  <div class="card"><h2 data-t>Render with the right name and folder</h2>
+   <div class="row"><div><label data-t>Deliverable</label><select id="rs_deliv"></select></div><div><label data-t>Version</label><input id="rs_ver" value="V1" style="max-width:120px"></div><div><label data-t>Render preset in Resolve (optional)</label><input id="rs_preset"></div></div>
+   <div class="actions"><button class="ghost" id="rs_queue" data-t>Add to the render queue</button><button class="btn" id="rs_start" data-t>Add and start rendering</button><span class="msg" id="rs_rmsg"></span></div>
+   <div id="rs_files"></div>
+  </div>
+ </div>
+</section>
 <section id="tab-taxes" class="tab">
  <div>
   <div class="card" id="tx_setup" style="display:none"><h2 data-t>Taxes</h2><p class="hint" data-t>Choose the country where you are registered in Setup. The calendar of tax deadlines is built from it.</p><button class="btn" id="tx_to_setup" data-t>Open Setup</button></div>
@@ -789,6 +859,7 @@ document.querySelectorAll("nav button").forEach(b => b.onclick = async () => {
   if (b.dataset.tab === "new") { await loadProjects(); loadHistory(); }
   if (b.dataset.tab === "doc") openDoc(b.dataset.type);
   if (b.dataset.tab === "arc") arcShow(b.dataset.view || "board");
+  if (b.dataset.tab === "media") medView(b.dataset.view || "drives");
 });
 
 // ---------- invoice ----------
@@ -1995,6 +2066,111 @@ $("mv_imp").onclick = async () => {
   $("mv_imp").disabled = true; mvWatch("import");
 };
 $("mv_rs").onclick = () => J("/api/restart", {});
+
+// ---------- V3.4.0: media manager
+const MED = {view: "drives", drives: [], projects: []};
+function medView(v) { MED.view = v; ["drives", "projects", "dups", "single", "resolve"].forEach(k => $("md_" + k).style.display = k === v ? "" : "none"); syncNav();
+  if (v === "drives") medDrives(); if (v === "projects" || v === "resolve") medProjects(); if (v === "resolve") { medRsStatus(); } }
+async function medJobWait(el, onDone) {
+  const j = await J("/api/media/job");
+  if (j.status === "working") { $(el).className = "msg"; $(el).textContent = j.done + (j.total ? " / " + j.total : "") + "  " + (j.now || ""); setTimeout(() => medJobWait(el, onDone), 700); return; }
+  if (j.status === "error") { $(el).className = "msg err"; $(el).textContent = j.error; return; }
+  $(el).className = "msg"; $(el).textContent = j.status === "problem" ? tr("Finished with problems") : tr("Done");
+  onDone && onDone(j);
+}
+const medKind = {ssd: "SSD", hdd: "HDD", nas: "NAS", other: "Other"};
+async function medDrives() {
+  const r = await J("/api/media/drives"); MED.drives = r.drives || [];
+  const rows = MED.drives.map(d => { const used = d.total ? Math.round((1 - d.free / d.total) * 100) : 0;
+    return "<tr><td><b>" + esc(d.label) + "</b><div class=\"hint\">" + esc(medKind[d.kind] || d.kind) + (d.online ? "  |  " + esc(d.root) : "") + "</div></td><td>" + (d.online ? "<span style=\"color:#00B050\">" + tr("Connected") + "</span>" : "<span style=\"color:var(--glacier)\">" + tr("Not connected") + "</span>") + "</td>"
+      + "<td>" + (d.total ? mvMb(d.total - d.free) + " / " + mvMb(d.total) + " (" + used + "%)" : "") + "</td><td>" + d.files + " " + tr("files") + ", " + mvMb(d.bytes) + "<div class=\"hint\">" + (d.last_scan ? tr("Scanned") + " " + esc(d.last_scan.replace("T", " ").slice(0, 16)) : tr("Not scanned yet")) + "</div></td>"
+      + "<td style=\"white-space:nowrap\"><button class=\"ghost\" data-scan=\"" + d.id + "\"" + (d.online ? "" : " disabled") + ">" + tr("Scan") + "</button> <button class=\"ghost\" data-browse=\"" + d.id + "\"" + (d.files ? "" : " disabled") + ">" + tr("Browse") + "</button> <button class=\"ghost\" data-rm=\"" + d.id + "\">" + tr("Remove from list") + "</button></td></tr>"; }).join("");
+  $("md_dlist").innerHTML = rows ? "<table><thead><tr><th>" + tr("Drive") + "</th><th></th><th>" + tr("Space") + "</th><th>" + tr("Content") + "</th><th></th></tr></thead><tbody>" + rows + "</tbody></table><div class=\"msg\" id=\"md_jobmsg\"></div>" : "<p class=\"hint\">" + tr("No drive registered yet.") + "</p>";
+  $("md_dlist").querySelectorAll("[data-scan]").forEach(b => b.onclick = async () => { const x = await J("/api/media/drive/scan", {id: b.dataset.scan}); if (x.error) { $("md_jobmsg").className = "msg err"; $("md_jobmsg").textContent = x.error; return; } medJobWait("md_jobmsg", medDrives); });
+  $("md_dlist").querySelectorAll("[data-browse]").forEach(b => b.onclick = () => medBrowse(b.dataset.browse, ""));
+  $("md_dlist").querySelectorAll("[data-rm]").forEach(b => b.onclick = async () => { if (!confirm(tr("Remove this drive from the list? Nothing on the drive is touched."))) return; await J("/api/media/drive/remove", {id: b.dataset.rm}); medDrives(); });
+}
+async function medBrowse(id, path) {
+  const d = MED.drives.find(x => x.id === id) || {}; const r = await J("/api/media/drive/folders", {id, path}); $("md_browse").style.display = "";
+  $("md_btitle").textContent = d.label || "";
+  const parts = path ? path.split("/") : [];
+  $("md_bcrumb").innerHTML = "<a href=\"#\" data-p=\"\">" + esc(d.label || "") + "</a>" + parts.map((p, i) => " / <a href=\"#\" data-p=\"" + esc(parts.slice(0, i + 1).join("/")) + "\">" + esc(p) + "</a>").join("");
+  $("md_btable").innerHTML = "<table><tbody>" + r.folders.map(f => "<tr><td><a href=\"#\" data-p=\"" + esc((path ? path + "/" : "") + f.name) + "\">" + esc(f.name) + "</a></td><td>" + f.files + " " + tr("files") + "</td><td>" + mvMb(f.bytes) + "</td></tr>").join("")
+    + r.files.slice(0, 60).map(f => "<tr><td>" + esc(f.name) + "</td><td>" + esc(f.kind) + "</td><td>" + mvMb(f.size) + "</td></tr>").join("") + "</tbody></table>";
+  $("md_browse").querySelectorAll("a[data-p]").forEach(a => a.onclick = e => { e.preventDefault(); medBrowse(id, a.dataset.p); });
+}
+$("md_pick").onclick = async () => { const r = await J("/api/import/pick", {}); if (r.error) { $("md_msg").className = "msg err"; $("md_msg").textContent = r.error; return; } if (r.path) { $("md_path").value = r.path; if (!$("md_label").value) $("md_label").value = r.path.split(/[\\/]/).filter(Boolean).pop() || ""; } };
+$("md_add").onclick = async () => { const r = await J("/api/media/drive/add", {path: $("md_path").value, label: $("md_label").value, kind: $("md_kind").value}); $("md_msg").className = r.error ? "msg err" : "msg"; $("md_msg").textContent = r.error || tr("Done"); if (!r.error) { $("md_label").value = ""; medDrives(); } };
+async function medProjects() {
+  const r = await J("/api/media/projects"); MED.projects = r.projects || []; await medDrivesLoad();
+  const opts = MED.projects.map(p => "<option value=\"" + esc(p.id) + "\">" + esc(p.ref + "  " + p.title) + "</option>").join("");
+  ["mp_proj", "rs_proj"].forEach(k => { const keep = $(k).value; $(k).innerHTML = opts; if (keep) $(k).value = keep; });
+  $("mp_drive").innerHTML = MED.drives.filter(d => d.online).map(d => "<option value=\"" + d.id + "\">" + esc(d.label) + "</option>").join("") || "<option value=\"\">" + tr("No drive connected") + "</option>";
+  $("co_dir").value = r.work_dir || ""; medProjState();
+  $("mp_proj").onchange = $("rs_proj").onchange = e => { $("mp_proj").value = $("rs_proj").value = e.target.value; medProjState(); };
+}
+async function medDrivesLoad() { MED.drives = (await J("/api/media/drives")).drives || []; }
+function medCur() { return MED.projects.find(p => p.id === $("mp_proj").value); }
+async function medProjState() {
+  const p = medCur(); if (!p) { $("mp_state").textContent = tr("No projects yet."); return; }
+  $("mp_state").innerHTML = p.media ? tr("Media folder") + ": <b>" + esc(p.media.label) + "</b> / " + esc(p.media.rel) + "  |  " + p.offloads[0] + " " + tr("copies logged") : tr("No media folder yet for this project.");
+  if (p.media) $("mp_drive").value = p.media.drive;
+  const o = await J("/api/media/offloads", {project: p.id});
+  $("of_log").innerHTML = o.offloads.length ? "<table><thead><tr><th>" + tr("Day") + "</th><th>" + tr("Card") + "</th><th>" + tr("Files") + "</th><th>" + tr("Size") + "</th><th>" + tr("Checked copies") + "</th><th></th></tr></thead><tbody>" + o.offloads.map(x => "<tr><td>" + esc(x.day) + "</td><td>" + esc(x.card) + "</td><td>" + x.files + "</td><td>" + mvMb(x.bytes) + "</td><td>" + x.copies + "</td><td>" + (x.can_wipe ? "<b style=\"color:#00B050\">" + tr("Card can be wiped") + "</b>" : "<span style=\"color:#FFB000\">" + tr("Keep the card, a second checked copy is missing") + "</span>") + "</td></tr>").join("") + "</tbody></table>" : "<p class=\"hint\">" + tr("Nothing copied yet.") + "</p>";
+  const c = await J("/api/media/checkouts", {}); const mine = (c.checkouts || []).filter(x => x.project_id === p.id);
+  $("co_list").innerHTML = mine.map(x => "<div class=\"row\" style=\"align-items:center\"><div class=\"hint\">" + esc(x.local) + "  |  " + esc(x.created.replace("T", " ").slice(0, 16)) + "</div><div><button class=\"ghost\" data-ci=\"" + x.id + "\">" + tr("Check in") + "</button> <button class=\"btn\" data-cic=\"" + x.id + "\">" + tr("Check in and clear this computer") + "</button></div></div>").join("");
+  $("co_list").querySelectorAll("[data-ci],[data-cic]").forEach(b => b.onclick = async () => { const clear = !!b.dataset.cic; if (clear && !confirm(tr("Clear the local copy after everything is safely on the drive?"))) return;
+    const r = await J("/api/media/checkin", {id: +(b.dataset.ci || b.dataset.cic), clear}); if (r.error) { $("co_msg").className = "msg err"; $("co_msg").textContent = r.error; return; } medJobWait("co_msg", medProjState); });
+}
+$("mp_make").onclick = async () => { const r = await J("/api/media/project/structure", {project: $("mp_proj").value, drive: $("mp_drive").value, cams: $("mp_cams").value.split(",").map(x => x.trim()).filter(Boolean)});
+  $("mp_msg").className = r.error ? "msg err" : "msg"; $("mp_msg").textContent = r.error || (tr("Done") + ": " + r.made + " " + tr("folders")); if (!r.error) medProjects(); };
+$("mp_open").onclick = async () => { const r = await J("/api/media/open", {project: $("mp_proj").value}); if (r.error) { $("mp_msg").className = "msg err"; $("mp_msg").textContent = r.error; } };
+$("of_pick").onclick = async () => { const r = await J("/api/import/pick", {}); if (r.path) $("of_src").value = r.path; };
+$("of_go").onclick = async () => { const r = await J("/api/media/offload", {project: $("mp_proj").value, source: $("of_src").value, day: $("of_day").value, card: $("of_card").value, dests: $("of_dests").value.split("\n").map(x => x.trim()).filter(Boolean)});
+  if (r.error) { $("of_msg").className = "msg err"; $("of_msg").textContent = r.error; return; }
+  medJobWait("of_msg", async j => { $("of_res").innerHTML = (j.results || []).map(x => esc(x.dest) + ": " + x.ok + " " + tr("files checked") + (x.failed.length ? " <b style=\"color:var(--red)\">" + x.failed.length + " " + tr("failed") + "</b>" : "")).join("<br>"); medProjState(); }); };
+$("co_dirsave").onclick = async () => { const r = await J("/api/media/workdir", {path: $("co_dir").value}); $("co_msg").className = r.error ? "msg err" : "msg"; $("co_msg").textContent = r.error || tr("Saved"); };
+$("co_out").onclick = async () => { const r = await J("/api/media/checkout", {project: $("mp_proj").value}); if (r.error) { $("co_msg").className = "msg err"; $("co_msg").textContent = r.error; return; } medJobWait("co_msg", medProjState); };
+// duplicates
+const duKeys = [];
+$("du_find").onclick = async () => { $("du_msg").textContent = ""; const r = await J("/api/media/dups", {min_mb: $("du_min").value}); MED.dups = r.groups;
+  $("du_sum").textContent = r.total + " " + tr("groups") + ", " + mvMb(r.wasted) + " " + tr("could be freed"); duDraw(); };
+function duDraw() {
+  $("du_list").innerHTML = (MED.dups || []).map((g, gi) => "<div class=\"card\" style=\"margin:8px 0\"><b>" + esc(g.name) + "</b>  " + mvMb(g.size) + "  x" + g.files.length + "  "
+    + (g.verified ? "<span style=\"color:#00B050\">" + tr("Same content (checked)") + "</span>" : g.differs ? "<span style=\"color:var(--red)\">" + tr("Content differs, not duplicates") + "</span>" : "<span style=\"color:var(--glacier)\">" + tr("Not checked yet") + "</span>")
+    + g.files.map((f, fi) => "<div class=\"row\" style=\"align-items:center\"><label class=\"chk\"><input type=\"checkbox\" data-g=\"" + gi + "\" data-f=\"" + fi + "\"><span>" + esc(f.label) + " / " + esc(f.rel) + "</span></label></div>").join("")
+    + "<div class=\"actions\"><button class=\"ghost\" data-chk=\"" + gi + "\">" + tr("Check content") + "</button>" + (g.verified ? "<button class=\"ghost\" data-act=\"move\" data-gi=\"" + gi + "\">" + tr("Move ticked copies to review folder") + "</button><button class=\"btn\" data-act=\"delete\" data-gi=\"" + gi + "\">" + tr("Delete ticked copies") + "</button>" : "") + "</div></div>").join("");
+  $("du_list").querySelectorAll("[data-chk]").forEach(b => b.onclick = async () => { const g = MED.dups[+b.dataset.chk]; await J("/api/media/dups/verify", {keys: [g.key]}); medJobWait("du_msg", () => $("du_find").click()); });
+  $("du_list").querySelectorAll("[data-act]").forEach(b => b.onclick = async () => { const gi = +b.dataset.gi, g = MED.dups[gi];
+    const items = [...$("du_list").querySelectorAll("input[data-g=\"" + gi + "\"]:checked")].map(i => g.files[+i.dataset.f]).map(f => ({drive: f.drive, rel: f.rel}));
+    if (!items.length) { $("du_msg").className = "msg err"; $("du_msg").textContent = tr("Tick the copies to remove. One copy must stay."); return; }
+    if (b.dataset.act === "delete" && !confirm(tr("Delete the ticked copies? They go to the recycle bin."))) return;
+    const r = await J("/api/media/dups/act", {key: g.key, items, action: b.dataset.act}); $("du_msg").className = r.error ? "msg err" : "msg"; $("du_msg").textContent = r.error || (r.done.length + " " + tr("done") + (r.skipped.length ? ", " + r.skipped.length + " " + tr("left alone") + ": " + r.skipped.slice(0, 3).join("; ") : "")); if (!r.error) $("du_find").click(); });
+}
+$("du_all").onclick = async () => { const keys = (MED.dups || []).map(g => g.key); if (!keys.length) { $("du_msg").textContent = tr("Find duplicates first."); return; } const r = await J("/api/media/dups/verify", {keys}); if (r.error) { $("du_msg").className = "msg err"; $("du_msg").textContent = r.error; return; } medJobWait("du_msg", () => $("du_find").click()); };
+// single copies
+$("si_go").onclick = async () => { const r = await J("/api/media/single", {});
+  $("si_sum").innerHTML = (r.drives < 2 ? "<b style=\"color:var(--red)\">" + tr("Only one drive is registered: everything is a single copy.") + "</b><br>" : "") + r.files + " " + tr("files") + ", " + mvMb(r.bytes) + " " + tr("have no second copy") + (r.assumed ? "<br>" + r.assumed + " " + tr("files with the same name and size on another drive are counted as copies. Check their content under Duplicates to be sure.") : "");
+  $("si_list").innerHTML = "<table><thead><tr><th>" + tr("Drive") + "</th><th>" + tr("Folder") + "</th><th>" + tr("Files") + "</th><th>" + tr("Size") + "</th></tr></thead><tbody>" + r.folders.map(f => "<tr><td>" + esc(f.label) + "</td><td>" + esc(f.folder || "/") + "</td><td>" + f.files + "</td><td>" + mvMb(f.bytes) + "</td></tr>").join("") + "</tbody></table>"; };
+// Resolve
+async function medRsStatus() { const r = await J("/api/media/resolve/status"); $("rs_msg").className = r.ok ? "msg" : "msg err"; $("rs_msg").textContent = r.ok ? r.product + " " + r.version : r.error; }
+$("rs_check").onclick = medRsStatus;
+$("rs_send").onclick = async () => { $("rs_sendres").textContent = tr("Working...");
+  const r = await J("/api/media/resolve/send", {project: $("rs_proj").value}); if (r.error) { $("rs_sendres").innerHTML = "<span style=\"color:var(--red)\">" + esc(r.error) + "</span>"; return; }
+  $("rs_sendres").textContent = r.project + ": " + r.imported + " " + tr("clips imported") + ", " + r.bins.length + " " + tr("bins") + ", " + r.timelines.join(", ") + ". " + tr("Renders go to") + " " + r.exports; medRsExports(); };
+async function medRsExports() {
+  const r = await J("/api/media/exports", {project: $("rs_proj").value}); if (r.error) { $("rs_files").innerHTML = ""; return; }
+  $("rs_deliv").innerHTML = r.deliverables.map(d => "<option value=\"" + d.id + "\" data-n=\"" + esc(d.name) + "\" data-v=\"" + esc(d.version) + "\">" + esc(d.name) + (d.version ? " " + esc(d.version) : "") + "</option>").join("") || "<option value=\"\">" + tr("No deliverables in the project") + "</option>";
+  const opts = "<option value=\"\"></option>" + r.deliverables.map(d => "<option value=\"" + d.id + "\">" + esc(d.name) + "</option>").join("");
+  $("rs_files").innerHTML = r.files.length ? "<table><thead><tr><th>" + tr("Exported file") + "</th><th>" + tr("Size") + "</th><th>" + tr("Deliverable") + "</th></tr></thead><tbody>" + r.files.map((f, i) => "<tr><td>" + esc(f.file) + "</td><td>" + mvMb(f.size) + "</td><td><select data-ef=\"" + i + "\">" + opts + "</select> " + (f.linked ? "<b style=\"color:#00B050\">" + tr("Linked") + "</b>" : "") + "</td></tr>").join("") + "</tbody></table>" : "";
+  $("rs_files").querySelectorAll("select[data-ef]").forEach(s => { const f = r.files[+s.dataset.ef]; if (f.deliverable) s.value = f.deliverable;
+    s.onchange = async () => { if (!s.value) return; const x = await J("/api/media/exports/link", {project: $("rs_proj").value, file: f.file, deliverable: +s.value}); $("rs_rmsg").className = x.error ? "msg err" : "msg"; $("rs_rmsg").textContent = x.error || tr("Linked"); }; });
+}
+async function medRender(start) { const o = $("rs_deliv").selectedOptions[0]; if (!o || !o.dataset.n) return;
+  const r = await J("/api/media/resolve/render", {project: $("rs_proj").value, name: o.dataset.n, version: $("rs_ver").value, preset: $("rs_preset").value, start}); $("rs_rmsg").className = r.error ? "msg err" : "msg";
+  $("rs_rmsg").textContent = r.error || (tr("Queued") + ": " + r.file + (r.started ? " (" + tr("started") + ")" : "")); }
+$("rs_queue").onclick = () => medRender(false); $("rs_start").onclick = () => medRender(true);
+$("rs_proj").addEventListener("change", medRsExports);
 $("sto_open").onclick = () => J("/api/open", {dir: "archive"});
 $("sto_pick").onclick = async () => { const r = await J("/api/import/pick", {}); if (r.error) { $("sto_msg").textContent = r.error; return; } if (r.path) $("sto_new").value = r.path; };
 $("sto_go").onclick = async () => {
@@ -2603,6 +2779,7 @@ const GROUPS = [
   {id: "projects", label: "Projects", subs: [["Projects", {tab: "arc", view: "board"}], ["Calendar", {tab: "arc", view: "calendar"}]], go: {tab: "arc", view: "board"}},
   {id: "docs", label: "Documents", subs: [["Proposal", {tab: "doc", type: "PROP"}], ["Call sheet", {tab: "doc", type: "CLSHT"}], ["Shotlist", {tab: "doc", type: "SHTLST"}], ["Report", {tab: "doc", type: "PRPT"}], ["Release", {tab: "doc", type: "RLS"}], ["Agreement", {tab: "doc", type: "LSA"}], ["Audio", {tab: "doc", type: "AUD"}], ["Billing", {tab: "new"}]]},
   {id: "money", label: "Archive", badge: true, subs: [], go: {tab: "arc", view: "queue"}},
+  {id: "media", label: "Media", subs: [["Drives", {tab: "media", view: "drives"}], ["Project media", {tab: "media", view: "projects"}], ["Duplicates", {tab: "media", view: "dups"}], ["Single copy", {tab: "media", view: "single"}], ["Resolve", {tab: "media", view: "resolve"}]], go: {tab: "media", view: "drives"}},
   {id: "taxes", label: "Taxes", subs: [], go: {tab: "taxes"}},
   {id: "settings", label: "Settings", subs: [["Settings", {tab: "settings", view: "main"}], ["Archive", {tab: "arc", view: "settings"}], ["Clients", {tab: "settings", view: "clients"}], ["Price list", {tab: "settings", view: "price"}], ["Storage", {tab: "settings", view: "storage"}], ["Help", {tab: "settings", view: "help"}]]}
 ];
@@ -2660,6 +2837,7 @@ function curState() {
   const on = document.querySelector("#legacy_nav button.on"); if (!on) return {};
   const t = on.dataset.tab; let view = "";
   if (t === "arc") return {tab: t, type: "", view: arcFamily(ARCX.view)};
+  if (t === "media") return {tab: t, type: "", view: MED.view};
   if (t === "inbox") view = ["inbox", "arch", "cats", "imp"].find(k => $("ia_" + k).style.display !== "none") || "inbox";
   if (t === "settings") view = ["main", "clients", "price", "storage", "help"].find(k => $("st_" + k).style.display !== "none") || "main";
   return {tab: t, type: on.dataset.type || "", view};

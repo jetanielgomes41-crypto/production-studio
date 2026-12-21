@@ -2,6 +2,18 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V3.4.0
+Main: Media manager. Know where every file lives, organise drives, keep project footage in order, edit fast on this computer, and link to DaVinci Resolve. Menu: Media.
+
+- Drives: register each SSD, HDD or NAS folder once. A small marker file on the drive makes the program recognise it again even when the letter or name changes. Scan to see what is on it, browse folders with sizes. Removing a drive from the list never touches its files.
+- Duplicates: finds files with the same name and size across all your drives, then checks the real content before anything is touched. Tick the copies to remove: they go to a review folder or the recycle bin. One copy always stays, and a file whose content differs is never removed.
+- Single copy: shows the folders that exist on only one drive, so you know what has no backup.
+- Project media: creates Projects/REF Title with 01_Footage to 08_Docs, a folder per shoot day from the project calendar and per camera. Link a project to its drive.
+- Offload: copy a card or folder to the project and to extra places, every file checked byte by byte. The program tells you when two checked copies exist and the card can be wiped. Every copy is logged per shoot day.
+- Edit on this computer: check out a project to the fast internal disk, edit, then check in. Only new and changed files go back, nothing is deleted on the drive, and the local copy is cleared only when everything is verified on the drive.
+- DaVinci Resolve: send the project (bins that mirror the folders, clips, STRINGOUT and EDIT timelines, render folder set to 06_Exports), render with the name REF_Deliverable_Version into the right folder, and link the exported file to its deliverable in the archive. Needs Resolve open (Studio for scripting).
+- Texts in PT, FR and ES. New tools/media_test.py and tools/media_ui_test.py run in the build.
+
 ## V3.3.0
 Main: move everything to another computer, Windows to Mac or back. Settings > Storage.
 
