@@ -293,11 +293,13 @@ def embedded_xml(reader):
 
 # ---------------------------------------------------------------- text
 
-AMOUNT = r"(\d{1,3}(?:[ .\u202f']\d{3})*[.,]\d{2}|\d+[.,]\d{2})"
+SEP = " .\u202f\u00a0\u2009'\u2019\u2018`"            # what separates thousands: space, no-break spaces, straight and curly apostrophes (Swiss)
+AMOUNT = r"(\d{1,3}(?:[" + SEP + r"]\d{3})*[.,](?:\d{2}|[-\u2013\u2014])|\d+[.,](?:\d{2}|[-\u2013\u2014]))"
 
 
 def to_amount(txt):
-    t = re.sub(r"[ \u202f']", "", txt)
+    t = re.sub(r"[" + SEP.replace(".", "") + r"]", "", txt)
+    t = re.sub(r"([.,])[-\u2013\u2014]$", r"\g<1>00", t)          # Swiss "1'250.-" means 1250.00
     if "," in t and "." in t:
         t = t.replace(".", "").replace(",", ".") if t.rfind(",") > t.rfind(".") else t.replace(",", "")
     else:

@@ -2,6 +2,13 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V3.5.2
+Main: amounts on Swiss invoices are read correctly, and the old-project import warns about amounts it is not sure of.
+
+- Fixed: a total written with the curly apostrophe or a no-break space (1’250.00, 3’420.50) was read without its thousands (250.00, 420.50). Swiss "1'250.-" and "480.-" are read too. Affects the invoice reader everywhere.
+- Old project import: an invoice with no amount, or an amount under 5, is filed as before but listed in the result as "amount to check", with the file name.
+- New tools/amount_test.py runs in the build.
+
 ## V3.5.1
 Main: every task link now reacts both ways. Shoot days, invoices and calendar events join payments, costs and deliverables.
 

@@ -30,7 +30,7 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "3.5.1"
+VERSION = "3.5.2"
 try:
     from build_info import BUILD
 except ImportError:
@@ -5152,6 +5152,12 @@ def oldproj_run(choices, copy_photos=False):
                          "paid": closed, "atcud": i.get("atcud") or "", "property_id": pid}
                     if arc_file_copy(i["file"], f):
                         n_inv += 1
+                        try:
+                            amt = float(str(i.get("amount") or "0").replace(",", "."))
+                        except ValueError:
+                            amt = 0
+                        if amt < 5:                      # nothing read, or a figure that is surely not the total: say so instead of filing it quietly
+                            res["notes"].append("amount to check: " + os.path.basename(i["file"]) + (" (read as " + str(i.get("amount")) + ")" if i.get("amount") else " (no amount found)"))
                     else:
                         res["notes"].append("invoice not filed: " + os.path.basename(i["file"]))
                 if copy_photos:
