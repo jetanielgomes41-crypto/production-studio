@@ -235,6 +235,7 @@ SCREENS = [
     ("doc-full-project", "closeModal(); dmFull({id: 0, family: 'property', doc_type: 'prop_other', property_id: IDS.p1, party_name: 'Hotel Restaurante Muito Grande Com Nome Comprido Lda', note: 'x'}, async () => {}); $('dfM').value = 'project'; $('dfM').onchange()"),
     ("doc-full-party", "closeModal(); dmFull({id: 0, family: 'partydoc', doc_type: 'prop_other', party_name: 'Chez Rosa'}, async () => {}); $('dfM').value = 'party'; $('dfM').onchange()"),
     ("doc-full-payment", "closeModal(); dmFull({id: 0, family: 'payment', kind: 'expense', total: '615.00'}, async () => {}); $('dfM').value = 'payment'; $('dfM').onchange()"),
+    ("files-all", "closeModal(); void (async () => { await openProc(IDS.p1, 'expenses'); await projFiles(IDS.p1, '', 'all'); })()"),
     ("doc-move", "closeModal(); dmMove({id: 0, property_id: IDS.p1}, async () => {})"),
     ("queue", "closeModal(); show('queue')"),
     ("queue-each-1", "void (async () => { show('queue'); await new Promise(r => setTimeout(r, 600)); const fs = queueFiles(''); qSel = new Set(); qCur = fs[0]; renderQueue(); })()"),

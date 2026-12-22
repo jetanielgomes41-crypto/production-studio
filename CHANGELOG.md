@@ -2,6 +2,15 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V3.11.2
+
+Main: One editor for every document, with the file beside the fields and a button to read it again. An All documents list in every project.
+
+- Right-click on any document, on any stage, in the archive panel or on a cost line: "Edit, classify and read" opens one editor with the file on the left and every Inbox field on the right: what it is (cost, income invoice, payment proof, project document, supplier, client or person document), date, number, party, tax number, amounts, VAT, category, project, validity and note. Read the file again fills the fields from the file the way the Inbox does.
+- The party field says what it is: an income invoice asks for the Client and shows our company as "Issued by"; a cost asks for the Supplier and shows our company as "Billed to".
+- Every project has All documents (button on each stage and first tab of Files and links): every paper, cost, income invoice and payment proof of the project in one list, with search, a kind filter and the full right-click menu.
+- A stage with no required documents but with papers filed in it no longer says "asks for no documents".
+
 ## V3.11.1
 Main: Documents inside a project can be edited, reclassified, moved and removed, with full right-click menus. One list of everything that waits on someone else, and one backup instead of two.
 - Right-click on any document of a project, or on the unclassified list: Open, Show in folder, Edit details, Change classification, Move to another project, Take out of this project (costs and income, they stay in the archive), Remove as duplicate, Remove from archive, and the task link. Edit details changes type, date, party, number, validity, amounts and project. Removal moves the file to the removed folder and Undo brings it back.

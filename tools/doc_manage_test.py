@@ -65,7 +65,7 @@ async def ui(ab, pid, ids):
         check("the unclassified list shows the documents", len(rows) >= 4, len(rows))
         await rows[0].click(button="right"); await pg.wait_for_timeout(300)
         menu = (await pg.evaluate("document.getElementById('ctxm').innerText")).lower()
-        for w in ("open", "edit details", "change what it is", "change classification", "move to another project", "remove as duplicate", "remove from archive", "folder"):
+        for w in ("open", "edit, classify and read", "change classification", "move to another project", "remove as duplicate", "remove from archive", "folder"):
             check(f"the right-click menu on the unclassified list offers: {w}", w in menu, menu)
         # change classification through the menu
         await pg.evaluate("[...document.querySelectorAll('#ctxm button')].find(b => b.innerText.toLowerCase().includes('change classification')).click()"); await pg.wait_for_timeout(500)
@@ -75,8 +75,8 @@ async def ui(ab, pid, ids):
         check("a classified document leaves the unclassified list", left == len(rows) - 1, (left, len(rows)))
         # edit with the Edit button
         await pg.evaluate("document.querySelector('#modalBox tbody tr button[onclick^=pfEdit]').click()"); await pg.wait_for_timeout(500)
-        check("the edit window has every field", all([await pg.query_selector(s) for s in ("#deT", "#deD", "#deN", "#deU", "#deE", "#deP", "#deO")]))
-        await pg.fill("#deN", "Edited Party"); await pg.fill("#deU", "N-77"); await pg.click("#deOk"); await pg.wait_for_timeout(1500)
+        check("the edit window has every field", all([await pg.query_selector(s) for s in ("#dfT", "#dfD", "#dfN", "#dfU", "#dfE", "#dfP", "#dfO")]))
+        await pg.fill("#dfN", "Edited Party"); await pg.fill("#dfU", "N-77"); await pg.click("#dfOk"); await pg.wait_for_timeout(1500)
         # remove as duplicate via menu with undo-able bulk
         rows = await pg.query_selector_all("#modalBox tbody tr"); n0 = len(rows)
         await rows[-1].click(button="right"); await pg.wait_for_timeout(300)
@@ -97,7 +97,7 @@ async def ui(ab, pid, ids):
         if row:
             await row.click(button="right"); await pg.wait_for_timeout(300)
             menu = (await pg.evaluate("document.getElementById('ctxm').innerText")).lower()
-            check("the project page menu has edit, classify, move and remove", all(w in menu for w in ("edit details", "change classification", "move to another project", "remove from archive")), menu)
+            check("the project page menu has edit, classify, move and remove", all(w in menu for w in ("edit, classify and read", "change classification", "move to another project", "remove from archive")), menu)
         # archive panel: the full edit
         await pg.evaluate("show('archive')"); await pg.wait_for_timeout(1500)
         r1 = await pg.evaluate("docs.length")
@@ -131,13 +131,34 @@ async def ui(ab, pid, ids):
         if btns:
             check("a cost line that is a document has an Edit button", True)
             await pg.evaluate("document.querySelector('#procPage button[onclick*=costDocEdit]').click()"); await pg.wait_for_timeout(500)
-            check("it opens the edit window with the amounts", await pg.query_selector("#deA") is not None)
+            check("it opens the edit window with the amounts", await pg.query_selector("#dfA") is not None)
             await pg.evaluate("closeModal()")
             await pg.evaluate("document.querySelector('#procPage tr[oncontextmenu^=costCtx]').dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, clientX: 300, clientY: 300}))"); await pg.wait_for_timeout(300)
             menu = (await pg.evaluate("document.getElementById('ctxm').innerText")).lower()
-            check("the cost menu has edit, change what it is, mark paid and remove", all(w in menu for w in ("edit details", "change what it is", "paid", "remove from archive", "duplicate")), menu)
+            check("the cost menu has edit, change what it is, mark paid and remove", all(w in menu for w in ("edit, classify and read", "paid", "remove from archive", "duplicate")), menu)
         else:
             check("the project has cost lines that are documents", False)
+        # all documents of the project in one place
+        await pg.evaluate("closeModal()"); await pg.evaluate(f"projFiles({pid}, '', 'all')"); await pg.wait_for_timeout(1500)
+        n_all = await pg.evaluate("document.querySelectorAll('#modalBox tbody tr').length")
+        check("the project has an All documents list with every paper, cost and income", n_all >= 4, n_all)
+        await pg.select_option("#pfAty", "income"); await pg.wait_for_timeout(300)
+        n_inc = await pg.evaluate("document.querySelectorAll('#modalBox tbody tr').length")
+        check("it filters by kind", 0 < n_inc < n_all, (n_inc, n_all))
+        await pg.evaluate("document.querySelector('#modalBox tbody tr').dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, clientX: 300, clientY: 300}))"); await pg.wait_for_timeout(300)
+        check("the right-click menu works on the All documents list", "edit, classify and read" in (await pg.evaluate("document.getElementById('ctxm').innerText")).lower())
+        await pg.evaluate("document.querySelector('#ctxm button:nth-child(3)').click()"); await pg.wait_for_timeout(1200)
+        check("the editor shows the file beside the fields", await pg.evaluate("!!document.querySelector('#dfPrev') && document.querySelector('#dfPrev').children.length > 0"))
+        lab = (await pg.evaluate("document.getElementById('dfNl').innerText + '|' + document.getElementById('dfCl').innerText")).lower()
+        check("an income invoice asks for the client and shows our company as the issuer", "client" in lab and "issued by" in lab, lab)
+        await pg.select_option("#dfM", "cost"); await pg.wait_for_timeout(200)
+        lab = (await pg.evaluate("document.getElementById('dfNl').innerText + '|' + document.getElementById('dfCl').innerText")).lower()
+        check("a cost asks for the supplier and shows our company as billed", "supplier" in lab and "billed to" in lab, lab)
+        await pg.click("#dfRead"); await pg.wait_for_timeout(2500)
+        check("Read the file again answers without an error", "could not" not in (await pg.evaluate("document.getElementById('dfErr').innerText")).lower())
+        await pg.evaluate("closeModal()")
+        await pg.evaluate(f"openProc({pid}, 'pagamento')"); await pg.wait_for_timeout(1200)
+        check("the stage page has an All documents button", await pg.evaluate("[...document.querySelectorAll('#procPage button')].some(b => b.innerText.toLowerCase().includes('all documents'))"))
         check("no script errors", not errs, errs[:2])
         await br.close()
 
@@ -216,6 +237,8 @@ def main():
         A("/api/properties/%d/plan" % pid, {"lines": [{"label": "Deposit 50%", "pct": "50", "due_kind": "date", "due": "2027-02-01"}, {"label": "Balance 50%", "pct": "50", "due_kind": "date", "due": "2027-03-01"}]})
         pl = A("/api/properties/%d" % pid)[1]["plan"]
         check("without a manual link the two invoices go to the two lines in date order", [x["invoice"] and x["invoice"]["id"] for x in pl] == [nid, n3], [x["invoice"] for x in pl])
+        c, r = A("/api/docs/%d/read" % nid)
+        check("the filed file can be read again", c == 200 and "found" in r, (c, r))
         c, r = A("/api/docs/%d/convert" % (nid or 0), {"mode": "nonsense", "fields": {}})
         check("an unknown kind is refused", c == 400)
         c, r = A("/api/docs/%d/convert" % ids[7], {"mode": "cost", "fields": {"party_name": "Rent a Lens", "doc_date": "2026-03-02", "total": "50.00", "currency": "EUR", "property_id": pid}})

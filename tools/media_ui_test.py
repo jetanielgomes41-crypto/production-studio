@@ -94,7 +94,10 @@ while True: time.sleep(1)
                     pg.fill("#mm_q", "clip"); pg.wait_for_timeout(200)
                     check("the filter narrows the list", row(pg, "junk.mov").count() == 0 and row(pg, "clip2.mp4").count() == 1)
                     pg.fill("#mm_q", ""); pg.wait_for_timeout(200)
-                    pg.click("#mm_new"); pg.fill("#mm_in", "Keep"); pg.click("#mm_ok"); pg.wait_for_timeout(700)
+                    pg.click("#mm_new"); pg.fill("#mm_in", "Keep"); pg.click("#mm_ok")
+                    for _ in range(40):
+                        if os.path.isdir(os.path.join(A, "Work", "Keep")) and row(pg, "Keep").count() == 1: break
+                        pg.wait_for_timeout(150)
                     check("New folder creates it on the drive", os.path.isdir(os.path.join(A, "Work", "Keep")) and row(pg, "Keep").count() == 1)
                     row(pg, "clip1.mp4").click(); pg.click("#mm_ren"); pg.fill("#mm_in", "clip1_renamed.mp4"); pg.click("#mm_ok"); pg.wait_for_timeout(700)
                     check("Rename changes the file on the drive", os.path.exists(os.path.join(A, "Work", "clip1_renamed.mp4")) and not os.path.exists(os.path.join(A, "Work", "clip1.mp4")))

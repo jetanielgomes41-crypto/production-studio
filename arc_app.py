@@ -3036,6 +3036,26 @@ def docs_removed():
         con.close()
 
 
+@app.route("/api/docs/<int:doc_id>/read")
+def doc_read_again(doc_id):
+    """Reads the filed file again, the way the Inbox does, and returns what it found to fill the edit form."""
+    d = get_doc(doc_id)
+    if not d:
+        return err("err_not_found")
+    s = core.get_settings()
+    p = core.doc_abs(s, d)
+    if not (p and os.path.exists(p)):
+        return err("err_file_missing")
+    with _read_lock:
+        try:
+            r = readers.read_document(p)
+        except Exception:
+            return err("err_read_failed")
+    found = r.get("found") or {}
+    keep = ("doc_date", "number", "party_name", "party_tax", "total", "vat", "currency")
+    return jsonify(found={k: found.get(k) for k in keep if found.get(k) not in (None, "")}, source=found.get("source", ""))
+
+
 @app.route("/api/docs/bulk-remove", methods=["POST"])
 def docs_bulk_remove():
     """Several documents at once (duplicates, files that do not belong). Nothing is deleted: the files move to _Removed and can be restored."""
