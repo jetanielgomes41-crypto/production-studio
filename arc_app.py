@@ -2879,6 +2879,15 @@ def docs_api():
                                        person_id=a.get("person") or None, date_from=a.get("from", ""), date_to=a.get("to", "")))
 
 
+@app.route("/api/docs/<int:doc_id>")
+def doc_one_api(doc_id):
+    d = core.get_document_full(doc_id)
+    if not d:
+        return err("err_nodoc", 404)
+    d.pop("body", None)
+    return jsonify(d)
+
+
 @app.route("/api/docs/zip", methods=["POST"])
 def docs_zip():
     """The chosen documents in one zip: the program asks where to save it (Downloads when there is no window)."""
@@ -3034,6 +3043,73 @@ def docs_removed():
         return jsonify(docs=out)
     finally:
         con.close()
+
+
+@app.route("/api/docs/<int:doc_id>/purge", methods=["POST"])
+def doc_purge(doc_id):
+    """Delete for good a document that was removed before (it has to be in the removed list first)."""
+    try:
+        return jsonify(ok=True, files=core.purge_document(doc_id))
+    except ValueError as e:
+        return err(str(e), 404)
+
+
+@app.route("/api/docs/purge-all", methods=["POST"])
+def docs_purge_all():
+    """Empty the removed list: every removed document, or only those of a project, and every discarded inbox file."""
+    b = request.get_json() or {}
+    pid = b.get("property_id"); n = 0; failed = 0
+    con = core.db()
+    try:
+        ids = [r[0] for r in con.execute("SELECT id FROM documents WHERE removed=1" + (" AND property_id=?" if pid else ""), (int(pid),) if pid else ())]
+    finally:
+        con.close()
+    for i in ids:
+        try:
+            core.purge_document(i); n += 1
+        except Exception:
+            failed += 1
+    inb = 0
+    if not pid and b.get("inbox", True):
+        d = os.path.join(core.removed_dir(), "_Inbox")
+        if os.path.isdir(d):
+            for f in os.listdir(d):
+                try:
+                    os.remove(os.path.join(d, f)); inb += 1
+                except OSError:
+                    failed += 1
+    return jsonify(ok=True, docs=n, inbox=inb, failed=failed)
+
+
+@app.route("/api/inbox/discarded")
+def inbox_discarded():
+    """Files thrown away from the inbox: still in _Removed/_Inbox, can come back or be deleted for good."""
+    d = os.path.join(core.removed_dir(), "_Inbox"); out = []
+    if os.path.isdir(d):
+        for f in sorted(os.listdir(d), key=lambda x: -os.path.getmtime(os.path.join(d, x))):
+            p = os.path.join(d, f)
+            if os.path.isfile(p):
+                out.append({"name": f, "size": os.path.getsize(p), "at": time.strftime("%Y-%m-%d %H:%M", time.localtime(os.path.getmtime(p)))})
+    return jsonify(files=out)
+
+
+@app.route("/api/inbox/discarded/delete", methods=["POST"])
+def inbox_discarded_delete():
+    d = os.path.abspath(os.path.join(core.removed_dir(), "_Inbox")); n = 0
+    for name in (request.get_json() or {}).get("names", []):
+        p = os.path.abspath(os.path.join(d, os.path.basename(name)))
+        if p.startswith(d) and os.path.isfile(p):
+            os.remove(p); n += 1
+    return jsonify(ok=True, n=n)
+
+
+@app.route("/api/inbox/discarded/file")
+def inbox_discarded_file():
+    d = os.path.abspath(os.path.join(core.removed_dir(), "_Inbox"))
+    p = os.path.abspath(os.path.join(d, os.path.basename(request.args.get("name", ""))))
+    if not p.startswith(d) or not os.path.isfile(p):
+        return err("err_file_missing", 404)
+    return send_file(p)
 
 
 @app.route("/api/docs/<int:doc_id>/read")

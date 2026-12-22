@@ -51,6 +51,7 @@ tr.picked td{background:#1d0f0f}
 .subnav button:hover{color:var(--white)}
 .subnav .subopen{text-transform:none;letter-spacing:0;font-family:var(--body);font-weight:400;color:var(--glacier);text-decoration:underline}
 @media (max-width:760px){.subnav .subopen{display:none}}
+@media (max-width:1180px){.subnav .subopen{padding:11px 7px 9px;font-size:12px}.subnav{padding:0 14px}}
 .subnav button.on{color:var(--white);border-bottom-color:var(--red)}
 .gsearch{position:relative;flex:none}
 .gsearch input{width:220px;background:var(--panel2);color:var(--white);border:1px solid var(--line);padding:7px 10px;border-radius:4px;font-size:14px}
@@ -449,6 +450,15 @@ input[list],input[data-pp]{padding-right:26px;background-image:url("data:image/s
 .oproc:hover,.oproc.target:hover{border-color:var(--red);background:#1a0000}
 .oproc.target{border-style:solid;border-color:#733}
 .oproc.over{border-color:var(--red);background:#2a0000}
+.pfthumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:12px;margin-top:6px}
+.pft{background:#101010;border:1px solid #262626;border-radius:6px;display:flex;flex-direction:column;overflow:hidden}
+.pft:hover{border-color:#555}
+.pft.on{border-color:var(--red)}
+.pfi{position:relative;height:200px;background:#1a1a1a;cursor:pointer;display:flex;align-items:flex-start;justify-content:center;overflow:hidden}
+.pfi img{width:100%;height:100%;object-fit:cover;object-position:top}
+.pfk{position:absolute;left:6px;top:6px;font-size:10px;background:#000;color:#fff;border-color:#555;opacity:.92}
+.pfc{padding:7px 9px 2px;min-height:62px;word-break:break-word}.pfc b{font-size:13px}
+.pfa{display:flex;gap:6px;padding:4px 8px 8px;justify-content:flex-end}
 .pthumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
 .bcol{min-width:180px;flex:1 1 0;background:#0a0a0a;border:1px solid var(--line);border-radius:6px;padding:10px;max-height:100%;overflow-y:auto}
 .bhead{font-family:var(--sub);font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:.6px;margin-bottom:10px;color:var(--white)}
@@ -642,6 +652,7 @@ body.embed .subnav{position:sticky;top:0;z-index:5}
   <button data-s="parties"><span data-t="tab_parties">Suppliers</span></button>
   <button data-s="contracts"><span data-t="contracts">Contracts</span></button>
   <span style="flex:1"></span>
+  <button class="subopen" id="subRemoved" onclick="removedList(0)"><span data-t="rm_list">Removed documents</span></button>
   <button class="subopen" id="subRefresh" onclick="refreshNow()"><span data-t="refresh_btn">Refresh</span></button>
   <button class="subopen" onclick="openPlace('library')"><span data-t="arq_open">Open archive folder</span></button>
 </div>
@@ -737,15 +748,16 @@ body.embed .subnav{position:sticky;top:0;z-index:5}
     </div>
     <div class="chips" id="fChips"></div>
     <div class="split">
-      <div class="tablewrap"><table><thead><tr>
+      <div class="tablewrap" id="docTblWrap"><table><thead><tr>
         <th style="width:30px"><input type="checkbox" id="dkAll"></th><th data-t="col_date">Date</th><th data-t="col_kind">Type</th><th data-t="process">Process</th>
         <th data-t="pj_party_col">Client / supplier</th><th data-t="number">Number</th><th data-t="valid_until">Valid until</th>
       </tr></thead><tbody id="docRows"></tbody></table></div>
+      <div class="tablewrap" id="docThumbWrap" style="display:none"><div class="pfthumbs" id="docThumbs" style="padding:10px 14px"></div></div>
       <div class="side" id="docSide" style="display:none"><div class="pv" id="docFrame"></div><div class="info" id="docInfo"></div></div>
     </div>
     <div class="foot"><span id="docCount"></span><span id="docSelBar"></span><span style="flex:1"></span>
+      <span class="seg"><button id="dvT" onclick="docView('thumbs')" data-t="pf_view_thumbs">Thumbnails</button><button id="dvL" onclick="docView('list')" data-t="pf_view_list">List</button></span>
       <button class="btn ghost small" id="dExportList" data-t="export_list">Export this list (ZIP)</button>
-      <button class="btn ghost small" id="dRemoved" data-t="rm_list">Removed documents</button>
       <button class="btn ghost small" onclick="verify()" data-t="verify">Check the archive</button></div>
   </section>
 
@@ -2010,7 +2022,15 @@ function partyLists() {
 function allParties() {
   const P = (S.parties || []).slice(), seen = new Set(P.map(p => p.tax ? "T" + normTax(p.tax) : "N" + plainTxt(p.name)));
   (S.people_brief || []).forEach(p => { const k = p.tax ? "T" + normTax(p.tax) : "N" + plainTxt(p.name); if (!seen.has(k)) { seen.add(k); P.push({name: p.name, tax: p.tax || "", category: ""}); } });
-  return P;
+  /* the same name once: an entry without a NIF folds into the one that has it (the same supplier filed before its NIF was known) */
+  const out = [], byName = {};
+  P.forEach(p => { const k = plainTxt(p.name); (byName[k] = byName[k] || []).push(p); });
+  Object.values(byName).forEach(g => {
+    const withTax = g.filter(x => x.tax), bare = g.filter(x => !x.tax);
+    withTax.forEach((x, i) => out.push(i === 0 && bare.length ? Object.assign({}, x, {category: x.category || (bare.find(b => b.category) || {}).category || ""}) : x));
+    if (!withTax.length) out.push(bare.find(b => b.category) || bare[0]);
+  });
+  return out;
 }
 /* ---- the picker of every supplier, client and person box (inputs with list="partyNames" or "partyTaxes"): clicking
    the box opens the list, typing filters it by name or NIF, arrows and Enter choose. The browser's own suggestion list
@@ -2085,11 +2105,14 @@ document.addEventListener("focusin", e => {
      setting zooms the page, and a click on it is lost when the form redraws */
   if (l === "partyNames" || l === "partyTaxes") { el.dataset.pp = l === "partyTaxes" ? "tax" : "name"; el.removeAttribute("list"); el.setAttribute("autocomplete", "off"); }
   else if (l) { el.dataset.pp = "dl:" + l; el.removeAttribute("list"); el.setAttribute("autocomplete", "off"); }
-  if (el.dataset.pp) ppOpen(el);
+  if (el.dataset.pp) { if (el.value && el.dataset.pp.slice(0, 3) !== "dl:") { try { el.select(); } catch (_) {} } if (!el.value) ppOpen(el); }
 });
 document.addEventListener("input", e => { if (PP.mute) return; if (e.target === PP.el) { PP.typed = true; ppRender(); } else if (e.target.dataset && e.target.dataset.pp) { ppOpen(e.target); PP.typed = true; ppRender(); } });
-document.addEventListener("click", e => { const el = e.target; if (el instanceof HTMLInputElement && el.dataset.pp && el !== PP.el && document.activeElement === el) ppOpen(el); });
+document.addEventListener("click", e => { const el = e.target; if (!(el instanceof HTMLInputElement) || !el.dataset.pp || document.activeElement !== el) return;
+  const r = el.getBoundingClientRect(), z = bodyZoom(), nearCaret = (r.right - e.clientX) / z < 34;
+  if (el !== PP.el && (!el.value || nearCaret)) { PP.typed = false; ppOpen(el); } else if (nearCaret && PP.box && PP.box.style.display === "block") ppClose(); });
 document.addEventListener("keydown", e => {
+  if (e.key === "ArrowDown" && e.target instanceof HTMLInputElement && e.target.dataset.pp && (!PP.el || PP.box.style.display === "none")) { e.preventDefault(); ppOpen(e.target); return; }
   if (!PP.el || e.target !== PP.el || PP.box.style.display === "none") return;
   if (e.key === "ArrowDown") { e.preventDefault(); ppMark(1); }
   else if (e.key === "ArrowUp") { e.preventDefault(); ppMark(-1); }
@@ -2118,8 +2141,8 @@ function autofillParty(f, by, val) {
   const p = findParty(by, val);
   if (!p) return false;
   let ch = false;
-  if (by === "name" && p.tax && !f.party_tax) { f.party_tax = p.tax; f.tax_valid = undefined; ch = true; }
-  if (by === "tax" && (!f.party_short || f.guessed)) { f.party_short = f.party_name = p.name; f.guessed = false; ch = true; }
+  if (by === "name" && p.tax && (!f.party_tax || PP.mute)) { f.party_tax = p.tax; f.tax_valid = undefined; f.tax_auto = true; ch = true; }
+  if (by === "tax" && (!f.party_short || f.guessed || PP.mute)) { f.party_short = f.party_name = p.name; f.guessed = false; ch = true; }
   if (p.category && !f.category) { f.category = p.category; ch = true; }
   return ch;
 }
@@ -2129,7 +2152,7 @@ function partyFromName(f, val) {
   const p = findParty("name", val);
   if (!p) return false;
   const other = f.party_tax && findParty("tax", f.party_tax);
-  if (p.tax && (!f.party_tax || (other && other !== p))) { f.party_tax = p.tax; f.tax_valid = undefined; }
+  if (p.tax && (!f.party_tax || PP.mute || (other && other !== p))) { f.party_tax = p.tax; f.tax_valid = undefined; f.tax_auto = true; }
   f.party_short = f.party_name = p.name;
   if (p.category && !f.category) f.category = p.category;
   return true;
@@ -2630,22 +2653,42 @@ function dmMove(d, after) {
 async function removedList(pid, q, after) {
   q = q || ""; after = after || (async () => { await loadState(); if (curView === "archive") await loadDocs(); else if (propData && curProp) await loadProc(); });
   let r; try { r = await api("/api/docs/removed?property_id=" + (pid || 0) + "&q=" + encodeURIComponent(q)); } catch (e) { fail(e); return; }
-  const L2 = r.docs;
+  const L2 = r.docs; let inb = [];
+  if (!pid) { try { inb = (await api("/api/inbox/discarded")).files; } catch (e) {} }
   modal(`<h2>${t("rm_title")}</h2><p class="muted small">${t("rm_help")}</p>
     <div class="actions" style="margin:4px 0 8px"><input type="text" id="rmQ" placeholder="${t("pf_search_ph")}" value="${esc(q)}" style="flex:1"><button class="btn small" id="rmGo">${t("search")}</button></div>
     ${L2.length ? `<div class="tablewrap"><table class="list"><thead><tr><th style="width:26px"><input type="checkbox" id="rmAll"></th><th>${t("pf_file")}</th><th>${t("rm_when")}</th><th></th></tr></thead><tbody>
       ${L2.map(d => `<tr><td><input type="checkbox" class="rmck" data-id="${d.id}"></td>
         <td class="wrap"><b>${esc(d.number || d.original_name || d.note || "#" + d.id)}</b><div class="muted small">${[propTypeName(d.doc_type) || d.kind, fmtD(d.doc_date), d.party_name, d.total ? fmtMoney(num(d.total)) + " " + (d.currency || "") : "", d.prop_ref].filter(Boolean).map(esc).join(" | ")}</div></td>
         <td class="small muted">${esc(fmtD((d.removed_at || "").slice(0, 10)))}${d.reason ? `<div>${esc(d.reason)}</div>` : ""}</td>
-        <td style="text-align:right"><button class="btn small" onclick="rmRestore([${d.id}])">${t("rm_restore")}</button></td></tr>`).join("")}</tbody></table></div>` : `<p class="muted">${t("rm_none")}</p>`}
-    <div class="actions" style="margin-top:10px">${L2.length ? `<button class="btn" id="rmSel">${t("rm_restore_sel")}</button>` : ""}<button class="btn ghost" id="rmNo">${t("close")}</button></div>`, "wide");
+        <td style="text-align:right;white-space:nowrap"><button class="btn small" onclick="rmRestore([${d.id}])">${t("rm_restore")}</button> <button class="btn ghost small" onclick="rmPurge([${d.id}])">${t("rm_purge")}</button></td></tr>`).join("")}</tbody></table></div>` : `<p class="muted">${t("rm_none")}</p>`}
+    ${inb.length ? `<h3 style="margin-top:14px">${t("rm_inbox_title")} (${inb.length})</h3><p class="muted small">${t("rm_inbox_help")}</p><div class="tablewrap"><table class="list"><tbody>
+      ${inb.map((f, i) => `<tr><td class="wrap"><a href="/api/inbox/discarded/file?name=${encodeURIComponent(f.name)}" target="_blank"><b>${esc(f.name)}</b></a><div class="muted small">${esc(f.at)} | ${Math.max(1, Math.round(f.size / 1024))} KB</div></td>
+        <td style="text-align:right;white-space:nowrap"><button class="btn small" onclick="rmInboxBack(${i})">${t("rm_inbox_back")}</button> <button class="btn ghost small" onclick="rmInboxDel(${i})">${t("rm_purge")}</button></td></tr>`).join("")}</tbody></table></div>` : ""}
+    <div class="actions" style="margin-top:10px">${L2.length ? `<button class="btn" id="rmSel">${t("rm_restore_sel")}</button><button class="btn ghost" id="rmPurgeSel">${t("rm_purge_sel")}</button>` : ""}${L2.length || inb.length ? `<button class="btn ghost" id="rmEmpty" style="color:var(--red)">${t("rm_empty")}</button>` : ""}<button class="btn ghost" id="rmNo">${t("close")}</button></div>`, "wide");
+  window._rmInb = inb;
   window._rmAfter = async () => { await after(); await removedList(pid, ($("rmQ") || {}).value || "", after); };
   $("rmNo").onclick = async () => { closeModal(); await after(); };
   $("rmGo").onclick = () => removedList(pid, $("rmQ").value.trim(), after);
   $("rmQ").onkeydown = e => { if (e.key === "Enter") $("rmGo").click(); };
   if ($("rmAll")) $("rmAll").onchange = e => document.querySelectorAll(".rmck").forEach(c => c.checked = e.target.checked);
+  if ($("rmPurgeSel")) $("rmPurgeSel").onclick = () => { const ids = [...document.querySelectorAll(".rmck:checked")].map(c => +c.dataset.id); if (!ids.length) { toast(t("pf_pick_some"), true); return; } rmPurge(ids); };
+  if ($("rmEmpty")) $("rmEmpty").onclick = async () => {
+    if (!await confirmBox(t("rm_empty_q").replace("{n}", L2.length + inb.length), t("rm_empty"))) return;
+    try { const j = await api("/api/docs/purge-all", {property_id: pid || null}); toast(t("rm_purged_n").replace("{n}", j.docs + j.inbox), !!j.failed); await window._rmAfter(); } catch (e) { fail(e); } };
   if ($("rmSel")) $("rmSel").onclick = () => { const ids = [...document.querySelectorAll(".rmck:checked")].map(c => +c.dataset.id); if (!ids.length) { toast(t("pf_pick_some"), true); return; } rmRestore(ids); };
 }
+async function rmPurge(ids) {
+  if (!await confirmBox(t("rm_purge_q").replace("{n}", ids.length), t("rm_purge"))) return;
+  let n = 0, bad = "";
+  for (const id of ids) { try { await api("/api/docs/" + id + "/purge", {}); n++; } catch (e) { bad = e.message; } }
+  if (n) toast(t("rm_purged_n").replace("{n}", n)); if (bad) toast(t(bad), true);
+  await window._rmAfter();
+}
+async function rmInboxDel(i) { const f = (window._rmInb || [])[i]; if (!f || !await confirmBox(t("rm_purge_q").replace("{n}", 1), t("rm_purge"))) return;
+  try { await api("/api/inbox/discarded/delete", {names: [f.name]}); toast(t("rm_purged_n").replace("{n}", 1)); await window._rmAfter(); } catch (e) { fail(e); } }
+async function rmInboxBack(i) { const f = (window._rmInb || [])[i]; if (!f) return;
+  try { await api("/api/inbox/restore", {removed: f.name, file: f.name}); toast(t("rm_inbox_back_done")); await loadInbox(); await window._rmAfter(); } catch (e) { fail(e); } }
 async function rmRestore(ids) {
   let n = 0, bad = "";
   for (const id of ids) { try { await api("/api/docs/" + id + "/restore", {}); n++; } catch (e) { bad = e.message; } }
@@ -2680,6 +2723,7 @@ function dmFull(d, after) {
     </div>
     <div class="dfprop"><label id="dfPl">${t("process")}</label><select id="dfP"><option value="">${t("inv_no_proc")}</option>${propOptions(d.property_id || (propData && curProp) || "", false)}</select></div>
     <label class="check dfinv"><input type="checkbox" id="dfPd" ${d.paid ? "checked" : ""}> ${t("paid")}</label>
+    <div class="dfpay" id="dfPaysBox" style="display:none"><label>${t("pay_invoice")}</label><select id="dfPays"><option value="">${t("pay_invoice_none")}</option></select><div class="muted small" id="dfPaysH"></div></div>
     <label>${t("note")}</label><input type="text" id="dfO" value="${esc(d.note || "")}">
     <div class="actions"><button class="btn" id="dfOk">${t("save")}</button><button class="btn ghost" id="dfRead">${t("dm_read_again")}</button><button class="btn ghost" id="dfNo">${t("cancel")}</button><span class="status bad" id="dfErr"></span></div></div></div>`, "xwide");
   if (d.id) showPages($("dfPrev"), "doc=" + d.id, "/preview/doc/" + d.id + "?u=" + encodeURIComponent(d.updated_at || d.filed_at || "")).catch(() => {});
@@ -2695,12 +2739,29 @@ function dmFull(d, after) {
     const inv = m === "cost" || m === "income";
     document.querySelectorAll(".dfinv").forEach(e => e.style.display = "none"); document.querySelectorAll(".dfpay,.dfdoc,.dfparty,.dfprop").forEach(e => e.style.display = "none");
     if (inv) { show("dfinv", true); show("dfprop", true); }
-    if (m === "payment") { show("dfpay", true); show("dfprop", true); }
+    if (m === "payment") { show("dfpay", true); show("dfprop", true); $("dfPaysBox").style.display = d.id ? "" : "none"; }
     if (m === "project") { show("dfdoc", true); show("dfprop", true); }
     if (m === "party") { show("dfdoc", true); show("dfparty", true); }
     $("dfP").querySelector("option[value='']").style.display = m === "project" ? "none" : "";
     $("dfNl").textContent = t("dm_nl_" + m) + " *"; $("dfCl").textContent = t(m === "income" ? "dm_company_income" : "dm_company_cost"); };
-  $("dfM").onchange = sync; sync();
+  /* which invoice this transfer pays: the same amount first, then the same party's */
+  let paysLoaded = false;
+  const paysFill = async () => {
+    if (paysLoaded || !d.id || $("dfM").value !== "payment") return; paysLoaded = true;
+    const amt = Math.abs(num(d.total || $("dfA").value)), kind = d.kind === "income" ? "income" : "expense";
+    let same = [], mine = [];
+    try { if (amt) same = (await api(`/api/invoices/for-payment?amount=${amt}&kind=${kind}&tax=${encodeURIComponent(d.party_tax || "")}&name=${encodeURIComponent(d.party_name || "")}`)).invoices;
+      if (d.party_tax || d.party_name) mine = (await api("/api/invoices?q=" + encodeURIComponent(d.party_tax || d.party_name))).invoices.filter(x => !x.is_payment && x.kind === kind); } catch (e) {}
+    const seen = new Set(), list = [];
+    [...same.filter(x => x.same_party), ...same.filter(x => !x.same_party), ...mine].forEach(x => { if (!seen.has(x.id)) { seen.add(x.id); list.push(x); } });
+    $("dfPays").innerHTML = `<option value="">${t("pay_invoice_none")}</option>` + list.slice(0, 120).map(x => { const a2 = x.amount != null ? Math.abs(x.amount) : num(x.total);
+      return `<option value="${x.id}" ${x.id === d.pays_id ? "selected" : ""}>${esc([x.party_name || "?", x.number || "", fmtD(x.doc_date), a2 ? fmtMoney(a2) : ""].filter(Boolean).join(" | "))}</option>`; }).join("");
+    $("dfPaysH").textContent = d.pays_id ? "" : same.length ? t("pay_found_n").replace("{n}", same.length) : t("pay_help"); };
+  /* a name or NIF chosen from the list brings the other one with it */
+  $("dfN").onchange = () => { const p = findParty("name", $("dfN").value); if (!p) return; $("dfN").value = p.name;
+    if (p.tax && (!$("dfX").value.trim() || PP.mute)) $("dfX").value = p.tax; if (p.category && !$("dfK").value.trim()) $("dfK").value = p.category; };
+  $("dfX").onchange = () => { const p = findParty("tax", $("dfX").value); if (p && (!$("dfN").value.trim() || PP.mute)) $("dfN").value = p.name; };
+  $("dfM").onchange = () => { sync(); paysFill(); }; sync(); paysFill();
   $("dfNo").onclick = async () => { closeModal(); await after(); };
   $("dfOk").onclick = async () => {
     const m = $("dfM").value, dd = parseD($("dfD").value.trim()); if (!dd) { $("dfErr").textContent = t("err_date"); return; }
@@ -2716,6 +2777,9 @@ function dmFull(d, after) {
       if (m === mode0 && (m === "cost" || m === "income" || m === "project" || m === "party")) {      // the same kind: a plain edit
         if (m === "project" || m === "party") await api("/api/docs/" + d.id, {doc_type: f.doc_type, doc_date: dd, party_name: f.party_name, number: f.number, expires: ee, note: f.note, ...(m === "project" ? {property_id: f.property_id} : {})});
         else await api("/api/invoices/" + d.id, {kind: m === "income" ? "income" : "expense", doc_date: dd, party_name: f.party_name, party_tax: f.party_tax, number: f.number, category: f.category, total: f.total, vat: f.vat, property_id: f.property_id, note: f.note, paid: f.paid, doc_type: f.doc_type, currency: f.currency, company_id: f.company_id});
+      } else if (m === "payment" && mode0 === "payment" && (f.pay_dir === "in") === (d.kind === "income")) {
+        await api("/api/invoices/" + d.id, {doc_date: dd, party_name: f.party_name, number: f.number, total: f.total, currency: f.currency, property_id: f.property_id, note: f.note});
+        if (+$("dfPays").value !== (d.pays_id || 0) && $("dfPays").options.length > 1) await api("/api/invoices/link", {proof: d.id, invoice: +$("dfPays").value || null});
       } else await api("/api/docs/" + d.id + "/convert", {mode: m, fields: f});
       closeModal(); toast(t("saved")); await after();
     } catch (e) { $("dfErr").textContent = t(e.message); }
@@ -3440,7 +3504,7 @@ function renderProc() {
       ${open ? "" : `<span class="chip st-closed">${t(pstKey(p))} ${esc(p.archived_year || "")}</span>`}
       ${(open && p.stage === "proposta") || (!open && p.state !== "declined") ? `<button class="btn ghost small" onclick="closeProc(${p.id}, 'declined')">${t("proc_declined_btn")}</button>` : ""}
       ${open ? `<button class="btn small" onclick="docRequests(${p.id})">${t("req_btn")}</button>` : ""}
-      <button class="btn ghost small" onclick="projFiles(${p.id})">${t("pf_btn")} (${(propData.docs || []).length + (propData.invoices || []).length})</button>
+      <button class="btn ghost small" onclick="projFiles(${p.id}, '', 'all')">${t("pf_btn")} (${(propData.docs || []).length + (propData.invoices || []).length})</button>
       <button class="btn ghost small" onclick="propForm(propData.property)">${t("edit")}</button>
       <button class="btn ghost small" onclick="dossier(${p.id})">${t("prop_dossier")}</button>
       ${open ? `<select id="stageSel" class="small" style="width:auto"><option value="">${t("stage_change")}</option>${st.map(x => `<option value="${x}" ${x === p.stage ? "disabled" : ""}>${esc(stageName(x))}</option>`).join("")}</select>
@@ -3703,6 +3767,7 @@ async function projFiles(pid, as, tab) {
 /* Back to the list of the project's files after an edit, a move or a removal: the same tab, the lists fresh. */
 async function pfAfter() { const tab = PF.tab, pid = PF.pid, as = PF.as; await loadState(); if (propData && curProp === pid) { try { propData = await api("/api/properties/" + pid); } catch (e) {} } await projFiles(pid, as, tab); }
 /* Every document of the project, whatever stage it belongs to: papers, costs, income and payment proofs. */
+const pfView = () => lsGet("pi_pfview") === "list" ? "list" : "thumbs";
 function pfAll() {
   const pd = PF.pdata || {docs: [], invoices: []};
   return [...(pd.docs || []).map(d => Object.assign({pfkind: "doc", family: d.family || "property"}, d)),
@@ -3713,7 +3778,7 @@ function pfFind(did) { const a = pfAll().find(x => x.id === did); if (a) return 
 function pfCtx(ev, did) { const d = pfFind(did); if (d) docMenu(ev, Object.assign({property_id: PF.pid}, d), pfAfter); }
 function pfEdit(did) { const d = pfFind(did); if (d) dmEdit(Object.assign({property_id: PF.pid}, d), pfAfter); }
 function dmMoveMany(list, after) {
-  const others = (S.properties || []).filter(p => p.id !== PF.pid && isOpen(p));
+  const others = (S.properties || []).filter(p => !(curView !== "archive" && p.id === PF.pid) && isOpen(p));
   if (!others.length) { toast(t("dm_no_other"), true); return; }
   modal(`<h2>${t("dm_bulk_move")}</h2><p class="muted small">${t("dm_move_help")}</p><select id="dmP">${others.map(p => `<option value="${p.id}">${esc(propLabel(p))}</option>`).join("")}</select>
     <div class="actions"><button class="btn" id="dmOk">${t("dm_move")}</button><button class="btn ghost" id="dmNo">${t("cancel")}</button><span class="status bad" id="dmErr"></span></div>`);
@@ -3732,13 +3797,20 @@ function pfDraw() {
   if (PF.tab === "all") {
     const all = pfAll(), q = (PF.aq || "").toLowerCase(), ty = PF.aty || "", rows = all.filter(d => (!ty || d.pfkind === ty) && (!q || [d.number, d.party_name, d.note, d.original_name, propTypeName(d.doc_type), d.total].join(" ").toLowerCase().includes(q)));
     body = `<div class="actions" style="margin:4px 0 8px"><input type="text" id="pfAq" placeholder="${t("docs_search")}" value="${esc(PF.aq || "")}" style="flex:1">
-      <select id="pfAty"><option value="">${t("dm_all_kinds")}</option>${["doc", "cost", "income", "payment"].map(k => `<option value="${k}" ${ty === k ? "selected" : ""}>${t("dm_k_" + k)}</option>`).join("")}</select></div>
+      <select id="pfAty"><option value="">${t("dm_all_kinds")}</option>${["doc", "cost", "income", "payment"].map(k => `<option value="${k}" ${ty === k ? "selected" : ""}>${t("dm_k_" + k)}</option>`).join("")}</select>
+      <span class="seg"><button class="${pfView() === "thumbs" ? "on" : ""}" id="pfVt">${t("pf_view_thumbs")}</button><button class="${pfView() === "list" ? "on" : ""}" id="pfVl">${t("pf_view_list")}</button></span></div>
       <p class="muted small">${t("dm_all_help")}</p>
-      ${rows.length ? `<div class="tablewrap"><table class="list"><thead><tr><th>${t("pf_type")}</th><th>${t("pf_file")}</th><th>${t("issue_date")}</th><th style="text-align:right">${t("inv_total")}</th><th></th></tr></thead><tbody>
+      ${rows.length && pfView() === "thumbs" ? `<div class="pfthumbs">${rows.map(d => `<div class="pft" oncontextmenu="pfCtx(event, ${d.id});return false" title="${esc([d.number, d.party_name, d.note].filter(Boolean).join(" | "))}">
+        <div class="pfi" onclick="previewDoc(${d.id}, pfAll())"><img loading="lazy" src="/preview/doc/${d.id}?w=260" alt=""><span class="chip pfk">${esc(t("dm_k_" + d.pfkind))}</span></div>
+        <div class="pfc"><b>${esc(d.number || d.original_name || d.note || "#" + d.id)}</b><div class="muted small">${esc([d.pfkind === "doc" ? propTypeName(d.doc_type) : "", d.party_name].filter(Boolean).join(" | "))}</div>
+        <div class="muted small">${esc(fmtD(d.doc_date))}${d.total ? " | " + esc(fmtMoney(num(d.total)) + " " + (d.currency || "")) : ""}</div></div>
+        <div class="pfa"><button class="btn ghost small" onclick="pfEdit(${d.id})">${t("edit")}</button><button class="btn ghost small" onclick="pfCtx(event, ${d.id})">&#8943;</button></div></div>`).join("")}</div>` : ""}
+      ${rows.length && pfView() === "list" ? `<div class="tablewrap"><table class="list"><thead><tr><th>${t("pf_type")}</th><th>${t("pf_file")}</th><th>${t("issue_date")}</th><th style="text-align:right">${t("inv_total")}</th><th></th></tr></thead><tbody>
       ${rows.map(d => `<tr oncontextmenu="pfCtx(event, ${d.id});return false"><td class="small">${esc(t("dm_k_" + d.pfkind))}${d.pfkind === "doc" ? `<div class="muted">${esc(propTypeName(d.doc_type))}</div>` : ""}</td>
         <td class="wrap"><a href="#" onclick="previewDoc(${d.id}, pfAll());return false"><b>${esc(d.number || d.original_name || d.note || "#" + d.id)}</b></a><div class="muted small">${esc([d.party_name, d.note].filter(Boolean).join(" | "))}</div></td>
         <td class="small">${esc(fmtD(d.doc_date))}</td><td class="small" style="text-align:right">${d.total ? esc(fmtMoney(num(d.total)) + " " + (d.currency || "")) : ""}</td>
-        <td style="text-align:right;white-space:nowrap"><button class="btn ghost small" onclick="pfEdit(${d.id})">${t("edit")}</button> <button class="btn ghost small" onclick="pfCtx(event, ${d.id})">&#8943;</button></td></tr>`).join("")}</tbody></table></div>` : `<p class="muted">${t("pf_search_none")}</p>`}`;
+        <td style="text-align:right;white-space:nowrap"><button class="btn ghost small" onclick="pfEdit(${d.id})">${t("edit")}</button> <button class="btn ghost small" onclick="pfCtx(event, ${d.id})">&#8943;</button></td></tr>`).join("")}</tbody></table></div>` : ""}
+      ${rows.length ? "" : `<p class="muted">${t("pf_search_none")}</p>`}`;
   } else if (PF.tab === "new") {
     body = un.length ? `<p class="muted small">${t("pf_new_help")}</p><div class="tablewrap"><table class="list"><thead><tr><th style="width:26px"><input type="checkbox" id="pfAll"></th><th>${t("pf_file")}</th><th>${t("pf_type")}</th><th></th></tr></thead><tbody>
       ${un.map(d => `<tr oncontextmenu="pfCtx(event, ${d.id});return false"><td><input type="checkbox" class="pfck" data-id="${d.id}" ${PF.sel.has(d.id) ? "checked" : ""}></td>
@@ -3773,6 +3845,7 @@ function pfDraw() {
   if ($("mNo")) $("mNo").onclick = () => { closeModal(); loadProc(); };
   if ($("pfAq")) { $("pfAq").oninput = () => { PF.aq = $("pfAq").value; const pos = $("pfAq").selectionStart; pfDraw(); const f = $("pfAq"); f.focus(); f.setSelectionRange(pos, pos); }; }
   if ($("pfAty")) $("pfAty").onchange = () => { PF.aty = $("pfAty").value; pfDraw(); };
+  if ($("pfVt")) { $("pfVt").onclick = () => { lsSet("pi_pfview", "thumbs"); pfDraw(); }; $("pfVl").onclick = () => { lsSet("pi_pfview", "list"); pfDraw(); }; }
   if ($("pfAll")) $("pfAll").onchange = e => document.querySelectorAll(".pfck").forEach(c => { c.checked = e.target.checked; e.target.checked ? PF.sel.add(+c.dataset.id) : PF.sel.delete(+c.dataset.id); });
   document.querySelectorAll(".pfck").forEach(c => c.onchange = () => { c.checked ? PF.sel.add(+c.dataset.id) : PF.sel.delete(+c.dataset.id); });
   if ($("pfApply")) $("pfApply").onclick = pfApply;
@@ -3912,11 +3985,11 @@ async function taskDue(id, v) {
 }
 async function taskDel(id) { if (!await confirmBox(t("task_del_q"), t("remove"))) return; await api("/api/tasks/" + id, undefined, "DELETE"); await loadState(); await loadProc(); }
 async function taskAdd() {
-  const v = $("newTask").value.trim(); if (!v) return;
+  const v = $("newTask").value.trim(); if (!v) { $("newTask").focus(); return; }
   try { await api("/api/tasks", {property_id: curProp, stage: procTab, title: v}); await loadState(); await loadProc(); setTimeout(() => $("newTask") && $("newTask").focus(), 50); } catch (e) { fail(e); }
 }
 async function noteAdd(pid) {
-  const v = $("newNote").value.trim(); if (!v) return;
+  const v = $("newNote").value.trim(); if (!v) { $("newNote").focus(); return; }
   try { await api("/api/properties/" + pid + "/note", {text: v}); await loadProc(); } catch (e) { fail(e); }
 }
 async function toggleNa(pid, type, na) {
@@ -4546,7 +4619,24 @@ document.addEventListener("change", e => { if (e.target.closest && e.target.clos
 function editingQueue() { const a = document.activeElement; return !!(a && a.closest && a.closest("#queuePage") && /INPUT|TEXTAREA|SELECT/.test(a.tagName)); }
 function qTargets() { return qSel.size > 1 ? [...qSel].filter(fn => rows[fn]) : (qCur && rows[qCur] ? [qCur] : []); }
 let qShownCur = null;
+/* A field loses focus when a button is pressed, its change event redraws the page, and the button under the finger is gone:
+   the click is lost and the person has to press twice. While a button is held down the redraw waits for the click. */
+let QBTN = 0, QDEFER = false;
+document.addEventListener("mousedown", e => { if (e.target.closest && e.target.closest("#queuePage button")) QBTN = Date.now(); }, true);
+document.addEventListener("touchstart", e => { if (e.target.closest && e.target.closest("#queuePage button")) QBTN = Date.now(); }, {capture: true, passive: true});
+document.addEventListener("click", () => { QBTN = 0; if (QDEFER) { QDEFER = false; setTimeout(() => { if (curView === "queue") renderQueue(); }, 0); } });
+/* A field's change event fires while focus is still moving to the next field. Redrawing then threw away the field the person
+   was clicking into, and what they typed next went nowhere. The redraw waits one tick, then puts focus and caret back. */
+let QPEND = false, QNOW = false;
 function renderQueue() {
+  if (window.event && window.event.type === "change" && !QNOW) { if (!QPEND) { QPEND = true; setTimeout(() => { QPEND = false; QNOW = true; try { renderQueue(); } finally { QNOW = false; } }, 0); } return; }
+  const a = document.activeElement, fid = a && a.id && a.closest && a.closest("#queuePage") && /INPUT|TEXTAREA|SELECT/.test(a.tagName) ? a.id : "";
+  const sel = fid && a.selectionStart != null ? [a.selectionStart, a.selectionEnd] : null;
+  renderQueue1();
+  if (fid) { const n = $(fid); if (n && n !== document.activeElement) { n.focus(); if (sel) { try { n.setSelectionRange(sel[0], sel[1]); } catch (_) {} } } }
+}
+function renderQueue1() {
+  if (QBTN && Date.now() - QBTN < 1500) { QDEFER = true; setTimeout(() => { if (QDEFER && curView === "queue") { QDEFER = false; QBTN = 0; renderQueue(); } }, 1600); return; }
   const keepL = $("qStrip") ? [$("qStrip").scrollTop, $("qStrip").scrollLeft] : null;
   const oldPv = $("qPv") && $("qPv").dataset.key ? $("qPv") : null;     // the page as it is shown (zoom, scroll), kept when it is the same file
   const oldPos = oldPv && oldPv.querySelector(".pages") ? [oldPv.querySelector(".pages").scrollLeft, oldPv.querySelector(".pages").scrollTop] : null;
@@ -4752,6 +4842,9 @@ function renderQueue() {
     if (d && !(f.party_short || "").trim()) { f.party_short = f.party_name = d.party_name || ""; f.party_tax = f.party_tax || d.party_tax || ""; recheck(r); renderQueue(); }
     draftSoon(); }; }
   bindF0("qNote", e => { f.note = e.target.value.trim(); });
+  /* what is typed counts at once, so a redraw that comes later (a lookup, another field's change) does not bring the old value back */
+  [["qSup", v => { f.party_short = f.party_name = v; }], ["qTax", v => { f.party_tax = v; f.tax_auto = false; }], ["qNum", v => { f.number = v; }], ["qVat", v => { f.vat = v; }],
+   ["qAmt", v => { f.total = v; }], ["qNote", v => { f.note = v; }]].forEach(([id, fn3]) => { const el = $(id); if (el && !el.dataset.live) { el.dataset.live = "1"; el.addEventListener("input", e => fn3(e.target.value)); } });
   if ($("qPaid")) $("qPaid").onchange = e => { f.paid = e.target.checked; draftSoon(); };
   // the form for several invoices: what is typed goes to all of them; an empty field changes nothing
   $("queuePage").querySelectorAll("[data-mk]").forEach(b => b.onclick = () => {
@@ -4797,7 +4890,8 @@ function renderQueue() {
   bindF("qAmt", e => { f.total = e.target.value; recheck(r); if ($("qPays")) qPaysFill(f); });
   bindF("qCat", e => { f.exp_cat = e.target.value; });
   bindF("qProv", e => { f.provider = e.target.value; });
-  bindF("qSup", e => { f.party_short = f.party_name = e.target.value.trim(); f.guessed = false; partyFromName(f, f.party_short);
+  bindF("qSup", e => { f.party_short = f.party_name = e.target.value.trim(); f.guessed = false;
+    if (!partyFromName(f, f.party_short) && f.tax_auto && f.party_short) { f.party_tax = ""; f.tax_auto = false; f.tax_valid = undefined; }   // a new name: the NIF that came with the old pick does not belong to it
     if (f.to_party && !f.role_set) f.party_role = guessRole(f); recheck(r); renderQueue(); qLookSimilar(qCur); });
   if ($("qhApply")) $("qhApply").onclick = () => qHintApply(false);
   if ($("qhSee")) $("qhSee").onclick = () => qHintApply(true);
@@ -4807,7 +4901,7 @@ function renderQueue() {
   if ($("qgReady")) $("qgReady").onclick = async () => { const rd = qReadyFiles(files);
     if (!rd.length || !await confirmBox(t("q_ready_q").replace("{n}", rd.length), t("q_ready_all").replace("{n}", rd.length))) return;
     qSel = new Set(); await fileRows(rd, false); renderQueue(); };
-  bindF("qTax", e => { f.party_tax = e.target.value.trim(); f.tax_valid = undefined; autofillParty(f, "tax", f.party_tax); recheck(r); renderQueue(); qLookSimilar(qCur); });
+  bindF("qTax", e => { f.party_tax = e.target.value.trim(); f.tax_valid = undefined; f.tax_auto = false; autofillParty(f, "tax", f.party_tax); recheck(r); renderQueue(); qLookSimilar(qCur); });
   bindF("qNum", e => { f.number = e.target.value.trim(); });
   bindF("qVat", e => { f.vat = e.target.value.trim(); });
   bindF("qDate", e => { const v = e.target.value.trim(); f.doc_date = v ? parseD(v) : ""; f.date_auto = false; autoExpiry(f); recheck(r); renderQueue(); });
@@ -5043,7 +5137,10 @@ function qHintApply(onlySee) {
   }
   qHint = null; qSel = new Set([h.fn, ...h.files]); renderQueue(); draftSoon();
 }
+/* what is typed in a field that still has focus counts: its change event runs first */
+function qCommit() { const a = document.activeElement; if (a && a.closest && a.closest("#queuePage") && /INPUT|TEXTAREA/.test(a.tagName) && a.type !== "checkbox") { QBTN = Date.now(); try { a.blur(); } finally { QBTN = 0; QDEFER = false; } } }
 async function qFileNow() {
+  qCommit();
   const tg = qTargets().filter(fn => !rows[fn].item.reading && !rows[fn].need.length);
   if (!tg.length) { toast(t("queue_need"), true); return; }
   const files = queueFiles(qFilter), i = files.indexOf(qCur);
@@ -5194,6 +5291,7 @@ document.addEventListener("keydown", e => {
   if (curView !== "queue" || $("modal").style.display === "flex" || $("pvModal").style.display === "flex") return;
   if (e.key === "Escape" && qSel.size) { qSel = new Set(); renderQueue(); return; }
   if (e.key === "Escape" && qFocus) { e.preventDefault(); if (isTyping()) document.activeElement.blur(); qFocusSet(false); return; }
+  if (isTyping() && e.key === "Enter" && !e.shiftKey && document.activeElement.closest && document.activeElement.closest("#queuePage .qform") && document.activeElement.tagName === "INPUT" && !(PP.box && PP.box.style.display === "block" && PP.i >= 0)) { e.preventDefault(); qFileNow(); return; }
   if (isTyping()) return;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a" && !qFocus) { e.preventDefault(); const fs = queueFiles(qFilter); if (fs.length > 1) { qSel = new Set(fs); renderQueue(); } return; }
   if (e.key === "Enter") { e.preventDefault(); qFileNow(); }
@@ -5345,7 +5443,7 @@ async function loadDocs() {
   (peopleList || []).forEach(x => (x.processes || []).forEach(pp => { (ppl[pp.id] = ppl[pp.id] || []).push(x.name); }));
   docSel = new Set([...docSel].filter(id => docs.find(d => d.id === id)));
   $("docRows").innerHTML = docs.length ? docs.map(d => `
-    <tr class="r ${curDoc && curDoc.id === d.id ? "on" : ""}" data-id="${d.id}" onclick="pickDoc(${d.id})" ondblclick="previewDoc(${d.id}, docs)">
+    <tr class="r ${curDoc && curDoc.id === d.id ? "on" : ""}" data-id="${d.id}" onclick="pickDoc(${d.id})" ondblclick="previewDoc(${d.id}, docs)" oncontextmenu="docCtx(event, ${d.id});return false">
       <td onclick="event.stopPropagation()"><input type="checkbox" class="dk" data-id="${d.id}" ${docSel.has(d.id) ? "checked" : ""}></td>
       <td>${esc(fmtD(d.doc_date))}</td>
       <td>${d.family === "property" || d.family === "partydoc" ? esc(propTypeName(d.doc_type)) : d.family === "payment" ? `<span class="kdot ${d.kind}"></span>${t("pay_tag")}` : `<span class="kdot ${d.kind}"></span>${t(d.kind)}`}</td>
@@ -5354,6 +5452,13 @@ async function loadDocs() {
       <td class="small">${esc(d.number || "")}</td>
       <td>${d.expires ? `<span class="${d.expires < new Date().toISOString().slice(0, 10) ? "state expired" : ""}">${esc(fmtD(d.expires))}</span>` : ""}</td>
     </tr>`).join("") : `<tr><td colspan="7" class="muted" style="padding:24px 12px">${t($("fQ").value ? "no_docs_q" : "no_docs")}</td></tr>`;
+  const th = docView() === "thumbs";
+  $("docTblWrap").style.display = th ? "none" : ""; $("docThumbWrap").style.display = th ? "" : "none";
+  $("dvT").classList.toggle("on", th); $("dvL").classList.toggle("on", !th);
+  $("docThumbs").innerHTML = th ? (docs.length ? docs.map(d => `<div class="pft ${curDoc && curDoc.id === d.id ? "on" : ""}" oncontextmenu="docCtx(event, ${d.id});return false" title="${esc([d.number, d.party_name].filter(Boolean).join(" | "))}">
+      <div class="pfi" onclick="pickDoc(${d.id})" ondblclick="previewDoc(${d.id}, docs)"><img loading="lazy" src="/preview/doc/${d.id}?w=260" alt=""><span class="chip pfk">${esc(d.family === "property" || d.family === "partydoc" ? propTypeName(d.doc_type) : d.family === "payment" ? t("pay_tag") : t(d.kind))}</span></div>
+      <div class="pfc"><b>${esc(d.number || d.party_name || "#" + d.id)}</b><div class="muted small">${esc([d.party_name, d.prop_ref].filter(Boolean).join(" | "))}</div><div class="muted small">${esc(fmtD(d.doc_date))}</div></div>
+      <div class="pfa"><button class="btn ghost small" onclick="pickDoc(${d.id}).then(() => dmFull(curDoc, loadDocs))">${t("edit")}</button><button class="btn ghost small" onclick="docCtx(event, ${d.id})">&#8943;</button></div></div>`).join("") : `<p class="muted">${t($("fQ").value ? "no_docs_q" : "no_docs")}</p>`) : "";
   $("docRows").querySelectorAll(".dk").forEach(c => c.onchange = () => { const id = +c.dataset.id; c.checked ? docSel.add(id) : docSel.delete(id); renderDocSel(); });
   $("dkAll").checked = docs.length && docs.every(d => docSel.has(d.id));
   $("docCount").textContent = docs.length + " " + t(docs.length === 1 ? "doc1" : "docs");
@@ -5369,6 +5474,8 @@ function renderChips() {
 function renderDocSel() {
   $("docSelBar").innerHTML = docSel.size ? `&nbsp;&nbsp;|&nbsp;&nbsp;<b>${t("n_selected").replace("{n}", docSel.size)}</b>
     <button class="btn small" style="margin-left:8px" onclick="zipDocs([...docSel])">${t("export_sel")}</button>
+    <button class="btn ghost small" onclick="dmMoveMany(docs.filter(d => docSel.has(d.id)), async () => { await loadState(); loadDocs(); })">${t("dm_bulk_move")}</button>
+    <button class="btn ghost small" onclick="dmRemove(docs.filter(d => docSel.has(d.id)), '', async () => { docSel = new Set(); await loadState(); loadDocs(); })">${t("remove")}</button>
     <button class="btn link" onclick="docSel = new Set(); loadDocs()">${t("sort_clear")}</button>` : "";
 }
 async function zipDocs(ids, name) {
@@ -5382,9 +5489,11 @@ async function zipDocs(ids, name) {
   } catch (e) { fail(e); }
 }
 $("dkAll").onchange = e => { docs.forEach(d => e.target.checked ? docSel.add(d.id) : docSel.delete(d.id)); loadDocs(); };
-$("dRemoved").onclick = () => removedList(0);
 $("dExportList").onclick = () => zipDocs(docs.map(d => d.id), $("fQ").value || "");
 $("fPerson").onchange = loadDocs;
+function docView(v) { try { if (v) { localStorage.setItem("pi_arcview", v); loadDocs(); } return localStorage.getItem("pi_arcview") === "thumbs" ? "thumbs" : "list"; } catch (e) { return "list"; } }
+function docCtx(ev, id) { const d = docs.find(x => x.id === id); if (d) docMenu(ev, d, loadDocs); }
+
 async function pickDoc(id) {
   curDoc = docs.find(d => d.id === id); editing = false;
   document.querySelectorAll("tr.r").forEach(r => r.classList.remove("on"));
@@ -5415,8 +5524,7 @@ async function renderDocInfo() {
         <button class="btn small" onclick="docAct('open')">${t("open")}</button>
         <button class="btn ghost small" onclick="docAct('reveal')">${t("show_folder")}</button>
         <button class="btn ghost small" onclick="saveCopy()">${t("save_copy")}</button>
-        <button class="btn ghost small" onclick="editing=true;renderDocInfo()">${t("edit")}</button>
-        <button class="btn small" onclick="dmFull(curDoc, dmReload)">${t("dm_full")}</button>
+        <button class="btn small" onclick="dmFull(curDoc, dmReload)">${t("edit")}</button>
         <button class="btn ghost small" onclick="removeDoc()">${t("remove")}</button>
       </div>
       <h3>${t("history")}</h3><div class="hist" id="hist"></div>`;
@@ -5475,8 +5583,7 @@ function renderPropDocInfo() {
         <button class="btn small" onclick="docAct('open')">${t("open")}</button>
         <button class="btn ghost small" onclick="docAct('reveal')">${t("show_folder")}</button>
         <button class="btn ghost small" onclick="saveCopy()">${t("save_copy")}</button>
-        <button class="btn ghost small" onclick="editing=true;renderDocInfo()">${t("edit")}</button>
-        <button class="btn small" onclick="dmFull(curDoc, dmReload)">${t("dm_full")}</button>
+        <button class="btn small" onclick="dmFull(curDoc, dmReload)">${t("edit")}</button>
         <button class="btn ghost small" onclick="removeDoc()">${t("remove")}</button>
       </div>
       <h3>${t("history")}</h3><div class="hist" id="hist"></div>`;
@@ -5525,8 +5632,7 @@ function renderPartyDocInfo() {
       <button class="btn small" onclick="docAct('open')">${t("open")}</button>
       <button class="btn ghost small" onclick="docAct('reveal')">${t("show_folder")}</button>
       <button class="btn ghost small" onclick="saveCopy()">${t("save_copy")}</button>
-      <button class="btn ghost small" onclick="partyDocEdit()">${t("edit")}</button>
-      <button class="btn small" onclick="dmFull(curDoc, dmReload)">${t("dm_full")}</button>
+      <button class="btn small" onclick="dmFull(curDoc, dmReload)">${t("edit")}</button>
       <button class="btn ghost small" onclick="relatedOpen(curDoc.party_tax || '', curDoc.party_name || '')">${t("rel_all_of")}</button>
       <button class="btn ghost small" onclick="removeDoc()">${t("remove")}</button></div>`;
 }
@@ -6162,7 +6268,7 @@ async function renderInvoices() {
     ${list.length ? `<div class="tablewrap"><table class="list"><thead><tr><th style="width:30px"><input type="checkbox" id="ivAll" title="${esc(t("inv_pick_all"))}" ${allOn ? "checked" : ""}></th>
       ${th("date", t("col_date"))}<th></th>${th("party", t("inv_party"))}${th("number", t("inv_number"))}${th("cat", t("category"))}${th("proc", t("process"))}
       ${th("amount", t("inv_total"), "num")}<th class="num">${t("inv_vat")}</th>${th("paid", t("paid"))}<th></th></tr></thead><tbody>
-      ${shown.map(d => `<tr class="r ${picked.has(d.id) ? "picked" : ""}" data-id="${d.id}"><td onclick="event.stopPropagation()"><input type="checkbox" class="ivPick" data-id="${d.id}" ${picked.has(d.id) ? "checked" : ""}></td>
+      ${shown.map(d => `<tr class="r ${picked.has(d.id) ? "picked" : ""}" data-id="${d.id}" oncontextmenu="ivCtx(event, ${d.id});return false"><td onclick="event.stopPropagation()"><input type="checkbox" class="ivPick" data-id="${d.id}" ${picked.has(d.id) ? "checked" : ""}></td>
         <td style="white-space:nowrap">${esc(fmtD(d.doc_date))}</td><td><span class="kdot ${d.kind}" title="${esc(t(d.kind))}"></span></td>
         <td class="wrap">${esc(d.party_name || "")}${d.party_tax ? `<div class="muted small">${esc(d.party_tax)}</div>` : `<div class="small" style="color:var(--red)">${t("inv_no_nif")}</div>`}</td>
         <td class="small">${d.is_payment ? `<span class="tagpay">${t("pay_tag")}</span>${d.pays_number ? `<div class="muted small">&rarr; ${esc(d.pays_number)}</div>` : ""}<div>${esc(d.number || "")}</div>` : esc(d.number || "")}${isDup(d) ? `<div class="small" style="color:var(--red)">${t("inv_dup_mark")}</div>` : ""}</td>
@@ -6423,60 +6529,11 @@ async function relatedOpen(tax, name) {
   $("relZip").onclick = () => zipDocs(docs.map(d => d.id), name || tax);
   if ($("relInv")) $("relInv").onclick = () => { closeModal(); ivInit(); Object.assign(IV, {year: "any", q: tax || name, only: false, cat: "", chk: "", limit: 200}); show("invoices"); };
 }
-function invEdit(id) {
-  const d = (window._ivList || []).find(x => x.id === id); if (!d) return;
-  const cats = Array.from(new Set([...(S.categories || []), ...Object.values((S.exp_cat_names || {})[L] || (S.exp_cat_names || {}).en || {})])).filter(Boolean);
-  modal(`<h2>${t("inv_edit")}</h2>
-    <div class="grid2"><div><label>${t("inv_kind")}</label><select id="ie_k"><option value="expense" ${d.kind === "expense" ? "selected" : ""}>${t("expense")}</option><option value="income" ${d.kind === "income" ? "selected" : ""}>${t("income")}</option></select></div>
-      <div><label>${t("col_date")}</label><input type="text" id="ie_d" value="${esc(fmtD(d.doc_date))}" placeholder="${datePh()}"></div>
-      <div><label>${t("inv_party")}</label><input type="text" id="ie_p" list="partyNames" autocomplete="off" value="${esc(d.party_name || "")}"></div><div><label>NIF</label><input type="text" id="ie_t" list="partyTaxes" autocomplete="off" value="${esc(d.party_tax || "")}"></div>
-      <div><label>${t("inv_number")}</label><input type="text" id="ie_n" value="${esc(d.number || "")}"></div>
-      <div><label>${t("category")}</label><input type="text" id="ie_c" list="ieCats" value="${esc(d.category || "")}"><datalist id="ieCats">${cats.map(c => `<option value="${esc(c)}">`).join("")}</datalist></div>
-      <div><label>${t("inv_total")} (€)</label><input type="text" id="ie_a" value="${esc(d.total || "")}"></div><div><label>${t("inv_vat")} (€)</label><input type="text" id="ie_v" value="${esc(d.vat || "")}"></div></div>
-    <label>${t("process")}</label><select id="ie_pr"><option value="">${t("inv_no_proc")}</option>${propOptions(d.property_id, false)}</select>
-    <label>${t("note")}</label><input type="text" id="ie_no" value="${esc(d.note || "")}">
-    ${d.is_payment ? `<label>${t("pay_invoice")}</label><select id="ie_pays"><option value="">${t("pay_invoice_none")}</option></select>
-      <div class="muted small" id="ie_pays_h"></div>` : `<label class="check" style="margin-top:8px"><input type="checkbox" id="ie_pd" ${+d.paid ? "checked" : ""}> ${t("paid")}</label>
-      ${d.proof_id ? `<div class="small" style="margin-top:4px">${t("pay_has_proof")} <button class="btn link small" onclick="previewDoc(${d.proof_id})">${t("pay_see_proof")}</button></div>` : ""}`}
-    <p class="muted small">${t("inv_edit_help")}</p>
-    <div class="actions"><button class="btn" id="ie_ok">${t("save")}</button><button class="btn ghost" onclick="closeModal()">${t("cancel")}</button>
-      <button class="btn ghost" id="ie_view">${t("inv_view_file")}</button>${d.party_name || d.party_tax ? `<button class="btn ghost" id="ie_rel">${t("rel_all_of")}</button>` : ""}<button class="btn ghost" onclick="api('/api/open', {doc: ${id}, reveal: true}).catch(fail)">${t("show_in_folder")}</button><span style="flex:1"></span>
-      <button class="btn link" id="ie_rm" style="color:var(--red)">${t("remove")}</button><span class="status bad" id="ie_err"></span></div>`);
-  $("ie_view").onclick = () => { closeModal(); previewDoc(id, window._ivShown && window._ivShown.find(x => x.id === id) ? window._ivShown : [d]); };
-  if ($("ie_rel")) $("ie_rel").onclick = () => relatedOpen(d.party_tax || "", d.party_name || "");
-  if ($("ie_pays")) (async () => {   // which invoice this receipt pays: the same amount first, then the same supplier's
-    const amt = Math.abs(d.amount != null ? d.amount : num(d.total)), kind = d.kind === "income" ? "income" : "expense";
-    let same = [], mine = [];
-    try { if (amt) same = (await api(`/api/invoices/for-payment?amount=${amt}&kind=${kind}&tax=${encodeURIComponent(d.party_tax || "")}&name=${encodeURIComponent(d.party_name || "")}`)).invoices;
-      if (d.party_tax || d.party_name) mine = (await api("/api/invoices?q=" + encodeURIComponent(d.party_tax || d.party_name))).invoices.filter(x => !x.is_payment && x.kind === kind); } catch (e) {}
-    const cur = d.pays_id ? (window._ivList || []).find(x => x.id === d.pays_id) : null;
-    const seen = new Set(), list = [];
-    [...(cur ? [cur] : []), ...same.filter(x => x.same_party), ...same.filter(x => !x.same_party), ...mine].forEach(x => { if (!seen.has(x.id)) { seen.add(x.id); list.push(x); } });
-    const sel = $("ie_pays"); if (!sel) return;
-    sel.innerHTML = `<option value="">${t("pay_invoice_none")}</option>` + list.slice(0, 120).map(x => { const a2 = x.amount != null ? Math.abs(x.amount) : num(x.total);
-      return `<option value="${x.id}" ${x.id === d.pays_id ? "selected" : ""}>${esc([x.party_name || "?", x.number || "", fmtD(x.doc_date), a2 ? fmtMoney(a2) + " €" : "", +x.paid && x.id !== d.pays_id ? "(" + t("paid") + ")" : ""].filter(Boolean).join(" | "))}</option>`; }).join("");
-    $("ie_pays_h").textContent = d.pays_id ? "" : same.length ? t("pay_found_n").replace("{n}", same.length) : t("pay_help");
-  })();
-  $("ie_rm").onclick = async () => {
-    if (!await confirmBox(t("remove_q"), t("remove"))) return;
-    try { await api("/api/docs/" + id + "/remove", {}); await api("/api/invoices/picked", {remove: [id]});
-      pushUndo(t("remove") + " " + (d.party_name || ""), async () => { await api("/api/docs/" + id + "/restore", {}); await loadState(); renderInvoices(); });
-      closeModal(); toast(t("inv_removed")); await loadState(); renderInvoices(); } catch (e) { $("ie_err").textContent = t(e.message); }
-  };
-  partyLists();
-  $("ie_p").onchange = () => { const p = findParty("name", $("ie_p").value); if (!p) return; $("ie_p").value = p.name;
-    const other = $("ie_t").value && findParty("tax", $("ie_t").value);
-    if (p.tax && (!$("ie_t").value.trim() || (other && other !== p))) $("ie_t").value = p.tax;
-    if (p.category && !$("ie_c").value.trim()) $("ie_c").value = p.category; };
-  $("ie_t").onchange = () => { const p = findParty("tax", $("ie_t").value); if (p && !$("ie_p").value.trim()) $("ie_p").value = p.name; };
-  $("ie_ok").onclick = async () => {
-    try { await api("/api/invoices/" + id, {kind: $("ie_k").value, doc_date: parseD($("ie_d").value) || d.doc_date, party_name: $("ie_p").value.trim(), party_tax: $("ie_t").value.trim(),
-      number: $("ie_n").value.trim(), category: $("ie_c").value.trim(), total: $("ie_a").value.trim(), vat: $("ie_v").value.trim(), property_id: +$("ie_pr").value || null,
-      note: $("ie_no").value.trim(), paid: $("ie_pd") ? $("ie_pd").checked : !!+d.paid});
-      if ($("ie_pays") && (+$("ie_pays").value || null) !== (d.pays_id || null)) await api("/api/invoices/link", {proof: id, invoice: +$("ie_pays").value || null});
-      closeModal(); toast(t("saved")); await loadState(); renderInvoices(); } catch (e) { $("ie_err").textContent = t(e.message); }
-  };
-}
+/* Invoices list: the same editor and the same menu as everywhere else (one editor for every document). */
+async function ivDoc(id) { try { return await api("/api/docs/" + id); } catch (e) { fail(e); return null; } }
+const ivAfter = async () => { await loadState(); renderInvoices(); };
+async function invEdit(id) { const d = await ivDoc(id); if (d) dmFull(d, ivAfter); }
+async function ivCtx(ev, id) { const d = await ivDoc(id); if (d) docMenu(ev, d, ivAfter); }
 /* Bring the invoices of Invoice Archive: from this computer, or from another one as a copied folder or a zip of it.
    A folder without Invoice Archive's data (loose PDFs) goes to the inbox to be read and filed. */
 function ivMore(ev, n, total) {
@@ -7460,7 +7517,7 @@ async function leadForm(id) {
       <div class="actions"><button class="btn small" id="lgAdd">${t("sx_lead_log_add")}</button></div>
       <table><tbody>${(l.log || []).map(x => `<tr><td class="muted small" style="white-space:nowrap">${esc(fmtD((x.ts || "").slice(0, 10)))}</td><td><span class="chip">${esc(t("sx_lk_" + x.kind) === "sx_lk_" + x.kind ? x.kind : t("sx_lk_" + x.kind))}</span></td><td>${esc(x.text || "")}</td></tr>`).join("")}</tbody></table>` : ""}`);
   $("modalBox").classList.add("wide");
-  const save = async () => { try { const r = await api("/api/leads/save", {id: id || undefined, company: $("ldC").value, contact: $("ldN").value, email: $("ldE").value, phone: $("ldP").value, language: $("ldL").value,
+  const save = async () => { if (!$("ldC").value.trim()) { $("ldC").focus(); return; } try { const r = await api("/api/leads/save", {id: id || undefined, company: $("ldC").value, contact: $("ldN").value, email: $("ldE").value, phone: $("ldP").value, language: $("ldL").value,
       market: $("ldM").value, source: $("ldS").value, status: $("ldT").value, next_follow: readD("ldF"), value: $("ldV").value, note: $("ldNote").value}); return r.id; } catch (e) { fail(e); return 0; } };
   $("ldSave").onclick = async () => { if (await save()) { closeModal(); toast(t("saved")); await loadState(); renderLeads(); } };
   if (id) {
@@ -7693,7 +7750,7 @@ function timeCard(p) {
     <p class="muted small">${T.rate ? t("sx_time_value").replace("{h}", T.hours).replace("{r}", T.rate).replace("{v}", fmtMoney(T.value)) : t("sx_time_no_rate")}</p></div>`;
 }
 function timeBind() {
-  if ($("tmAdd")) $("tmAdd").onclick = () => acDo(async () => { await api(`/api/properties/${curProp}/time`, {day: readD("tmD"), hours: $("tmH").value, kind: $("tmK").value}); toast(t("saved")); });
+  if ($("tmAdd")) $("tmAdd").onclick = () => { if (!$("tmH").value.trim()) { $("tmH").focus(); return; } acDo(async () => { await api(`/api/properties/${curProp}/time`, {day: readD("tmD") || new Date().toISOString().slice(0, 10), hours: $("tmH").value, kind: $("tmK").value}); toast(t("saved")); }); };
 }
 const tmDel = id => acDo(() => api(`/api/properties/${curProp}/time/${id}`, undefined, "DELETE"));
 function tripsCard(p) {
@@ -7706,7 +7763,7 @@ function tripsCard(p) {
     <p class="muted small">${t("sx_trips_value").replace("{k}", T.km).replace("{r}", T.rate).replace("{v}", fmtMoney(T.value))}</p></div>`;
 }
 function tripsBind() {
-  if ($("trAdd")) $("trAdd").onclick = () => acDo(async () => { await api("/api/trips/save", {property_id: curProp, day: readD("trD"), from_place: $("trF").value, to_place: $("trT").value, km: $("trK").value, round_trip: $("trR").checked}); toast(t("saved")); });
+  if ($("trAdd")) $("trAdd").onclick = () => { if (!$("trK").value.trim()) { $("trK").focus(); return; } acDo(async () => { await api("/api/trips/save", {property_id: curProp, day: readD("trD") || new Date().toISOString().slice(0, 10), from_place: $("trF").value, to_place: $("trT").value, km: $("trK").value, round_trip: $("trR").checked}); toast(t("saved")); }); };
 }
 const trDel = id => acDo(() => api(`/api/trips/${id}`, undefined, "DELETE"));
 

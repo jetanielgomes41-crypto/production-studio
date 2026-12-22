@@ -1395,6 +1395,10 @@ def convert_document(doc_id, f):
             finally:
                 con.close()
         remove_document(doc_id, "reclassified as document %d" % new_id)
+        try:
+            purge_document(doc_id)           # the new record holds everything; the old copy would only pile up in the removed list
+        except Exception:
+            pass
         return r
     finally:
         shutil.rmtree(tmpd, ignore_errors=True)
@@ -1442,6 +1446,41 @@ def remove_document(doc_id, reason=""):
             con.commit()
         finally:
             con.close()
+
+
+def purge_document(doc_id):
+    """Deletes for good a document that was removed before: its files in _Removed and its record. Whatever pointed at it
+    (a payment line, a task, a receipt that paid it) lets go. Returns the number of files deleted."""
+    s = get_settings(); n = 0
+    with lock:
+        con = db(s)
+        try:
+            d = con.execute("SELECT * FROM documents WHERE id=? AND removed=1", (doc_id,)).fetchone()
+            if not d:
+                raise ValueError("err_not_found")
+            d = dict(d)
+            for which in (0, 2):
+                p = doc_abs(s, d, which)
+                if p and os.path.isfile(p) and os.path.abspath(p).startswith(os.path.abspath(removed_dir(s))):
+                    make_writable(p)
+                    os.remove(p); n += 1
+                    cleanup_empty(os.path.dirname(p), removed_dir(s))
+            for (t,) in con.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT IN ('audit','documents')").fetchall():
+                cols = [c[1] for c in con.execute('PRAGMA table_info("%s")' % t)]
+                if "doc_id" in cols:
+                    try:
+                        con.execute('UPDATE "%s" SET doc_id=NULL WHERE doc_id=?' % t, (doc_id,))
+                    except Exception:
+                        con.execute('DELETE FROM "%s" WHERE doc_id=?' % t, (doc_id,))
+                if t == "tasks" and "link_kind" in cols:
+                    con.execute("UPDATE tasks SET link_kind='', link_id=NULL WHERE link_kind='doc' AND link_id=?", (doc_id,))
+            con.execute("UPDATE documents SET pays_id=NULL WHERE pays_id=?", (doc_id,))
+            log(con, None, "purged", {"id": doc_id, "number": d.get("number", ""), "party": d.get("party_name", ""), "files": n})
+            con.execute("DELETE FROM documents WHERE id=?", (doc_id,))
+            con.commit()
+        finally:
+            con.close()
+    return n
 
 
 def restore_document(doc_id):
@@ -1685,6 +1724,17 @@ def type_names_all(k):
     if not k:
         return ""
     return " ".join(PROP_TYPE_NAMES.get(l, {}).get(k, "") for l in PROP_TYPE_NAMES) + " " + k.replace("_", " ")
+
+
+def get_document_full(doc_id):
+    """One filed document with the same fields list_documents gives, removed or not. None when there is no such document."""
+    s = get_settings(); con = db(s)
+    try:
+        r = con.execute("SELECT d.*, c.short AS company_short, p.ref AS prop_ref, p.address AS prop_address FROM documents d "
+                        "JOIN companies c ON c.id=d.company_id LEFT JOIN properties p ON p.id=d.property_id WHERE d.id=?", (int(doc_id),)).fetchone()
+        return dict(r) if r else None
+    finally:
+        con.close()
 
 
 def list_documents(company_id=None, year="", month="", kind="", q="", removed=False, family="", property_id=None, person_id=None,

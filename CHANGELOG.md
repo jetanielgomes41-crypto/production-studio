@@ -2,6 +2,17 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V4.0.0
+Main: one editor for every document, thumbnails to see all documents, a way to delete discarded files for good, and the Inbox no longer loses what you type.
+- One editor: Archive Documents, Invoices and the project Files window all open the same "Edit, classify and read" window. A filed document can be changed to any other kind (cost, income, payment, project document, client or supplier document) as many times as needed. The old limited "Correct invoice" window is gone. The side panel has one Edit button instead of two.
+- The editor for a payment says which invoice the transfer pays.
+- Thumbnails: the project Files window opens on thumbnails of every document in the project (list view one click away, remembered). The Archive Documents list has the same Thumbnails and List switch.
+- Removed and discarded: one window from every Archive tab. Each removed document can be restored or deleted for good, several at once, or the whole list emptied. Files discarded from the Inbox are listed too, with Put back and Delete for good. Changing a document's kind no longer leaves a copy in the removed list.
+- Archive Documents: right-click on a row opens the full menu. Selecting rows offers Export, Move to another project and Remove (with Undo).
+- Inbox: a client or supplier typed by hand is kept, and clicking from one field to the next no longer drops what you type. Picking a known client fills the tax number and category, the list closes and does not reopen when you click the tax number. Enter files the document. Same-name entries (one with tax number, one without) are shown once.
+- Empty Add note, Add task, Add hours, Add trip and New lead now put the cursor in the missing field instead of doing nothing or failing.
+- New checks: tools/click_audit.py and tools/shell_click_audit.py click every button of every screen; tools/inbox_party_test.py covers the Inbox typing and picker flows.
+
 ## V3.12.0
 Main: the program works with a finger as well as a mouse, and the repeated buttons are merged.
 - Touch screens: press and hold on a row, a card or a calendar day opens the same menu as a right-click, in both the shell and the Projects and Archive frame. On a touch screen buttons, fields, checkboxes and menu items are bigger. The menu stays on screen and can scroll.

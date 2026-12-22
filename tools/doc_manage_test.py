@@ -35,6 +35,7 @@ def idoc(name, **k):
 pdoc("mystery1", note="mystery one"); pdoc("mystery2", note="mystery two"); pdoc("dupe", note="same twice"); pdoc("dupe2", note="same twice again")
 for i in range(1, 5): pdoc("ui" + str(i), note="ui doc " + str(i))
 idoc("cost9", party_name="Rent a Camera", number="R9", doc_date="2026-01-06", total="99.00")
+pdoc("gone", note="to be deleted for good")
 print("READY", pid, pid2, ",".join(str(i) for i in ids), flush=True)
 import http.server
 http.server.HTTPServer(("127.0.0.1", %(hold)d), http.server.SimpleHTTPRequestHandler).serve_forever()
@@ -113,6 +114,21 @@ async def ui(ab, pid, ids):
                     await pg.select_option("#dfM", m); await pg.wait_for_timeout(150)
                     vis = await pg.evaluate("[...document.querySelectorAll('#modalBox .grid2 > div')].filter(e => e.offsetParent !== null).length")
                     check(f"the {m} form shows fields", vis >= 3, vis)
+            await pg.evaluate("closeModal()")
+            await pg.click("#dvT"); await pg.wait_for_timeout(800)
+            nt = await pg.evaluate("document.querySelectorAll('#docThumbs .pft img').length")
+            check("the archive shows a thumbnail for every document", nt == r1, (nt, r1))
+            await pg.click("#docThumbs .pft .pfi"); await pg.wait_for_timeout(500)
+            check("clicking a thumbnail opens the document panel", await pg.evaluate("document.getElementById('docSide').style.display") == "flex")
+            await pg.click("#dvL"); await pg.wait_for_timeout(500)
+            await pg.evaluate("document.querySelector('#docRows tr.r').dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, clientX: 300, clientY: 300}))"); await pg.wait_for_timeout(300)
+            cm = (await pg.evaluate("(document.getElementById('ctxm') || {innerText: ''}).innerText")).lower()
+            check("right-click on an archive row gives the edit menu", "edit, classify and read" in cm, cm[:120])
+            await pg.keyboard.press("Escape")
+            await pg.evaluate("docSel = new Set(docs.slice(0, 2).map(d => d.id)); renderDocSel()")
+            bar = (await pg.evaluate("document.getElementById('docSelBar').innerText")).lower()
+            check("selecting archive rows offers export, move and remove together", all(w in bar for w in ("move", "remove")) and "export" in bar, bar)
+            await pg.evaluate("docSel = new Set(); renderDocSel()")
         else:
             check("the archive lists documents", False)
         # payment plan: both invoices stay linked when the screen saves
@@ -121,7 +137,7 @@ async def ui(ab, pid, ids):
         check("every payment line that shows an invoice keeps it when the plan is saved", len(dids) == 2 and all(dids) and dids[0] != dids[1], dids)
         # removed documents window
         await pg.evaluate("closeModal(); show('archive')"); await pg.wait_for_timeout(1000)
-        await pg.evaluate("document.getElementById('dRemoved').click()"); await pg.wait_for_timeout(1000)
+        await pg.evaluate("document.getElementById('subRemoved').click()"); await pg.wait_for_timeout(1000)
         txt = (await pg.evaluate("document.getElementById('modalBox').innerText")).lower()
         check("the archive has a Removed documents window with Restore", "removed documents" in txt and "restore" in txt, txt[:200])
         await pg.evaluate("closeModal()")
@@ -140,6 +156,10 @@ async def ui(ab, pid, ids):
             check("the project has cost lines that are documents", False)
         # all documents of the project in one place
         await pg.evaluate("closeModal()"); await pg.evaluate(f"projFiles({pid}, '', 'all')"); await pg.wait_for_timeout(1500)
+        n_th = await pg.evaluate("document.querySelectorAll('#modalBox .pft').length")
+        check("the project shows every paper as a thumbnail with a picture", n_th >= 4 and await pg.evaluate("document.querySelectorAll('#modalBox .pft img').length") == n_th, n_th)
+        check("the thumbnail view does not say nothing was found", "nothing found" not in (await pg.evaluate("document.getElementById('modalBox').innerText")).lower())
+        await pg.click("#pfVl"); await pg.wait_for_timeout(500)
         n_all = await pg.evaluate("document.querySelectorAll('#modalBox tbody tr').length")
         check("the project has an All documents list with every paper, cost and income", n_all >= 4, n_all)
         await pg.select_option("#pfAty", "income"); await pg.wait_for_timeout(300)
@@ -244,6 +264,7 @@ def main():
         c, r = A("/api/docs/%d/convert" % ids[7], {"mode": "cost", "fields": {"party_name": "Rent a Lens", "doc_date": "2026-03-02", "total": "50.00", "currency": "EUR", "property_id": pid}})
         check("a cost for the project list is made", c == 200, (c, r))
         # ---- the removed list and the way back
+        A("/api/docs/bulk-remove", {"ids": [ids[9]], "reason": "duplicate"})
         rv = A("/api/docs/removed")[1]["docs"]
         check("the removed list shows what was removed, with a reason", rv and any(x["reason"] for x in rv), rv[:2])
         mine = A("/api/docs/removed?property_id=%d" % pid)[1]["docs"]
@@ -252,6 +273,17 @@ def main():
         did = rv[0]["id"]
         c, r = A("/api/docs/%d/restore" % did, {})
         check("a removed document is restored from the list", c == 200 and did not in [x["id"] for x in A("/api/docs/removed")[1]["docs"]], (c, r))
+        # delete for good: only what was removed first
+        c, r = A("/api/docs/%d/purge" % ids[9], {})
+        check("a document that is still filed cannot be purged", c == 404, (c, r))
+        A("/api/docs/bulk-remove", {"ids": [ids[9]], "reason": "wrong project"})
+        c, r = A("/api/docs/%d/purge" % ids[9], {})
+        check("a removed document is deleted for good", c == 200 and ids[9] not in [x["id"] for x in A("/api/docs/removed")[1]["docs"]] and A("/api/docs/%d" % ids[9])[0] == 404, (c, r))
+        check("one document can be read back", A("/api/docs/%d" % ids[4])[1].get("id") == ids[4])
+        c, r = A("/api/inbox/discarded")
+        check("the discarded inbox files are listed", c == 200 and "files" in r, (c, r))
+        c, r = A("/api/docs/purge-all", {"inbox": False})
+        check("empty the removed list works", c == 200 and r.get("ok"), (c, r))
         # two invoices, two payment lines, no explicit link: the screen keeps both matches when it saves
         c, r = A("/api/docs/%d/convert" % ids[6], {"mode": "income", "fields": {"party_name": "Hotel Bellevue SA", "doc_date": "2026-04-01", "number": "FT 2/2", "total": "1500.00", "currency": "EUR", "property_id": pid}})
         A("/api/properties/%d/plan" % pid, {"lines": [{"label": "50%", "pct": "50", "due_kind": "date", "due": "2027-02-01"}, {"label": "50%", "pct": "50", "due_kind": "date", "due": "2027-03-01"}]})
