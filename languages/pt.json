@@ -1416,6 +1416,11 @@
   "Value": "Valor",
   "Folder not found.": "Pasta não encontrada.",
   "Invoice year": "Ano das faturas",
-  "Invoice month": "Mês das faturas"
+  "Invoice month": "Mês das faturas",
+  "General": "Geral",
+  "Open the backup folder": "Abrir a pasta das cópias de segurança",
+  "Open the archive folder": "Abrir a pasta do arquivo",
+  "More": "Mais",
+  "Add one after this": "Juntar um a seguir a este"
  }
 }

@@ -2,6 +2,17 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V3.12.0
+Main: the program works with a finger as well as a mouse, and the repeated buttons are merged.
+- Touch screens: press and hold on a row, a card or a calendar day opens the same menu as a right-click, in both the shell and the Projects and Archive frame. On a touch screen buttons, fields, checkboxes and menu items are bigger. The menu stays on screen and can scroll.
+- The calendar menu showed two raw words instead of "Add a task" and "Add a tax deadline". Fixed in English, Portuguese, French and Spanish.
+- Documents tabs: every repeated item (agreement clause, call sheet day, shotlist row, note and so on) had four or five buttons. Each now has up, down and one "..." menu (add one after, reset, remove), also on right-click or press and hold. Agreement: 70 buttons became 28. "Reset section" is a small ↺ and also on right-click.
+- Settings: the sub-tab "Settings" is now "General"; the two "Open the folder" buttons say backup folder and archive folder.
+- Project costs and documents: "Link an existing file" and "Add" were separate buttons repeated on every page. One "+ Add" menu now offers a file from this computer or a file already in the archive.
+- Project page: one Files button that shows how many documents the project holds, the second "Open the calendar" button is gone.
+- Archive, Invoices: Excel, Send to the accountant and Import from Invoice Archive are now one menu "Export and import".
+- The layout check now also reports raw translation keys left on screen and runs at two touch sizes.
+
 ## V3.11.2
 
 Main: One editor for every document, with the file beside the fields and a button to read it again. An All documents list in every project.

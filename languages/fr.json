@@ -1416,6 +1416,11 @@
   "Value": "Valeur",
   "Folder not found.": "Dossier introuvable.",
   "Invoice year": "Année des factures",
-  "Invoice month": "Mois des factures"
+  "Invoice month": "Mois des factures",
+  "General": "Général",
+  "Open the backup folder": "Ouvrir le dossier des sauvegardes",
+  "Open the archive folder": "Ouvrir le dossier des archives",
+  "More": "Plus",
+  "Add one after this": "Ajouter un après celui-ci"
  }
 }

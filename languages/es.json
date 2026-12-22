@@ -1392,6 +1392,11 @@
   "Value": "Valor",
   "Folder not found.": "Carpeta no encontrada.",
   "Invoice year": "Año de las facturas",
-  "Invoice month": "Mes de las facturas"
+  "Invoice month": "Mes de las facturas",
+  "General": "General",
+  "Open the backup folder": "Abrir la carpeta de copias de seguridad",
+  "Open the archive folder": "Abrir la carpeta del archivo",
+  "More": "Más",
+  "Add one after this": "Añadir uno después de este"
  }
 }

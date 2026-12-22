@@ -250,7 +250,7 @@ td{padding:9px 12px;border-bottom:1px solid #161616}
 .mm-b{font:700 10.5px "Trebuchet MS",Arial,sans-serif;padding:2px 6px;white-space:nowrap;flex:none}.mm-b.dup{background:#3a0000;color:#ff8a8a;border:1px solid #6a0000}.mm-b.pj{background:#1a1a1a;color:#fff;border:1px solid var(--shadow);cursor:pointer}.mm-b.warn{background:#2b2200;color:#f0c060;border:1px solid #5a4500}
 .mm-status{display:flex;gap:14px;align-items:center;padding:6px 10px;border-top:1px solid var(--shadow);font-size:12.5px;color:var(--glacier);flex-wrap:wrap;min-height:34px}.mm-status .msg{margin:0;min-height:0}.mm-status .grow{flex:1}
 .mm-empty{padding:40px 20px;text-align:center;color:var(--glacier)}
-.mm-ctx{position:fixed;z-index:80;background:var(--black);border:1px solid var(--shadow);min-width:200px;padding:4px 0;box-shadow:0 6px 20px #000}.mm-ctx div{padding:7px 14px;font-size:13px;cursor:pointer}.mm-ctx div:hover{background:#1c0606}.mm-ctx div.dis{opacity:.35;cursor:default}.mm-ctx hr{border:0;border-top:1px solid var(--shadow);margin:4px 0}
+.mm-ctx{max-height:calc(100vh - 16px);overflow:auto;position:fixed;z-index:80;background:var(--black);border:1px solid var(--shadow);min-width:200px;padding:4px 0;box-shadow:0 6px 20px #000}.mm-ctx div{padding:7px 14px;font-size:13px;cursor:pointer}.mm-ctx div:hover{background:#1c0606}.mm-ctx div.dis{opacity:.35;cursor:default}.mm-ctx hr{border:0;border-top:1px solid var(--shadow);margin:4px 0}
 .mm-pg{display:flex;flex-direction:column;height:var(--mmh,560px);min-height:0}
 .mm-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:10px}.mm-tile{background:var(--panel);border:1px solid var(--shadow);padding:9px 12px}.mm-tile b{display:block;font:700 20px "Trebuchet MS",Arial,sans-serif}.mm-tile span{color:var(--glacier);font-size:12px}
 .mm-box{background:var(--panel);border:1px solid var(--shadow);padding:8px 10px;margin-bottom:8px;display:flex;gap:10px;flex-wrap:wrap;align-items:end}.mm-box>div{min-width:0}.mm-box label{margin-bottom:2px}.mm-box input,.mm-box select{padding:6px 8px}
@@ -289,6 +289,20 @@ header h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;
 #du_rules>div{min-width:0}#du_rule,#du_rdrive{max-width:100%;min-width:0;text-overflow:ellipsis}
 .gback{position:relative;z-index:210;background:#111;border:1px solid var(--shadow);color:#fff;height:34px;font-size:18px;line-height:1;padding:0 11px;cursor:pointer;flex:none;display:flex;align-items:center;gap:8px;white-space:nowrap}.gback .lb{font:700 12.5px var(--sub);text-transform:uppercase;letter-spacing:.3px;max-width:190px;overflow:hidden;text-overflow:ellipsis}.gback .lb:empty{display:none}@media (max-width:1250px){.gback .lb{display:none}}.gback:hover:not(:disabled){border-color:var(--red);color:var(--red)}.gback:disabled{opacity:.3;cursor:default}
 #xclose{position:fixed;top:12px;right:16px;z-index:200;display:none;width:38px;height:38px;border:1px solid #666;background:#000;color:#fff;font-size:24px;line-height:1;padding:0;cursor:pointer}#xclose:hover{border-color:var(--red);color:var(--red)}
+
+/* Touch and trackpad: bigger targets on coarse pointers, a menu that fits the screen, no text callout on rows that have a menu */
+#ctxm{max-height:calc(100vh - 16px);overflow:auto;overscroll-behavior:contain}
+@media (pointer:coarse){
+ .btn,button{min-height:42px}.btn.small,button.small{min-height:38px;padding-left:12px;padding-right:12px}
+ input:not([type=checkbox]):not([type=radio]),select,textarea{min-height:42px;font-size:16px}
+ input[type=checkbox],input[type=radio]{width:22px;height:22px}
+ input[type=time],input[type=date]{min-width:0;width:100%;max-width:100%;box-sizing:border-box;padding-left:6px;padding-right:4px;font-size:14px}
+ #ctxm button{min-height:46px;padding:12px 18px;font-size:15px}
+ .mm-ctx div{padding:13px 18px;font-size:15px;min-height:44px;display:flex;align-items:center}
+ .seg button,.step,#gnav button,#sbar button{min-height:44px}
+ table.list td,table.list th,tr.r td{padding-top:11px;padding-bottom:11px}
+ [oncontextmenu],tr.mr{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+}
 </style>
 </head>
 <body>
@@ -803,7 +817,7 @@ header h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;
 
 
 <section id="tab-settings" class="tab">
- <div class="subnav" style="display:flex;gap:8px;margin-bottom:16px"><button class="ghost on" id="st_b_main" data-t>Settings</button><button class="ghost" id="st_b_clients" data-t>Clients and suppliers</button><button class="ghost" id="st_b_price" data-t>Price list</button><button class="ghost" id="st_b_storage" data-t>Storage</button><button class="ghost" id="st_b_help" data-t>Help</button></div>
+ <div class="subnav" style="display:flex;gap:8px;margin-bottom:16px"><button class="ghost on" id="st_b_main" data-t>General</button><button class="ghost" id="st_b_clients" data-t>Clients and suppliers</button><button class="ghost" id="st_b_price" data-t>Price list</button><button class="ghost" id="st_b_storage" data-t>Storage</button><button class="ghost" id="st_b_help" data-t>Help</button></div>
  <div id="st_main">
  <div class="cols">
   <div class="card"><div class="actions"><button class="btn" id="s_save" data-t>Save settings</button><span class="msg" id="s_msg"></span><button class="ghost" id="tab_reset" style="display:none"></button></div></div>
@@ -887,7 +901,7 @@ header h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;
    <p class="hint" data-t>A zip with your documents, settings and the archive database, saved in a folder you choose. The oldest are deleted when there are more than you want to keep. Put the folder on another disk or a synced folder.</p>
    <div class="row c3"><div><label data-t>How often</label><select id="bk_every"><option value="off" data-t>Off</option><option value="daily" data-t>Every day</option><option value="weekly" data-t>Every week</option></select></div><div><label data-t>Keep</label><input id="bk_keep" type="number" min="1" max="60"></div><div><label class="chk" style="margin-top:22px"><input type="checkbox" id="bk_files"><span data-t>Include the archive files</span></label></div></div>
    <div class="row"><div><label data-t>Backup folder (empty = the exports folder)</label><input id="bk_folder"></div></div>
-   <div class="actions"><button class="btn" id="bk_save" data-t>Save</button><button class="ghost" id="bk_run" data-t>Back up now</button><button class="ghost" id="bk_open" data-t>Open the folder</button><span class="msg" id="bk_msg"></span></div>
+   <div class="actions"><button class="btn" id="bk_save" data-t>Save</button><button class="ghost" id="bk_run" data-t>Back up now</button><button class="ghost" id="bk_open" data-t>Open the backup folder</button><span class="msg" id="bk_msg"></span></div>
    <div class="hint" id="bk_info"></div>
   </div>
   <div class="card"><h2 data-t>Where the invoice archive is stored</h2>
@@ -895,7 +909,7 @@ header h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;
    <div class="row"><div><label data-t>Current folder</label><input id="sto_cur" readonly></div></div>
    <div class="hint" id="sto_info"></div><div class="msg err" id="sto_warn"></div>
    <div class="row"><div><label data-t>Inbox folder</label><input id="sto_inb" readonly></div><div><label data-t>Exports folder</label><input id="sto_exp" readonly></div></div>
-   <div class="actions"><button class="ghost" id="sto_open" data-t>Open the folder</button><button class="btn" id="sto_home" data-t>Move everything to Documents</button></div>
+   <div class="actions"><button class="ghost" id="sto_open" data-t>Open the archive folder</button><button class="btn" id="sto_home" data-t>Move everything to Documents</button></div>
    <div class="hint" id="sto_homeinfo"></div>
   </div>
   <div class="card"><h2 data-t>Move or change the folder</h2>
@@ -1465,15 +1479,16 @@ function renderRepeat(f, map) {
   const add = (v, pos) => {
     const box = el("div", "rep"), hd = el("div", "hd"), span = el("span"), btns = el("span"), sub = renderForm(f.fields);
     const it = {box, sub, span, id: (v && v.id) || "", hint: (v && v.hint) || ""};
-    const rs = el("button", "ghost", tr("Reset")), x = el("button", "ghost", tr("Remove"));
-    rs.onclick = () => { const def = baseDef().find(d => d.id && d.id === it.id); if (def) sub.set(def); else sub.reset(); renum(); };
-    x.onclick = () => { box.remove(); items.splice(items.indexOf(it), 1); renum(); };
-    const here = el("button", "ghost", tr("+ Add here")), up = el("button", "ghost", "↑"), dn = el("button", "ghost", "↓");
-    here.title = tr("Add a new one right after this"); up.title = tr("Move up"); dn.title = tr("Move down");
-    here.onclick = () => add(f.add_menu ? {[f.menu_key]: it.sub.map[f.menu_key] ? it.sub.map[f.menu_key].get() : undefined} : undefined, items.indexOf(it) + 1);
+    const doReset = () => { const def = baseDef().find(d => d.id && d.id === it.id); if (def) sub.set(def); else sub.reset(); renum(); };
+    const doRemove = () => { box.remove(); items.splice(items.indexOf(it), 1); renum(); };
+    const doHere = () => add(f.add_menu ? {[f.menu_key]: it.sub.map[f.menu_key] ? it.sub.map[f.menu_key].get() : undefined} : undefined, items.indexOf(it) + 1);
     const move = d => { const i = items.indexOf(it), j = i + d; if (j < 0 || j >= items.length) return; items.splice(i, 1); items.splice(j, 0, it); list.insertBefore(box, d < 0 ? list.children[j] : list.children[j].nextSibling); renum(); };
-    up.onclick = () => move(-1); dn.onclick = () => move(1);
-    btns.append(here, document.createTextNode(" "), up, document.createTextNode(" "), dn, document.createTextNode(" "), rs, document.createTextNode(" "), x); hd.append(span, btns); box.appendChild(hd);
+    const menuItems = () => [["Add one after this", doHere], ["Move up", () => move(-1), items.indexOf(it) > 0], ["Move down", () => move(1), items.indexOf(it) < items.length - 1], "-", ["Reset", doReset], ["Remove", doRemove]];
+    const up = el("button", "ghost", "↑"), dn = el("button", "ghost", "↓"), more = el("button", "ghost", "⋯");
+    up.title = tr("Move up"); dn.title = tr("Move down"); more.title = tr("More");
+    up.onclick = () => move(-1); dn.onclick = () => move(1); more.onclick = e => { e.stopPropagation(); psMenuAt(more, menuItems()); };
+    hd.oncontextmenu = e => { e.preventDefault(); psMenu(e.clientX, e.clientY, menuItems()); };
+    btns.append(up, document.createTextNode(" "), dn, document.createTextNode(" "), more); hd.append(span, btns); box.appendChild(hd);
     if (it.hint) box.appendChild(el("div", "hint2", esc(tr(it.hint))));
     box.appendChild(sub.el);
     if (pos == null || pos >= items.length) { items.push(it); list.appendChild(box); } else { items.splice(pos, 0, it); list.insertBefore(box, list.children[pos]); }
@@ -1600,7 +1615,7 @@ function renderForm(fields) {
   fields.forEach(f => {
     let o;
     if (f.t === "head") {
-      const e = el("div", "head"), badge = el("span", "badge"), top = el("div", "ht"), right = el("span", "hr"), rs = el("button", "ghost", tr("Reset section"));
+      const e = el("div", "head"), badge = el("span", "badge"), top = el("div", "ht"), right = el("span", "hr"), rs = el("button", "ghost", "↺"); rs.title = tr("Reset section");
       let cb = null;
       if (f.toggle) {
         const lab = el("label", "chk"); cb = el("input"); cb.type = "checkbox"; cb.checked = true; lab.append(cb, el("span", "", tr("Include"))); right.appendChild(lab);
@@ -1609,6 +1624,7 @@ function renderForm(fields) {
       }
       right.appendChild(rs); top.append(badge, el("b", "", esc(tr(f.title))), right); e.appendChild(top);
       if (f.hint) e.appendChild(el("div", "hint2", esc(tr(f.hint))));
+      e.oncontextmenu = ev => { ev.preventDefault(); psMenu(ev.clientX, ev.clientY, [["Reset section", () => rs.click()]]); };
       e._head = {cb, badge, rs, plain: f.plain, labelOnly: f.label_only}; root.appendChild(e); return;
     }
     if (f.t === "table") o = renderTable(f, map);
@@ -2360,6 +2376,14 @@ async function mmSearch() { const q = $("mm_q").value.trim(); const r = await J(
   MED.items = (r.files || []).map(f => ({search: true, dir: false, name: mmBase(f.rel), drive: f.drive, label: f.label, rel: f.rel, size: f.size, kind: f.kind, mtime: f.mtime}));
   mmRender(); mmMsg(r.total > MED.items.length ? tr("The first results are shown. Refine the search.") + " (" + r.total + ")" : ""); }
 // context menu
+/* One menu for the whole shell: right-click, press and hold on a touch screen, or the "..." button. items: [label, fn, enabled?] or "-" */
+function psMenu(x, y, items) {
+  const c = $("mm_ctx"), z = parseFloat(getComputedStyle(document.body).zoom) || 1; c.innerHTML = "";
+  items.forEach(it => { if (it === "-") { c.appendChild(document.createElement("hr")); return; } const d = document.createElement("div"); d.textContent = tr(it[0]); if (it[2] === false) d.className = "dis"; else d.onclick = () => { mmCtxClose(); it[1](); }; c.appendChild(d); });
+  c.style.display = "block"; const w = c.offsetWidth, h = c.offsetHeight;
+  c.style.left = Math.max(8, Math.min(x, innerWidth - w - 8)) / z + "px"; c.style.top = Math.max(8, Math.min(y, innerHeight - h - 8)) / z + "px";
+}
+function psMenuAt(btn, items) { const r = btn.getBoundingClientRect(); psMenu(r.left, r.bottom + 4, items); }
 function mmCtxClose() { const c = $("mm_ctx"); if (c) c.style.display = "none"; }
 function mmCtx(x, y, blank) {
   const n = MED.sel.size, one = n === 1, items = [];
@@ -3662,6 +3686,24 @@ $("bell").onclick = () => {
 };
 $("nt_close").onclick = () => { $("nt_modal").style.display = "none"; };
 setTimeout(pollNotify, 4000); setInterval(pollNotify, 300000);
+
+/* Touch: press and hold (half a second, finger still) is a right-click on anything that has a menu. Mouse and trackpad already send it. */
+(function () {
+  let tm = null, sx = 0, sy = 0, fired = false, native = 0;
+  const clear = () => { if (tm) { clearTimeout(tm); tm = null; } };
+  document.addEventListener("contextmenu", () => { native = Date.now(); clear(); }, true);
+  document.addEventListener("touchstart", e => {
+    clear(); fired = false; if (e.touches.length !== 1) return;
+    const t = e.touches[0]; sx = t.clientX; sy = t.clientY;
+    const el = e.target; if (!el || !el.closest || el.closest("input,textarea,select,[contenteditable]")) return;
+    tm = setTimeout(() => { tm = null; if (Date.now() - native < 1200) return;
+      const handled = !el.dispatchEvent(new MouseEvent("contextmenu", {bubbles: true, cancelable: true, clientX: sx, clientY: sy, button: 2}));
+      if (handled) { fired = true; try { if (navigator.vibrate) navigator.vibrate(12); } catch (_) {} } }, 520);
+  }, {passive: true});
+  document.addEventListener("touchmove", e => { const t = e.touches[0]; if (t && (Math.abs(t.clientX - sx) > 10 || Math.abs(t.clientY - sy) > 10)) clear(); }, {passive: true});
+  document.addEventListener("touchend", e => { clear(); if (fired) { fired = false; if (e.cancelable) e.preventDefault(); } }, {passive: false});
+  document.addEventListener("touchcancel", clear, {passive: true});
+})();
 </script>
 </body>
 </html>

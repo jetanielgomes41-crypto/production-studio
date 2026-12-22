@@ -78,6 +78,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--red)}
 input.warn{border-color:#a00}
 textarea{resize:vertical;min-height:54px}
 .row{display:flex;gap:10px}
+.row>div{min-width:0}
 .row>*{flex:1}
 .row .narrow{flex:0 0 96px}
 .btn{background:var(--red);color:var(--white);border:none;border-radius:4px;padding:9px 18px;font-family:var(--sub);font-weight:700;font-size:14px;cursor:pointer;text-transform:uppercase;letter-spacing:.6px}
@@ -605,6 +606,19 @@ table.bud td{padding-top:3px;padding-bottom:3px}
 /* inside Production Studio: its own bar is on top, so this page shows only its content (and the archive's sub tabs) */
 body.embed header{display:none}
 body.embed .subnav{position:sticky;top:0;z-index:5}
+
+/* Touch and trackpad: bigger targets on coarse pointers, a menu that fits the screen, no text callout on rows that have a menu */
+#ctxm{max-height:calc(100vh - 16px);overflow:auto;overscroll-behavior:contain}
+@media (pointer:coarse){
+ .btn,button{min-height:42px}.btn.small,button.small{min-height:38px;padding-left:12px;padding-right:12px}
+ input:not([type=checkbox]):not([type=radio]),select,textarea{min-height:42px;font-size:16px}
+ input[type=checkbox],input[type=radio]{width:22px;height:22px}
+ input[type=time],input[type=date]{min-width:0;width:100%;max-width:100%;box-sizing:border-box;padding-left:6px;padding-right:4px;font-size:14px}
+ #ctxm button{min-height:46px;padding:12px 18px;font-size:15px}
+ .seg button,.step,#gnav button,#sbar button{min-height:44px}
+ table.list td,table.list th,tr.r td{padding-top:11px;padding-bottom:11px}
+ [oncontextmenu],tr.mr{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+}
 </style>
 </head>
 <body>
@@ -3165,11 +3179,11 @@ async function calMoveTo(it, day) {
 function ctxShow(ev, html) {
   let m = $("ctxm"); if (!m) { m = document.createElement("div"); m.id = "ctxm"; document.body.appendChild(m); }
   m.innerHTML = html; m.style.display = "block";
-  const w = m.offsetWidth, h = m.offsetHeight; m.style.left = Math.min(ev.clientX, innerWidth - w - 8) + "px"; m.style.top = Math.min(ev.clientY, innerHeight - h - 8) + "px";
+  const w = m.offsetWidth, h = m.offsetHeight; m.style.left = Math.max(8, Math.min(ev.clientX, innerWidth - w - 8)) + "px"; m.style.top = Math.max(8, Math.min(ev.clientY, innerHeight - h - 8)) + "px";
 }
 document.addEventListener("click", () => { const m = $("ctxm"); if (m) m.style.display = "none"; });
 document.addEventListener("keydown", e => { if (e.key === "Escape") { const m = $("ctxm"); if (m) m.style.display = "none"; } });
-window.addEventListener("scroll", () => { const m = $("ctxm"); if (m) m.style.display = "none"; }, true);
+window.addEventListener("scroll", e => { const m = $("ctxm"); if (m && !(e.target && m.contains && m.contains(e.target))) m.style.display = "none"; }, true);
 function calCtx(ev, day) {
   window._cx = {day};
   ctxShow(ev, `<div class="hd">${esc(fmtD(day))}</div>` + CKINDS.map(k => `<button onclick="calNew('${day}','${k}')"><i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${CKIND[k]};margin-right:9px"></i>${esc(t("cal_add_" + k))}</button>`).join("") +
@@ -3296,7 +3310,6 @@ function renderProc() {
         <span class="hrow">${S.settings.uses_mediator !== false ? `<label class="muted small">${t("handled_by")}</label><select class="small" id="handSel" ${open ? "" : "disabled"}>${(S.handlers || []).map(h =>
           `<option value="${h}" ${(propData.handlers || {})[procTab] === h ? "selected" : ""}>${esc(t("hand_" + h))}</option>`).join("")}</select>` : ""}
         <button class="btn ghost small" onclick="projFiles(${p.id}, '', 'all')">${esc(t("dm_all_docs"))} (${docs.length + (invoices || []).length})</button>
-        <button class="btn ghost small" onclick="CAL.project='${p.id}';show('calendar')">${esc(t("cal_open_cal"))}</button>
         ${open && procTab === p.stage ? `<span class="chip st-active">${t("stage_current")}</span>` : st.indexOf(procTab) < cur ? `<span class="chip">${t("stage_past")}</span>` : `<span class="chip">${t("stage_later")}</span>`}</span></div>
       <h3>${t("prop_checklist")}</h3>
       ${stageCl.length ? `<table class="cl"><tbody>${stageCl.map(c => {
@@ -3391,7 +3404,7 @@ function renderProc() {
         <span>${t("pj_costs_unpaid")}</span><span class="${costsUnpaid > 0 ? "neg" : ""}">${eur(costsUnpaid)}</span></div></div>`;
   const costsUnpaid = (F.lines || []).filter(l => !l.paid).reduce((a, l) => a + (l.amount || 0), 0);
   const cardCosts = () => `<div class="card"><div class="chead"><h2>${t("fin_costs")} <span class="muted">${(F.lines || []).length}</span></h2>
-        ${open ? `<span><button class="btn ghost small" onclick="projFiles(${p.id}, 'cost')">${t("pf_link_existing")}</button> <button class="btn ghost small" onclick="addDocsAs(${p.id}, 'despesa')">+ ${t("inv_add")}</button></span>` : ""}</div>
+        ${open ? `<span><button class="btn ghost small" onclick="addMenu(event, ${p.id}, 'cost', 'despesa')">+ ${t("inv_add")} &#9662;</button></span>` : ""}</div>
       ${F.fx && (F.fx.converted || F.fx.missing) ? `<p class="muted small ${F.fx.missing ? "neg" : ""}">${esc(t(F.fx.missing ? "fx_note_missing" : F.fx.approx ? "fx_note_approx" : "fx_note").replace("{c}", F.currency || "EUR").replace("{n}", F.fx.missing || F.fx.converted))}</p>` : ""}
       ${(F.lines || []).length ? `<div class="tablewrap"><table class="list"><thead><tr><th style="width:26px"></th><th>${t("col_date")}</th><th>${t("exp_cat")}</th><th>${t("exp_supplier")}</th><th style="text-align:right">${t("exp_amount")}</th><th></th></tr></thead><tbody>
         ${F.lines.map(e => { const k = e.expense_id ? "expense:" + e.expense_id : "doc:" + e.doc_id;
@@ -3427,7 +3440,7 @@ function renderProc() {
       ${open ? "" : `<span class="chip st-closed">${t(pstKey(p))} ${esc(p.archived_year || "")}</span>`}
       ${(open && p.stage === "proposta") || (!open && p.state !== "declined") ? `<button class="btn ghost small" onclick="closeProc(${p.id}, 'declined')">${t("proc_declined_btn")}</button>` : ""}
       ${open ? `<button class="btn small" onclick="docRequests(${p.id})">${t("req_btn")}</button>` : ""}
-      <button class="btn ghost small" onclick="projFiles(${p.id})">${t("pf_btn")}</button>
+      <button class="btn ghost small" onclick="projFiles(${p.id})">${t("pf_btn")} (${(propData.docs || []).length + (propData.invoices || []).length})</button>
       <button class="btn ghost small" onclick="propForm(propData.property)">${t("edit")}</button>
       <button class="btn ghost small" onclick="dossier(${p.id})">${t("prop_dossier")}</button>
       ${open ? `<select id="stageSel" class="small" style="width:auto"><option value="">${t("stage_change")}</option>${st.map(x => `<option value="${x}" ${x === p.stage ? "disabled" : ""}>${esc(stageName(x))}</option>`).join("")}</select>
@@ -3443,7 +3456,7 @@ function renderProc() {
       <div class="pmain">${main}</div>
       <div class="pside">
         ${open ? `<div class="drop small" id="procDrop"><b>${t("proc_drop")}</b><div class="muted small">${t("proc_drop_help2")}</div>
-          <div class="actions" style="margin-top:8px"><button class="btn small" onclick="addDocsFor(${p.id})">+ ${t("prop_add_docs")}</button> <button class="btn ghost small" onclick="projFiles(${p.id})">${t("pf_link_existing")}</button></div></div>` : ""}
+          <div class="actions" style="margin-top:8px"><button class="btn small" onclick="addMenu(event, ${p.id}, '', '')">+ ${t("prop_add_docs")} &#9662;</button></div></div>` : ""}
         ${partiesCard(p, propData)}
         ${feeCard(p, propData, open)}
         <div class="card"><h2>${t("notes")}</h2>
@@ -3594,6 +3607,12 @@ async function droppedFiles(ev) {
   return Array.from(ev.dataTransfer.files || []).filter(f => !/\.zip$/i.test(f.name));
 }
 /* "+ Add" next to a missing document: the files chosen are that document of this process, filed at once. */
+/* One "+ Add" button: a file from this computer, or one that is already in the archive. */
+function addMenu(ev, pid, tab, type) {
+  const r = ev.currentTarget.getBoundingClientRect(), at = {clientX: r.left, clientY: r.bottom + 4};
+  ctxMenu(at, [[t("am_computer"), () => type ? addDocsAs(pid, type) : addDocsFor(pid)], [t("pf_link_existing"), () => projFiles(pid, tab)]]);
+  ev.stopPropagation();
+}
 function addDocsAs(pid, type) {
   const inp = document.createElement("input");
   inp.type = "file"; inp.multiple = true; inp.accept = ".pdf,.jpg,.jpeg,.png,.tif,.tiff,.heic,.heif,.webp";
@@ -6111,9 +6130,7 @@ async function renderInvoices() {
   const chkOpt = (k, label) => `<option value="${k}" ${IV.chk === k ? "selected" : ""}>${label} (${cnt[k]})</option>`;
   $("invoicesPage").innerHTML = `<div class="card"><div class="chead"><h2>${t("invoices")} <span class="muted">${list.length}</span></h2>
       <span><button class="btn" onclick="addDocsAs(null, 'despesa')">+ ${t("inv_add")}</button>
-      <button class="btn ghost" onclick="ivExcel(${picked.size > 0})" title="${esc(t("inv_excel_h"))}" ${list.length ? "" : "disabled"}>${t("inv_excel")}${picked.size ? " (" + picked.size + ")" : ""}</button>
-      <button class="btn ghost" onclick="show('export')">${t("inv_to_accountant")}</button>
-      <button class="btn ghost" onclick="iaOpen()">${t("ia_import")}</button></span></div>
+      <button class="btn ghost" id="ivMore" onclick="ivMore(event, ${picked.size}, ${list.length})">${t("inv_more")} &#9662;</button></span></div>
     ${lsGet("pi_hide_inv_intro") ? "" : `<div class="hintx muted small" id="ivIntro"><span>${t("inv_intro")}</span><button class="btn link small" title="${esc(t("close"))}" onclick="lsSet('pi_hide_inv_intro', '1'); $('ivIntro').remove()">&times;</button></div>`}
     <div class="filters" style="margin-bottom:10px">
       <select id="ivY" style="width:auto"><option value="any" ${IV.year === "any" ? "selected" : ""}>${t("inv_any_year")}</option>${yearOpts(IV.year)}</select>
@@ -6462,6 +6479,11 @@ function invEdit(id) {
 }
 /* Bring the invoices of Invoice Archive: from this computer, or from another one as a copied folder or a zip of it.
    A folder without Invoice Archive's data (loose PDFs) goes to the inbox to be read and filed. */
+function ivMore(ev, n, total) {
+  const r = ev.currentTarget.getBoundingClientRect(), at = {clientX: r.left, clientY: r.bottom + 4};
+  ctxMenu(at, [[t("inv_excel") + (n ? " (" + n + ")" : ""), () => { if (total) ivExcel(n > 0); else toast(t("inv_empty_all"), true); }], [t("inv_to_accountant"), () => show("export")], "-", [t("ia_import"), () => iaOpen()]]);
+  ev.stopPropagation();
+}
 async function iaOpen() {
   let here = {}; try { here = await api("/api/import-ia"); } catch (e) {}
   modal(`<h2>${t("ia_import")}</h2>
@@ -7687,6 +7709,24 @@ function tripsBind() {
   if ($("trAdd")) $("trAdd").onclick = () => acDo(async () => { await api("/api/trips/save", {property_id: curProp, day: readD("trD"), from_place: $("trF").value, to_place: $("trT").value, km: $("trK").value, round_trip: $("trR").checked}); toast(t("saved")); });
 }
 const trDel = id => acDo(() => api(`/api/trips/${id}`, undefined, "DELETE"));
+
+/* Touch: press and hold (half a second, finger still) is a right-click on anything that has a menu. Mouse and trackpad already send it. */
+(function () {
+  let tm = null, sx = 0, sy = 0, fired = false, native = 0;
+  const clear = () => { if (tm) { clearTimeout(tm); tm = null; } };
+  document.addEventListener("contextmenu", () => { native = Date.now(); clear(); }, true);
+  document.addEventListener("touchstart", e => {
+    clear(); fired = false; if (e.touches.length !== 1) return;
+    const t = e.touches[0]; sx = t.clientX; sy = t.clientY;
+    const el = e.target; if (!el || !el.closest || el.closest("input,textarea,select,[contenteditable]")) return;
+    tm = setTimeout(() => { tm = null; if (Date.now() - native < 1200) return;
+      const handled = !el.dispatchEvent(new MouseEvent("contextmenu", {bubbles: true, cancelable: true, clientX: sx, clientY: sy, button: 2}));
+      if (handled) { fired = true; try { if (navigator.vibrate) navigator.vibrate(12); } catch (_) {} } }, 520);
+  }, {passive: true});
+  document.addEventListener("touchmove", e => { const t = e.touches[0]; if (t && (Math.abs(t.clientX - sx) > 10 || Math.abs(t.clientY - sy) > 10)) clear(); }, {passive: true});
+  document.addEventListener("touchend", e => { clear(); if (fired) { fired = false; if (e.cancelable) e.preventDefault(); } }, {passive: false});
+  document.addEventListener("touchcancel", clear, {passive: true});
+})();
 </script>
 </body>
 </html>

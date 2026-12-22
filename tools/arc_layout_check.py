@@ -26,6 +26,7 @@ SIZES = {
     "laptop-1536x864": (1536, 864),
     "fullhd-1920x1080": (1920, 1080),
     "qhd-2560x1440": (2560, 1440),
+    "touch-1024x768": (1024, 768),
 }
 # the frame starts under Production Studio's own bar
 BAR = 56
@@ -270,7 +271,7 @@ async def run(shots, sizes):
         async with async_playwright() as p:
             br = await p.chromium.launch()
             for size, (w, h) in sizes.items():
-                ctx = await br.new_context(viewport={"width": w, "height": h - BAR}, locale="pt-PT")
+                ctx = await br.new_context(viewport={"width": w, "height": h - BAR}, locale="pt-PT", has_touch=size.startswith("touch"))
                 pg = await ctx.new_page()
                 errs = []
                 pg.on("pageerror", lambda e: errs.append(str(e)))
@@ -286,9 +287,11 @@ async def run(shots, sizes):
                     await pg.wait_for_timeout(1300)
                     found = await pg.evaluate(CHECK_JS)
                     found += [f"script error: {e}" for e in errs]
-                    if size == list(sizes)[0]:          # words of the property business left on screen
+                    if True:
                         import re as _re
                         txt = await pg.evaluate(TEXT_JS)
+                        found += [f"untranslated text on screen: {x[:60]}" for x in dict.fromkeys(txt) if _re.fullmatch(r"[a-z][a-z0-9]*(_[a-z0-9]+)+", x.strip())]
+                    if size == list(sizes)[0]:          # words of the property business left on screen
                         found += [f"property word on screen: {x[:100]}" for x in dict.fromkeys(txt) if _re.search(BAD, x, _re.I) and not _re.search(r"EV-PROJ", x)]
                     errs.clear()
                     if found:
