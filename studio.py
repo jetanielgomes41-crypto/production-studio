@@ -30,7 +30,7 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "4.0.0"
+VERSION = "4.1.0"
 try:
     from build_info import BUILD
 except ImportError:
@@ -5420,7 +5420,10 @@ def arc_sync(s=None):
             comp["nipc"] = s["tax_id"]
         if s.get("legal_address"):
             comp["hq"] = s["legal_address"]
-        want = {"ui_lang": lang, "date_format": ARC_DATE.get(s.get("date_format") or "", "DMY"), "setup_done": True, "company_done": True,
+        mk = ["CH"] if s.get("issuer_region") == "CH" or (s.get("reg_country") or "").upper() == "CH" else ["PT"] if (s.get("reg_country") or "PT").upper() in ("PT", "", "XX") else ["EU"]
+        if mk == ["PT"] and s.get("bills_swiss"):
+            mk = ["PT", "CH"]
+        want = {"ui_lang": lang, "markets": mk, "date_format": ARC_DATE.get(s.get("date_format") or "", "DMY"), "setup_done": True, "company_done": True,
                 "starter_done": True, "uses_mediator": False, "impic_quarter_alert": False, "company": comp, "library": ARCHIVE, "inbox": INBOX,
                 "export_dir": EXPORTS}
         if not a.get("folder_lang"):
@@ -5794,7 +5797,27 @@ def _scan_project(root, s, known_sha):
     title = re.sub(r"^\s*(\d{4}[-_. ]?\d{0,2}[-_. ]?\d{0,2}|EV[-_ ][A-Z]+[-_ ]\d{4}[-_ ]\d+)\s*[-_ ]*", "", p["name"]).strip(" -_") or p["name"]
     p["title"] = title.replace("_", " ")
     ok_inc = [i for i in p["invoices"] if i["direction"] == "income"]
-    p["stage"] = "closed" if ok_inc else "pagamento" if p["shoot_days"] and p["shoot_days"][-1] < date.today().isoformat() else "confirmado"
+    # Where the project stands is read from what the folder holds, as if it had started in Documents with a proposal:
+    # only a proposal (or a brief, or quotes) means it is still at "Proposal sent"; a contract, a call sheet or a shoot date means it went ahead
+    kinds = {x["type"] for x in p["docs"]}
+    started = bool(kinds - {"proposta", "brief", "orcamento_fornecedor", "prop_other"}) or bool(p["invoices"])
+    if ok_inc:
+        p["stage"] = "closed"
+    elif not started and ("proposta" in kinds or p["proposal_ref"]):
+        p["stage"] = "proposta"
+    elif p["shoot_days"] and p["shoot_days"][-1] < date.today().isoformat():
+        p["stage"] = "pagamento"
+    else:
+        p["stage"] = "confirmado"
+    # a proposal that has sat for months with nothing after it was most likely never accepted: it is offered as such (kept in the client's folder either way)
+    p["age_days"] = 0
+    if p["stage"] == "proposta":
+        try:
+            last = max(os.path.getmtime(x["file"]) for x in p["docs"]) if p["docs"] else 0
+            p["age_days"] = int((time.time() - last) / 86400) if last else 0
+            p["last_year"] = time.strftime("%Y", time.localtime(last)) if last else ""
+        except (OSError, ValueError):
+            pass
     p["ptype"] = "multi" if len(p["shoot_days"]) > 1 else "simple" if p["shoot_days"] else ""
     p["n_docs"], p["n_inv"], p["n_photos"] = len(p["docs"]), len(p["invoices"]), len(p["photos"])
     return p
@@ -5933,10 +5956,11 @@ def oldproj_run(choices, copy_photos=False, delete_originals=False):
             try:
                 stage = ch.get("stage") or p["stage"]
                 closed = stage == "closed"
+                declined = stage == "declined"             # a proposal the client did not accept: filed like any other, then archived as not accepted
                 body = {"ref": (ch.get("ref") or "").strip() or arc_core.next_ref(), "address": ch.get("title") or p["title"], "business": "flip",
                         "owner_name": ch.get("client") or "", "owner_tax": ch.get("client_tax") or _saved_party_tax(ch.get("client")), "price": str(ch.get("fee") or "") if ch.get("fee") else "", "price_src": "import" if ch.get("fee") else "",
                         "currency": (ch.get("currency") or p.get("currency") or "").upper()[:3], "proposal_ref": ch.get("proposal_ref") or "",
-                        "stage": "pagamento" if closed else stage, "ptype": ch.get("ptype") or "", "delivery_date": ch.get("delivery") or "",
+                        "stage": "pagamento" if closed else "proposta" if declined else stage, "ptype": ch.get("ptype") or "", "delivery_date": ch.get("delivery") or "",
                         "footage": p["folder"] if p["footage_n"] else "",
                         "note": ("Imported from a dropped folder: %s" % p["name"]) if "_dropped_projects" in p["folder"] else "Imported from %s" % p["folder"]}
                 pid = arc_core.save_property_and_move(body)
@@ -6005,6 +6029,11 @@ def oldproj_run(choices, copy_photos=False, delete_originals=False):
                         arc_core.archive_process(pid, "done", lang, year=when[-1][:4] if when else None)
                     except Exception as e:
                         res["notes"].append("not closed: %r" % e)
+                if declined:
+                    try:
+                        arc_core.archive_process(pid, "declined", lang, year=(p.get("last_year") or str(date.today().year)))
+                    except Exception as e:
+                        res["notes"].append("not archived as not accepted: %r" % e)
                 for code, y, n in p["refs"]:            # the numbers already used are never given again
                     if code in s.get("numbering", {}):
                         if n >= int(s["numbering"][code]["next"]):

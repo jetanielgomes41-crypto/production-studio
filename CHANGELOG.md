@@ -2,6 +2,19 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V4.1.0
+Main: the program knows every kind of document, asks each one only for its own fields, adapts to Portugal, Switzerland or both, keeps every proposal in the client's folder, and rearranges the archive by itself when the folder structure changes.
+- Document kinds: invoice, invoice-receipt, simplified invoice, receipt, credit note, debit note, sales slip, quote or pro forma, contract, other; for payments: bank transfer, direct debit, payment to the State, bank statement. Each has its own required fields. A receipt, a sales slip or a payment proof is no longer held back for a missing invoice number, and a bank statement or a payment to the State is no longer held back for a missing supplier.
+- The Inbox form and the single editor start from the kind of document. The kind chosen decides what is marked as required, what the number is called (invoice, receipt, credit note...), whether it counts as paid, and whether it settles or corrects an invoice. A one-line help text says what the kind is and does. A cost chosen in the Inbox used to be filed as "invoice" whatever it was: the kind read from the document or chosen is now what is filed.
+- A receipt or a bank transfer links to the invoice it settles (the invoice becomes paid). A credit note or a debit note links to the invoice it corrects without paying it. The credit note counts as a negative amount.
+- Project documents and papers of a person or company are no longer asked for an invoice number or an amount.
+- The setup decides what you see: with Portugal only, Switzerland only, or both, the kinds of document offered, the name of the tax number (NIF, UID/IDE number, both) and the currency symbol on lists, totals and forms follow it.
+- Every proposal is also kept in the client's folder (Clients / client / Proposals / year), accepted or not. The copy follows the proposal when it is edited, moved, removed or restored, and goes away if the document stops being a proposal. Not accepted proposals keep their project in Archive / year / Proposals not accepted as before.
+- Old folders: a folder that holds only a proposal starts at Proposal sent, like a project started from Documents. A proposal left for more than three months is offered as Proposal not accepted. A folder with a contract or a call sheet goes ahead as before.
+- The archive follows its folder structure. When the folder language, the month folders, the file names or the date format change (or a new version changes where things are kept), every document is moved to match, one by one, with the same checks as a filing, and every copy is verified before and after. Nothing is deleted. Settings, File names has a button to do it at once and shows what was done. Folder language can now be French or Spanish too.
+- Inbox: the File button no longer waits for you to leave the field you are typing in.
+- New test tools/doc_model_test.py (every kind of document filed with only its own fields, relations, Inbox rules, markets, proposals, old folders, reorganization, and the screens).
+
 ## V4.0.0
 Main: one editor for every document, thumbnails to see all documents, a way to delete discarded files for good, and the Inbox no longer loses what you type.
 - One editor: Archive Documents, Invoices and the project Files window all open the same "Edit, classify and read" window. A filed document can be changed to any other kind (cost, income, payment, project document, client or supplier document) as many times as needed. The old limited "Correct invoice" window is gone. The side panel has one Edit button instead of two.

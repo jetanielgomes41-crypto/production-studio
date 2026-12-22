@@ -76,7 +76,9 @@ DEFAULT_SETTINGS = {
     "last_backup": "",
     "name_pattern": "{name}_{number}_{date}",
     "replace_char": "-",
-    "folder_lang": "",               # language of the folder names; fixed at the first filing so folders never move
+    "folder_lang": "",               # language of the folder names; changing it reorganizes the archive (reorganize_archive), nothing is lost
+    "archive_layout": "",            # the folder structure the archive was last arranged by (layout_signature)
+    "archive_reorg": {},             # what the last reorganization did: when, how many documents moved, how many could not
     "layout": 2,                     # 2 = Contabilidade + Fornecedores/Clientes
     "date_format": "DMY",            # DMY 31/12/2026, MDY 12/31/2026, YMD 2026-12-31: screen and file names
     "month_folder": "number_name",   # number_name: "11. Novembro" (calendar order); name: "Novembro"
@@ -119,6 +121,7 @@ DEFAULT_SETTINGS = {
     "setup_done": False,
     "backup_warn_hidden_until": "",
     "backup_reminder": True,
+    "markets": ["PT"],               # where the company works (from the setup of Production Studio): PT, CH, EU
     "install_declined": False,       # Windows: the user said no to installing, do not ask again on start
 }
 
@@ -853,6 +856,48 @@ AT_DOC_CODES = {"FT": "invoice", "FR": "invoice_receipt", "FS": "simplified", "N
                 "RC": "receipt", "RG": "receipt", "VD": "sale_slip", "TV": "sale_slip", "TD": "sale_slip"}
 
 
+# What each kind of accounting document needs, in one table that both the screens and the filing read.
+#   g      group: "acc" an accounting document, "pay" proof of a payment, "oth" anything else
+#   req    what must be filled before it can be filed (everything else is optional and never holds a document back)
+#   num    which number it carries: inv, receipt, credit, debit, slip, ref (a reference), or "" for none
+#   rel    "settles": it closes an invoice that was open, "corrects": it changes an invoice already issued, "": nothing
+#   cat    "vat": counts for VAT and the accountant; "cash": money moving; "none": no fiscal effect (a quote, a contract)
+#   mk     markets where it is used: PT Portugal, CH Switzerland, EU other European countries
+DOC_SPEC = {
+    "invoice":         {"g": "acc", "req": ["party", "date", "number"], "num": "inv", "rel": "", "cat": "vat", "mk": ["PT", "CH", "EU"]},
+    "invoice_receipt": {"g": "acc", "req": ["party", "date", "number"], "num": "inv", "rel": "", "cat": "vat", "mk": ["PT", "EU"], "paid": True},
+    "simplified":      {"g": "acc", "req": ["party", "date", "number"], "num": "inv", "rel": "", "cat": "vat", "mk": ["PT", "EU"], "paid": True},
+    "receipt":         {"g": "acc", "req": ["party", "date"], "num": "receipt", "rel": "settles", "cat": "cash", "mk": ["PT", "CH", "EU"], "paid": True},
+    "credit_note":     {"g": "acc", "req": ["party", "date", "number"], "num": "credit", "rel": "corrects", "cat": "vat", "mk": ["PT", "CH", "EU"]},
+    "debit_note":      {"g": "acc", "req": ["party", "date", "number"], "num": "debit", "rel": "corrects", "cat": "vat", "mk": ["PT", "EU"]},
+    "sale_slip":       {"g": "acc", "req": ["party", "date"], "num": "slip", "rel": "", "cat": "vat", "mk": ["PT", "CH", "EU"], "paid": True},
+    "state_payment":   {"g": "pay", "req": ["date", "total"], "num": "ref", "rel": "", "cat": "cash", "mk": ["PT", "CH", "EU"]},
+    "bank_transfer":   {"g": "pay", "req": ["party", "date", "total"], "num": "ref", "rel": "settles", "cat": "cash", "mk": ["PT", "CH", "EU"]},
+    "direct_debit":    {"g": "pay", "req": ["party", "date", "total"], "num": "ref", "rel": "settles", "cat": "cash", "mk": ["PT", "CH", "EU"]},
+    "bank_statement":  {"g": "pay", "req": ["date"], "num": "", "rel": "", "cat": "cash", "mk": ["PT", "CH", "EU"]},
+    "proforma":        {"g": "oth", "req": ["party", "date"], "num": "ref", "rel": "", "cat": "none", "mk": ["PT", "CH", "EU"]},
+    "contract":        {"g": "oth", "req": ["party", "date"], "num": "ref", "rel": "", "cat": "none", "mk": ["PT", "CH", "EU"]},
+    "other":           {"g": "oth", "req": ["party", "date"], "num": "ref", "rel": "", "cat": "none", "mk": ["PT", "CH", "EU"]},
+}
+
+
+def doc_req(doc_type):
+    """The fields a kind of accounting document must have before it is filed."""
+    return DOC_SPEC.get(doc_type if doc_type in DOC_SPEC else "invoice")["req"]
+
+
+def markets_of(s):
+    """Where the company works, from the setup: ["PT"], ["CH"], ["PT", "CH"] or ["EU"]."""
+    m = s.get("markets")
+    return [x for x in m if x in ("PT", "CH", "EU")] if isinstance(m, list) and m else ["PT"]
+
+
+def doc_types_for(s):
+    """The kinds of accounting document offered for this company's markets (the ones that make no sense there are left out)."""
+    mk = set(markets_of(s))
+    return [t for t in DOC_TYPES if mk & set(DOC_SPEC[t]["mk"])]
+
+
 def doc_type_of(code_or_type):
     c = (code_or_type or "").strip()
     if c in DOC_TYPES:
@@ -938,6 +983,111 @@ def numbered_month_folders():
     s["month_folders_v"] = 2
     save_settings(s)
     return moved
+
+
+# ---------------------------------------------------------------- the archive follows its folder structure
+LAYOUT_VERSION = 3         # raise it whenever a new build changes where documents are kept: the archive reorganizes itself at the next start
+REORG = {"running": False, "done": 0, "total": 0, "report": None}
+_reorg_gate = threading.Lock()
+
+
+def layout_signature(s):
+    """Everything that decides where a document is kept and what its file is called."""
+    return "|".join(str(x) for x in (LAYOUT_VERSION, s.get("folder_lang") or "", s.get("month_folder") or "", s.get("name_pattern") or "",
+                                     s.get("prop_name_pattern") or "", s.get("replace_char") or "", s.get("date_format") or ""))
+
+
+def reorganize_needed():
+    s = fix_folder_lang(get_settings())
+    return (s.get("archive_layout") or "") != layout_signature(s)
+
+
+def _relocate_party_doc(s, con, d):
+    """A supplier's, client's or person's own document goes to that party's folder as the structure now says."""
+    company = con.execute("SELECT * FROM companies WHERE id=?", (d["company_id"],)).fetchone()
+    src = doc_abs(s, d, 0)
+    if not company or not (src and os.path.exists(src)):
+        raise ValueError("err_file_missing")
+    role = d["kind"] if d.get("kind") in PARTY_ROLES else "supplier"
+    folder = party_doc_folder(s, dict(company), role, d["party_name"], d["doc_date"], con)
+    base = build_prop_name(s.get("prop_name_pattern") or DEFAULT_SETTINGS["prop_name_pattern"],
+                           {"type": prop_type_name(d.get("doc_type") or "prop_other", flang(s)), "ref": d["party_name"], "doc_date": d["doc_date"],
+                            "number": d.get("number", ""), "address": "", "issuer": d["party_name"]},
+                           s["replace_char"], date_fmt=s.get("date_format", "DMY"))
+    rel = _rel(s, _move_locked(src, folder, base, library(s)))
+    if rel != d.get("rel_path"):
+        con.execute("UPDATE documents SET rel_path=?, updated_at=? WHERE id=?", (rel, now(), d["id"]))
+        log(con, d["id"], "edited", {"file": [d.get("rel_path"), rel]})
+        con.commit()
+        return True
+    return False
+
+
+def reorganize_archive():
+    """Puts every filed document where the current folder structure says, one document at a time through the same code as an edit,
+    so each move is checked, locked and in the history. Nothing is deleted. The archive is checked before and after, and the new
+    structure is only remembered when every copy is still whole. A document that cannot move stays where it is and is listed.
+    Runs once at a time. Returns what happened."""
+    if not _reorg_gate.acquire(blocking=False):
+        return REORG.get("report") or {"running": True}
+    try:
+        s = fix_folder_lang(get_settings())
+        sig = layout_signature(s)
+        con = db(s)
+        try:
+            docs = rows(con.execute("SELECT id, family, rental_id, property_id, rel_path, rel_path2 FROM documents WHERE removed=0 ORDER BY id"))
+        finally:
+            con.close()
+        REORG.update(running=True, done=0, total=len(docs), report=None)
+        before = verify_all() if docs else {"ok": 0, "changed": [], "missing": []}
+        moved, failed, kept = 0, [], 0
+        for d in docs:
+            try:
+                if d["family"] in ("invoice", "payment"):
+                    update_document(d["id"], {})
+                elif d["family"] == "property" and not d.get("rental_id") and d.get("property_id"):
+                    update_property_doc(d["id"], {})
+                elif d["family"] == "partydoc":
+                    con = db(s)
+                    try:
+                        row = con.execute("SELECT * FROM documents WHERE id=?", (d["id"],)).fetchone()
+                        _relocate_party_doc(s, con, dict(row))
+                    finally:
+                        con.close()
+                else:
+                    kept += 1                              # a unit's own paper and the like: left where it is
+            except Exception as e:
+                failed.append({"id": d["id"], "why": str(e)[:160]})
+            REORG["done"] += 1
+        con = db(s)
+        try:
+            now_paths = {r["id"]: (r["rel_path"], r["rel_path2"]) for r in rows(con.execute("SELECT id, rel_path, rel_path2 FROM documents WHERE removed=0"))}
+        finally:
+            con.close()
+        for d in docs:
+            if now_paths.get(d["id"]) and now_paths[d["id"]] != (d["rel_path"], d["rel_path2"]):
+                moved += 1
+        after = verify_all() if docs else before
+        whole = not after["changed"] and not after["missing"] and after["ok"] >= before["ok"]
+        done = whole                                   # nothing lost: the structure is remembered (a document that could not move is listed, and tried again on request)
+        s2 = get_settings()
+        if done:
+            s2["archive_layout"] = sig
+        s2["archive_reorg"] = {"when": now(), "documents": len(docs), "moved": moved, "failed": len(failed), "whole": whole}
+        save_settings(s2)
+        report = {"documents": len(docs), "moved": moved, "kept": kept, "failed": failed, "whole": whole, "copies": after["ok"],
+                  "changed": after["changed"][:20], "missing": after["missing"][:20], "done": done, "signature": sig}
+        con = db(s)
+        try:
+            log(con, None, "reorganized", {k: report[k] for k in ("documents", "moved", "kept", "whole", "done")} | {"failed": len(failed)})
+            con.commit()
+        finally:
+            con.close()
+        REORG.update(running=False, report=report)
+        return report
+    finally:
+        REORG["running"] = False
+        _reorg_gate.release()
 
 
 def unify_parties():
@@ -1051,12 +1201,17 @@ def validate_fields(f):
         raise ValueError("err_company")
     if f.get("kind") not in ("expense", "income"):
         raise ValueError("err_kind")
+    req = doc_req(f.get("doc_type") if f.get("family") != "payment" else (f.get("doc_type") or "bank_transfer"))
     try:
         date.fromisoformat(f.get("doc_date", ""))
     except ValueError:
-        raise ValueError("err_date")
+        if "date" in req:
+            raise ValueError("err_date")
+        f["doc_date"] = date.today().isoformat()       # a document with no date of its own (a statement, a contract) is dated today
     if not str(f.get("party_name", "")).strip():
-        raise ValueError("err_party")
+        if "party" in req:
+            raise ValueError("err_party")
+        f["party_name"] = f["party_short"] = DOC_TYPE_NAMES.get(get_settings().get("ui_lang") or "pt", DOC_TYPE_NAMES["pt"]).get(doc_type_of(f.get("doc_type")), "-")
     for k in ("total", "vat"):
         if f.get(k):
             t = parse_amount(f[k])
@@ -1117,17 +1272,46 @@ INVOICE_PROP_TYPES = ("despesa", "fatura_comissao", "comprovativo")    # chosen 
 # supplier's folder) but never counted in the totals, since the invoice it pays is already counted.
 
 
+def acc_type_of(f):
+    """The accounting kind of document a row is: the one chosen on screen, else the one read from the document.
+    A payment proof can only be a payment kind and an invoice only an invoice-like kind."""
+    fam, dt = f.get("family"), f.get("doc_type")
+    if fam == "property" and dt in INVOICE_PROP_TYPES:
+        pay = dt == "comprovativo"
+        chosen = f.get("inv_doc_type") or f.get("inv_type_guess") or ""
+        ok = chosen in DOC_SPEC and (DOC_SPEC[chosen]["g"] == "pay") == pay
+        return chosen if ok else ("bank_transfer" if pay else "invoice")
+    return dt if dt in DOC_SPEC else "invoice"
+
+
+def row_need(f):
+    """What a row still lacks before it can be filed, by what its kind of document needs (the same table as the screen)."""
+    fam, dt = f.get("family"), f.get("doc_type")
+    if not (fam in ("invoice", "payment") or (fam == "property" and dt in INVOICE_PROP_TYPES)):
+        return []
+    req = doc_req(acc_type_of(f))
+    need = []
+    if "party" in req and not (f.get("party_short") or f.get("party_name") or "").strip():
+        need.append("party")
+    if "date" in req and fam != "property" and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", f.get("doc_date") or ""):
+        need.append("date")
+    if "number" in req and fam != "property" and not str(f.get("number") or "").strip():      # a cost chosen by hand may have no number
+        need.append("number")
+    if "total" in req and not parse_amount(f.get("total") or ""):
+        need.append("total")
+    return need
+
+
 def as_invoice(f):
     """V4: an expense or an invoice issued by the agency, chosen in To identify, becomes an invoice: in the accountant's
     tree and the supplier or client tree, linked to its process when it has one (a general cost has none)."""
     g = dict(f)
     g["family"] = "invoice"
     g["kind"] = "income" if f.get("doc_type") == "fatura_comissao" else "expense"
-    g["doc_type"] = f.get("inv_doc_type") or "invoice"
+    g["doc_type"] = acc_type_of(f)                 # the kind picked on screen, else the one read from the document
     if f.get("doc_type") == "comprovativo":
         g["family"] = "payment"
         g["kind"] = "income" if f.get("pay_dir") == "in" else "expense"
-        g["doc_type"] = "bank_transfer"
         g["category"] = ""
     if not g.get("company_id"):
         con = db()
@@ -1167,7 +1351,10 @@ def file_document(src_path, f, force=False):
     if f.get("family") == "property":
         return file_property_doc(src_path, f, force)
     s = fix_folder_lang(get_settings())
+    f["doc_type"] = doc_type_of(f.get("doc_type")) if f.get("family") != "payment" else (f.get("doc_type") if f.get("doc_type") in DOC_TYPES else "bank_transfer")
     validate_fields(f)
+    if DOC_SPEC.get(f["doc_type"], {}).get("paid") and "paid" not in f:     # a receipt, an invoice-receipt, a simplified invoice or a sales slip is paid by nature
+        f["paid"] = True
     pid = invoice_property(f)
     with lock:
         con = db(s)
@@ -1220,10 +1407,14 @@ def file_document(src_path, f, force=False):
                  f.get("atcud", ""), now(), now(), rel2, doc_type_of(f.get("doc_type")), "payment" if f.get("family") == "payment" else "invoice", pid))
             doc_id = cur.lastrowid
             pays = _int(f.get("pays_id"))
-            if f.get("family") == "payment" and pays:      # the invoice it pays is marked paid, and both are linked
+            relk = DOC_SPEC.get(doc_type_of(f.get("doc_type")), {}).get("rel", "")
+            if pays and (f.get("family") == "payment" or relk):    # linked to the invoice it pays, settles or corrects
                 con.execute("UPDATE documents SET pays_id=? WHERE id=?", (pays, doc_id))
-                con.execute("UPDATE documents SET paid=1, updated_at=? WHERE id=? AND family='invoice'", (now(), pays))
-                log(con, pays, "paid_by", {"proof": doc_id})
+                if f.get("family") == "payment" or relk == "settles":      # a payment or a receipt closes the invoice
+                    con.execute("UPDATE documents SET paid=1, updated_at=? WHERE id=? AND family='invoice'", (now(), pays))
+                    log(con, pays, "paid_by", {"proof": doc_id})
+                else:
+                    log(con, pays, "corrected_by", {"note": doc_id})
             if rid:                                        # the management fee invoice of a rental
                 con.execute("UPDATE documents SET rental_id=? WHERE id=?", (rid, doc_id))
             log(con, doc_id, "filed", {"file": rel, "file2": rel2, "sha256": digest, "from": os.path.basename(src_path), "forced_duplicate": bool(dups)})
@@ -1506,8 +1697,9 @@ def restore_document(doc_id):
                 rel = _rel(s, _move_locked(src, folder, base, library(s)))
                 con.execute("UPDATE documents SET removed=0, rel_path=?, updated_at=? WHERE id=?", (rel, now(), doc_id))
                 log(con, doc_id, "restored", {"file": rel})
+                rel2 = sync_client_copy(s, con, doc_id)
                 con.commit()
-                return {"id": doc_id, "rel_path": rel, "rel_path2": ""}
+                return {"id": doc_id, "rel_path": rel, "rel_path2": rel2}
             company = dict(con.execute("SELECT * FROM companies WHERE id=?", (d["company_id"],)).fetchone())
             if d.get("family") == "partydoc":                # a supplier's, client's or person's document: one copy in that party's folder
                 src = doc_abs(s, d, 0)
@@ -1647,21 +1839,26 @@ def link_payment(proof_id, invoice_id):
     """A receipt already filed says which invoice it pays (or none): the invoice is marked paid."""
     con = db()
     try:
-        p = con.execute("SELECT id, family, pays_id FROM documents WHERE id=? AND removed=0", (int(proof_id),)).fetchone()
-        if not p or p["family"] != "payment":
+        p = con.execute("SELECT id, family, pays_id, doc_type FROM documents WHERE id=? AND removed=0", (int(proof_id),)).fetchone()
+        relk = DOC_SPEC.get(doc_type_of(p["doc_type"]), {}).get("rel", "") if p else ""
+        if not p or not (p["family"] == "payment" or (p["family"] == "invoice" and relk)):
             raise ValueError("err_value")
+        settles = p["family"] == "payment" or relk == "settles"          # a payment or a receipt closes the invoice; a credit or debit note only corrects it
         inv = _int(invoice_id)
         old = p["pays_id"]
-        if old and old != inv and not con.execute("SELECT 1 FROM documents WHERE removed=0 AND family='payment' AND pays_id=? AND id<>?", (old, p["id"])).fetchone():
+        if old and old != inv and settles and not con.execute("SELECT 1 FROM documents WHERE removed=0 AND (family='payment' OR doc_type IN ('receipt')) AND pays_id=? AND id<>?", (old, p["id"])).fetchone():
             con.execute("UPDATE documents SET paid=0, updated_at=? WHERE id=?", (now(), old))     # it was paid by this receipt only
             log(con, old, "unpaid", {"proof": p["id"]})
         if inv:
             d = con.execute("SELECT id, family FROM documents WHERE id=? AND removed=0", (inv,)).fetchone()
-            if not d or d["family"] != "invoice":
+            if not d or d["family"] != "invoice" or d["id"] == p["id"]:
                 raise ValueError("err_value")
             con.execute("UPDATE documents SET pays_id=?, updated_at=? WHERE id=?", (inv, now(), p["id"]))
-            con.execute("UPDATE documents SET paid=1, updated_at=? WHERE id=?", (now(), inv))
-            log(con, inv, "paid_by", {"proof": p["id"]})
+            if settles:
+                con.execute("UPDATE documents SET paid=1, updated_at=? WHERE id=?", (now(), inv))
+                log(con, inv, "paid_by", {"proof": p["id"]})
+            else:
+                log(con, inv, "corrected_by", {"note": p["id"]})
         else:
             con.execute("UPDATE documents SET pays_id=NULL, updated_at=? WHERE id=?", (now(), p["id"]))
         log(con, p["id"], "edited", {"pays_id": inv or None})
@@ -3032,6 +3229,58 @@ def file_party_doc(src_path, f, force=False):
         return {"id": doc_id, "rel_path": rel, "rel_path2": ""}
 
 
+PROPOSAL_WORDS = {"pt": "Propostas", "en": "Proposals", "es": "Propuestas", "fr": "Propositions"}
+
+
+def client_copy_folder(s, con, p, d):
+    """Where the client's copy of a proposal lives: Clients / client / Proposals / year. A proposal is kept there whether or not
+    the client accepts it, so the client's folder always holds every proposal made to them. '' for anything else."""
+    if not p or d.get("family") != "property" or d.get("doc_type") != "proposta":
+        return ""
+    client = clean_part(p.get("owner_name") or "", " ")
+    co = con.execute("SELECT * FROM companies ORDER BY id LIMIT 1").fetchone()
+    if not client or not co:
+        return ""
+    w = folder_words(s)
+    return os.path.join(company_root(s, dict(co), con), w["clients"], client,
+                        PROPOSAL_WORDS.get(s.get("folder_lang") or "pt", PROPOSAL_WORDS["pt"]), (d.get("doc_date") or "")[:4] or str(date.today().year))
+
+
+def sync_client_copy(s, con, doc_id):
+    """Makes the client's copy of a proposal match the document: made, moved with it, or taken away when it stops being one.
+    Runs inside the caller's transaction. Returns the relative path of the copy ('' when there is none)."""
+    d = con.execute("SELECT * FROM documents WHERE id=? AND removed=0", (doc_id,)).fetchone()
+    if not d:
+        return ""
+    d = dict(d)
+    p = get_property(con, d["property_id"]) if d.get("property_id") else None
+    folder = client_copy_folder(s, con, p, d)
+    cur, main = doc_abs(s, d, 2), doc_abs(s, d, 0)
+    rel2 = ""
+    if folder and main and os.path.exists(main):
+        base, ext = os.path.splitext(os.path.basename(main))
+        if cur and os.path.exists(cur):
+            rel2 = _rel(s, _move_locked(cur, folder, base, library(s)))
+        else:
+            rel2 = _rel(s, _place_copy(main, folder, base, sha256_file(main), ext=ext or ".pdf"))
+    elif cur and os.path.exists(cur) and not folder:
+        make_writable(cur)
+        os.remove(cur)
+        cleanup_empty(os.path.dirname(cur), library(s))
+    if rel2 != (d.get("rel_path2") or ""):
+        con.execute("UPDATE documents SET rel_path2=? WHERE id=?", (rel2, doc_id))
+    return rel2
+
+
+def _rel2_of(doc_id):
+    con = db()
+    try:
+        r = con.execute("SELECT rel_path2 FROM documents WHERE id=?", (doc_id,)).fetchone()
+        return (r[0] if r else "") or ""
+    finally:
+        con.close()
+
+
 def file_property_doc(src_path, f, force=False):
     """Files one inbox file as a document of a process: one copy, in the process folder, checked and locked.
     Photos keep their image format; every other image becomes a PDF."""
@@ -3083,6 +3332,7 @@ def file_property_doc(src_path, f, force=False):
                                            "amount": f.get("total") or "", "note": f.get("note") or "", "doc_id": doc_id}, s)
             advanced = "" if f.get("source") == "production-studio" else auto_advance(con, p, f)      # V3.11.0: a document made here is a plan, not proof the stage started
             advanced = complete_stages(con, p, s) or advanced
+            sync_client_copy(s, con, doc_id)             # last, so nothing after it can fail and leave a stray copy
             con.commit()
         except Exception:
             if made:
@@ -3108,7 +3358,7 @@ def file_property_doc(src_path, f, force=False):
                 send_docs_to_ia([doc_id])
             except Exception as e:
                 print("Invoice Archive copy failed:", repr(e), flush=True)
-        return {"id": doc_id, "rel_path": rel, "rel_path2": "", "advanced": advanced, "expense": exp_id}
+        return {"id": doc_id, "rel_path": rel, "rel_path2": _rel2_of(doc_id), "advanced": advanced, "expense": exp_id}
 
 
 def auto_advance(con, p, f):
@@ -3166,8 +3416,9 @@ def update_property_doc(doc_id, f):
                          merged["provider"], doc_id))
             if changes:
                 log(con, doc_id, "edited", dict(changes, user=current_user(s)) if current_user(s) else changes)
+            rel2 = sync_client_copy(s, con, doc_id)
             con.commit()
-            return {"id": doc_id, "rel_path": rel, "rel_path2": ""}
+            return {"id": doc_id, "rel_path": rel, "rel_path2": rel2}
         finally:
             con.close()
 

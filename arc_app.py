@@ -206,7 +206,7 @@ def state():
     for c in comps:
         c["count"] = counts.get(c["id"], 0)
     return dict(base, library_error="", companies=comps, years=years, backup_age=core.backup_age_days(s), parties=parties,
-                people_brief=people_brief, categories=cats, doc_types=core.DOC_TYPES, **property_state(s))
+                people_brief=people_brief, categories=cats, doc_types=core.doc_types_for(s), doc_spec=core.DOC_SPEC, markets=core.markets_of(s), **property_state(s))
 
 
 renewal_checked = [""]
@@ -364,6 +364,8 @@ def settings_api():
             return jsonify(dict(state(), warn="err_folder"))
     if (s.get("library"), s.get("inbox")) != before:     # only a new folder means the inbox must be read again
         read_cache.clear()
+    if s.get("setup_done") and not core.library_problem(s) and core.reorganize_needed() and not core.REORG.get("running"):
+        threading.Thread(target=core.reorganize_archive, daemon=True).start()      # the structure changed: the archive follows it
     return jsonify(state())
 
 
@@ -752,25 +754,18 @@ def prop_suggestion(r, filename, sug, con):
 
 
 def ready_flags(sug):
-    """Which fields still need a look before filing. An empty list means the row can be filed as it is."""
+    """Which fields still need a look before filing. An empty list means the row can be filed as it is.
+    An accounting document is asked only for what its own kind needs (core.DOC_SPEC): a receipt or a slip has no invoice number."""
     if sug.get("family") == "property":
+        if sug.get("doc_type") in core.INVOICE_PROP_TYPES:      # an invoice or a payment proof: the process is optional
+            return core.row_need(sug)
         need = []
-        if sug.get("doc_type") in core.INVOICE_PROP_TYPES:      # an invoice: the process is optional, who issued it is not
-            if not (sug.get("party_short") or sug.get("party_name") or "").strip():
-                need.append("party")
-            return need
         if not sug.get("property_id"):
             need.append("property")
         if not sug.get("doc_type"):
             need.append("doc_type")
         return need                                   # no date is never a reason to wait (the file date is used)
-    need = []
-    if not sug.get("party_short") and not sug.get("party_name"):
-        need.append("party")
-    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", sug.get("doc_date") or ""):
-        need.append("date")
-    if not (sug.get("number") or "").strip():
-        need.append("number")
+    need = core.row_need(sug)
     if sug.get("guessed"):
         need.append("guessed")
     if sug.get("cancelled"):
@@ -874,6 +869,9 @@ def unify_in_background():
             if library_problem_cached():
                 return
             core.numbered_month_folders()
+            if core.reorganize_needed():                  # the folder structure changed (a new build or Settings): every document follows it
+                rep = core.reorganize_archive()
+                print("archive reorganized:", {k: rep.get(k) for k in ("documents", "moved", "whole", "done")}, flush=True)
             res = core.unify_parties()
             _unify["done"] = res
             if res:
@@ -882,6 +880,23 @@ def unify_in_background():
             print("unify failed:", repr(e), flush=True)
         _unify["ran"] = True
     threading.Thread(target=run, daemon=True).start()
+
+
+@app.route("/api/archive/reorganize", methods=["POST"])
+def archive_reorganize():
+    """Settings: arrange the archive by the current folder structure now (also runs by itself when the structure changes)."""
+    if core.REORG.get("running"):
+        return jsonify(running=True, done=core.REORG["done"], total=core.REORG["total"])
+    threading.Thread(target=core.reorganize_archive, daemon=True).start()
+    time.sleep(0.2)
+    return jsonify(running=True, done=core.REORG["done"], total=core.REORG["total"])
+
+
+@app.route("/api/archive/reorganize/status")
+def archive_reorganize_status():
+    s = core.get_settings()
+    return jsonify(running=bool(core.REORG.get("running")), done=core.REORG["done"], total=core.REORG["total"], report=core.REORG.get("report"),
+                   needed=core.reorganize_needed(), last=s.get("archive_reorg") or {})
 
 
 @app.route("/api/unify", methods=["POST"])

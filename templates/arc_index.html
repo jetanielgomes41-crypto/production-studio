@@ -1326,16 +1326,34 @@ function fileDate(r) {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 }
 const INV_TYPES = ["despesa", "fatura_comissao", "comprovativo"];   // no process needed; who issued it (or was paid) is
+/* the accounting kind a row is (the one chosen, else the one read), and what that kind still lacks: the same rules as the program's (DOC_SPEC) */
+function accTypeOf(f) {
+  const spec = S.doc_spec || {}, dt = f.doc_type;
+  if (f.family === "property" && INV_TYPES.includes(dt)) {
+    const pay = dt === "comprovativo", c = f.inv_doc_type || f.inv_type_guess || "";
+    return spec[c] && (spec[c].g === "pay") === pay ? c : pay ? "bank_transfer" : "invoice";
+  }
+  return spec[dt] ? dt : "invoice";
+}
+function rowNeed(f) {
+  const isAcc = f.family === "invoice" || (f.family === "property" && INV_TYPES.includes(f.doc_type));
+  if (!isAcc) return [];
+  const T = accTypeOf(f), n = [];
+  if (dReq(T, "party") && !(f.party_short || "").trim()) n.push("party");
+  if (dReq(T, "date") && f.family !== "property" && !/^\d{4}-\d{2}-\d{2}$/.test(f.doc_date || "")) n.push("date");
+  if (dReq(T, "number") && f.family !== "property" && !(f.number || "").trim()) n.push("number");
+  if (dReq(T, "total") && !num(f.total)) n.push("total");
+  return n;
+}
 function recheck(r) {
   if (r.item && r.item.reading) { r.need = ["reading"]; return; }
   const f = r.f, n = [];
   if (f.family === "property") {
-    const inv = INV_TYPES.includes(f.doc_type);            // an invoice: the process is optional, who issued it is not
+    const inv = INV_TYPES.includes(f.doc_type);            // an invoice or a payment proof: the process is optional, what its kind needs is not
     if (!inv && f.to_party) { if (!(f.party_short || "").trim()) n.push("party"); }
     else if (!inv && !propById(f.property_id) && !f.rental_id) n.push("property");
     if (f.rental_id && f.doc_type === "despesa" && !num(f.total)) n.push("total");
-    if (inv && !(f.party_short || "").trim()) n.push("party");
-    if (f.doc_type === "comprovativo" && !num(f.total)) n.push("total");
+    if (inv) rowNeed(f).forEach(k => { if (!n.includes(k)) n.push(k); });
     if (!f.doc_type) n.push("doc_type");
     // No date read from the document: the file's own date is used, so it never holds the filing back.
     // That date is only a stand-in, so no valid-until date is worked out from it.
@@ -1344,9 +1362,7 @@ function recheck(r) {
     if (r.dup && r.status === "duplicate") n.push("dup");
     r.need = n; return;
   }
-  if (!(f.party_short || "").trim()) n.push("party");
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(f.doc_date || "")) n.push("date");
-  if (!(f.number || "").trim()) n.push("number");
+  rowNeed(f).forEach(k => n.push(k));
   if (f.guessed) n.push("guessed");
   if (f.cancelled) n.push("cancelled");
   if (r.dup && r.status === "duplicate") n.push("dup");
@@ -2165,9 +2181,27 @@ function partyFromTax(f) {
   const p = findParty("tax", f.party_tax);
   if (p) { f.party_short = f.party_name = p.name; if (p.category && !f.category && f.doc_type !== "comprovativo") f.category = p.category; }
 }
-function docTypeOptions(sel) {
-  return (S.doc_types || ["invoice"]).map(x => `<option value="${x}" ${x === (sel || "invoice") ? "selected" : ""}>${t("dt_" + x)}</option>`).join("");
+/* The document model: what every kind of accounting document needs, where it goes and what it does. One table (S.doc_spec, from the
+   program), read by the Inbox, the editor and the filing, so a document is only ever asked for what belongs to it. */
+const DSPEC_FALLBACK = {req: ["party", "date", "number"], num: "inv", rel: "", g: "acc", cat: "vat"};
+function dSpec(dt) { return (S.doc_spec || {})[dt] || (S.doc_spec || {}).invoice || DSPEC_FALLBACK; }
+function dReq(dt, field) { return dSpec(dt).req.includes(field); }
+function dNumLabel(dt) { const n = dSpec(dt).num; return n ? t("dn_" + n) : ""; }
+function dTypes(group) {
+  return (S.doc_types || ["invoice"]).filter(x => !group || (group === "pay" ? dSpec(x).g === "pay" : dSpec(x).g !== "pay"));
 }
+function docTypeOptions(sel, group) {
+  const list = dTypes(group).slice();
+  if (sel && !list.includes(sel) && (S.doc_spec || {})[sel] && (!group || (group === "pay") === (dSpec(sel).g === "pay"))) list.unshift(sel);
+  const cur = sel || (group === "pay" ? "bank_transfer" : "invoice");
+  return list.map(x => `<option value="${x}" ${x === cur ? "selected" : ""}>${t("dt_" + x)}</option>`).join("");
+}
+function docHelp(dt) { return (S.doc_spec || {})[dt] ? t("ds_" + dt) : ""; }
+function mkHas(m) { return (S.markets || ["PT"]).includes(m); }
+/* the tax number and the currency follow where the company works (the setup) */
+function taxLbl() { return mkHas("PT") && mkHas("CH") ? t("tax_both") : mkHas("CH") ? t("tax_ch") : (mkHas("EU") && !mkHas("PT")) ? t("tax_eu") : t("tax_pt"); }
+function coSym() { const c = ((S.companies || [])[0] || {}).currency || "EUR"; return c === "EUR" ? "€" : c; }
+function reqMark(dt, field) { return dReq(dt, field) ? " *" : ` <span class="muted">(${t("optional")})</span>`; }
 function numberLabel(dt) {
   return ["invoice", "invoice_receipt", "simplified", "credit_note", "debit_note", "sale_slip", undefined, ""].includes(dt) ? t("number") : t("number_doc");
 }
@@ -2707,24 +2741,29 @@ function dmFull(d, after) {
     <label>${t("dm_is")}</label><select id="dfM">${DM_MODES.map(m => `<option value="${m}" ${m === mode0 ? "selected" : ""}>${t("dm_m_" + m)}</option>`).join("")}</select>
     <div class="grid2">
       <div class="dfinv"><label id="dfCl">${t("company")}</label><select id="dfC">${companyOptions(d.company_id)}</select></div>
-      <div class="dfinv"><label>${t("doc_type")}</label><select id="dfIT">${docTypeOptions(isInv ? d.doc_type : "invoice")}</select></div>
+      <div class="dfinv"><label>${t("doc_type")}</label><select id="dfIT">${docTypeOptions(isInv && d.family !== "payment" ? d.doc_type : "invoice", "acc")}</select></div>
+      <div class="dfpay"><label>${t("doc_type")}</label><select id="dfPT">${docTypeOptions(d.family === "payment" ? d.doc_type : "bank_transfer", "pay")}</select></div>
       <div class="dfpay"><label>${t("dm_dir")}</label><select id="dfDir"><option value="out" ${d.kind !== "income" ? "selected" : ""}>${t("dm_dir_out")}</option><option value="in" ${d.kind === "income" ? "selected" : ""}>${t("dm_dir_in")}</option></select></div>
       <div class="dfdoc"><label>${t("queue_what")}</label><select id="dfT">${types.map(k => `<option value="${k}" ${k === d.doc_type ? "selected" : ""}>${esc(propTypeName(k))}</option>`).join("")}</select></div>
       <div class="dfparty"><label>${t("dm_role")}</label><select id="dfR">${["supplier", "client", "person"].map(r => `<option value="${r}" ${d.kind === r ? "selected" : ""}>${t("dm_role_" + r)}</option>`).join("")}</select></div>
+    </div>
+    <div class="muted small" id="dfHelp" style="margin:-2px 0 8px"></div>
+    <div class="grid2">
       <div><label id="dfNl">${t("to_party_who")}</label><input type="text" id="dfN" list="partyNames" value="${esc(d.party_name || "")}"></div>
-      <div class="dfinv dfparty"><label>NIF</label><input type="text" id="dfX" list="partyTaxes" value="${esc(d.party_tax || "")}"></div>
-      <div><label>${t("issue_date")}</label><input type="text" id="dfD" value="${esc(fmtD(d.doc_date))}" placeholder="${datePh()}"></div>
-      <div><label>${t("inv_number")}</label><input type="text" id="dfU" value="${esc(d.number || "")}"></div>
-      <div class="dfinv dfpay"><label>${t("inv_total")}</label><input type="text" id="dfA" value="${esc(d.total || "")}"></div>
-      <div class="dfinv dfpay"><label>${t("currency")}</label><input type="text" id="dfCur" maxlength="3" value="${esc(d.currency || "EUR")}"></div>
+      <div class="dfinv dfparty"><label>${taxLbl()}</label><input type="text" id="dfX" list="partyTaxes" value="${esc(d.party_tax || "")}"></div>
+      <div><label id="dfDl">${t("issue_date")}</label><input type="text" id="dfD" value="${esc(fmtD(d.doc_date))}" placeholder="${datePh()}"></div>
+      <div id="dfUw"><label id="dfUl">${t("inv_number")}</label><input type="text" id="dfU" value="${esc(d.number || "")}"></div>
+      <div class="dfinv dfpay"><label id="dfAl">${t("inv_total")}</label><input type="text" id="dfA" value="${esc(d.total || "")}"></div>
+      <div class="dfinv dfpay"><label>${t("currency")}</label><input type="text" id="dfCur" maxlength="3" value="${esc(d.currency || (((S.companies || [])[0] || {}).currency) || "EUR")}"></div>
       <div class="dfinv"><label>${t("inv_vat")}</label><input type="text" id="dfV" value="${esc(d.vat || "")}"></div>
       <div class="dfinv"><label>${t("category")}</label><input type="text" id="dfK" list="dfKs" value="${esc(d.category || "")}"><datalist id="dfKs">${categoryList()}</datalist></div>
-      <div class="dfdoc dfparty"><label>${t("valid_until")}</label><input type="text" id="dfE" value="${esc(d.expires ? fmtD(d.expires) : "")}" placeholder="${datePh()}"></div>
+      <div class="dfdoc dfparty"><label>${t("valid_until")} <span class="muted">(${t("optional")})</span></label><input type="text" id="dfE" value="${esc(d.expires ? fmtD(d.expires) : "")}" placeholder="${datePh()}"></div>
     </div>
     <div class="dfprop"><label id="dfPl">${t("process")}</label><select id="dfP"><option value="">${t("inv_no_proc")}</option>${propOptions(d.property_id || (propData && curProp) || "", false)}</select></div>
     <label class="check dfinv"><input type="checkbox" id="dfPd" ${d.paid ? "checked" : ""}> ${t("paid")}</label>
-    <div class="dfpay" id="dfPaysBox" style="display:none"><label>${t("pay_invoice")}</label><select id="dfPays"><option value="">${t("pay_invoice_none")}</option></select><div class="muted small" id="dfPaysH"></div></div>
+    <div id="dfPaysBox" style="display:none"><label id="dfPaysL">${t("pay_invoice")}</label><select id="dfPays"><option value="">${t("pay_invoice_none")}</option></select><div class="muted small" id="dfPaysH"></div></div>
     <label>${t("note")}</label><input type="text" id="dfO" value="${esc(d.note || "")}">
+    <div class="muted small" id="dfWhere" style="margin-top:8px"></div>
     <div class="actions"><button class="btn" id="dfOk">${t("save")}</button><button class="btn ghost" id="dfRead">${t("dm_read_again")}</button><button class="btn ghost" id="dfNo">${t("cancel")}</button><span class="status bad" id="dfErr"></span></div></div></div>`, "xwide");
   if (d.id) showPages($("dfPrev"), "doc=" + d.id, "/preview/doc/" + d.id + "?u=" + encodeURIComponent(d.updated_at || d.filed_at || "")).catch(() => {});
   else $("dfPrev").innerHTML = "";
@@ -2735,51 +2774,85 @@ function dmFull(d, after) {
       const n = set("dfD", r.doc_date ? fmtD(r.doc_date) : "") + set("dfU", r.number) + set("dfN", r.party_name) + set("dfX", r.party_tax) + set("dfA", r.total) + set("dfV", r.vat) + set("dfCur", r.currency);
       toast(n ? t("dm_read_done").replace("{n}", n) : t("dm_read_none"), !n); } catch (e) { $("dfErr").textContent = t(e.message); }
     $("dfRead").disabled = false; };
+  /* the kind of document now chosen: its rules decide what is asked and what is required */
+  const curType = () => { const m = $("dfM").value; return m === "cost" || m === "income" ? $("dfIT").value : m === "payment" ? $("dfPT").value : ""; };
+  const reqs = () => { const m = $("dfM").value, T = curType();
+    if (m === "cost" || m === "income" || m === "payment") return dSpec(T).req;
+    return m === "party" ? ["party"] : []; };
+  const relOf = () => { const m = $("dfM").value; return m === "cost" || m === "income" || m === "payment" ? dSpec(curType()).rel : ""; };
+  const relKind = () => { const m = $("dfM").value; return m === "income" ? "income" : m === "payment" ? ($("dfDir").value === "in" ? "income" : "expense") : "expense"; };
   const sync = () => { const m = $("dfM").value, show = (c, on) => document.querySelectorAll("." + c).forEach(e => e.style.display = on ? "" : "none");
-    const inv = m === "cost" || m === "income";
+    const inv = m === "cost" || m === "income", T = curType(), rq = reqs();
     document.querySelectorAll(".dfinv").forEach(e => e.style.display = "none"); document.querySelectorAll(".dfpay,.dfdoc,.dfparty,.dfprop").forEach(e => e.style.display = "none");
     if (inv) { show("dfinv", true); show("dfprop", true); }
-    if (m === "payment") { show("dfpay", true); show("dfprop", true); $("dfPaysBox").style.display = d.id ? "" : "none"; }
+    if (m === "payment") { show("dfpay", true); show("dfprop", true); }
     if (m === "project") { show("dfdoc", true); show("dfprop", true); }
     if (m === "party") { show("dfdoc", true); show("dfparty", true); }
     $("dfP").querySelector("option[value='']").style.display = m === "project" ? "none" : "";
-    $("dfNl").textContent = t("dm_nl_" + m) + " *"; $("dfCl").textContent = t(m === "income" ? "dm_company_income" : "dm_company_cost"); };
-  /* which invoice this transfer pays: the same amount first, then the same party's */
-  let paysLoaded = false;
+    const mark = on => on ? " *" : ` (${t("optional")})`;
+    $("dfNl").textContent = t("dm_nl_" + m) + (rq.includes("party") ? " *" : ` (${t("optional")})`);
+    $("dfDl").textContent = t("issue_date") + (inv || m === "payment" ? mark(rq.includes("date")) : ` (${t("optional")})`);
+    const nl = inv || m === "payment" ? dNumLabel(T) : t("dn_ref");
+    $("dfUw").style.display = nl ? "" : "none"; $("dfUl").textContent = (nl || "") + (inv || m === "payment" ? mark(rq.includes("number")) : ` (${t("optional")})`);
+    $("dfAl").textContent = t(m === "payment" ? "pay_amount" : "inv_total") + (rq.includes("total") ? " *" : "");
+    $("dfCl").textContent = t(m === "income" ? "dm_company_income" : "dm_company_cost");
+    $("dfHelp").textContent = inv || m === "payment" ? docHelp(T) : t("dm_help_" + m);
+    const rel = relOf(); $("dfPaysBox").style.display = rel && d.id ? "" : "none"; $("dfPaysL").textContent = t(rel ? "rel_" + rel : "pay_invoice");
+    if (inv && dSpec(T).paid && !d.id) $("dfPd").checked = true;
+    where(); };
+  /* where this document will be kept, so nothing is a surprise */
+  const where = () => { try { const m = $("dfM").value, dd = parseD($("dfD").value.trim()) || d.doc_date || new Date().toISOString().slice(0, 10), el = $("dfWhere"); el.textContent = "";
+    if (m === "cost" || m === "income" || m === "payment") { const dest = destOf({f: {family: "invoice", kind: m === "income" || (m === "payment" && $("dfDir").value === "in") ? "income" : "expense", doc_date: dd, company_id: +$("dfC").value, party_short: $("dfN").value.trim() || "-"}});
+      if (dest) el.textContent = t("dm_where") + ": " + dest.join("   +   "); }
+    else if (m === "project" && +$("dfP").value) { const dest = propDest({family: "property", doc_type: $("dfT").value, property_id: +$("dfP").value, doc_date: dd}); if (dest) el.textContent = t("dm_where") + ": " + dest; } } catch (e) {} };
+  /* which invoice this document is about: the same amount first, then the same party's */
+  let paysLoaded = "";
   const paysFill = async () => {
-    if (paysLoaded || !d.id || $("dfM").value !== "payment") return; paysLoaded = true;
-    const amt = Math.abs(num(d.total || $("dfA").value)), kind = d.kind === "income" ? "income" : "expense";
+    const rel = relOf(), key = rel + relKind();
+    if (!rel || !d.id || paysLoaded === key) return; paysLoaded = key;
+    const amt = Math.abs(num(d.total || $("dfA").value)), kind = relKind();
     let same = [], mine = [];
     try { if (amt) same = (await api(`/api/invoices/for-payment?amount=${amt}&kind=${kind}&tax=${encodeURIComponent(d.party_tax || "")}&name=${encodeURIComponent(d.party_name || "")}`)).invoices;
-      if (d.party_tax || d.party_name) mine = (await api("/api/invoices?q=" + encodeURIComponent(d.party_tax || d.party_name))).invoices.filter(x => !x.is_payment && x.kind === kind); } catch (e) {}
+      if (d.party_tax || d.party_name) mine = (await api("/api/invoices?q=" + encodeURIComponent(d.party_tax || d.party_name))).invoices.filter(x => !x.is_payment && x.kind === kind && x.id !== d.id); } catch (e) {}
     const seen = new Set(), list = [];
-    [...same.filter(x => x.same_party), ...same.filter(x => !x.same_party), ...mine].forEach(x => { if (!seen.has(x.id)) { seen.add(x.id); list.push(x); } });
+    [...same.filter(x => x.same_party), ...same.filter(x => !x.same_party), ...mine].forEach(x => { if (x.id !== d.id && !seen.has(x.id)) { seen.add(x.id); list.push(x); } });
     $("dfPays").innerHTML = `<option value="">${t("pay_invoice_none")}</option>` + list.slice(0, 120).map(x => { const a2 = x.amount != null ? Math.abs(x.amount) : num(x.total);
       return `<option value="${x.id}" ${x.id === d.pays_id ? "selected" : ""}>${esc([x.party_name || "?", x.number || "", fmtD(x.doc_date), a2 ? fmtMoney(a2) : ""].filter(Boolean).join(" | "))}</option>`; }).join("");
     $("dfPaysH").textContent = d.pays_id ? "" : same.length ? t("pay_found_n").replace("{n}", same.length) : t("pay_help"); };
   /* a name or NIF chosen from the list brings the other one with it */
-  $("dfN").onchange = () => { const p = findParty("name", $("dfN").value); if (!p) return; $("dfN").value = p.name;
-    if (p.tax && (!$("dfX").value.trim() || PP.mute)) $("dfX").value = p.tax; if (p.category && !$("dfK").value.trim()) $("dfK").value = p.category; };
+  $("dfN").onchange = () => { const p = findParty("name", $("dfN").value); if (!p) { where(); return; } $("dfN").value = p.name;
+    if (p.tax && (!$("dfX").value.trim() || PP.mute)) $("dfX").value = p.tax; if (p.category && !$("dfK").value.trim()) $("dfK").value = p.category; where(); };
   $("dfX").onchange = () => { const p = findParty("tax", $("dfX").value); if (p && (!$("dfN").value.trim() || PP.mute)) $("dfN").value = p.name; };
+  ["dfIT", "dfPT", "dfDir"].forEach(id => $(id).onchange = () => { sync(); paysFill(); });
+  ["dfD", "dfC", "dfP", "dfT"].forEach(id => $(id).onchange = where);
   $("dfM").onchange = () => { sync(); paysFill(); }; sync(); paysFill();
   $("dfNo").onclick = async () => { closeModal(); await after(); };
   $("dfOk").onclick = async () => {
-    const m = $("dfM").value, dd = parseD($("dfD").value.trim()); if (!dd) { $("dfErr").textContent = t("err_date"); return; }
-    if (!$("dfN").value.trim()) { $("dfErr").textContent = t("err_party"); return; }
-    const ee = $("dfE").value.trim() ? parseD($("dfE").value.trim()) : ""; if ($("dfE").value.trim() && !ee) { $("dfErr").textContent = t("err_date"); return; }
+    const m = $("dfM").value, T = curType(), rq = reqs(), fail2 = k => { $("dfErr").textContent = t(k); const f0 = {party: "dfN", date: "dfD", number: "dfU", total: "dfA"}[k.replace("need_", "").replace("err_", "")]; if (f0 && $(f0)) $(f0).focus(); };
+    const raw = parseD($("dfD").value.trim());
+    if ($("dfD").value.trim() && !raw) { fail2("err_date"); return; }
+    if (rq.includes("date") && !raw) { fail2("need_date"); return; }
+    const dd = raw || d.doc_date || new Date().toISOString().slice(0, 10);
+    if (rq.includes("party") && !$("dfN").value.trim()) { fail2("need_party"); return; }
+    if (rq.includes("number") && !$("dfU").value.trim()) { fail2("need_number"); return; }
+    if (rq.includes("total") && !num($("dfA").value)) { fail2("need_total"); return; }
+    const ee = $("dfE").value.trim() ? parseD($("dfE").value.trim()) : ""; if ($("dfE").value.trim() && !ee) { fail2("err_date"); return; }
+    const pays = +$("dfPays").value || null, rel = relOf();
     const f = {party_name: $("dfN").value.trim(), party_short: $("dfN").value.trim(), doc_date: dd, number: $("dfU").value.trim(), note: $("dfO").value.trim()};
-    if (m === "cost" || m === "income") Object.assign(f, {company_id: +$("dfC").value, doc_type: $("dfIT").value, party_tax: $("dfX").value.trim(), total: $("dfA").value.trim(), currency: $("dfCur").value.trim().toUpperCase(),
-      vat: $("dfV").value.trim(), category: $("dfK").value.trim(), paid: $("dfPd").checked, property_id: +$("dfP").value || null});
-    if (m === "payment") Object.assign(f, {pay_dir: $("dfDir").value, total: $("dfA").value.trim(), currency: $("dfCur").value.trim().toUpperCase(), property_id: +$("dfP").value || null});
-    if (m === "project") { if (!+$("dfP").value) { $("dfErr").textContent = t("err_prop_missing"); return; } Object.assign(f, {doc_type: $("dfT").value, property_id: +$("dfP").value, expires: ee}); }
+    if (m === "cost" || m === "income") Object.assign(f, {company_id: +$("dfC").value, doc_type: T, inv_doc_type: T, party_tax: $("dfX").value.trim(), total: $("dfA").value.trim(), currency: $("dfCur").value.trim().toUpperCase(),
+      vat: $("dfV").value.trim(), category: $("dfK").value.trim(), paid: $("dfPd").checked, property_id: +$("dfP").value || null, ...(rel ? {pays_id: pays} : {})});
+    if (m === "payment") Object.assign(f, {pay_dir: $("dfDir").value, inv_doc_type: T, total: $("dfA").value.trim(), currency: $("dfCur").value.trim().toUpperCase(), property_id: +$("dfP").value || null, pays_id: pays});
+    if (m === "project") { if (!+$("dfP").value) { fail2("err_prop_missing"); return; } Object.assign(f, {doc_type: $("dfT").value, property_id: +$("dfP").value, expires: ee}); }
     if (m === "party") Object.assign(f, {doc_type: $("dfT").value, party_role: $("dfR").value, party_tax: $("dfX").value.trim(), expires: ee});
     try {
-      if (m === mode0 && (m === "cost" || m === "income" || m === "project" || m === "party")) {      // the same kind: a plain edit
+      const same = m === mode0 && (m === "payment" ? (f.pay_dir === "in") === (d.kind === "income") : true);
+      if (same && (m === "cost" || m === "income" || m === "project" || m === "party")) {      // the same kind: a plain edit
         if (m === "project" || m === "party") await api("/api/docs/" + d.id, {doc_type: f.doc_type, doc_date: dd, party_name: f.party_name, number: f.number, expires: ee, note: f.note, ...(m === "project" ? {property_id: f.property_id} : {})});
-        else await api("/api/invoices/" + d.id, {kind: m === "income" ? "income" : "expense", doc_date: dd, party_name: f.party_name, party_tax: f.party_tax, number: f.number, category: f.category, total: f.total, vat: f.vat, property_id: f.property_id, note: f.note, paid: f.paid, doc_type: f.doc_type, currency: f.currency, company_id: f.company_id});
-      } else if (m === "payment" && mode0 === "payment" && (f.pay_dir === "in") === (d.kind === "income")) {
-        await api("/api/invoices/" + d.id, {doc_date: dd, party_name: f.party_name, number: f.number, total: f.total, currency: f.currency, property_id: f.property_id, note: f.note});
-        if (+$("dfPays").value !== (d.pays_id || 0) && $("dfPays").options.length > 1) await api("/api/invoices/link", {proof: d.id, invoice: +$("dfPays").value || null});
+        else { await api("/api/invoices/" + d.id, {kind: m === "income" ? "income" : "expense", doc_date: dd, party_name: f.party_name, party_tax: f.party_tax, number: f.number, category: f.category, total: f.total, vat: f.vat, property_id: f.property_id, note: f.note, paid: f.paid, doc_type: f.doc_type, currency: f.currency, company_id: f.company_id});
+          if (rel && (pays || 0) !== (d.pays_id || 0)) await api("/api/invoices/link", {proof: d.id, invoice: pays}); }
+      } else if (same && m === "payment") {
+        await api("/api/invoices/" + d.id, {doc_date: dd, party_name: f.party_name, number: f.number, total: f.total, currency: f.currency, property_id: f.property_id, note: f.note, doc_type: T});
+        if (pays !== (d.pays_id || null) && $("dfPays").options.length > 1) await api("/api/invoices/link", {proof: d.id, invoice: pays});
       } else await api("/api/docs/" + d.id + "/convert", {mode: m, fields: f});
       closeModal(); toast(t("saved")); await after();
     } catch (e) { $("dfErr").textContent = t(e.message); }
@@ -3056,7 +3129,9 @@ document.addEventListener("change", e => { const el = e.target; if (!(el instanc
 function oldReview(list, dropped) {
   OLD.list = list;
   if (!list.length) { modal(`<h2>${t("op_title")}</h2><p>${t("op_none")}</p><div class="actions"><button class="btn" onclick="closeModal()">${t("close")}</button></div>`); return; }
-  const stOpts = [["closed", t("op_closed")]].concat(stagesOf({business: "flip"}).map(x => [x, stageName(x)]));
+  const stOpts = [["closed", t("op_closed")], ["declined", t("op_declined")]].concat(stagesOf({business: "flip"}).map(x => [x, stageName(x)]));
+  /* a folder with only a proposal in it starts at "Proposal sent", like one started from Documents; one left for months is offered as not accepted */
+  const stDefault = p => p.stage === "proposta" && (p.age_days || 0) > 90 ? "declined" : p.stage;
   const sel = (cls, opts, v) => `<select class="${cls}">${opts.map(([k, l]) => `<option value="${k}" ${k === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
   const used = new Set((S.properties || []).map(p => (p.ref || "").toUpperCase()));
   const gb = n => n > 1073741824 ? (n / 1073741824).toFixed(1).replace(".", ",") + " GB" : Math.max(1, Math.round(n / 1048576)) + " MB";
@@ -3073,7 +3148,7 @@ function oldReview(list, dropped) {
       <div><label>${t("prop_ref")}</label><input type="text" class="op_ref" value="${esc(p.ref)}" placeholder="${esc(t("op_ref_new"))}">
         ${p.ref && used.has(p.ref.toUpperCase()) ? `<div class="neg small">${t("op_ref_used")}</div>` : p.ref ? `<div class="muted small">${t("op_ref_kept")}</div>` : ""}</div>
       <div><label>${t("pj_proposal_ref")}</label><input type="text" class="op_prop" value="${esc(p.proposal_ref)}"></div>
-      <div><label>${t("op_stage")}</label>${sel("op_stage", stOpts, p.stage)}</div>
+      <div><label>${t("op_stage")}</label>${sel("op_stage", stOpts, stDefault(p))}</div>
       <div><label>${t("pj_type")}</label>${sel("op_ptype", [["", t("pj_type_none")]].concat((S.project_types || []).map(x => [x.key, ptName(x)])), p.ptype)}</div>
       <div class="grid2" style="gap:0 8px"><div><label>${t("op_fee")}</label><input type="text" class="op_fee" value="${p.fee ? esc(fmtEdit(p.fee)) : ""}"></div>
         <div><label>${t("pj_currency")}</label><input type="text" class="op_cur" maxlength="3" value="${esc(p.currency || "")}" style="text-transform:uppercase"></div></div>
@@ -4718,7 +4793,7 @@ function renderQueue1() {
         ${toParty ? `<div class="grid2" style="margin-top:10px">
             <div><label>${t("to_party_who")} *</label><input type="text" id="${many ? "qmSup" : "qSup"}" list="partyNames" autocomplete="off" class="${many || (f.party_short || "").trim() ? "" : "warn"}"
               value="${esc(many ? (sameF("party_short") ?? "") : (f.party_short || ""))}" placeholder="${esc(many && sameF("party_short") === null ? t("q_various") : t("pay_who_ph"))}"></div>
-            <div><label>NIF</label><input type="text" id="${many ? "qmTax" : "qTax"}" list="partyTaxes" autocomplete="off" value="${esc(many ? (sameF("party_tax") ?? "") : (f.party_tax || ""))}"></div>
+            <div><label>${taxLbl()}</label><input type="text" id="${many ? "qmTax" : "qTax"}" list="partyTaxes" autocomplete="off" value="${esc(many ? (sameF("party_tax") ?? "") : (f.party_tax || ""))}"></div>
             <div><label>${t("to_party_role")}</label><select id="qRole">${["supplier", "client", "person"].map(k => `<option value="${k}" ${(many ? sameF("party_role") : f.party_role) === k ? "selected" : ""}>${t("role_" + k)}</option>`).join("")}</select></div><div></div></div>
           <div class="muted small">${t("to_party_help")}</div>` : `<select id="qProp" class="${pid || rid || invAny || toParty ? "" : "warn"}" title="${invAny ? esc(t("inv_proc_help")) : ""}">${!pid && !rid && many && !invAny && !toParty ? `<option value="">${t("choose_property")}</option>` : ""}${invAny ? `<option value="0" ${!pid && !rid ? "selected" : ""}>${t("inv_no_proc")}</option>` : ""}${propOptions(rid || toParty ? null : pid, !invAny).replace('<option value="">' + t("choose_property") + "</option>", invAny || toParty ? "" : '<option value="">' + t("choose_property") + "</option>")}${rentOpts}${invAny ? `<option value="new">+ ${t("proc_new")}</option>` : ""}</select>`}
         ${rid ? `<div class="muted small">${t(dt === "despesa" ? "rt_q_expense_help" : dt === "fatura_comissao" ? "rt_q_fee_help" : "rt_q_doc_help")}</div>` : ""}
@@ -4730,7 +4805,7 @@ function renderQueue1() {
             <button data-mk="">${t("inv_not_invoice")}</button></div>
           <div class="grid2" style="margin-top:10px">
             <div><label>${t("exp_supplier")}</label><input type="text" id="qmSup" list="partyNames" autocomplete="off" value="${esc(sameF("party_short") ?? "")}" placeholder="${esc(sameF("party_short") === null ? t("q_various") : "")}"></div>
-            <div><label>NIF</label><input type="text" id="qmTax" list="partyTaxes" autocomplete="off" value="${esc(sameF("party_tax") ?? "")}" placeholder="${esc(sameF("party_tax") === null ? t("q_various") : "")}"></div>
+            <div><label>${taxLbl()}</label><input type="text" id="qmTax" list="partyTaxes" autocomplete="off" value="${esc(sameF("party_tax") ?? "")}" placeholder="${esc(sameF("party_tax") === null ? t("q_various") : "")}"></div>
             <div><label>${t("category")}</label><input type="text" id="qmCat" list="qmCats" autocomplete="off" value="${esc(sameF("category") ?? "")}" placeholder="${esc(sameF("category") === null ? t("q_various") : t("cat_type_ph"))}"><datalist id="qmCats">${categoryList(true)}</datalist></div>
             <div><label>${t("col_date")}</label><input type="text" id="qmDate" value="${esc(sameF("doc_date") ? fmtD(sameF("doc_date")) : "")}" placeholder="${esc(sameF("doc_date") === null ? t("q_various") : datePh())}"></div></div>
           <div><label>${t("note")}</label><input type="text" id="qmNote" value="${esc(sameF("note") ?? "")}" placeholder="${esc(sameF("note") === null ? t("q_various") : "")}"></div>
@@ -4744,25 +4819,31 @@ function renderQueue1() {
         ${qShowAll ? groups : ""}`}
         ${isInv && !many && dt === "comprovativo" ? `<div class="qtypes" style="margin-top:10px"><button class="${f.pay_dir !== "in" ? "on" : ""}" data-pd="out">${t("pay_out")}</button>
             <button class="${f.pay_dir === "in" ? "on" : ""}" data-pd="in">${t("pay_in")}</button></div>
+          <div style="margin-top:10px"><label>${t("doc_type")}</label><select id="qIT">${docTypeOptions(accTypeOf(f), "pay")}</select>
+            <div class="muted small" style="margin-top:4px">${esc(docHelp(accTypeOf(f)))}</div></div>
           <div class="grid2" style="margin-top:10px">
-            <div><label>${t(f.pay_dir === "in" ? "pay_from" : "pay_to")} *${qRelLink(f)}</label><input type="text" id="qSup" list="partyNames" autocomplete="off" class="${(f.party_short || "").trim() ? "" : "warn"}" value="${esc(f.party_short || "")}" placeholder="${esc(t("pay_who_ph"))}"></div>
-            <div><label>NIF</label><input type="text" id="qTax" list="partyTaxes" autocomplete="off" value="${esc(f.party_tax || "")}"></div>
+            <div><label>${t(f.pay_dir === "in" ? "pay_from" : "pay_to")}${reqMark(accTypeOf(f), "party")}${qRelLink(f)}</label><input type="text" id="qSup" list="partyNames" autocomplete="off" class="${(f.party_short || "").trim() || !dReq(accTypeOf(f), "party") ? "" : "warn"}" value="${esc(f.party_short || "")}" placeholder="${esc(t("pay_who_ph"))}"></div>
+            <div><label>${taxLbl()}</label><input type="text" id="qTax" list="partyTaxes" autocomplete="off" value="${esc(f.party_tax || "")}"></div>
             <div><label>${t("col_date")}</label><input type="text" id="qDate" class="${f.date_auto ? "auto" : ""}" placeholder="${datePh()}" value="${esc(fmtD(f.doc_date || ""))}"></div>
-            <div><label>${t("pay_amount")} (€) *</label><input type="text" id="qAmt" class="${num(f.total) ? "" : "warn"}" value="${esc(f.total || "")}"></div>
-            <div><label>${t("pay_ref")}</label><input type="text" id="qNum" value="${esc(f.number || "")}"></div>
+            <div><label>${t("pay_amount")} (${coSym()})${reqMark(accTypeOf(f), "total")}</label><input type="text" id="qAmt" class="${num(f.total) || !dReq(accTypeOf(f), "total") ? "" : "warn"}" value="${esc(f.total || "")}"></div>
+            ${dNumLabel(accTypeOf(f)) ? `<div><label>${t("pay_ref")}</label><input type="text" id="qNum" value="${esc(f.number || "")}"></div>` : ""}
             <div><label>${t("note")}</label><input type="text" id="qNote" value="${esc(f.note || "")}"></div></div>
-          <label>${t("pay_invoice")}</label><select id="qPays"><option value="">${t("pay_invoice_none")}</option></select>
-          <div class="muted small" id="qPaysHelp">${t("pay_help")}</div>` : ""}
-        ${isInv && !many && dt !== "comprovativo" ? `<div class="grid2" style="margin-top:10px">
-            <div><label>${t(dtInv === "despesa" ? "exp_supplier" : "inv_client")} *${qRelLink(f)}</label><input type="text" id="qSup" list="partyNames" autocomplete="off" class="${(f.party_short || "").trim() ? "" : "warn"}" value="${esc(f.party_short || "")}"></div>
-            <div><label>NIF</label><input type="text" id="qTax" list="partyTaxes" autocomplete="off" value="${esc(f.party_tax || "")}"></div>
-            <div><label>${t("inv_number")}</label><input type="text" id="qNum" value="${esc(f.number || "")}"></div>
+          ${dSpec(accTypeOf(f)).rel ? `<label>${t("rel_" + dSpec(accTypeOf(f)).rel)}</label><select id="qPays"><option value="">${t("pay_invoice_none")}</option></select>
+          <div class="muted small" id="qPaysHelp">${t("pay_help")}</div>` : ""}` : ""}
+        ${isInv && !many && dt !== "comprovativo" ? `<div style="margin-top:10px"><label>${t("doc_type")}</label><select id="qIT">${docTypeOptions(accTypeOf(f), "acc")}</select>
+            <div class="muted small" style="margin-top:4px">${esc(docHelp(accTypeOf(f)))}</div></div>
+          <div class="grid2" style="margin-top:10px">
+            <div><label>${t(dtInv === "despesa" ? "exp_supplier" : "inv_client")}${reqMark(accTypeOf(f), "party")}${qRelLink(f)}</label><input type="text" id="qSup" list="partyNames" autocomplete="off" class="${(f.party_short || "").trim() || !dReq(accTypeOf(f), "party") ? "" : "warn"}" value="${esc(f.party_short || "")}"></div>
+            <div><label>${taxLbl()}</label><input type="text" id="qTax" list="partyTaxes" autocomplete="off" value="${esc(f.party_tax || "")}"></div>
+            ${dNumLabel(accTypeOf(f)) ? `<div><label>${esc(dNumLabel(accTypeOf(f)))}${f.family === "invoice" ? reqMark(accTypeOf(f), "number") : ` <span class="muted">(${t("optional")})</span>`}</label><input type="text" id="qNum" class="${f.family === "invoice" && dReq(accTypeOf(f), "number") && !(f.number || "").trim() ? "warn" : ""}" value="${esc(f.number || "")}"></div>` : ""}
             <div><label>${t("col_date")}</label><input type="text" id="qDate" class="${f.date_auto ? "auto" : ""}" placeholder="${datePh()}" value="${esc(fmtD(f.doc_date || ""))}"></div>
             <div><label>${t("category")}</label><input type="text" id="qCat2" list="qCats" autocomplete="off" value="${esc(catOf(f))}" placeholder="${esc(t("cat_type_ph"))}"><datalist id="qCats">${categoryList(true)}</datalist></div>
             <div><label>${t("note")}</label><input type="text" id="qNote" value="${esc(f.note || "")}"></div>
-            <div><label>${t("inv_total")} (€)</label><input type="text" id="qAmt" value="${esc(f.total || "")}"></div>
-            <div><label>${t("inv_vat")} (€)</label><input type="text" id="qVat" value="${esc(f.vat || "")}"></div></div>
-            <label class="check" style="margin-top:6px"><input type="checkbox" id="qPaid" ${f.paid === true || f.paid === 1 || f.paid === "1" ? "checked" : ""}> ${t("paid")}</label>
+            <div><label>${t("inv_total")} (${coSym()})</label><input type="text" id="qAmt" value="${esc(f.total || "")}"></div>
+            <div><label>${t("inv_vat")} (${coSym()})</label><input type="text" id="qVat" value="${esc(f.vat || "")}"></div></div>
+            ${dSpec(accTypeOf(f)).rel ? `<label style="margin-top:8px">${t("rel_" + dSpec(accTypeOf(f)).rel)}</label><select id="qPays"><option value="">${t("pay_invoice_none")}</option></select>
+              <div class="muted small" id="qPaysHelp">${t("pay_help")}</div>` : ""}
+            <label class="check" style="margin-top:6px"><input type="checkbox" id="qPaid" ${f.paid === true || f.paid === 1 || f.paid === "1" || (f.paid == null && dSpec(accTypeOf(f)).paid) ? "checked" : ""}> ${t("paid")}</label>
             ${f.source === "at_qr" ? `<div class="muted small">${t("inv_from_qr")}</div>` : ""}
             ${grp.length ? `<div class="notice same" style="margin-top:10px"><b>${esc(t("same_party").replace("{n}", grp.length).replace("{p}", f.party_short || f.party_tax))}</b>
               <div class="actions" style="margin-top:8px;flex-wrap:wrap"><button class="btn ghost small" id="qgCopy">${t("same_copy")}</button>
@@ -4844,8 +4925,15 @@ function renderQueue1() {
   bindF0("qNote", e => { f.note = e.target.value.trim(); });
   /* what is typed counts at once, so a redraw that comes later (a lookup, another field's change) does not bring the old value back */
   [["qSup", v => { f.party_short = f.party_name = v; }], ["qTax", v => { f.party_tax = v; f.tax_auto = false; }], ["qNum", v => { f.number = v; }], ["qVat", v => { f.vat = v; }],
-   ["qAmt", v => { f.total = v; }], ["qNote", v => { f.note = v; }]].forEach(([id, fn3]) => { const el = $(id); if (el && !el.dataset.live) { el.dataset.live = "1"; el.addEventListener("input", e => fn3(e.target.value)); } });
+   ["qAmt", v => { f.total = v; }], ["qNote", v => { f.note = v; }]].forEach(([id, fn3]) => { const el = $(id); if (el && !el.dataset.live) { el.dataset.live = "1"; el.addEventListener("input", e => { fn3(e.target.value);
+    recheck(r); const b = $("qFile"); if (b && !many) b.disabled = !(!r.item.reading && !r.need.length && !filing); } ); } });
   if ($("qPaid")) $("qPaid").onchange = e => { f.paid = e.target.checked; draftSoon(); };
+  /* the kind of document: what it needs, whether it settles or corrects an invoice, and whether it counts as paid, follow from it */
+  if ($("qIT")) $("qIT").onchange = e => { const v = e.target.value;
+    if (f.family === "invoice") f.doc_type = v; else f.inv_doc_type = v;
+    f.pays_id = null; f.pays_auto = true;
+    if (f.paid == null || f.paid === "" || dSpec(v).paid) f.paid = !!dSpec(v).paid;
+    recheck(r); renderQueue(); draftSoon(); };
   // the form for several invoices: what is typed goes to all of them; an empty field changes nothing
   $("queuePage").querySelectorAll("[data-mk]").forEach(b => b.onclick = () => {
     undoRows(t("bulk_type"), tg);
@@ -5060,7 +5148,7 @@ function qPeek(fn) {
 async function qPaysFill(f) {
   const sel = $("qPays"); if (!sel) return;
   const who = (f.party_tax || "").trim() || (f.party_short || "").trim();
-  const kind = f.pay_dir === "in" ? "income" : "expense", amt = num(f.total);
+  const kind = f.family === "invoice" ? (f.kind === "income" ? "income" : "expense") : f.doc_type === "fatura_comissao" ? "income" : f.doc_type === "comprovativo" && f.pay_dir === "in" ? "income" : "expense", amt = Math.abs(num(f.total));
   let same = [], mine = [];
   try {
     if (amt) same = (await api(`/api/invoices/for-payment?amount=${amt}&kind=${kind}&tax=${encodeURIComponent(f.party_tax || "")}&name=${encodeURIComponent(f.party_short || "")}`)).invoices;
@@ -5076,7 +5164,7 @@ async function qPaysFill(f) {
   }
   if (!$("qPays")) return;
   const amtOf = d => d.amount != null ? Math.abs(d.amount) : num(d.total);
-  sel.innerHTML = `<option value="">${t("pay_invoice_none")}</option>` + list.slice(0, 120).map(d => `<option value="${d.id}" ${+f.pays_id === d.id ? "selected" : ""}>${esc([d.party_name || "?", d.number || "", fmtD(d.doc_date), amtOf(d) ? fmtMoney(amtOf(d)) + " €" : "", +d.paid ? "(" + t("paid") + ")" : ""].filter(Boolean).join(" | "))}</option>`).join("");
+  sel.innerHTML = `<option value="">${t("pay_invoice_none")}</option>` + list.slice(0, 120).map(d => `<option value="${d.id}" ${+f.pays_id === d.id ? "selected" : ""}>${esc([d.party_name || "?", d.number || "", fmtD(d.doc_date), amtOf(d) ? fmtMoney(amtOf(d)) + " " + coSym() : "", +d.paid ? "(" + t("paid") + ")" : ""].filter(Boolean).join(" | "))}</option>`).join("");
   window._qPaysList = list;
   const h = $("qPaysHelp");
   if (h) h.textContent = f.pays_auto && f.pays_id ? t("pay_auto") : amt && !same.length ? t("pay_none_amount") : t("pay_help");
@@ -5641,7 +5729,7 @@ function partyDocEdit() {
   modal(`<h2>${esc(propTypeName(d.doc_type))}</h2>
     <label>${t("queue_what")}</label><select id="pdT">${(S.prop_types || []).map(x => `<option value="${x[0]}" ${x[0] === d.doc_type ? "selected" : ""}>${esc(propTypeName(x[0]))}</option>`).join("")}</select>
     <div class="grid2"><div><label>${t("to_party_who")} *</label><input type="text" id="pdN" list="partyNames" value="${esc(d.party_name || "")}"></div>
-      <div><label>NIF</label><input type="text" id="pdX" list="partyTaxes" value="${esc(d.party_tax || "")}"></div>
+      <div><label>${taxLbl()}</label><input type="text" id="pdX" list="partyTaxes" value="${esc(d.party_tax || "")}"></div>
       <div><label>${t("issue_date")}</label><input type="text" id="pdD" value="${esc(fmtD(d.doc_date))}" placeholder="${datePh()}"></div>
       <div><label>${t("valid_until")}</label><input type="text" id="pdE" value="${esc(d.expires ? fmtD(d.expires) : "")}" placeholder="${datePh()}"></div>
       <div><label>${t("inv_number")}</label><input type="text" id="pdU" value="${esc(d.number || "")}"></div>
@@ -5850,8 +5938,10 @@ function renderSettings() {
       <label>${esc(t("set_replace"))}</label>
       <select id="s_rep" style="max-width:260px"><option value=" ">${t("sp_space")}</option><option value="-">${t("sp_dash")}</option><option value="_">${t("sp_under")}</option></select>
       <label>${t("folder_lang_label")}</label>
-      <select id="s_flang" style="max-width:260px"><option value="pt">Português (Projetos, Contabilidade)</option><option value="en">English (Projects, Accounting)</option></select>
+      <select id="s_flang" style="max-width:260px"><option value="pt">Português (Projetos, Contabilidade)</option><option value="en">English (Projects, Accounting)</option><option value="fr">Français (Projets, Comptabilité)</option><option value="es">Español (Proyectos, Contabilidad)</option></select>
       <div class="muted small" style="margin-top:4px">${t("folder_lang_help")}</div>
+      <div class="notice" id="reorgBox" style="margin-top:10px"><div class="small" id="reorgTxt">${t("reorg_help")}</div>
+        <div class="actions" style="margin-top:8px"><button class="btn ghost small" id="reorgBtn" onclick="reorgNow()">${t("reorg_now")}</button></div></div>
       <div style="display:none" id="s_example"></div>
       <div class="actions"><button class="btn" onclick="saveNames()">${t("save")}</button></div>
     </div>
@@ -5933,7 +6023,7 @@ function renderSettings() {
   $("s_rep").value = s.replace_char;
   $("s_flang").value = s.folder_lang || s.ui_lang || "en";
   ["s_pattern", "s_rep", "s_flang"].forEach(id => $(id).addEventListener(id === "s_pattern" ? "input" : "change", exampleName));
-  exampleName();
+  exampleName(); reorgShow();
   const pex = () => { const keep = S.settings.prop_name_pattern; S.settings.prop_name_pattern = $("s_ppat").value;
     const p0 = (S.properties || [])[0] || {ref: "EV-PROJ-2026-001", address: "Hotel film"};
     const old = S.properties; S.properties = [Object.assign({}, p0, {id: -1})];
@@ -5986,9 +6076,24 @@ async function exampleName() {
                              `<span class="muted">${esc(W[2])} / EDP Comercial SA / 2026 / ${esc(W[3])} /</span> ${esc(j.name)}`;
 }
 async function saveNames() {
-  try { await api("/api/settings", {name_pattern: $("s_pattern").value, replace_char: $("s_rep").value, folder_lang: $("s_flang").value}); toast(t("saved")); await loadState(); renderInbox(); }
+  try { await api("/api/settings", {name_pattern: $("s_pattern").value, replace_char: $("s_rep").value, folder_lang: $("s_flang").value}); toast(t("saved")); await loadState(); renderInbox(); reorgWatch(); }
   catch (e) { fail(e); }
 }
+/* the archive follows its folder structure: a change in Settings (or in a new build) arranges every document again, nothing is deleted */
+let reorgTimer = null;
+async function reorgShow() {
+  const el = $("reorgTxt"); if (!el) { clearInterval(reorgTimer); reorgTimer = null; return false; }
+  let r; try { r = await api("/api/archive/reorganize/status"); } catch (e) { return false; }
+  const last = r.last || {}, rep = r.report;
+  if (r.running) el.textContent = t("reorg_running").replace("{d}", r.done).replace("{n}", r.total);
+  else if (rep) el.textContent = t(rep.whole ? "reorg_done" : "reorg_bad").replace("{n}", rep.moved).replace("{f}", rep.failed.length);
+  else if (last.when) el.textContent = t("reorg_last").replace("{w}", fmtD(String(last.when).slice(0, 10))).replace("{n}", last.moved).replace("{f}", last.failed);
+  else el.textContent = t("reorg_help");
+  if ($("reorgBtn")) $("reorgBtn").disabled = !!r.running;
+  return !!r.running;
+}
+function reorgWatch() { if (reorgTimer) clearInterval(reorgTimer); reorgShow(); reorgTimer = setInterval(async () => { if (!(await reorgShow())) { clearInterval(reorgTimer); reorgTimer = null; } }, 1500); }
+async function reorgNow() { try { await api("/api/archive/reorganize", {}); } catch (e) { fail(e); return; } reorgWatch(); }
 async function resetStages() {
   if (!await confirmBox(t("set_stages_default_q"), t("set_stages_default"))) return;
   try { await api("/api/settings", {stage_docs: null, stage_tasks: null}); toast(t("saved")); await loadState(); renderSettings(); } catch (e) { fail(e); }
@@ -6261,9 +6366,9 @@ async function renderInvoices() {
         <button class="btn link" onclick="ivClear()">${t("inv_clear")}</button>` : `<span class="muted small">${t("inv_pick_help")}</span>`}
       <span style="flex:1"></span>
       ${IV.req ? "" : `<button class="btn ghost small" onclick="reqOpen()">${t("req_open")}</button>`}</div>
-    <div class="money"><div><label>${t("income")}</label><b>${fmtMoney(T.income) || "0,00"} €</b></div><div><label>${t("expense")}</label><b>${fmtMoney(T.expense) || "0,00"} €</b></div>
-      <div><label>${t("exp_result")}</label><b class="${T.income - T.expense < 0 ? "neg" : ""}">${fmtMoney(T.income - T.expense) || "0,00"} €</b></div>
-      <div><label>${t("rp_vat_due")}</label><b>${fmtMoney(T.vat_out - T.vat_in) || "0,00"} €</b></div></div>
+    <div class="money"><div><label>${t("income")}</label><b>${fmtMoney(T.income) || "0,00"} ${coSym()}</b></div><div><label>${t("expense")}</label><b>${fmtMoney(T.expense) || "0,00"} ${coSym()}</b></div>
+      <div><label>${t("exp_result")}</label><b class="${T.income - T.expense < 0 ? "neg" : ""}">${fmtMoney(T.income - T.expense) || "0,00"} ${coSym()}</b></div>
+      <div><label>${t("rp_vat_due")}</label><b>${fmtMoney(T.vat_out - T.vat_in) || "0,00"} ${coSym()}</b></div></div>
     ${noAmt ? `<p class="muted small" style="margin:-4px 0 8px">${t("inv_noamt_note").replace("{n}", noAmt)} <button class="btn link" onclick="IV.chk = 'noamt'; renderInvoices()">${t("inv_see")}</button></p>` : ""}
     ${list.length ? `<div class="tablewrap"><table class="list"><thead><tr><th style="width:30px"><input type="checkbox" id="ivAll" title="${esc(t("inv_pick_all"))}" ${allOn ? "checked" : ""}></th>
       ${th("date", t("col_date"))}<th></th>${th("party", t("inv_party"))}${th("number", t("inv_number"))}${th("cat", t("category"))}${th("proc", t("process"))}
@@ -6273,7 +6378,7 @@ async function renderInvoices() {
         <td class="wrap">${esc(d.party_name || "")}${d.party_tax ? `<div class="muted small">${esc(d.party_tax)}</div>` : `<div class="small" style="color:var(--red)">${t("inv_no_nif")}</div>`}</td>
         <td class="small">${d.is_payment ? `<span class="tagpay">${t("pay_tag")}</span>${d.pays_number ? `<div class="muted small">&rarr; ${esc(d.pays_number)}</div>` : ""}<div>${esc(d.number || "")}</div>` : esc(d.number || "")}${isDup(d) ? `<div class="small" style="color:var(--red)">${t("inv_dup_mark")}</div>` : ""}</td>
         <td class="small">${esc(d.category || "")}</td><td class="small">${d.ref ? esc(d.ref) : `<span class="muted">${t("inv_general")}</span>`}</td>
-        <td class="num" style="white-space:nowrap">${d.amount == null ? `<span style="color:var(--red)">?</span>` : fmtMoney(d.amount) + " €"}</td><td class="num small">${d.vat_amount == null ? "" : fmtMoney(d.vat_amount)}</td>
+        <td class="num" style="white-space:nowrap">${d.amount == null ? `<span style="color:var(--red)">?</span>` : fmtMoney(d.amount) + " " + coSym()}</td><td class="num small">${d.vat_amount == null ? "" : fmtMoney(d.vat_amount)}</td>
         <td onclick="event.stopPropagation()">${d.is_payment ? `<span class="muted">&ndash;</span>` : `<button class="btn link ivPaid" data-id="${d.id}" title="${esc(t("inv_paid_toggle"))}" style="${+d.paid ? "" : "color:var(--shadow)"}">${+d.paid ? "✓ " + t("yes") : t("no")}</button>${d.proof_id ? `<div><button class="btn link small" onclick="previewDoc(${d.proof_id})">${t("pay_see_proof")}</button></div>` : ""}`}</td>
         <td onclick="event.stopPropagation()"><button class="btn link" onclick="invEdit(${d.id})">${t("edit")}</button></td></tr>`).join("")}</tbody></table></div>
       ${list.length > shown.length ? `<div style="text-align:center;margin-top:10px"><button class="btn ghost small" onclick="IV.limit += 300; renderInvoices()">${t("inv_more").replace("{n}", list.length - shown.length)}</button></div>` : ""}`
@@ -6336,7 +6441,7 @@ async function ivBulk() {
     <div class="grid2"><div><label>${t("inv_kind")}</label><select id="ib_k"><option value="">${t("inv_keep")}</option><option value="expense">${t("expense")}</option><option value="income">${t("income")}</option></select></div>
       <div><label>${t("paid")}</label><select id="ib_pd"><option value="">${t("inv_keep")}</option><option value="1">${t("yes")}</option><option value="0">${t("no")}</option></select></div>
       <div><label>${t("inv_party")}</label><input type="text" id="ib_p" list="partyNames" autocomplete="off" placeholder="${esc(t("inv_keep"))}"></div>
-      <div><label>NIF</label><input type="text" id="ib_t" list="partyTaxes" autocomplete="off" placeholder="${esc(t("inv_keep"))}"></div>
+      <div><label>${taxLbl()}</label><input type="text" id="ib_t" list="partyTaxes" autocomplete="off" placeholder="${esc(t("inv_keep"))}"></div>
       <div><label>${t("category")}</label><input type="text" id="ib_c" list="ibCats" placeholder="${esc(t("inv_keep"))}"><datalist id="ibCats">${cats.map(c => `<option value="${esc(c)}">`).join("")}</datalist></div>
       <div><label>${t("process")}</label><select id="ib_pr"><option value="keep">${t("inv_keep")}</option><option value="">${t("inv_no_proc")}</option>${propOptions(null, false)}</select></div></div>
     <div class="actions"><button class="btn" id="ib_ok">${t("inv_bulk_apply").replace("{n}", ids.length)}</button><button class="btn ghost" onclick="closeModal()">${t("cancel")}</button><span class="status bad" id="ib_err"></span></div>`);
@@ -6367,11 +6472,11 @@ async function renderParties() {
   window._parties = list;
   $("partiesPage").innerHTML = `<div class="card"><div class="chead"><h2>${t("tab_parties")} <span class="muted">${list.length}</span></h2></div>
     <div class="filters" style="padding:0 0 12px;border:0"><input type="text" id="paQ" value="${esc(PQ)}" placeholder="${esc(t("pa_search"))}"></div>
-    ${shown.length ? `<table class="list"><thead><tr><th>${t("pa_name")}</th><th>NIF</th><th>${t("pa_legal")}</th><th style="text-align:right">${t("invoices")}</th>
+    ${shown.length ? `<table class="list"><thead><tr><th>${t("pa_name")}</th><th>${taxLbl()}</th><th>${t("pa_legal")}</th><th style="text-align:right">${t("invoices")}</th>
       <th style="text-align:right">${t("inv_total")}</th><th>${t("pa_last")}</th><th></th></tr></thead><tbody>
       ${shown.map(x => `<tr class="r" onclick="relatedOpen('${esc(x.tax || "")}', '${esc((x.name || "").replace(/'/g, " "))}')"><td class="wrap"><b>${esc(x.name || "-")}</b>${(x.other_names || []).length ? `<div class="muted small">${t("pa_also")}: ${esc(x.other_names.join(", "))}</div>` : ""}</td>
         <td class="small">${esc(x.tax || "")}</td><td class="small wrap">${esc(x.legal || "")}</td><td class="num">${x.count}</td>
-        <td class="num">${x.count ? fmtMoney(x.total) + " €" : ""}</td><td class="small">${esc(fmtD(x.last || ""))}</td>
+        <td class="num">${x.count ? fmtMoney(x.total) + " " + coSym() : ""}</td><td class="small">${esc(fmtD(x.last || ""))}</td>
         <td style="white-space:nowrap"><button class="btn link" onclick="event.stopPropagation(); partyEdit('${esc(x.key)}')">${t("edit")}</button></td></tr>`).join("")}</tbody></table>`
       : `<p class="muted small">${t("pa_none")}</p>`}
     <p class="muted small" style="margin-top:10px">${t("pa_help")}</p></div>`;
@@ -6381,7 +6486,7 @@ function partyEdit(key) {
   const x = (window._parties || []).find(p => p.key === key); if (!x) return;
   modal(`<h2>${t("pa_edit")}</h2>
     <div class="grid2"><div><label>${t("pa_name")} *</label><input type="text" id="pa_n" value="${esc(x.name || "")}"></div>
-      <div><label>NIF</label><input type="text" id="pa_t" value="${esc(x.tax || "")}"></div></div>
+      <div><label>${taxLbl()}</label><input type="text" id="pa_t" value="${esc(x.tax || "")}"></div></div>
     <label>${t("pa_legal")}</label><input type="text" id="pa_l" value="${esc(x.legal || "")}">
     ${(x.other_names || []).length ? `<p class="muted small">${t("pa_also")}: ${esc(x.other_names.join(", "))}</p>` : ""}
     ${x.count ? `<label class="check"><input type="checkbox" id="pa_ap" checked> ${t("pa_apply").replace("{n}", x.count)}</label><p class="muted small">${t("pa_apply_help")}</p>` : ""}
@@ -6419,7 +6524,7 @@ async function ivZip() {
   renderInvoices();
 }
 function reqLine(it) {
-  return [it.name, it.nif, it.number, it.atcud ? "ATCUD " + it.atcud : "", it.date ? fmtD(it.date) : "", it.amount != null ? fmtMoney(it.amount) + " €" : ""].filter(Boolean).join(" | ");
+  return [it.name, it.nif, it.number, it.atcud ? "ATCUD " + it.atcud : "", it.date ? fmtD(it.date) : "", it.amount != null ? fmtMoney(it.amount) + " " + coSym() : ""].filter(Boolean).join(" | ");
 }
 /* The accountant's list: an Excel file (or a Google Sheet downloaded as Excel or CSV), a CSV, or lines pasted from
    the e-mail. Found invoices are ticked; the missing ones are listed; the list goes back coloured with the zip. */
@@ -6489,7 +6594,7 @@ function reqColsHTML(r) {
       <input type="checkbox" class="rqSh" value="${esc(x.name)}" ${x.used ? "checked" : ""}> ${esc(x.name)} <span class="muted">(${x.count})</span></label>`).join("")}
       <button class="btn link" id="rqShGo">${t("req_tabs_read")}</button></div>` : "";
   if (!r.width || r.width < 2) return tabs;
-  const K = [["date", t("col_date")], ["nif", "NIF"], ["number", t("inv_number")], ["atcud", "ATCUD"], ["name", t("inv_party")], ["amount", t("inv_total")]];
+  const K = [["date", t("col_date")], ["nif", taxLbl()], ["number", t("inv_number")], ["atcud", "ATCUD"], ["name", t("inv_party")], ["amount", t("inv_total")]];
   const L_ = i => { let s = "", n = i + 1; while (n) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
   const head = i => L_(i) + (r.header[i] && r.header[i] !== L_(i) ? ": " + r.header[i] : (r.sample[0] && r.sample[0][i] ? ": " + r.sample[0][i] : ""));
   return tabs + `<details class="rqcols" ${(r.colmap || {}).number == null && (r.colmap || {}).atcud == null ? "open" : ""}><summary>${t("req_cols")}: ${K.filter(([k]) => (r.colmap || {})[k] != null).map(([k, l]) => `<b>${esc(l)}</b> ${L_(r.colmap[k])}`).join(", ") || "-"}</summary>
@@ -6513,11 +6618,11 @@ async function relatedOpen(tax, name) {
   const row = d => `<tr class="r" data-id="${d.id}"><td class="small">${esc(fmtD(d.doc_date))}</td>
     <td>${d.family === "invoice" || d.family === "payment" ? `<span class="kdot ${d.kind}"></span>` : ""}${esc(d.family === "invoice" ? t(d.kind) : d.family === "payment" ? t("pay_tag") : propTypeName(d.doc_type))}</td>
     <td class="wrap">${esc(d.number || "")}${d.pays_id && docs.find(x => x.id === d.pays_id) ? ` <span class="muted small">&rarr; ${esc(docs.find(x => x.id === d.pays_id).number || t("rel_invoices"))}</span>` : ""}${d.prop_ref ? ` <b>${esc(d.prop_ref)}</b>` : ""}${d.why === "text" ? ` <span class="muted small">${t("rel_by_text")}</span>` : ""}</td>
-    <td style="text-align:right">${d.amount ? fmtMoney(Math.abs(d.amount)) + " €" : ""}</td>
+    <td style="text-align:right">${d.amount ? fmtMoney(Math.abs(d.amount)) + " " + coSym() : ""}</td>
     <td class="small">${d.family === "invoice" ? (+d.paid ? "✓ " + t("paid") : `<span style="color:var(--red)">${t("rel_unpaid")}</span>`) : ""}</td></tr>`;
   modal(`<h2>${t("rel_title").replace("{n}", esc(name || tax))}</h2>
     <div class="muted small">${[tax ? "NIF " + esc(tax) : "", t("rel_count").replace("{n}", docs.length),
-      sum("expense") ? t("expense") + " " + fmtMoney(sum("expense")) + " €" : "", sum("income") ? t("income") + " " + fmtMoney(sum("income")) + " €" : "",
+      sum("expense") ? t("expense") + " " + fmtMoney(sum("expense")) + " " + coSym() : "", sum("income") ? t("income") + " " + fmtMoney(sum("income")) + " " + coSym() : "",
       unpaid.length ? `<span style="color:var(--red)">${t("rel_unpaid_n").replace("{n}", unpaid.length)}</span>` : ""].filter(Boolean).join("  |  ")}</div>
     ${r.processes.length ? `<div class="small" style="margin-top:6px">${t("processes")}: ${r.processes.map(p => `<a href="#" onclick="closeModal();openProc(${p.id});return false">${esc(p.ref)}</a>`).join(", ")}</div>` : ""}
     <div id="relBody" style="max-height:60vh;overflow:auto;margin-top:10px">${docs.length ? groups.map(([g, lab]) => { const l = docs.filter(d => grp(d) === g);
@@ -6588,28 +6693,28 @@ async function renderReports() {
   const max = Math.max(1, ...r.months.map(m => Math.max(m.income, m.expense)));
   const W = 760, H = 230, pad = 34, bw = (W - pad * 2) / Math.max(1, r.months.length);
   const bars = r.months.map((m, i) => { const x = pad + i * bw, hi = (m.income / max) * (H - 50), he = (m.expense / max) * (H - 50);
-    return `<rect x="${x + bw * 0.14}" y="${H - 24 - hi}" width="${bw * 0.34}" height="${hi}" fill="#FF0000"><title>${esc(M[+m.month.slice(5) - 1])}: ${t("income")} ${fmtMoney(m.income)} €</title></rect>
-      <rect x="${x + bw * 0.52}" y="${H - 24 - he}" width="${bw * 0.34}" height="${he}" fill="#B8B8B8"><title>${esc(M[+m.month.slice(5) - 1])}: ${t("expense")} ${fmtMoney(m.expense)} €</title></rect>
+    return `<rect x="${x + bw * 0.14}" y="${H - 24 - hi}" width="${bw * 0.34}" height="${hi}" fill="#FF0000"><title>${esc(M[+m.month.slice(5) - 1])}: ${t("income")} ${fmtMoney(m.income)} ${coSym()}</title></rect>
+      <rect x="${x + bw * 0.52}" y="${H - 24 - he}" width="${bw * 0.34}" height="${he}" fill="#B8B8B8"><title>${esc(M[+m.month.slice(5) - 1])}: ${t("expense")} ${fmtMoney(m.expense)} ${coSym()}</title></rect>
       <text x="${x + bw / 2}" y="${H - 8}" text-anchor="middle" font-size="11" fill="#B8B8B8">${esc(M[+m.month.slice(5) - 1].slice(0, 3))}</text>`; }).join("");
   const grid = [0.25, 0.5, 0.75, 1].map(f => `<line x1="${pad}" x2="${W - pad}" y1="${H - 24 - f * (H - 50)}" y2="${H - 24 - f * (H - 50)}" stroke="#333"/><text x="${pad - 4}" y="${H - 20 - f * (H - 50)}" text-anchor="end" font-size="10" fill="#777">${Math.round(max * f)}</text>`).join("");
   const cmax = Math.max(1, ...r.categories.map(c => c.amount));
   $("reportsPage").innerHTML = `<div class="card"><div class="chead"><h2>${t("reports")}</h2>
       <span><select id="rpY" style="width:auto">${yearOpts(RP.year)}</select> <select id="rpP" style="width:auto">${periodOpts(RP.period)}</select>
       <button class="btn ghost" id="rpX">${t("rp_excel")}</button></span></div>
-    <div class="money"><div><label>${t("income")}</label><b>${fmtMoney(T.income) || "0,00"} €</b></div><div><label>${t("expense")}</label><b>${fmtMoney(T.expense) || "0,00"} €</b></div>
-      <div><label>${t("exp_result")}</label><b class="${T.result < 0 ? "neg" : ""}">${fmtMoney(T.result) || "0,00"} €</b></div></div>
+    <div class="money"><div><label>${t("income")}</label><b>${fmtMoney(T.income) || "0,00"} ${coSym()}</b></div><div><label>${t("expense")}</label><b>${fmtMoney(T.expense) || "0,00"} ${coSym()}</b></div>
+      <div><label>${t("exp_result")}</label><b class="${T.result < 0 ? "neg" : ""}">${fmtMoney(T.result) || "0,00"} ${coSym()}</b></div></div>
     ${r.months.length > 1 ? `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:${W}px;margin-top:10px">${grid}${bars}</svg>
       <div class="muted small"><span class="kdot income"></span> ${t("income")} &nbsp; <span class="kdot expense"></span> ${t("expense")}</div>` : ""}
     <p class="muted small">${t("rp_net")}</p>
     ${T.no_amount || T.no_vat ? `<p class="muted small">${t("rp_missing").replace("{a}", T.no_amount).replace("{v}", T.no_vat)}</p>` : ""}</div>
     <div class="card"><h2>${t("rp_vat")}</h2>
       ${r.quarters.length ? `<table class="list"><thead><tr><th>${t("quarter")}</th><th style="text-align:right">${t("rp_vat_out")}</th><th style="text-align:right">${t("rp_vat_in")}</th><th style="text-align:right">${t("rp_vat_due")}</th></tr></thead><tbody>
-        ${r.quarters.map(q => `<tr><td>Q${q.q} ${y}</td><td class="num">${fmtMoney(q.vat_out)} €</td><td class="num">${fmtMoney(q.vat_in)} €</td><td class="num"><b class="${q.vat_due < 0 ? "neg" : ""}">${fmtMoney(q.vat_due)} €</b></td></tr>`).join("")}</tbody></table>` : `<p class="muted small">${t("rp_none")}</p>`}
+        ${r.quarters.map(q => `<tr><td>Q${q.q} ${y}</td><td class="num">${fmtMoney(q.vat_out)} ${coSym()}</td><td class="num">${fmtMoney(q.vat_in)} ${coSym()}</td><td class="num"><b class="${q.vat_due < 0 ? "neg" : ""}">${fmtMoney(q.vat_due)} ${coSym()}</b></td></tr>`).join("")}</tbody></table>` : `<p class="muted small">${t("rp_none")}</p>`}
       <p class="muted small">${t("rp_vat_note")}</p></div>
     <div class="grid2" style="align-items:start">
       <div class="card"><h2>${t("rp_procs")}</h2>${r.processes.length ? `<table class="list"><thead><tr><th>${t("process")}</th><th style="text-align:right">${t("income")}</th><th style="text-align:right">${t("expense")}</th><th style="text-align:right">${t("exp_result")}</th></tr></thead><tbody>
         ${r.processes.map(x => `<tr ${x.property_id ? `class="r" onclick="openProc(${x.property_id})"` : ""}><td>${x.property_id ? esc(x.ref) : `<span class="muted">${t("inv_general")}</span>`}</td><td class="num">${fmtMoney(x.income)}</td><td class="num">${fmtMoney(x.expense)}</td><td class="num"><b class="${x.result < 0 ? "neg" : ""}">${fmtMoney(x.result)}</b></td></tr>`).join("")}</tbody></table>` : `<p class="muted small">${t("rp_none")}</p>`}</div>
-      <div class="card"><h2>${t("rp_cats")}</h2>${r.categories.length ? r.categories.map(c => `<div class="rpbar"><span>${esc(c.category)}</span><div><i style="width:${Math.round(c.amount / cmax * 100)}%"></i></div><b>${fmtMoney(c.amount)} €</b></div>`).join("") : `<p class="muted small">${t("rp_none")}</p>`}</div></div>
+      <div class="card"><h2>${t("rp_cats")}</h2>${r.categories.length ? r.categories.map(c => `<div class="rpbar"><span>${esc(c.category)}</span><div><i style="width:${Math.round(c.amount / cmax * 100)}%"></i></div><b>${fmtMoney(c.amount)} ${coSym()}</b></div>`).join("") : `<p class="muted small">${t("rp_none")}</p>`}</div></div>
     <div id="impicBox"></div>`;
   renderImpic();
   $("rpY").onchange = e => { RP.year = e.target.value; renderReports(); };
@@ -6639,7 +6744,7 @@ async function renderImpic() {
       <div><label>${t("ip_state")}</label><b class="${r.sent ? "" : r.rows.length ? "neg" : ""}">${r.sent ? t("ip_sent_on").replace("{d}", esc(fmtD(r.sent.sent_at))) : r.rows.length ? t("ip_to_send") : t("ip_nothing")}</b></div></div>
     ${r.rows.length ? `<div class="tablewrap"><table class="list"><thead><tr><th>${t("col_date")}</th><th>${t("ip_kind")}</th><th>${t("process")}</th><th>${t("ip_party")}</th><th style="text-align:right">${t("ip_value")}</th><th>${t("ip_missing")}</th></tr></thead><tbody>
       ${r.rows.map(x => `<tr ${x.property_id ? `class="r" onclick="openProc(${x.property_id})"` : ""}><td>${esc(fmtD(x.date))}</td><td>${esc(kind(x.kind))}</td><td><b>${esc(x.ref)}</b><div class="muted small">${esc(x.address)}</div></td>
-        <td class="wrap">${x.parties.map(p => esc(p.name)).join(", ") || `<span class="neg">-</span>`}</td><td class="num">${x.value ? fmtMoney(num(x.value)) + " €" : ""}</td>
+        <td class="wrap">${x.parties.map(p => esc(p.name)).join(", ") || `<span class="neg">-</span>`}</td><td class="num">${x.value ? fmtMoney(num(x.value)) + " " + coSym() : ""}</td>
         <td class="wrap small">${x.missing.length ? `<span class="neg">${esc(missTxt(x.missing.join("; ")))}</span>` : `<span class="ms paid">${t("ip_complete")}</span>`}</td></tr>`).join("")}</tbody></table></div>`
       : `<p class="muted small">${t("ip_none")}</p>`}
     <p class="muted small" style="margin-top:8px">${t("ip_help")}</p></div>`;
@@ -7474,7 +7579,7 @@ let LD = {show: "open", list: [], cur: null};
 const todayISO = () => new Date().toISOString().slice(0, 10);
 const dField = (id, v) => `<input type="text" id="${id}" value="${esc(fmtD(v || ""))}" placeholder="${datePh()}">`;
 const readD = id => { const v = $(id).value.trim(); if (!v) return ""; const x = parseD(v); if (!x) throw new Error("err_date"); return x; };
-const eur0 = (v, c) => fmtMoney(v || 0, c) + " " + (c || "€");
+const eur0 = (v, c) => fmtMoney(v || 0, c) + " " + (c || coSym());
 async function renderLeads() {
   let r; try { r = await api(`/api/leads?show=${LD.show}`); } catch (e) { fail(e); return; }
   LD.list = r.leads;
@@ -7558,8 +7663,8 @@ async function renderMoney() {
   const c = r.cash, max = Math.max(1, ...c.months.map(m => Math.max(m.in, m.out)));
   const W = 760, H = 200, pad = 34, bw = (W - pad * 2) / c.months.length, M = t("months");
   const bars = c.months.map((m, i) => { const x = pad + i * bw, hi = (m.in / max) * (H - 50), ho = (m.out / max) * (H - 50);
-    return `<rect x="${x + bw * 0.14}" y="${H - 24 - hi}" width="${bw * 0.34}" height="${hi}" fill="#FF0000"><title>${esc(m.month)}: ${t("sx_cash_in")} ${fmtMoney(m.in)} €</title></rect>
-      <rect x="${x + bw * 0.52}" y="${H - 24 - ho}" width="${bw * 0.34}" height="${ho}" fill="#B8B8B8"><title>${esc(m.month)}: ${t("sx_cash_out")} ${fmtMoney(m.out)} €</title></rect>
+    return `<rect x="${x + bw * 0.14}" y="${H - 24 - hi}" width="${bw * 0.34}" height="${hi}" fill="#FF0000"><title>${esc(m.month)}: ${t("sx_cash_in")} ${fmtMoney(m.in)} ${coSym()}</title></rect>
+      <rect x="${x + bw * 0.52}" y="${H - 24 - ho}" width="${bw * 0.34}" height="${ho}" fill="#B8B8B8"><title>${esc(m.month)}: ${t("sx_cash_out")} ${fmtMoney(m.out)} ${coSym()}</title></rect>
       <text x="${x + bw / 2}" y="${H - 8}" text-anchor="middle" font-size="11" fill="#B8B8B8">${esc((M[+m.month.slice(5) - 1] || "").slice(0, 3))}</text>`; }).join("");
   const rows = r.receivables.map(x => `<tr><td><b>${esc(x.number)}</b><div class="muted small">${esc(x.party)}${x.ref ? " | " + esc(x.ref) : ""}</div></td><td class="num">${fmtMoney(x.total)} ${esc(x.currency)}</td>
       <td class="muted small">${esc(fmtD(x.due))}</td><td class="${x.late > 0 ? "neg" : "muted"} small">${x.late > 0 ? t("late_days").replace("{n}", x.late) : t("sx_not_due")}</td>
@@ -7570,8 +7675,8 @@ async function renderMoney() {
   const rec = r.recurring.map(x => `<tr class="r" onclick="recForm(${x.id})"><td><b>${esc(x.client)}</b><div class="muted small">${esc(x.label)}</div></td><td class="num">${esc(x.amount)} ${esc(x.currency)}</td><td>${t("sx_every_" + x.every)}</td>
       <td class="muted small">${esc(fmtD(x.start))}${x.end ? " - " + esc(fmtD(x.end)) : ""}</td><td class="muted small">${x.last_period ? t("sx_rec_last") + " " + esc(x.last_period) : ""}${x.active ? "" : " " + t("sx_rec_off")}</td></tr>`).join("");
   $("moneyPage").innerHTML = waitingCard(w) + `<div class="card"><div class="chead"><h2>${t("sx_cash")}</h2></div>
-      <div class="money"><div><label>${t("sx_overdue")}</label><b class="${c.overdue_in > 0 ? "neg" : ""}">${fmtMoney(c.overdue_in)} €</b></div><div><label>${t("sx_to_receive")}</label><b>${fmtMoney(c.receivable)} €</b></div>
-        <div><label>${t("sx_next_in")}</label><b>${fmtMoney(c.total_in)} €</b></div><div><label>${t("sx_next_out")}</label><b>${fmtMoney(c.total_out)} €</b></div></div>
+      <div class="money"><div><label>${t("sx_overdue")}</label><b class="${c.overdue_in > 0 ? "neg" : ""}">${fmtMoney(c.overdue_in)} ${coSym()}</b></div><div><label>${t("sx_to_receive")}</label><b>${fmtMoney(c.receivable)} ${coSym()}</b></div>
+        <div><label>${t("sx_next_in")}</label><b>${fmtMoney(c.total_in)} ${coSym()}</b></div><div><label>${t("sx_next_out")}</label><b>${fmtMoney(c.total_out)} ${coSym()}</b></div></div>
       <svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:${W}px;margin-top:10px">${bars}</svg>
       <div class="muted small"><span class="kdot income"></span> ${t("sx_cash_in")} &nbsp; <span class="kdot expense"></span> ${t("sx_cash_out")} &nbsp; ${t("sx_cash_note")}</div></div>
     <div class="card"><div class="chead"><h2>${t("sx_receivables")} <span class="muted">${r.receivables.length}</span></h2></div>
@@ -7641,9 +7746,9 @@ async function renderProfit() {
     ${arr.map(x => `<tr><td><b>${esc(x.name || "-")}</b> ${bar(x.margin)}</td><td class="num">${x.projects}</td><td class="num">${fmtMoney(x.income)}</td><td class="num">${fmtMoney(x.costs)}</td><td class="num ${x.margin < 0 ? "neg" : ""}">${fmtMoney(x.margin)}</td>
       <td class="num">${x.pct === null ? "" : x.pct + "%"}</td><td class="num">${x.hours ? x.hours : ""}</td><td class="num ${x.margin_net < 0 ? "neg" : ""}">${fmtMoney(x.margin_net)}</td><td class="num">${x.per_hour === null ? "" : fmtMoney(x.per_hour)}</td></tr>`).join("")}</tbody></table>`;
   $("profitPage").innerHTML = `<div class="card"><div class="chead"><h2>${t("sx_profit")}</h2><span><select id="pfY" style="width:auto">${yearOpts(PRF.year)}</select></span></div>
-      <div class="money"><div><label>${t("income")}</label><b>${fmtMoney(T.income)} €</b></div><div><label>${t("expense")}</label><b>${fmtMoney(T.costs)} €</b></div>
-        <div><label>${t("pj_margin")}</label><b class="${T.margin < 0 ? "neg" : ""}">${fmtMoney(T.margin)} €</b></div><div><label>${t("pj_margin_pct")}</label><b>${T.pct === null ? "-" : T.pct + "%"}</b></div>
-        <div><label>${t("sx_p_hours")}</label><b>${T.hours}</b></div><div><label>${t("sx_p_net")}</label><b class="${T.margin_net < 0 ? "neg" : ""}">${fmtMoney(T.margin_net)} €</b></div></div>
+      <div class="money"><div><label>${t("income")}</label><b>${fmtMoney(T.income)} ${coSym()}</b></div><div><label>${t("expense")}</label><b>${fmtMoney(T.costs)} ${coSym()}</b></div>
+        <div><label>${t("pj_margin")}</label><b class="${T.margin < 0 ? "neg" : ""}">${fmtMoney(T.margin)} ${coSym()}</b></div><div><label>${t("pj_margin_pct")}</label><b>${T.pct === null ? "-" : T.pct + "%"}</b></div>
+        <div><label>${t("sx_p_hours")}</label><b>${T.hours}</b></div><div><label>${t("sx_p_net")}</label><b class="${T.margin_net < 0 ? "neg" : ""}">${fmtMoney(T.margin_net)} ${coSym()}</b></div></div>
       <p class="muted small">${t("sx_profit_help")}</p></div>
     ${r.projects.length ? `<div class="card"><h2>${t("sx_p_by_client")}</h2>${tbl(r.by_client, t("pj_client"))}</div>
       <div class="card"><h2>${t("sx_p_by_type")}</h2>${tbl(r.by_type.map(x => Object.assign({}, x, {name: x.name || t("pj_type_none")})), t("pj_type"))}</div>
