@@ -2,6 +2,10 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V4.3.5
+Main: the first screen update is profiled and written to startup_times.txt, to find the slow step.
+- Nothing else changed.
+
 ## V4.3.4
 Main: Settings, Help shows the program's data folder and opens it.
 - The folder holds studio.log and startup_times.txt. The path is written under the version line, with a button to open it.

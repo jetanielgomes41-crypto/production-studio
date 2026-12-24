@@ -270,11 +270,28 @@ def perf_mark():
 @app.route("/api/state")
 def state_api():
     t0 = time.time()
+    first = _FIRST["state"]
+    prof = None
+    if first:                                       # V4.3.5: the first screen update is profiled, the top of the list goes to startup_times.txt
+        import cProfile
+        prof = cProfile.Profile()
+        prof.enable()
     out = jsonify(state())
+    if prof:
+        prof.disable()
     took = time.time() - t0
-    if _FIRST["state"]:
+    if first:
         _FIRST["state"] = False
         _studio_perf("archive: first screen update took %.2fs" % took)
+        try:
+            import pstats
+            buf = io.StringIO()
+            pstats.Stats(prof, stream=buf).sort_stats("cumulative").print_stats(28)
+            for ln in buf.getvalue().splitlines():
+                if ln.strip():
+                    _studio_perf("   " + ln.strip()[:170])
+        except Exception:
+            pass
     if took > 1.5:                                # V4.2.3: a slow screen update is written to studio.log, with how many projects and documents were behind it
         try:
             con = core.db()
