@@ -30,7 +30,7 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "4.3.0"
+VERSION = "4.3.1"
 try:
     from build_info import BUILD
 except ImportError:
@@ -5786,12 +5786,17 @@ def phone_match(sid, folder):
                 takes.append((datetime.fromisoformat(t["start"]), float(t.get("sec") or 0), (s, t)))
             except (ValueError, KeyError):
                 pass
-    clips, seen = [], 0
+    clips, seen, named = [], 0, []
+    own = {str(k[1].get("file") or "").lower(): k for _, _, k in takes if k[1].get("file")}      # filmed by the phone itself: the take knows the name of its file
     for root, dirs, files in os.walk(folder):
         dirs[:] = [d for d in dirs if not d.startswith((".", "$"))]
         for n in files:
             if n.lower().endswith(CLIP_EXT) and not n.startswith("."):
                 seen += 1
+                if n.lower() in own:
+                    named.append((own.pop(n.lower()), len(clips)))
+                    clips.append((n, None, 0))
+                    continue
                 x = clip_info(os.path.join(root, n))
                 if x:
                     clips.append((n, x[0], x[1]))
@@ -5799,7 +5804,8 @@ def phone_match(sid, folder):
                     break
     if not seen:
         raise ValueError("There are no video files in this folder.")
-    got = match_clips(clips, takes)
+    done, by_time = [id(k[1]) for k, _ in named], [i for i, c in enumerate(clips) if c[1]]
+    got = named + [(k, by_time[i]) for k, i in match_clips([clips[i] for i in by_time], [t for t in takes if id(t[2][1]) not in done])]
     if not got:
         raise ValueError("No clip fits the times of this shoot. Check that it is the right folder.")
     out = os.path.join(EXPORTS, (re.sub(r"[^\w .-]", " ", str(w.get("project") or "")).strip()[:60] or "Shoot") + " - Resolve clips.csv")

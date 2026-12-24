@@ -136,6 +136,13 @@ async def run():
             f = [os.path.join(r_, x) for r_, _, fs in os.walk(tmp) for x in fs if x.endswith("Resolve clips.csv")]
             csv_ = open(f[0], encoding="utf-8").read() if f else ""
             check("the right names in the Resolve file, the stray clip left out", "DSCF0004.MOV,1.2  Chef hands,1,2,1" in csv_ and "0003" not in csv_ and "Good take" in csv_, csv_)
+            # a shoot that began as just monitoring, filmed by the phone: found by name, whatever the time in the file says
+            j2 = {"format": 1, "type": "eiger-wrap", "id": "free1", "project": "Shoot 2026-12-24 18.22", "open": True, "free": True, "shots": [{"id": "s1", "n": "Shot 1", "fps": 0, "f": "16:9", "done": True, "takes": [{"k": 1, "start": t0.isoformat(timespec="seconds"), "sec": 40, "good": True, "flag": "", "still": "", "file": "Shoot - Shot 1 - take 1.mp4", "mb": 90, "copied": True, "moved": True}, {"k": 2, "start": (t0 + timedelta(minutes=3)).isoformat(timespec="seconds"), "sec": 20, "good": False, "flag": "", "still": ""}]}]}
+            b2 = io.BytesIO(); z2 = zipfile.ZipFile(b2, "w"); z2.writestr("wrap.json", json.dumps(j2)); z2.close(); fd2 = os.path.join(tmp, "phonecard"); os.makedirs(fd2); clip(os.path.join(fd2, "Shoot - Shot 1 - take 1.mp4"), t0 + timedelta(seconds=40), 40); clip(os.path.join(fd2, "DSCF0009.MOV"), t0 + timedelta(minutes=3), 20)
+            open(os.path.join(tmp, "free.zip"), "wb").write(b2.getvalue())
+            code = "import sys;sys.path.insert(0,%r);import studio,json;r=studio.phone_results(open(%r,'rb').read());print('OUT'+json.dumps([studio.phone_match('free1',%r),studio.phone_report_form('free1')['sections'][0]['table'],r],default=str))" % (app, os.path.join(tmp, "free.zip"), fd2)
+            o = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=dict(os.environ, LOCALAPPDATA=tmp, HOME=tmp), timeout=60); m = [x for x in o.stdout.splitlines() if x.startswith("OUT")]; m = json.loads(m[0][3:]) if m else []
+            check("a shoot begun without a plan comes in, its own clip by name and the camera clip by time", bool(m) and m[0]["matched"] == 2 and "Shot 1 | 1 | 2 | 0:40" in m[1], o.stderr[-600:] or m)
             # report
             await pg.click("#ph_rep"); await pg.wait_for_timeout(2500)
             f = await pg.evaluate("({t: curType, s: JSON.stringify(form.get().sections || ''), p: form.get().project_title, a: document.getElementById('doc_project').value})")

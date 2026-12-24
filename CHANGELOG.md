@@ -2,6 +2,9 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V4.3.1
+- Name the clips for Resolve: takes recorded on the phone itself (Eiger Monitor V1.3.0) are found by their file name. Takes from the camera's card are still found by their recording time, and both can be in the same folder.
+
 ## V4.3.0
 Main: shotlists go to the phone and come back. The Eiger Monitor app opens the shoot by QR code, and the takes, stills and report return to the project.
 - Shotlist: a Camera section set once for the shoot (frame rate, picture format, log, two cameras or separate sound), and a Camera column for the shots that differ. Both are printed.
