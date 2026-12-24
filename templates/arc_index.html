@@ -1344,9 +1344,19 @@ function rowNeed(f) {
   if (dReq(T, "total") && !num(f.total)) n.push("total");
   return n;
 }
+/* V4.2: the invoice already in the archive: open it to see where it is, change its client, amount, number or project, or take it out. */
+async function dupOpen(id) { const d = await ivDoc(id); if (d) dmFull(d, async () => { await loadState(); renderInbox(); }); }
+/* V4.2: an invoice we issued for a project: the client is the project's client, so it is not asked again. */
+function incomeFromProject(f) {
+  if (f.family !== "invoice" || f.kind !== "income" || !f.property_id) return;
+  const pr = propById(f.property_id); if (!pr || !pr.owner_name) return;
+  if (!(f.party_short || "").trim()) { f.party_short = f.party_name = pr.owner_name; f.guessed = false; }
+  if (!(f.party_tax || "").trim() && pr.owner_tax) f.party_tax = pr.owner_tax;
+}
 function recheck(r) {
   if (r.item && r.item.reading) { r.need = ["reading"]; return; }
   const f = r.f, n = [];
+  incomeFromProject(f);
   if (f.family === "property") {
     const inv = INV_TYPES.includes(f.doc_type);            // an invoice or a payment proof: the process is optional, what its kind needs is not
     if (!inv && f.to_party) { if (!(f.party_short || "").trim()) n.push("party"); }
@@ -1698,16 +1708,19 @@ function renderSide() {
       <span class="muted small">${idx + 1} / ${order.length}</span>
       <button class="btn ghost small" id="fv_next" ${idx < order.length - 1 ? "" : "disabled"}>&rsaquo;</button></div>
     <div class="muted small">${esc(selFile)}</div>${srcTag(f.source)}
-    ${r.status === "duplicate" && r.dup ? `<div class="notice same"><b>${t("already_filed")}</b><br>
-      ${esc([r.dup.party, r.dup.number, fmtD(r.dup.date)].filter(Boolean).join(" | "))}${r.dup.sent ? " (" + t("dup_sent") + ")" : ""}
-      <div class="actions" style="margin-top:8px"><button class="btn small" id="fv_discard2" onclick="fvIdx = order.indexOf(selFile); discardRow(selFile)">${t("discard")}</button>
-      <button class="btn ghost small" id="fv_dupfile">${t("file_anyway")}</button></div></div>` : ""}
+    ${r.status === "duplicate" && r.dup ? `<div class="notice same"><b>${t(r.dup.same_file ? "dup_same_file" : "dup_same_number")}</b><br>
+      ${esc([r.dup.party, r.dup.number, fmtD(r.dup.date), r.dup.total ? fmtMoney(r.dup.total) + " " + (r.dup.currency || "") : ""].filter(Boolean).join(" | "))}${r.dup.sent ? " (" + t("dup_sent") + ")" : ""}
+      <div class="muted small" style="margin-top:4px">${t("dup_where")}: ${esc(r.dup.project ? r.dup.project + " | " : "")}${esc(r.dup.path || "")}</div>
+      <div class="actions" style="margin-top:8px;flex-wrap:wrap"><button class="btn small" id="fv_dupopen" onclick="dupOpen(${r.dup.id})">${t("dup_open")}</button>
+      <button class="btn ghost small" id="fv_dupfile">${t("file_anyway")}</button>
+      <button class="btn ghost small" id="fv_discard2" onclick="fvIdx = order.indexOf(selFile); discardRow(selFile)">${t("discard")}</button></div>
+      <div class="muted small" style="margin-top:6px">${t("dup_help")}</div></div>` : ""}
     <div class="fvneeds">${esc(needText(r))}</div>
     <div class="row">
       <div><label>${t("kind")}</label><select id="f_kind">${famOptions(f)}</select></div>
       <div><label>${t("doc_type")}</label><select id="f_dt">${docTypeOptions(f.doc_type)}</select></div>
     </div>
-    <label>${t("col_party")}</label><input type="text" id="f_party" list="partyNames" class="${warn("party")}${warn("guessed")}" value="${esc(f.party_short)}">
+    <label>${t(inc ? "party_client" : "party_supplier")}${inc && f.property_id ? ` <span class="muted small">(${t("party_from_project")})</span>` : ""}</label><input type="text" id="f_party" list="partyNames" class="${warn("party")}${warn("guessed")}" value="${esc(f.party_short)}">
     <div class="row">
       <div><label>${numberLabel(f.doc_type)}</label><input type="text" id="f_number" class="${warn("number")}" value="${esc(f.number)}"></div>
       <div><label>${t("doc_date")}</label><input type="text" id="f_date" class="${warn("date")}" placeholder="${datePh()}" value="${esc(fmtD(f.doc_date))}"></div>
@@ -1750,7 +1763,7 @@ function renderSide() {
     if (hit && hit !== v) { e.target.value = hit; f.category = hit; }
   };
   $("d_prop").onchange = async e => { const v = +e.target.value || null, list = await scopeFor(selFile);
-    list.forEach(x => { rows[x].f.property_id = v; recheck(rows[x]); }); if (list.length > 1) renderInbox(); };
+    list.forEach(x => { rows[x].f.property_id = v; recheck(rows[x]); }); if (list.length > 1 || rows[selFile].f.kind === "income") renderInbox(); };
   bind("d_total", "total"); bind("d_cur", "currency"); bind("d_vat", "vat"); bind("d_cat", "category"); bind("d_paid", "paid", "change"); bind("d_note", "note");
   if ($("d_company")) $("d_company").onchange = () => { f.company_id = $("d_company").value; renderInbox(); };
   $("d_tax").onchange = () => {

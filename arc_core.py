@@ -1224,13 +1224,29 @@ def validate_fields(f):
             f[k] = t
 
 
-def find_duplicates(con, company_id, party_tax, number, digest):
+def _amt(v):
+    try:
+        return float(str(v).replace(" ", "").replace(",", ".")) if str(v or "").strip() else None
+    except ValueError:
+        return None
+
+
+def find_duplicates(con, company_id, party_tax, number, digest, total=None, currency=""):
+    """The same file (same fingerprint), or the same number from a compatible party. V4.2: a number shared with an invoice of a clearly
+    different amount is not the same invoice (old invoices filed before the program keep their own numbering, so numbers can repeat)."""
     out = rows(con.execute("SELECT id, rel_path FROM documents WHERE removed=0 AND sha256=?", (digest,)))
     if number:
-        for r in rows(con.execute("SELECT id, rel_path, party_tax, number FROM documents WHERE removed=0 AND family='invoice' AND company_id=? AND number=?",
+        mine = _amt(total)
+        for r in rows(con.execute("SELECT id, rel_path, party_tax, number, total, currency FROM documents WHERE removed=0 AND family='invoice' AND company_id=? AND number=?",
                                   (company_id, number))):
-            if (not party_tax or not r["party_tax"] or same_tax(party_tax, r["party_tax"])) and r["id"] not in [o["id"] for o in out]:
-                out.append({"id": r["id"], "rel_path": r["rel_path"]})
+            if r["id"] in [o["id"] for o in out]:
+                continue
+            if not (not party_tax or not r["party_tax"] or same_tax(party_tax, r["party_tax"])):
+                continue
+            other = _amt(r.get("total"))
+            if mine and other and (abs(mine - other) > 0.005 or (currency and r.get("currency") and currency != r["currency"])):
+                continue
+            out.append({"id": r["id"], "rel_path": r["rel_path"]})
     return out
 
 
@@ -1383,7 +1399,7 @@ def file_document(src_path, f, force=False):
                 f["category"] = canonical_category(con, f["category"])
             tax = normalize_tax(f.get("party_tax", ""), company["country"])
             party_tax = tax["display"] if tax else str(f.get("party_tax", "")).strip()
-            dups = find_duplicates(con, company["id"], party_tax, str(f.get("number", "")).strip(), digest)
+            dups = find_duplicates(con, company["id"], party_tax, str(f.get("number", "")).strip(), digest, f.get("total"), str(f.get("currency") or ""))
             if dups and not force:
                 return {"duplicate": dups}
             party = str(f.get("party_short") or f.get("party_name")).strip()

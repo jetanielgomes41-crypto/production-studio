@@ -320,20 +320,22 @@ def parse_text(text):
         m = re.search(r"\b(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})\b", text)
         if m and 1 <= int(m.group(2)) <= 12 and 1 <= int(m.group(1)) <= 31:
             out["doc_date"] = f"{m.group(3)}-{int(m.group(2)):02d}-{int(m.group(1)):02d}"
-    for code in ("EUR", "CHF", "USD", "GBP"):
-        if re.search(r"\b%s\b" % code, text):
-            out["currency"] = code
-            break
-    else:
-        if "€" in text:
-            out["currency"] = "EUR"
+    counts = {c: len(re.findall(r"\b%s\b" % c, text)) for c in ("EUR", "CHF", "USD", "GBP")}
+    counts["EUR"] += text.count("\u20ac")
+    counts["CHF"] += len(re.findall(r"\bFr\.|\bSFr\b", text))
+    if any(counts.values()):                           # V4.2: the code most used wins, not the first one in a fixed order (a CHF invoice can mention EUR once)
+        out["currency"] = max(counts, key=lambda c: (counts[c], -("EUR", "CHF", "USD", "GBP").index(c)))
     totals = []
+    tot_cur = {}
     for line in text.splitlines():
         if re.search(r"total|montant|amount due|a pagar|importe|gesamt|to pay|à payer", line, re.I) and not re.search(
                 r"sub\s?-?total|total (sem|sans|excl|net|s/)|base", line, re.I):
             amts = re.findall(AMOUNT, line)
             if amts:
                 totals.append(to_amount(amts[-1]))
+                lc = [c for c in ("CHF", "EUR", "USD", "GBP") if re.search(r"\b%s\b" % c, line)] or (["EUR"] if "\u20ac" in line else [])
+                if lc and to_amount(amts[-1]):
+                    tot_cur[to_amount(amts[-1])] = lc[0]
     totals = [t for t in totals if t]
     if not totals:                                     # V3.11.0: a recibo verde says "Valor", "Importancia liquida" or "a receber"
         for line in text.splitlines():
@@ -344,6 +346,8 @@ def parse_text(text):
         totals = [t for t in totals if t]
     if totals:
         out["total"] = max(totals, key=lambda x: Decimal(x))
+        if out["total"] in tot_cur:                    # the currency written on the total line is the invoice currency
+            out["currency"] = tot_cur[out["total"]]
     m = re.search(r"(?:prestador(?:\s+de\s+servi[\u00e7c]os)?|emitente|issued\s+by|[\u00e9e]metteur)\s*[:\-]\s*([^\n]{3,70}?)(?:\s+(?:nif|nipc|n\.?\s?[\u00ba\u00b0o])\b.*)?$", text, re.I | re.M)
     if m:
         out["party_name"] = m.group(1).strip(" .,-")

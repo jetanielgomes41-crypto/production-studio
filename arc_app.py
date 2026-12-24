@@ -922,20 +922,24 @@ def already_filed(con, r, path, sug):
             r["sha256"] = ""
     try:
         number = "" if sug.get("family") == "property" else (sug.get("number") or "").strip()
-        hits = core.find_duplicates(con, sug.get("company_id"), sug.get("party_tax", ""), number, r["sha256"])
+        hits = core.find_duplicates(con, sug.get("company_id"), sug.get("party_tax", ""), number, r["sha256"], sug.get("total"), str(sug.get("currency") or ""))
     except Exception:
         return None
     if not hits:
         return None
-    d = con.execute("SELECT d.party_name, d.number, d.doc_date, d.sent_at, d.family, d.doc_type, p.ref FROM documents d "
+    d = con.execute("SELECT d.party_name, d.number, d.doc_date, d.sent_at, d.family, d.doc_type, d.total, d.currency, d.kind, d.rel_path, d.sha256, d.property_id, p.ref, p.address FROM documents d "
                     "LEFT JOIN properties p ON p.id=d.property_id WHERE d.id=?", (hits[0]["id"],)).fetchone()
     if not d:
         return None
+    where = ""
+    if d["property_id"]:
+        where = ((d["ref"] or "") + (" " + d["address"] if d["address"] else "")).strip()
+    base = {"id": hits[0]["id"], "number": d["number"], "date": d["doc_date"], "total": d["total"], "currency": d["currency"], "kind": d["kind"],
+            "path": d["rel_path"], "project": where, "same_file": bool(r.get("sha256") and d["sha256"] == r.get("sha256")), "sent": bool(d["sent_at"])}
     if d["family"] == "property":
         lang = core.get_settings().get("ui_lang") or "pt"
-        return {"id": hits[0]["id"], "party": (d["ref"] or "") + " " + core.prop_type_name(d["doc_type"], lang), "number": d["number"],
-                "date": d["doc_date"], "sent": False}
-    return {"id": hits[0]["id"], "party": d["party_name"], "number": d["number"], "date": d["doc_date"], "sent": bool(d["sent_at"])}
+        return dict(base, party=(d["ref"] or "") + " " + core.prop_type_name(d["doc_type"], lang), sent=False)
+    return dict(base, party=d["party_name"])
 
 
 @app.route("/api/inbox/similar", methods=["POST"])

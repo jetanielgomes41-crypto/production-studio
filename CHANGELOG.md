@@ -2,6 +2,13 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V4.2.1
+Main: an invoice in Swiss francs is no longer read as euros, the same number no longer blocks an invoice with another amount, and the Inbox shows where the invoice already filed is and lets you open it.
+- Currency: the code on the total line is the invoice currency. A CHF invoice that mentions EUR somewhere (a conversion note) stays CHF.
+- Same number: an invoice with the number of one already filed is treated as a duplicate only when the amount is the same. Old invoices from before the program that share a number with another client's invoice are filed normally. The same file is always caught.
+- The "already in the archive" notice says whether it is the same file or only the same number, shows client, amount, date, project and folder, and has Open the filed invoice (change its number, client, amount or project, or take it out), File anyway and Discard.
+- Invoices you issue: the client is taken from the project when you leave it empty, and the field is called Client (Supplier for expenses).
+
 ## V4.2.0
 Main: old-project import without errors, every client filed as a client, a right-click menu for projects that were not accepted, a Calendar tab, Reports with clickable insights and printing, and post-production by shoot day.
 - Old projects: ticking "delete the originals" no longer gives an error. The confirmation returns to the window with everything you typed if you cancel.
