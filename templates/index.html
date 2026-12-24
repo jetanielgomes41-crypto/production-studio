@@ -954,6 +954,8 @@ header h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;
   <p class="hint" data-t>The manual is stored inside the program and works without internet. Open it in your language, or download another one.</p>
   <div class="actions" id="man_btns"></div>
   <p class="hint" id="ver_line"></p>
+  <div class="actions"><button class="ghost" id="open_data" data-t>Open the program's data folder</button></div>
+  <p class="hint" id="data_line"></p>
   <h3 data-t>Program updates</h3>
   <p class="hint" data-t>Drop an UPDATE zip on this window, or pick it here. It replaces the program files without downloading the whole program again.</p>
   <div class="actions"><button class="ghost" id="upd_btn" data-t>Install an update</button><button class="ghost" id="ib_diag" data-t>Check reading</button><span class="msg" id="upd_msg"></span></div>
@@ -3635,7 +3637,7 @@ window.addEventListener("drop", e => {
   clients = await J("/api/clients"); renderClients();
   $("cur_list").innerHTML = DT.currencies.map(c => `<option value="${c}">`).join("");
   document.documentElement.style.setProperty("--red", "#" + String(settings.color_accent || "FF0000").replace("#", ""));
-  const ver = await J("/api/version"); $("hdr_ver").textContent = "V" + ver.version; document.title = "Production Studio V" + ver.version; $("ver_line").textContent = "Version " + ver.version + (ver.update ? "  |  " + ver.update : "") + (ver.files.length ? "  |  " + ver.files.join(", ") : "");
+  const ver = await J("/api/version"); $("hdr_ver").textContent = "V" + ver.version; document.title = "Production Studio V" + ver.version; $("open_data").onclick = async () => { const r = await J("/api/open", {dir: "data"}); if (r && r.error) alert(tr(r.error)); }; $("data_line").textContent = (tr("Data folder (studio.log, startup_times.txt):") + " " + (ver.data_dir || "")); $("ver_line").textContent = "Version " + ver.version + (ver.update ? "  |  " + ver.update : "") + (ver.files.length ? "  |  " + ver.files.join(", ") : "");
   await loadLang(settings.ui_lang); await loadSettings(); showFonts(); await resetForm(); await loadProjects(); await loadMeta(); gate();
   applyTabOrder(); setupTabDrag(); fitScreen();
   // V3.0.0: suppliers, renaming, merging and importing clients and suppliers are in Archive > Clients and suppliers;

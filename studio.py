@@ -33,7 +33,7 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "4.3.3"
+VERSION = "4.3.4"
 try:
     from build_info import BUILD
 except ImportError:
@@ -142,7 +142,7 @@ def version_api():
     except OSError:
         pass
     active = update_allowed() and bool(read_update_build())
-    return jsonify(version=VERSION, update=note if active else "", files=UPDATES_LOADED, can_restart=bool(getattr(sys, "frozen", False)))
+    return jsonify(version=VERSION, update=note if active else "", files=UPDATES_LOADED, data_dir=APP_DIR, can_restart=bool(getattr(sys, "frozen", False)))
 
 
 # ---------------------------------------------------------------- installing an update zip from inside the program
@@ -1155,7 +1155,7 @@ def doc_create(code):
 def open_api():
     body = jbody()
     name = body.get("file")
-    base = {"documents": DOCS, "pricelist": PRICE, "languages": USER_LANGS, "fonts": USER_FONTS, "archive": records._cfg["archive"], "exports": EXPORTS, "inbox": INBOX}.get(body.get("dir"), OUT)
+    base = {"data": APP_DIR, "documents": DOCS, "pricelist": PRICE, "languages": USER_LANGS, "fonts": USER_FONTS, "archive": records._cfg["archive"], "exports": EXPORTS, "inbox": INBOX}.get(body.get("dir"), OUT)
     target = os.path.join(base, os.path.basename(name)) if name else base
     if not os.path.exists(target):
         return jsonify(error="File not found."), 404
