@@ -1,4 +1,5 @@
 """Archive engine: settings, database, tax numbers, file names, filing, export, backup, verification."""
+import functools
 import csv
 import hashlib
 import io
@@ -388,6 +389,29 @@ def db(s=None):
         return _db_open(s)
 
 
+_IDX_DONE = set()
+
+
+def _speed_indexes(con, s=None):
+    """V4.2.2: the project list asks every table for the rows of each project; without an index that is a full read per project and the
+    start gets slower with every document. Made once per archive and per run, only where the table and column exist."""
+    key = db_path(s)
+    if key in _IDX_DONE:
+        return
+    try:
+        have = {r[0]: [c[1] for c in con.execute("PRAGMA table_info(%s)" % r[0])] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        for t, cols in have.items():
+            if "property_id" in cols and t not in ("properties",):
+                con.execute("CREATE INDEX IF NOT EXISTS ix_%s_prop ON %s(property_id)" % (t, t))
+        if "documents" in have:
+            con.execute("CREATE INDEX IF NOT EXISTS ix_docs_sha ON documents(sha256)")
+            con.execute("CREATE INDEX IF NOT EXISTS ix_docs_fam ON documents(family, removed, number)")
+        con.commit()
+        _IDX_DONE.add(key)
+    except sqlite3.Error as e:
+        print("indexes:", repr(e)[:120], flush=True)
+
+
 def _db_open(s=None):
     ensure_dirs(s)
     con = sqlite3.connect(db_path(s), timeout=10)
@@ -480,6 +504,7 @@ def _db_open(s=None):
     con.executescript(STUDIO_SCHEMA)                  # V3.11.0: leads, time, mileage, recurring billing, crew, gear, templates
     studio_cols(con)
     con.commit()
+    _speed_indexes(con, s)
     return con
 
 
@@ -907,10 +932,15 @@ def doc_type_of(code_or_type):
     return AT_DOC_CODES.get(c.upper()[:2], "invoice")
 
 
-def plain(v):
-    """Lower case, without accents: Café -> cafe, São -> sao (for searching and comparing)."""
+@functools.lru_cache(maxsize=20000)
+def _plain_s(v):
     import unicodedata
-    return "".join(c for c in unicodedata.normalize("NFKD", str(v)) if not unicodedata.combining(c)).casefold()
+    return "".join(c for c in unicodedata.normalize("NFKD", v) if not unicodedata.combining(c)).casefold()
+
+
+def plain(v):
+    """Lower case, without accents: Café -> cafe, São -> sao (for searching and comparing). V4.2.2: remembered, the project list asks for the same words thousands of times."""
+    return _plain_s(v if isinstance(v, str) else str(v))
 
 
 def name_key(n):
@@ -6070,6 +6100,7 @@ def save_budget(pid, budgets):
             con.close()
 
 
+@functools.lru_cache(maxsize=5000)
 def _cat_key(text):
     """An invoice keeps its category as words; this finds the cost category it stands for."""
     if text in EXP_CATS:

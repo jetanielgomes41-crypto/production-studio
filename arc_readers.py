@@ -337,14 +337,32 @@ def parse_text(text):
                 if lc and to_amount(amts[-1]):
                     tot_cur[to_amount(amts[-1])] = lc[0]
     totals = [t for t in totals if t]
-    if not totals:                                     # V3.11.0: a recibo verde says "Valor", "Importancia liquida" or "a receber"
+    # V4.2.2: our own payment notice (billed in CHF, the original invoice in EUR): the amount due is in CHF and the line "Equivalent of the
+    # total" / "Contre-valeur du total" / "Contravalor do total" is the euro value of the original invoice. The euro line is never the total.
+    eqm = re.search(r"(?:equivalent|contre[\s\-]?valeur|contravalor|contra[\s\-]?valor|equivalente|gegenwert)[^\n]{0,30}?(?:total)?[^\n\d]{0,12}"
+                    r"(EUR|CHF|USD|GBP)?\s*(" + AMOUNT + r")\s*(EUR|CHF|USD|GBP)?", text, re.I)
+    rm = re.search(r"1\s*(EUR|CHF|USD|GBP)\s*=\s*([0-9]+[.,][0-9]{2,8})\s*(EUR|CHF|USD|GBP)", text)
+    if eqm:
+        ecur = (eqm.group(1) or eqm.group(3) or "EUR").upper()
+        eq = to_amount(eqm.group(2))
+        main = [(a, c) for a, c in tot_cur.items() if c != ecur and a != eq]
+        if eq and main:
+            top = max(main, key=lambda x: Decimal(x[0]))
+            out["total"], out["currency"] = top[0], top[1]
+            out["total_eur"] = eq
+            if rm:
+                out["fx_rate"] = rm.group(2).replace(",", ".")
+            totals = []                                  # the total is settled
+    if not totals and "total" in out:
+        pass
+    elif not totals:                                   # V3.11.0: a recibo verde says "Valor", "Importancia liquida" or "a receber"
         for line in text.splitlines():
             if re.search(r"\bvalor\b|import[\u00e2a]ncia|l[i\u00ed]quido|a receber|honor[\u00e1a]rios", line, re.I) and not re.search(r"iva|reten|imposto|taxa|base de|unit", line, re.I):
                 amts = re.findall(AMOUNT, line)
                 if amts:
                     totals.append(to_amount(amts[-1]))
         totals = [t for t in totals if t]
-    if totals:
+    if totals and "total" not in out:
         out["total"] = max(totals, key=lambda x: Decimal(x))
         if out["total"] in tot_cur:                    # the currency written on the total line is the invoice currency
             out["currency"] = tot_cur[out["total"]]

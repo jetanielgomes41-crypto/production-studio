@@ -2,6 +2,11 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V4.2.2
+Main: the list of projects and the archive open much faster when there are many documents.
+- The project list asked every project for its invoices and costs without an index, and looked up the same words again for every document. On a test archive of 150 projects and 3000 documents, loading the screen went from about 5 seconds to under 1 second.
+- Indexes are made once, by themselves, for the tables that belong to a project.
+
 ## V4.2.1
 Main: an invoice in Swiss francs is no longer read as euros, the same number no longer blocks an invoice with another amount, and the Inbox shows where the invoice already filed is and lets you open it.
 - Currency: the code on the total line is the invoice currency. A CHF invoice that mentions EUR somewhere (a conversion note) stays CHF.
