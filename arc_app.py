@@ -271,25 +271,38 @@ def perf_mark():
 def state_api():
     t0 = time.time()
     first = _FIRST["state"]
-    prof = None
-    if first:                                       # V4.3.5: the first screen update is profiled, the top of the list goes to startup_times.txt
-        import cProfile
-        prof = cProfile.Profile()
-        prof.enable()
+    stop = []
+    seen = {}
+    if first:                                       # V4.3.6: the first screen update is sampled every 50 ms (where is the program right now?) and the result goes to startup_times.txt
+        me = threading.get_ident()
+
+        def sample():
+            try:
+                while not stop:
+                    fr = sys._current_frames().get(me)
+                    chain = []
+                    while fr is not None and len(chain) < 40:
+                        chain.append("%s:%d %s" % (os.path.basename(fr.f_code.co_filename), fr.f_lineno, fr.f_code.co_name))
+                        fr = fr.f_back
+                    if chain:
+                        key = " < ".join(chain[:6])
+                        seen[key] = seen.get(key, 0) + 1
+                    time.sleep(0.05)
+            except Exception:
+                pass
+        try:
+            threading.Thread(target=sample, daemon=True).start()
+        except Exception:
+            pass
     out = jsonify(state())
-    if prof:
-        prof.disable()
+    stop.append(1)
     took = time.time() - t0
     if first:
         _FIRST["state"] = False
         _studio_perf("archive: first screen update took %.2fs" % took)
         try:
-            import pstats
-            buf = io.StringIO()
-            pstats.Stats(prof, stream=buf).sort_stats("cumulative").print_stats(28)
-            for ln in buf.getvalue().splitlines():
-                if ln.strip():
-                    _studio_perf("   " + ln.strip()[:170])
+            for k, n in sorted(seen.items(), key=lambda kv: -kv[1])[:12]:
+                _studio_perf("   %d x %s" % (n, k[:230]))
         except Exception:
             pass
     if took > 1.5:                                # V4.2.3: a slow screen update is written to studio.log, with how many projects and documents were behind it

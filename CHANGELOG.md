@@ -2,6 +2,10 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V4.3.6
+Main: fixes the start error of V4.3.5 ("No module named cProfile").
+- V4.3.5 used a tool that the Windows program does not include, and stopped at start. The first screen update is now followed with a sampler that needs nothing extra, and its result goes to startup_times.txt.
+
 ## V4.3.5
 Main: the first screen update is profiled and written to startup_times.txt, to find the slow step.
 - Nothing else changed.
