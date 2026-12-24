@@ -922,6 +922,11 @@ def build_shtlst(doc, usable, d, s):
                 cell_para(c, v, size=9.5)
     if (d.get("deliverables") or "").strip():
         para(doc, "**" + {"pt": "Entregáveis", "fr": "Livrables", "es": "Entregables"}.get(LANG, "Deliverables") + ":** " + d["deliverables"].strip(), size=9.5, after=0)
+    cam = [str(d.get(k) or "") for k in ("cam_fps", "cam_format", "cam_log")]
+    if any(cam):
+        multi = {"pt": "duas câmaras ou som separado: timecode à hora atual, Free Run", "fr": "deux caméras ou son séparé : timecode à l'heure actuelle, Free Run", "es": "dos cámaras o sonido aparte: código de tiempo a la hora actual, Free Run"}.get(LANG, "two cameras or separate sound: timecode at the current time, Free Run")
+        spacer(doc, 6)
+        para(doc, "**" + {"pt": "Câmara", "fr": "Caméra", "es": "Cámara"}.get(LANG, "Camera") + ":** " + ", ".join([x for x in cam if x] + ([multi] if d.get("cam_multi") else [])), size=9.5, after=0)
     spacer(doc, 8)
     cols = X("sl_cols")
     rel = [0.05, 0.05, 0.05, 0.11, 0.10, 0.09, 0.13, 0.06, 0.21, 0.08, 0.07]
@@ -943,7 +948,7 @@ def build_shtlst(doc, usable, d, s):
         dropdown(cs[5], MOVES, r.get("move") or "Handheld")
         cell_para(cs[6], r.get("location", ""), size=9)
         dropdown(cs[7], ["INT", "EXT"], r.get("intext") or "INT")
-        cell_para(cs[8], r.get("notes", ""), size=9)
+        cell_para(cs[8], "  ".join(x for x in (r.get("notes", ""), "" if (r.get("cam") or "-") == "-" else "[" + r["cam"] + "]") if x), size=9)
         cell_para(cs[9], r.get("duration", ""), size=9, align="c")
         dropdown(cs[10], ["YES", "NO"], r.get("sound") or "NO")
         no_split(t.rows[ri])

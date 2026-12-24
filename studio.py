@@ -30,7 +30,7 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "4.2.2"
+VERSION = "4.3.0"
 try:
     from build_info import BUILD
 except ImportError:
@@ -5395,6 +5395,511 @@ def manual():
 @app.route("/pdf/<path:name>")
 def pdf(name):
     return send_from_directory(OUT, name)
+
+
+# ---------- phone: shoots for Eiger Monitor ----------
+# A shotlist becomes a small file, the shoot pack, that the camera monitor app on the phone opens. The results come back the same way.
+# Nothing uses the internet. The door on the local Wi-Fi exists only while the code is on the screen, needs a secret in its address, and closes by itself.
+PHONE = {"srv": None, "tok": "", "kind": "", "pack": b"", "name": "", "got": 0, "result": None, "error": "", "until": 0, "project": "", "url": ""}
+PHONE_LOGS = [("flog2c", "Fujifilm F-Log2 C"), ("flog2", "Fujifilm F-Log2"), ("flog", "Fujifilm F-Log"), ("slog3", "Sony S-Log3"), ("clog3", "Canon C-Log3"),
+              ("vlog", "Panasonic V-Log"), ("nlog", "Nikon N-Log"), ("rec709", "No log")]
+PHONE_MAX = 300 * 1024 * 1024
+
+
+def phone_dir(*p):
+    d = os.path.join(DATA, "phone", *p)
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def phone_shot_name(r, i):
+    """What the camera operator reads: the numbers, then the note if it is short, otherwise the kind of shot."""
+    g = lambda k: str(r.get(k) or "").strip()
+    num_ = ".".join(x for x in (g("scene"), g("shot")) if x) or str(i + 1)
+    kind = ", ".join(x for x in ("" if g("stype") in ("", "-") else g("stype"), g("size"), g("location")) if x)
+    note = g("notes")
+    return (num_ + "  " + (note if note and len(note) <= 48 else kind)).strip()[:90], " / ".join(x for x in ((note if len(note) > 48 else ""), (kind if note and len(note) <= 48 else ""), g("move"), g("duration")) if x)[:300]
+
+
+def phone_shots(form):
+    base_fps = int(re.sub(r"\D", "", str(form.get("cam_fps") or "25")) or 25)
+    base_f = str(form.get("cam_format") or "16:9")
+    out = []
+    for i, r in enumerate(form.get("rows") or []):
+        if not any(str(r.get(k) or "").strip() for k in ("scene", "shot", "location", "notes", "duration")) and str(r.get("stype") or "-") == "-":
+            continue                                    # an empty row with its dropdowns is not a shot
+        own = str(r.get("cam") or "")
+        fps, fmt = re.search(r"(\d+)p", own), re.search(r"\d+:\d+|2\.39", own)
+        n, note = phone_shot_name(r, i)
+        out.append({"row": i, "n": n, "notes": note, "fps": int(fps.group(1)) if fps else base_fps, "f": fmt.group(0) if fmt else base_f,
+                    "scene": str(r.get("scene") or ""), "shot": str(r.get("shot") or ""), "sound": str(r.get("sound") or "") == "YES"})
+    return out
+
+
+def phone_pack(form, number, project_id, lut=""):
+    """Returns (file name, bytes, shots). Every shot keeps its own identity when the shotlist is changed and sent again."""
+    shots = phone_shots(form)
+    if not shots:
+        raise ValueError("Write at least one shot first: a number, a location or a note.")
+    book = load("phone_shoots.json", {})
+    b = book.get(number) or {"id": uuid.uuid4().hex[:12], "shots": []}
+    old = list(b["shots"])
+
+    def take(test):
+        for o in old:
+            if test(o):
+                old.remove(o)
+                return o["id"]
+        return ""
+    keyed = [s for s in shots]
+    for s in keyed:                                    # the same scene and shot number is the same shot, then the same name, then the same row
+        s["id"] = take(lambda o: (s["scene"] or s["shot"]) and (o["scene"], o["shot"], o["n"]) == (s["scene"], s["shot"], s["n"]))
+    for test in (lambda s, o: s["shot"] and (o["scene"], o["shot"]) == (s["scene"], s["shot"]), lambda s, o: o["n"] == s["n"], lambda s, o: o["row"] == s["row"] and not s["shot"] and not o["shot"]):
+        for s in keyed:
+            if not s["id"]:
+                s["id"] = take(lambda o: test(s, o))
+    for s in keyed:
+        s["id"] = s["id"] or uuid.uuid4().hex[:10]
+    title = str(form.get("production_title") or form.get("project_title") or number).strip()[:120]
+    client = str(form.get("client") or "").strip()
+    if arc_pid(project_id):
+        p = next((x for x in arc_projects() if x["id"] == project_id), None)
+        client = client or (p or {}).get("client", "")
+    fps = int(re.sub(r"\D", "", str(form.get("cam_fps") or "25")) or 25)
+    log = next((k for k, v in PHONE_LOGS if v == form.get("cam_log")), "flog2c")
+    doc = {"type": "eiger-shoot", "format": 1, "id": b["id"], "number": number, "project": title, "client": client, "date": str(form.get("date") or ""), "log": log,
+           "fps": min(fps, 30) if fps <= 30 else 25, "multi": bool(form.get("cam_multi")), "made": datetime.now().isoformat(timespec="seconds"),
+           "shots": [{k: s[k] for k in ("id", "n", "notes", "fps", "f", "scene", "shot", "sound")} for s in keyed]}
+    import zipfile
+    o = io.BytesIO()
+    with zipfile.ZipFile(o, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("shoot.json", json.dumps(doc, ensure_ascii=False))
+        f = os.path.join(phone_dir("luts"), os.path.basename(lut)) if lut else ""
+        if f and os.path.isfile(f):
+            z.write(f, "luts/" + os.path.basename(f))
+    b.update(shots=[{k: s[k] for k in ("id", "scene", "shot", "n", "row")} for s in keyed], project_id=project_id or b.get("project_id", ""), project=title, lang=form.get("lang") or "en",
+             client=client, sent=datetime.now().isoformat(timespec="seconds"))
+    book[number] = b
+    save("phone_shoots.json", book)
+    name = re.sub(r"\s+", " ", re.sub(r"[^\w .-]", " ", title)).strip()[:60] or "Shoot"
+    return name + " - shoot.zip", o.getvalue(), len(keyed)
+
+
+def phone_addresses():
+    """The addresses of this computer on local networks, the one that is really in use first."""
+    import ipaddress
+    out = []
+    for probe in ("192.168.255.255", "10.255.255.255", "8.8.8.8"):
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            s.connect((probe, 9))                       # nothing is sent, it only asks the system which address it would use
+            out.append(s.getsockname()[0])
+        except OSError:
+            pass
+        finally:
+            s.close()
+    out.reverse()
+    try:
+        out += [x[4][0] for x in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)]
+    except OSError:
+        pass
+    ok = []
+    for a in out:
+        ip = ipaddress.ip_address(a)
+        if a not in ok and ip.is_private and not ip.is_loopback:
+            ok.append(a)
+    return ok
+
+
+def phone_stop():
+    srv, PHONE["srv"], PHONE["tok"], PHONE["pack"] = PHONE["srv"], None, "", b""
+    if srv:
+        threading.Thread(target=lambda: (srv.shutdown(), srv.server_close()), daemon=True).start()
+
+
+def phone_start(kind, pack=b"", name="", project=""):
+    import http.server
+    import secrets
+    phone_stop()
+    tok = secrets.token_urlsafe(9)
+
+    class H(http.server.BaseHTTPRequestHandler):
+        timeout = 60
+
+        def log_message(self, *a):
+            pass
+
+        def _end(self, code, body=b"", ctype="text/plain", extra=()):
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            for k, v in extra:
+                self.send_header(k, v)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _mine(self, k):
+            import hmac
+            return PHONE["tok"] == tok and PHONE["kind"] == k and time.time() < PHONE["until"] and hmac.compare_digest(self.path.encode(), ("/%s/%s" % (k, tok)).encode())
+
+        def do_GET(self):
+            if not self._mine("p"):
+                return self._end(404)
+            self._end(200, PHONE["pack"], "application/zip", [("Content-Disposition", 'attachment; filename="shoot.zip"')])
+            PHONE["got"] += 1
+
+        def do_POST(self):
+            if not self._mine("r"):
+                return self._end(404)
+            n = int(self.headers.get("Content-Length") or 0)
+            if not 0 < n <= PHONE_MAX:
+                return self._end(413)
+            data = self.rfile.read(n)
+            try:
+                PHONE["result"] = phone_results(data, PHONE["project"])
+                PHONE["got"] += 1
+                self._end(200, b"{}", "application/json")
+            except ValueError as e:
+                PHONE["error"] = str(e)
+                self._end(400)
+            except Exception as e:
+                print("phone results:", repr(e), flush=True)
+                PHONE["error"] = "The results could not be read."
+                self._end(500)
+
+    class S(http.server.ThreadingHTTPServer):
+        daemon_threads = True
+        allow_reuse_address = os.name != "nt"
+    srv = None
+    for port in (8765, 8766, 8767, 0):
+        try:
+            srv = S(("0.0.0.0", port), H)
+            break
+        except OSError:
+            continue
+    if not srv:
+        raise ValueError("The connection could not be opened. Save the file instead.")
+    PHONE.update(srv=srv, tok=tok, kind=kind, pack=pack, name=name, got=0, result=None, error="", until=time.time() + 900, project=project or "")
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+
+    def expire():
+        if PHONE["srv"] is srv:
+            phone_stop()
+    t = threading.Timer(905, expire)
+    t.daemon = True
+    t.start()
+    return [phone_code("http://%s:%d/%s/%s" % (a, srv.server_address[1], kind, tok)) for a in phone_addresses()]
+
+
+def phone_code(url):
+    import segno
+    b = io.BytesIO()
+    segno.make(url, error="m").save(b, kind="svg", scale=6, border=3, xmldecl=False, svgns=True, light="#ffffff")
+    return {"url": url, "qr": "data:image/svg+xml;base64," + base64.b64encode(b.getvalue()).decode()}
+
+
+PHONE_WORDS = {"en": ("Shots filmed", "Shot", "Good take", "Takes", "Length", "Notes", "Not filmed", "{a} of {b} planned shots were filmed, in {c} takes."),
+               "pt": ("Planos filmados", "Plano", "Take bom", "Takes", "Duração", "Notas", "Não filmados", "Foram filmados {a} de {b} planos previstos, em {c} takes."),
+               "fr": ("Plans tournés", "Plan", "Bonne prise", "Prises", "Durée", "Notes", "Non tournés", "{a} plans tournés sur {b} prévus, en {c} prises."),
+               "es": ("Planos rodados", "Plano", "Toma buena", "Tomas", "Duración", "Notas", "No rodados", "Se rodaron {a} de {b} planos previstos, en {c} tomas.")}
+
+
+def phone_results(data, project_id=""):
+    """Takes the results of a shoot: the stills go to the media of the project, the report to its documents, the takes to the shotlist."""
+    import zipfile
+    try:
+        z = zipfile.ZipFile(io.BytesIO(data))
+        if sum(i.file_size for i in z.infolist()) > 2 * PHONE_MAX:
+            raise ValueError("The file is too large.")
+        w = json.loads(z.read("wrap.json").decode("utf-8"))
+        shots = [s for s in w["shots"] if isinstance(s, dict) and isinstance(s.get("takes"), list)]
+        sid = re.sub(r"[^A-Za-z0-9_-]", "", str(w["id"]))[:40]
+        if w.get("type") != "eiger-wrap" or not sid:
+            raise KeyError
+    except (zipfile.BadZipFile, KeyError, TypeError, UnicodeDecodeError, json.JSONDecodeError):
+        raise ValueError("This file does not come from the Eiger Monitor app.")
+    folder = phone_dir(sid)
+    open(os.path.join(folder, "wrap.json"), "w", encoding="utf-8").write(json.dumps(w, ensure_ascii=False, indent=1))
+    stills = []
+    for n in z.namelist():
+        b = os.path.basename(n)
+        if n in ("markers.edl", "report.pdf"):
+            with open(os.path.join(folder, b), "wb") as f:
+                f.write(z.read(n))
+        elif n == "stills/" + b and re.fullmatch(r"[A-Za-z0-9._-]+\.jpg", b):
+            raw = z.read(n)
+            if raw[:3] == b"\xff\xd8\xff":
+                p = os.path.join(phone_dir(sid, "stills"), b)
+                with open(p, "wb") as f:
+                    f.write(raw)
+                stills.append(p)
+    with lock:
+        book = load("phone_shoots.json", {})
+        number = next((k for k, v in book.items() if v.get("id") == sid), "")
+        e = book.get(number) if number else None
+        if project_id and arc_pid(project_id):
+            pid = project_id
+        else:
+            pid = (e or {}).get("project_id") or ""
+        if pid and not any(p["id"] == pid for p in arc_projects()):
+            pid = ""
+        takes = sum(len(s["takes"]) for s in shots)
+        done = [s for s in shots if s.get("done")]
+        res = {"id": sid, "number": number, "project_id": pid, "project": str(w.get("project") or ""), "client": str(w.get("client") or ""), "filmed": len(done), "planned": len(shots), "takes": takes,
+               "missing": [str(s.get("n") or "") for s in shots if not s.get("done")], "stills": len(stills), "saved_stills": 0, "when": datetime.now().isoformat(timespec="seconds"), "lang": (e or {}).get("lang") or "en"}
+        if number:
+            docs = load("docs.json", [])                # the Take column of the shotlist shows how many takes there are
+            h = next((x for x in docs if x["number"] == number), None)
+            by = {s.get("id"): s for s in shots}
+            if h:
+                rows_ = (h.get("form") or {}).get("rows") or []
+                for s in e["shots"]:
+                    if s["row"] < len(rows_) and s["id"] in by and by[s["id"]]["takes"]:
+                        rows_[s["row"]]["take"] = str(len(by[s["id"]]["takes"]))
+                save("docs.json", docs)
+            e["result"] = res
+        else:
+            number = "PHONE-" + sid
+            book[number] = {"id": sid, "shots": [], "project_id": pid, "project": res["project"], "client": res["client"], "sent": "", "lang": "en", "result": res}
+            res["number"] = number
+        save("phone_shoots.json", book)
+    if arc_pid(pid):
+        import arc_core
+        if stills:
+            try:
+                bid = arc_core.new_media_batch(arc_pid(pid), "", False, "Eiger Monitor, " + res["project"])
+                for p in stills:
+                    try:
+                        if arc_core.import_media(arc_pid(pid), p, bid).get("id"):
+                            res["saved_stills"] += 1
+                    except (ValueError, OSError) as x:
+                        print("phone still:", repr(x), flush=True)
+            except Exception as x:
+                print("phone stills:", repr(x), flush=True)
+        rp = os.path.join(folder, "report.pdf")
+        if os.path.isfile(rp):
+            nice = os.path.join(folder, (re.sub(r"[^\w .-]", " ", res["project"]).strip()[:60] or "Shoot") + " - shoot report.pdf")
+            shutil.copyfile(rp, nice)
+            arc_file_copy(nice, {"family": "property", "property_id": arc_pid(pid), "doc_type": "prop_other", "doc_date": date.today().isoformat(), "party_name": res["client"], "note": "Eiger Monitor"}, "SHOOT-" + sid)
+    return res
+
+
+def phone_report_form(sid):
+    """What the takes fill into a production report. The person still writes the report."""
+    w = json.load(open(os.path.join(phone_dir(sid), "wrap.json"), encoding="utf-8"))
+    e = next((v for v in load("phone_shoots.json", {}).values() if v.get("id") == sid), {})
+    L = PHONE_WORDS.get(e.get("lang"), PHONE_WORDS["en"])
+    sh = [s for s in w["shots"] if s["takes"] or not w.get("open")]
+    filmed = [s for s in sh if s["takes"]]
+    c = lambda x: re.sub(r"[|\r\n]+", " ", str(x or "")).strip()
+    lines = [" | ".join((L[1], L[2], L[3], L[4], L[5]))]
+    for s in filmed:
+        g = next((t for t in s["takes"] if t.get("good")), s["takes"][-1])
+        sec = float(g.get("sec") or 0)
+        lines.append(" | ".join((c(s["n"]), str(g.get("k") or "") if g.get("good") else "-", str(len(s["takes"])), "%d:%02d" % (sec // 60, sec % 60), c("; ".join(t["flag"] for t in s["takes"] if t.get("flag"))) or "-")))
+    first = min((t["start"] for s in filmed for t in s["takes"]), default="")
+    secs = [{"heading": L[0], "body": L[7].format(a=sum(1 for s in sh if s.get("done")), b=len(sh), c=sum(len(s["takes"]) for s in sh)), "table": "\n".join(lines), "subs": []}]
+    miss = [c(s["n"]) for s in sh if not s.get("done")]
+    if miss:
+        secs.append({"heading": L[6], "body": "\n".join("- " + m for m in miss), "table": "", "subs": []})
+    return {"project_title": e.get("project") or w.get("project") or "", "client": e.get("client") or w.get("client") or "", "lang": e.get("lang") or "en", "subtitle": w.get("project") or "", "date": first[:10], "sections": secs}
+
+
+# ----- the footage: which clip is which take
+CLIP_EXT = (".mov", ".mp4", ".m4v", ".mxf")
+
+
+def clip_info(p):
+    """(start, seconds) out of the header of a MOV or MP4 file, without any other program. None when it says nothing."""
+    import struct
+    try:
+        size = os.path.getsize(p)
+        with open(p, "rb") as f:
+            def atoms(a, end):
+                while a + 8 <= end:
+                    f.seek(a)
+                    h = f.read(8)
+                    if len(h) < 8:
+                        return
+                    n, k, hd = struct.unpack(">I", h[:4])[0], h[4:], 8
+                    if n == 1:
+                        n, hd = struct.unpack(">Q", f.read(8))[0], 16
+                    elif n == 0:
+                        n = end - a
+                    if n < hd:
+                        return
+                    yield k, a + hd, a + n
+                    a += n
+            for k, a, b in atoms(0, size):
+                if k == b"moov":
+                    for k2, a2, b2 in atoms(a, min(b, size)):
+                        if k2 == b"mvhd":
+                            f.seek(a2)
+                            d = f.read(32)
+                            if d[0] == 1:
+                                cr, scale, dur = struct.unpack(">Q", d[4:12])[0], struct.unpack(">I", d[20:24])[0], struct.unpack(">Q", d[24:32])[0]
+                            else:
+                                cr, scale, dur = struct.unpack(">I", d[4:8])[0], struct.unpack(">I", d[12:16])[0], struct.unpack(">I", d[16:20])[0]
+                            if not cr or not scale:
+                                return None
+                            return datetime(1904, 1, 1) + timedelta(seconds=cr), dur / scale
+    except (OSError, struct.error, OverflowError, IndexError):
+        pass
+    return None
+
+
+def match_clips(clips, takes):
+    """clips: [(name, start, seconds)], takes: [(start, seconds, key)]. The clock of the camera may be in another time zone or some
+    seconds off: the shift that fits the most takes wins. A clip is used once, and nothing is guessed when it does not fit."""
+    best = (0, 0.0, [])
+    cand = set()
+    for _, c, _s in clips:
+        for t, _x, _k in takes:
+            d = (t - c).total_seconds()
+            if abs(d) <= 15 * 3600:
+                cand.add(round(d))
+    ok_len = lambda cs, ts: any(abs(cs / q - ts) <= max(3.0, ts * .25) for q in (1, 2, 4, 5))      # slow motion is longer in the file
+    for o in cand:
+        used, got, err = set(), [], 0.0
+        for t, sec, key in takes:
+            hit = None
+            for i, (n, c, cs) in enumerate(clips):
+                e = abs((c + timedelta(seconds=o) - t).total_seconds())
+                if i not in used and e <= 6 and ok_len(cs, sec) and (hit is None or e < hit[0]):
+                    hit = (e, i)
+            if hit:
+                used.add(hit[1])
+                err += hit[0]
+                got.append((key, hit[1]))
+        if (len(got), -err) > (best[0], -best[1]):
+            best = (len(got), err, got)
+    need = 1 if len(takes) == 1 else max(2, -(-len(takes) // 3))      # one lucky fit among many takes proves nothing
+    return best[2] if best[0] >= need else []
+
+
+def phone_match(sid, folder):
+    w = json.load(open(os.path.join(phone_dir(sid), "wrap.json"), encoding="utf-8"))
+    takes = []
+    for s in w["shots"]:
+        for t in s["takes"]:
+            try:
+                takes.append((datetime.fromisoformat(t["start"]), float(t.get("sec") or 0), (s, t)))
+            except (ValueError, KeyError):
+                pass
+    clips, seen = [], 0
+    for root, dirs, files in os.walk(folder):
+        dirs[:] = [d for d in dirs if not d.startswith((".", "$"))]
+        for n in files:
+            if n.lower().endswith(CLIP_EXT) and not n.startswith("."):
+                seen += 1
+                x = clip_info(os.path.join(root, n))
+                if x:
+                    clips.append((n, x[0], x[1]))
+                if seen >= 5000:
+                    break
+    if not seen:
+        raise ValueError("There are no video files in this folder.")
+    got = match_clips(clips, takes)
+    if not got:
+        raise ValueError("No clip fits the times of this shoot. Check that it is the right folder.")
+    out = os.path.join(EXPORTS, (re.sub(r"[^\w .-]", " ", str(w.get("project") or "")).strip()[:60] or "Shoot") + " - Resolve clips.csv")
+    os.makedirs(EXPORTS, exist_ok=True)
+    with open(out, "w", encoding="utf-8", newline="") as f:
+        c = csv.writer(f)
+        c.writerow(["File Name", "Description", "Scene", "Shot", "Take", "Keywords", "Comments"])
+        for (s, t), i in sorted(got, key=lambda g: clips[g[1]][0]):
+            c.writerow([clips[i][0], s.get("n") or "", s.get("scene") or "", s.get("shot") or s.get("n") or "", t.get("k") or "", ",".join(x for x in ("Good take" if t.get("good") else "", s.get("f") or "", "%sp" % s.get("fps") if s.get("fps") else "") if x), t.get("flag") or ""])
+    return {"matched": len(got), "takes": len(takes), "clips": seen, "file": os.path.basename(out)}
+
+
+@app.route("/api/phone/send", methods=["POST"])
+def phone_send_api():
+    d = jbody()
+    try:
+        with lock:
+            name, pack, n = phone_pack(d.get("form") or {}, str(d.get("number") or "").strip() or ref_for("SHTLST"), str(d.get("project_id") or ""), str(d.get("lut") or ""))
+        if d.get("file"):
+            os.makedirs(EXPORTS, exist_ok=True)
+            with open(os.path.join(EXPORTS, name), "wb") as f:
+                f.write(pack)
+            return jsonify(file=name, shots=n)
+        return jsonify(codes=phone_start("p", pack, name), shots=n)
+    except ValueError as e:
+        return jsonify(error=str(e)), 400
+
+
+@app.route("/api/phone/receive", methods=["POST"])
+def phone_receive_api():
+    try:
+        return jsonify(codes=phone_start("r", project=str(jbody().get("project_id") or "")))
+    except ValueError as e:
+        return jsonify(error=str(e)), 400
+
+
+@app.route("/api/phone/open", methods=["POST"])
+def phone_open_api():
+    d = jbody()
+    try:
+        return jsonify(result=phone_results(base64.b64decode(str(d.get("data") or "")), str(d.get("project_id") or "")))
+    except ValueError as e:
+        return jsonify(error=str(e) if "Eiger" in str(e) or "large" in str(e) else "This file does not come from the Eiger Monitor app."), 400
+
+
+@app.route("/api/phone/status")
+def phone_status_api():
+    return jsonify(open=bool(PHONE["srv"]), got=PHONE["got"], result=PHONE["result"], error=PHONE["error"])
+
+
+@app.route("/api/phone/stop", methods=["POST"])
+def phone_stop_api():
+    phone_stop()
+    return jsonify(ok=True)
+
+
+@app.route("/api/phone/report/<sid>")
+def phone_report_api(sid):
+    try:
+        return jsonify(form=phone_report_form(re.sub(r"[^A-Za-z0-9_-]", "", sid)))
+    except (OSError, KeyError, ValueError):
+        return jsonify(error="The results of this shoot are not here."), 404
+
+
+@app.route("/api/phone/match", methods=["POST"])
+def phone_match_api():
+    d = jbody()
+    folder = str(d.get("folder") or "")
+    if not folder:
+        w = WINDOW.get("w")
+        if not w:
+            return jsonify(error="Open the program in its own window to choose a folder."), 400
+        import webview
+        r = w.create_file_dialog(webview.FOLDER_DIALOG)
+        if not r:
+            return jsonify(cancelled=True)
+        folder = r[0] if isinstance(r, (list, tuple)) else r
+    try:
+        return jsonify(phone_match(re.sub(r"[^A-Za-z0-9_-]", "", str(d.get("id") or "")), folder))
+    except ValueError as e:
+        return jsonify(error=str(e)), 400
+    except OSError:
+        return jsonify(error="The results of this shoot are not here."), 404
+
+
+@app.route("/api/phone/luts", methods=["GET", "POST"])
+def phone_luts_api():
+    p = phone_dir("luts")
+    if request.method == "POST":
+        d = jbody()
+        try:
+            raw = base64.b64decode(str(d.get("data") or ""))
+        except ValueError:
+            raw = b""
+        name = re.sub(r"[^\w .-]", "_", os.path.basename(str(d.get("name") or "")), flags=re.A).strip(" .")
+        if not name.lower().endswith(".cube") or b"LUT_" not in raw[:20000] or len(raw) > 40 * 1024 * 1024:
+            return jsonify(error="This is not a .cube file."), 400
+        with open(os.path.join(p, name), "wb") as f:
+            f.write(raw)
+    return jsonify(luts=sorted(x for x in os.listdir(p) if x.lower().endswith(".cube")))
 
 
 # ---------- window ----------

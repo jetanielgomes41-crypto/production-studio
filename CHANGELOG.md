@@ -2,6 +2,15 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V4.3.0
+Main: shotlists go to the phone and come back. The Eiger Monitor app opens the shoot by QR code, and the takes, stills and report return to the project.
+- Shotlist: a Camera section set once for the shoot (frame rate, picture format, log, two cameras or separate sound), and a Camera column for the shots that differ. Both are printed.
+- Send to phone: shows a QR code on the same Wi-Fi, or saves the file for Quick Share, AirDrop, a cable or a message. A .cube look can go with it.
+- Receive from phone (in the shotlist and in Shoot days of the project): stills go to the project media, the shoot report to its documents, and the Take column shows how many takes there are.
+- Start the production report from the results, with the filmed and the missing shots already written.
+- Name the clips for Resolve: finds which clip is which take by its recording time and makes a metadata file for DaVinci Resolve.
+- The connection exists only while the code is on the screen, only on the local network, and closes by itself after 15 minutes.
+
 ## V4.2.2
 Main: the list of projects and the archive open much faster when there are many documents.
 - The project list asked every project for its invoices and costs without an index, and looked up the same words again for every document. On a test archive of 150 projects and 3000 documents, loading the screen went from about 5 seconds to under 1 second.

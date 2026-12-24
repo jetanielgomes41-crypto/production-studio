@@ -3018,7 +3018,8 @@ function daysCard(p) {
       ${open ? `<span><button class="btn ghost small" onclick="dayRange(${p.id})">${t("dy_range")}</button> <button class="btn small" onclick="dayForm(${p.id}, 0)">+ ${t("dy_add")}</button></span>` : ""}</div>
     ${days.length ? `<table><tbody>${rows}</tbody></table>` : `<p class="muted small">${t("dy_empty")}</p>`}
     ${open && days.length ? `<div class="agquick"><button class="btn ghost small" onclick="psGo('doc', 'CLSHT', ${p.id})">${t("pj_make_callsheet")}</button>
-      <button class="btn ghost small" onclick="psGo('doc', 'SHTLST', ${p.id})">${t("pj_make_shotlist")}</button></div>` : ""}
+      <button class="btn ghost small" onclick="psGo('doc', 'SHTLST', ${p.id})">${t("pj_make_shotlist")}</button>
+      <button class="btn ghost small" onclick="psGo('phone', '', ${p.id})">${t("pj_receive_phone")}</button></div>` : ""}
     <p class="muted small" style="margin-top:10px">${t("dy_help")}</p></div>`;
 }
 function dayCtx(ev, did) {

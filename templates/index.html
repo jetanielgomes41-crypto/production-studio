@@ -802,6 +802,7 @@ header h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;
     <div class="actions"><button class="btn" id="doc_gen" style="flex:1" data-t>Generate Word file</button></div>
     <div class="msg" id="doc_msg"></div>
     <div class="actions"><button class="ghost" id="doc_open" style="display:none;flex:1" data-t>Open in Word</button></div>
+    <div class="actions" id="doc_phone" style="display:none"><button class="ghost" id="ph_send" style="flex:1" data-t>Send to phone</button><button class="ghost" id="ph_recv" style="flex:1" data-t>Receive from phone</button></div>
     <hr class="sep">
     <div class="actions"><button class="ghost" id="doc_undo" disabled data-t>Undo</button><button class="ghost" id="doc_redo" disabled data-t>Redo</button><button class="ghost" id="doc_reset" data-t>Reset all fields</button></div>
     <div class="actions"><button class="ghost" id="doc_folder" data-t>Show documents folder</button><button class="ghost" id="doc_price" data-t>Edit the price list</button></div>
@@ -964,6 +965,7 @@ header h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;
 
 
 </main>
+<div class="mdl" id="ph_mdl"><div class="box" id="ph_box"></div></div>
 <div id="cln_modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:98;align-items:center;justify-content:center"><div class="card" style="max-width:620px;margin:0;max-height:86vh;overflow:auto">
 <h3 style="margin:0 0 10px" data-t>Old copies from earlier versions</h3><div id="cln_text"></div><p class="msg" id="cln_msg"></p><div class="actions" id="cln_actions"></div></div></div>
 <div id="nt_modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:97;align-items:flex-start;justify-content:center;padding-top:70px"><div class="card" style="max-width:560px;margin:0;width:100%"><h2 data-t>Needs attention</h2><div id="nt_list"></div><div class="actions"><button class="ghost" id="nt_close" data-t>Close</button></div></div></div>
@@ -1780,10 +1782,57 @@ async function openDoc(type) {
   if (form.map.currency && form.map.pack) form.map.currency.input.addEventListener("change", () => {
     const priced = [...form.map.pack.get(), ...(form.map.extras ? form.map.extras.get() : [])].some(r => String(r.price || "").trim());
     if (priced && confirm(tr("The prices in the tables may be in another currency. Clear the services table, the extras table and the total? Undo brings them back."))) { form.map.pack.set([]); form.map.extras.set([]); form.map.total.set(""); } });
+  if (type === "SHTLST") { const l = DOCS.find(x => x.code === "SHTLST" && x.form && x.form.cam_fps); if (l) ["cam_fps", "cam_format", "cam_log"].forEach(k => form.map[k] && form.map[k].set(l.form[k])); }      // the camera of the last shoot
   lastState = JSON.stringify(form.get()); updUndo();
   $("doc_number").value = (await J("/api/next/" + type)).number;
-  $("doc_msg").textContent = ""; $("doc_open").style.display = "none";
+  $("doc_msg").textContent = ""; $("doc_open").style.display = "none"; $("doc_phone").style.display = type === "SHTLST" ? "" : "none";
 }
+
+/* ---------- the phone: shoots for the Eiger Monitor app ---------- */
+const PH = {t: 0, codes: [], i: 0, luts: [], lut: ""};
+function phOpen(html) { $("ph_box").innerHTML = html; $("ph_mdl").style.display = "flex"; }
+function phClose() { clearInterval(PH.t); PH.t = 0; $("ph_mdl").style.display = "none"; J("/api/phone/stop", {}); }
+const phHead = t => `<div style="display:flex;align-items:center;gap:12px;margin-bottom:12px"><h2 style="flex:1;margin:0">${esc(tr(t))}</h2><button class="ghost" id="ph_x">${esc(tr("Close"))}</button></div>`;
+function phCode() { const c = PH.codes[PH.i]; if (!c) return `<p class="msg err">${esc(tr("This computer is not on a Wi-Fi or network. Use one of the other ways."))}</p>`;
+  return `<div style="display:flex;gap:18px;flex-wrap:wrap;align-items:center"><img src="${c.qr}" alt="" style="width:240px;height:240px;background:#fff"><div style="flex:1;min-width:220px"><p id="ph_how"></p><p class="hint">${esc(tr("The phone and this computer must be on the same Wi-Fi. The code works for 15 minutes."))} ${esc(tr("If Windows asks, allow the program on private networks."))}</p>
+    ${PH.codes.length > 1 ? `<p><button class="ghost" id="ph_next">${esc(tr("The phone does not connect: try another code"))} (${PH.i + 1}/${PH.codes.length})</button></p>` : ""}<p class="msg" id="ph_state"></p></div></div>`; }
+function phWire(how, again) { $("ph_x").onclick = phClose; if ($("ph_how")) $("ph_how").textContent = tr(how); if ($("ph_next")) $("ph_next").onclick = () => { PH.i = (PH.i + 1) % PH.codes.length; again(); }; }
+async function phoneSend() {
+  const data = {form: form.get(), number: $("doc_number").value.trim(), project_id: $("doc_project").value, lut: PH.lut};
+  const r = await J("/api/phone/send", data); if (r.error) { alert(tr(r.error)); return; }
+  PH.codes = r.codes; PH.i = 0; PH.luts = (await J("/api/phone/luts")).luts || [];
+  const draw = () => { phOpen(phHead("Send to phone") + phCode() + `<div class="row" style="margin-top:14px"><div><label>${esc(tr("Look for this shoot (a .cube file, optional)"))}</label><select id="ph_lut"><option value="">${esc(tr("None"))}</option>${PH.luts.map(x => `<option ${x === PH.lut ? "selected" : ""}>${esc(x)}</option>`).join("")}</select></div></div>
+      <div class="actions"><button class="ghost" id="ph_add">${esc(tr("Add a .cube file"))}</button><button class="ghost" id="ph_file">${esc(tr("Other ways: save the file"))}</button><input type="file" id="ph_in" accept=".cube" style="display:none"></div><p class="hint" id="ph_note"></p>`);
+    phWire("Open Eiger Monitor on the phone, tap Scan a QR code and point it here.", draw);
+    $("ph_lut").onchange = async e => { PH.lut = e.target.value; clearInterval(PH.t); await phoneSend(); };
+    $("ph_add").onclick = () => $("ph_in").click();
+    $("ph_in").onchange = async e => { const f = e.target.files[0]; if (!f) return; const a = await J("/api/phone/luts", {name: f.name, data: await readB64(f)}); if (a.error) { alert(tr(a.error)); return; } PH.lut = a.luts.find(x => x.toLowerCase() === f.name.replace(/[^\w .-]/g, "_").toLowerCase()) || PH.lut; clearInterval(PH.t); await phoneSend(); };
+    $("ph_file").onclick = async () => { const x = await J("/api/phone/send", Object.assign({file: 1}, data, {lut: PH.lut})); if (x.error) { alert(tr(x.error)); return; } $("ph_note").textContent = tr("Saved in the exports folder: ") + x.file + ". " + tr("Send it with Quick Share, AirDrop, a cable, a shared folder or a message, and open it on the phone with Eiger Monitor."); openFile(null, "exports"); }; };
+  draw(); clearInterval(PH.t);
+  PH.t = setInterval(async () => { const s = await J("/api/phone/status"); if (!$("ph_state")) return; if (s.got) { $("ph_state").textContent = tr("The phone has the shoot."); } else if (!s.open) { $("ph_state").textContent = tr("The code has expired. Close this window and open it again."); } }, 1200);
+}
+async function phoneReceive(pid) {
+  const r = await J("/api/phone/receive", {project_id: pid || ""}); if (r.error) { alert(tr(r.error)); return; }
+  PH.codes = r.codes; PH.i = 0;
+  const draw = () => { phOpen(phHead("Receive from phone") + phCode() + `<div class="actions"><button class="ghost" id="ph_file">${esc(tr("Other ways: open the results file"))}</button><input type="file" id="ph_in" accept=".zip" style="display:none"></div>`);
+    phWire("On the phone, finish the shoot, tap Send to Production Studio and point it here.", draw); $("ph_file").onclick = () => $("ph_in").click();
+    $("ph_in").onchange = async e => { const f = e.target.files[0]; if (!f) return; const a = await J("/api/phone/open", {project_id: pid || "", data: await readB64(f)}); if (a.error) { alert(tr(a.error)); return; } clearInterval(PH.t); phoneDone(a.result); }; };
+  draw(); clearInterval(PH.t);
+  PH.t = setInterval(async () => { const s = await J("/api/phone/status"); if (s.result) { clearInterval(PH.t); PH.t = 0; J("/api/phone/stop", {}); phoneDone(s.result); return; } if ($("ph_state")) $("ph_state").textContent = s.error ? tr(s.error) : !s.open ? tr("The code has expired. Close this window and open it again.") : ""; }, 1000);
+}
+function phoneDone(r) {
+  phOpen(phHead(r.project || "Results from the phone") + `<p>${esc(tr("Shots filmed"))}: <b>${r.filmed} / ${r.planned}</b>. ${esc(tr("Takes"))}: <b>${r.takes}</b>. ${esc(tr("Stills"))}: <b>${r.stills}</b>.</p>
+    ${r.missing.length ? `<p>${esc(tr("Not filmed"))}: ${esc(r.missing.join(", "))}</p>` : ""}<p class="hint">${esc(tr(r.project_id ? "The stills and the shoot report are in the project." : "This shoot has no project, so the stills and the report are kept with the shoot only."))}</p>
+    <div class="actions"><button class="btn" id="ph_rep">${esc(tr("Start the production report"))}</button><button class="ghost" id="ph_match">${esc(tr("Name the clips for Resolve"))}</button></div><p class="hint" id="ph_note">${esc(tr("Name the clips: choose the folder with the footage. The program finds which clip is which take by the time it was recorded."))}</p>`);
+  $("ph_x").onclick = phClose; DOCS = DOCS || [];
+  $("ph_rep").onclick = async () => { const f = await J("/api/phone/report/" + r.id); if (f.error) { alert(tr(f.error)); return; } phClose(); goTo({tab: "doc", type: "PRPT"});
+    for (let i = 0; i < 40 && !(curType === "PRPT" && form.map && form.map.sections); i++) await new Promise(k => setTimeout(k, 100));
+    await new Promise(k => setTimeout(k, 300)); if (r.project_id && $("doc_project")) { $("doc_project").value = r.project_id; $("doc_project").dispatchEvent(new Event("change")); }
+    Object.entries(f.form).forEach(([k, v]) => { if (v && form.map[k] && form.map[k].set) { form.map[k].set(v); docDirty[k] = true; } }); form.refresh(); track(); };
+  $("ph_match").onclick = async () => { $("ph_note").textContent = tr("Reading the footage..."); const m = await J("/api/phone/match", {id: r.id}); if (m.cancelled) { $("ph_note").textContent = ""; return; } if (m.error) { $("ph_note").textContent = tr(m.error); return; }
+    $("ph_note").textContent = tr("{0} of {1} takes were found.").replace("{0}", m.matched).replace("{1}", m.takes) + " " + tr("In Resolve: File, Import Metadata to Media Pool, and choose this file: ") + m.file; openFile(null, "exports"); };
+}
+$("ph_send").onclick = phoneSend; $("ph_recv").onclick = () => phoneReceive($("doc_project").value);
 
 async function genDoc() {
   const data = form.get(); data.number = $("doc_number").value.trim(); data.project_id = $("doc_project").value;
@@ -3269,7 +3318,7 @@ function goTo(g) { const b = legacyFor(g); if (!b) return; if (g.view) b.dataset
   if (g.preset) setTimeout(() => { const pv = g.preset === "contracts" ? "LSA" : g.preset; if ($("sr_type").value !== pv) { $("sr_type").value = pv; AR.check = ""; runSearch(); } syncNav(); }, 80); }
 
 // ---------- V3.9.0: Back arrow, close buttons, Escape
-const OVL = [["cln_modal", ""], ["pa_mdl", "#pa_close,#dg_close,#pa_no"], ["mm_mdl", "#mm_no"]];
+const OVL = [["cln_modal", ""], ["ph_mdl", "#ph_x"], ["pa_mdl", "#pa_close,#dg_close,#pa_no"], ["mm_mdl", "#mm_no"]];
 const ovlOpen = () => OVL.find(o => $(o[0]) && $(o[0]).style.display !== "none" && getComputedStyle($(o[0])).display !== "none");
 function closeOverlay() { const o = ovlOpen(); if (!o) return false; const b = o[1] ? $(o[0]).querySelector(o[1]) : null; if (b) b.click(); else { $(o[0]).style.display = "none"; } if (o[0] === "mm_mdl" && $("mm_mdl").style.display !== "none") mmClose(); xSync(); return true; }
 function xSync() { $("xclose").style.display = ovlOpen() ? "block" : "none"; }
@@ -3352,6 +3401,7 @@ window.addEventListener("message", async e => {
   }
   if (m.ps === "update" && m.file) { installUpdate(m.file); return; }
   if (m.ps === "go") {          // the archive asks for a document or an invoice of one of its projects
+    if (m.tab === "phone") { phoneReceive(m.project && m.project.id ? "a" + m.project.id : ""); return; }
     window._rec = (m.tab === "new" && m.recurring && m.recurring.id) ? m.recurring : null;       // V4.2: a retainer invoice marks its period as invoiced when it is made
     goTo({tab: m.tab, type: m.type || undefined, view: m.view || undefined});
     const pj = m.project || {};
