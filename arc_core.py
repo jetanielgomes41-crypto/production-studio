@@ -304,15 +304,22 @@ def export_dir(s=None):
     return d if os.path.isdir(d) else library(s)
 
 
+_LIBOK = {}
+
+
 def library_problem(s=None):
     """'' when the archive folder can be written to, else the reason (for example Windows Controlled folder access)."""
     s = s or get_settings()
+    key = library(s)
+    if _LIBOK.get(key, 0) > time.time() - 60:          # V4.2.3: a write test on every screen update is slow on synced and scanned folders
+        return ""
     try:
         ensure_dirs(s)
         test = os.path.join(library(s), "_archive", ".write_test")
         with open(test, "w") as f:
             f.write("ok")
         os.remove(test)
+        _LIBOK[key] = time.time()
         return ""
     except OSError as e:
         return f"{e.strerror or e} ({getattr(e, 'filename', '') or library(s)})"
@@ -412,9 +419,19 @@ def _speed_indexes(con, s=None):
         print("indexes:", repr(e)[:120], flush=True)
 
 
+_READY = set()
+
+
 def _db_open(s=None):
+    path = db_path(s)
+    if path in _READY and os.path.exists(path):     # V4.2.3: schema, migrations and folder checks are done once per run, not on each of the hundreds of openings of a screen update
+        con = sqlite3.connect(path, timeout=10)
+        con.row_factory = sqlite3.Row
+        con.create_function("plain", 1, lambda v: plain(v) if v is not None else "", deterministic=True)
+        con.create_function("typename", 1, type_names_all, deterministic=True)
+        return con
     ensure_dirs(s)
-    con = sqlite3.connect(db_path(s), timeout=10)
+    con = sqlite3.connect(path, timeout=10)
     con.row_factory = sqlite3.Row
     con.create_function("plain", 1, lambda v: plain(v) if v is not None else "", deterministic=True)
     con.create_function("typename", 1, type_names_all, deterministic=True)
@@ -505,6 +522,7 @@ def _db_open(s=None):
     studio_cols(con)
     con.commit()
     _speed_indexes(con, s)
+    _READY.add(path)
     return con
 
 

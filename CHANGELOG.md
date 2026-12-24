@@ -2,6 +2,12 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V4.2.3
+Main: faster start of Projects and Archive on Windows.
+- Every screen update opened the archive database about 160 times and each time checked its structure, its folders and wrote a test file. This is now done once per run, and the folder check once a minute.
+- The scan-reading (OCR) check no longer retries a failed import on every update.
+- A screen update that takes more than 1.5 seconds is written to studio.log with the number of projects and documents, so a slow start can be traced.
+
 ## V4.2.2
 Main: the list of projects and the archive open much faster when there are many documents.
 - The project list asked every project for its invoices and costs without an index, and looked up the same words again for every document. On a test archive of 150 projects and 3000 documents, loading the screen went from about 5 seconds to under 1 second.

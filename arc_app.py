@@ -253,7 +253,18 @@ def rentals_brief():
 
 @app.route("/api/state")
 def state_api():
-    return jsonify(state())
+    t0 = time.time()
+    out = jsonify(state())
+    took = time.time() - t0
+    if took > 1.5:                                # V4.2.3: a slow screen update is written to studio.log, with how many projects and documents were behind it
+        try:
+            con = core.db()
+            n = [con.execute("SELECT COUNT(*) FROM properties").fetchone()[0], con.execute("SELECT COUNT(*) FROM documents WHERE removed=0").fetchone()[0]]
+            con.close()
+            print("slow state: %.1fs for %d projects and %d documents" % (took, n[0], n[1]), flush=True)
+        except Exception:
+            print("slow state: %.1fs" % took, flush=True)
+    return out
 
 
 @app.route("/api/settings", methods=["POST"])

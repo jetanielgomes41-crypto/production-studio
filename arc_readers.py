@@ -753,8 +753,11 @@ def ocr_status():
         return "ok"
     if _OCR["failed"]:
         return "failed"
+    if _OCR.get("status"):                      # V4.2.3: answered once. A failed import is tried again on every screen update and takes seconds on Windows.
+        return _OCR["status"]
     try:
-        import rapidocr_onnxruntime  # noqa: F401
-        return "ok"
+        import importlib.util
+        _OCR["status"] = "ok" if importlib.util.find_spec("rapidocr_onnxruntime") else "missing: ModuleNotFoundError"
     except Exception as e:
-        return "missing: " + type(e).__name__
+        _OCR["status"] = "missing: " + type(e).__name__
+    return _OCR["status"]
