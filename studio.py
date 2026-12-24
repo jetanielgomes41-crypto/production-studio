@@ -1,3 +1,6 @@
+import time as _t0mod
+import os as _os0
+_os0.environ["PS_T0"] = str(_t0mod.time())     # V4.3.3: start of the process, for startup_times.txt
 import base64
 import csv
 import io
@@ -30,7 +33,7 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "4.3.2"
+VERSION = "4.3.3"
 try:
     from build_info import BUILD
 except ImportError:
@@ -5978,8 +5981,10 @@ def arc_start():
 def arc_boot():
     import traceback
     try:
+        perf("archive engine: start")
         arc_env()
         import arc_app
+        perf("archive engine: modules imported")
         port = 0
         for p in (47321, 47322, 47323):       # the same port every time, so the archive's screen remembers its choices
             try:
@@ -6003,6 +6008,7 @@ def arc_boot():
             ARC["error"] = ARC["error"] or "The archive did not answer on port %d within 90 seconds." % port
             print("archive engine:", ARC["error"], flush=True)
             return
+        perf("archive engine: answering")
         ARC["port"] = port
         records.LIST_HOOK = arc_records
         import arc_core
@@ -7376,8 +7382,19 @@ def free_port():
     return port
 
 
+def perf(label):
+    """V4.3.3: one line per step of the start in startup_times.txt (next to studio.log): seconds since the program began."""
+    try:
+        t = time.time() - float(os.environ.get("PS_T0") or time.time())
+        with open(os.path.join(APP_DIR, "startup_times.txt"), "a", encoding="utf-8") as f:
+            f.write("%6.2fs  %s\n" % (t, label))
+    except Exception:
+        pass
+
+
 def serve(port):
     import logging
+    perf("shell server thread started")
     logging.getLogger("werkzeug").setLevel(logging.ERROR)
     auto_home()
     try:
@@ -7494,7 +7511,13 @@ def selftest():
 def main():
     if "--selftest" in sys.argv:
         selftest()
+    try:
+        open(os.path.join(APP_DIR, "startup_times.txt"), "w", encoding="utf-8").write("Production Studio V%s start, %s\n" % (VERSION, datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
+    except Exception:
+        pass
+    perf("program code loaded (everything imported)")
     wait_for_previous()
+    perf("previous copy gone")
     if getattr(sys, "frozen", False) or sys.stdout is None:
         sys.stdout = sys.stderr = open(os.path.join(APP_DIR, "studio.log"), "a", encoding="utf-8", buffering=1)
     port = free_port()
@@ -7503,12 +7526,15 @@ def main():
     if not wait_ready(port):
         message("The program could not start. Details are in studio.log next to the program.")
         sys.exit(1)
+    perf("shell answers on its port")
     shown = False
     try:
         import webview
+        perf("webview imported")
         WINDOW["w"] = webview.create_window("Production Studio V" + VERSION, url, width=1400, height=900, min_size=(1000, 650), maximized=True, background_color="#000000")
         if "arc_app" in sys.modules:          # the archive asks this window for its save and open dialogs
             sys.modules["arc_app"].WINDOW["w"] = WINDOW["w"]
+        perf("window created, starting it")
         webview.start(gui="edgechromium" if os.name == "nt" else None)
         shown = True
     except Exception as e:

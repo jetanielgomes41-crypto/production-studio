@@ -251,11 +251,30 @@ def rentals_brief():
         con.close()
 
 
+def _studio_perf(label):
+    try:
+        sys.modules["__main__"].perf(label) if hasattr(sys.modules["__main__"], "perf") else sys.modules["studio"].perf(label)
+    except Exception:
+        pass
+
+
+_FIRST = {"state": True}
+
+
+@app.route("/api/perf", methods=["POST"])
+def perf_mark():
+    _studio_perf("screen: " + str((request.get_json(silent=True) or {}).get("m", ""))[:80])
+    return jsonify(ok=True)
+
+
 @app.route("/api/state")
 def state_api():
     t0 = time.time()
     out = jsonify(state())
     took = time.time() - t0
+    if _FIRST["state"]:
+        _FIRST["state"] = False
+        _studio_perf("archive: first screen update took %.2fs" % took)
     if took > 1.5:                                # V4.2.3: a slow screen update is written to studio.log, with how many projects and documents were behind it
         try:
             con = core.db()
@@ -3814,6 +3833,7 @@ def free_port():
 
 def serve(port):
     try:
+        _studio_perf("archive: serve begins")
         r = core.migrate_v1()
         if r.get("moved"):
             print("V2 layout: moved", r["moved"], "documents", flush=True)
@@ -3838,6 +3858,7 @@ def serve(port):
             contracts.make_cmi()
     except Exception as e:
         print("starter template:", repr(e), flush=True)
+    _studio_perf("archive: preparation done, opening port")
     import logging
     import importlib.metadata as md
     try:                                   # Werkzeug 3.1.9 asks for its own version at start; a build without the

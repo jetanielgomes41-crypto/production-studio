@@ -7636,15 +7636,21 @@ function navBack() { if (modalDismiss()) return true; const u = navUp(); if (!u)
 window.addEventListener("message", e => { const m = e.data || {}; if (m.arc === "back") { if (navBack()) window.parent.postMessage({ps: "backed"}, "*"); } });
 
 /* ---------------------------------------------------------------- start */
+const PERF_T0 = performance.now();
+const perfMark = m => { try { fetch("/api/perf", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({m: m + " (" + Math.round(performance.now() - PERF_T0) + " ms after this screen opened)"})}); } catch (e) { /* only for startup_times.txt */ } };
 (async () => {
+  perfMark("opened");
   try { await loadState(); } catch (e) { screenError("Could not load the program state: " + (e.message || e), "start"); }
+  perfMark("state loaded");
   const want = new URLSearchParams(location.search);
   if (want.get("lang") && ["pt", "en"].includes(want.get("lang")) && want.get("lang") !== L) { L = want.get("lang"); try { S = await api("/api/settings", {ui_lang: L}); await loadState(); } catch (e) {} }
   applyT();
   if (needSetup() && !EMBED) { lockNav(true); renderSetup(); }
+  if (!needSetup() || EMBED) show(want.get("view") || "board");      // V4.3.3: the first screen does not wait for the inbox to be read
+  perfMark("first screen shown");
   await loadInbox();
   renderInbox();
-  if (!needSetup() || EMBED) show(want.get("view") || "board");
+  perfMark("inbox loaded");
   checkUnify();
 })();
 

@@ -2,6 +2,11 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V4.3.3
+Main: the first screen no longer waits for the inbox, and the start writes a timing report.
+- Projects (and the other first screens) are shown as soon as the program state is loaded. The inbox is read after that.
+- startup_times.txt, next to studio.log, lists each step of the start with the seconds since the program began: window, archive engine, first screen update, first screen shown, inbox. It is rewritten at every start.
+
 ## V4.3.2
 Main: the faster start of V4.2.3 and the phone features of V4.3.1 (Eiger Monitor) in one version.
 - Nothing else changed. If you installed V4.3.1 or V4.2.3 on its own, this one carries both.

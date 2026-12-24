@@ -1,4 +1,5 @@
 """Archive engine: settings, database, tax numbers, file names, filing, export, backup, verification."""
+import copy
 import functools
 import csv
 import hashlib
@@ -131,13 +132,24 @@ def settings_path():
     return os.path.join(DATA, "archive_settings.json")
 
 
+_SET_CACHE = {}
+
+
 def get_settings():
     s = dict(DEFAULT_SETTINGS)
+    path = settings_path()
     try:
-        with open(settings_path(), encoding="utf-8") as f:
-            saved = json.load(f)
-        if saved.get("layout") != 2:          # settings from the first version: new naming defaults
-            saved.update(name_pattern=DEFAULT_SETTINGS["name_pattern"], replace_char=DEFAULT_SETTINGS["replace_char"], layout=2)
+        st = os.stat(path)
+        key = (path, st.st_mtime_ns, st.st_size)       # V4.2.4: read again only when the file changed (the project list asked for it once per project)
+        hit = _SET_CACHE.get("v")
+        if hit and hit[0] == key:
+            saved = copy.deepcopy(hit[1])
+        else:
+            with open(path, encoding="utf-8") as f:
+                saved = json.load(f)
+            if saved.get("layout") != 2:          # settings from the first version: new naming defaults
+                saved.update(name_pattern=DEFAULT_SETTINGS["name_pattern"], replace_char=DEFAULT_SETTINGS["replace_char"], layout=2)
+            _SET_CACHE["v"] = (key, copy.deepcopy(saved))
         s.update(saved)
     except (OSError, json.JSONDecodeError):
         pass
@@ -6232,12 +6244,13 @@ def fx_convert(con, amount, cur_from, cur_to, day):
     return round(amount * rate, 2), round(rate, 6), "ok" if (ea and eb) else "approx"
 
 
-def property_finance(pid):
+def property_finance(pid, con=None, s=None):
     """The money of one project: the fee agreed with the client, the budget against what was spent per category, what
     was invoiced and received, and the margin. Costs count without VAT when the invoice says how much VAT it has (a
     production company deducts it); otherwise with the total."""
-    s = get_settings()
-    con = db(s)
+    s = s or get_settings()
+    own = con is None                       # V4.2.4: the list of projects hands over its open database instead of opening it again for every project
+    con = con or db(s)
     try:
         p = get_property(con, pid)
         if not p:
@@ -6310,13 +6323,14 @@ def property_finance(pid):
                 "over_budget": round(costs - budget_total, 2) if budget_total and costs > budget_total else 0,
                 "categories": cats, "fx": fxs, "lines": sorted(lines, key=lambda x: x["date"] or "", reverse=True)}
     finally:
-        con.close()
+        if own:
+            con.close()
 
 
 def finance_brief(con, p, s):
     """The money figures shown on the list of projects."""
     try:
-        f = property_finance(p["id"])
+        f = property_finance(p["id"], con, s)
     except Exception:
         return {}
     return {"fee": f["fee"], "costs": f["costs"], "margin": f["margin"], "income": f["income"], "to_receive": f["to_receive"]}
