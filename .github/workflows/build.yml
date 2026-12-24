@@ -64,6 +64,7 @@ jobs:
           python tools/doc_manage_test.py
           python tools/ps_extras_test.py
           python tools/studio_ui_test.py
+          python tools/phone_test.py
       - name: Self-test of the program from source
         run: python studio.py --selftest
       - name: "Layout measurements (warnings only, pixel sizes differ a little between computers)"

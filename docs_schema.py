@@ -178,14 +178,21 @@ SHTLST = [
     T("production_title", "Production title"), T("sheet_no", "Sheet #"), T("director", "Director"), T("date", "Date", "date"),
     T("locations", "Locations"), T("scenes", "Scenes #"),
     T("deliverables", "Deliverables this shotlist feeds (optional, printed under the header)"),
+    HEAD("h_cam", "Camera", "Set once for the whole shoot. The Eiger Monitor app on the phone uses it, and it is printed under the header.", plain=True),
+    T("cam_fps", "Frame rate", "select", opts=["24p", "25p", "30p", "50p", "60p", "100p", "120p"], val="25p"),
+    T("cam_format", "Picture format", "select", opts=["16:9", "9:16", "4:5", "1:1", "2.39"], val="16:9"),
+    T("cam_log", "Recording in", "select", opts=["Fujifilm F-Log2 C", "Fujifilm F-Log2", "Fujifilm F-Log", "Sony S-Log3", "Canon C-Log3", "Panasonic V-Log", "Nikon N-Log", "No log"], val="Fujifilm F-Log2 C"),
+    T("cam_multi", "Two cameras or separate sound", "check", val=False),
+    HEAD("h_shots", "Shots", "One line per shot. Fill Camera only where a shot differs from the setting above.", plain=True),
     T("rows", "Shots", "table", cols=[
         T("scene", "Scene"), T("shot", "Shot"), T("take", "Take"),
         T("stype", "Shot type", opts=["-", "Establishing", "Master", "Two-shot", "Over-the-shoulder", "POV", "Insert", "Cutaway", "Reaction", "Detail", "B-roll", "Interview", "Pick-up", "Aerial / drone", "Tracking", "Time-lapse", "Slow motion", "Transition"]),
         T("size", "Shot size", opts=["Medium CloseUp", "CloseUp", "Medium", "Macro", "Long Shot", "Dutch", "Wide"]),
         T("move", "Movement", opts=["Stationary", "Dolly", "Steadycam", "Handheld"]),
         T("location", "Location"), T("intext", "INT/EXT", opts=["INT", "EXT"]), T("notes", "Notes"),
-        T("duration", "Duration"), T("sound", "Sound", opts=["YES", "NO"])],
-        rows_def=[{"stype": "-", "size": "Medium", "move": "Handheld", "intext": "INT", "sound": "NO"}] * 5),
+        T("duration", "Duration"), T("sound", "Sound", opts=["YES", "NO"]),
+        T("cam", "Camera", opts=["-", "24p", "25p", "30p", "50p", "60p", "100p", "120p", "16:9", "9:16", "4:5", "1:1", "25p 9:16", "50p 9:16", "100p 9:16"])],
+        rows_def=[{"stype": "-", "size": "Medium", "move": "Handheld", "intext": "INT", "sound": "NO", "cam": "-"}] * 5),
     T("blank_rows", "Extra blank rows with dropdowns for filling in Word", "num", val=5),
 ]
 
