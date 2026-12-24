@@ -192,7 +192,7 @@ header{height:62px;padding:0 22px;gap:18px;border-bottom:1px solid var(--line)}
 h1{font:400 21px var(--title);letter-spacing:.5px;text-transform:uppercase}
 .tag{font-size:12px}
 .gnav{gap:2px}
-.gnav button{font:700 15px var(--sub);padding:20px 16px 17px;text-transform:uppercase;letter-spacing:.4px;border-bottom:3px solid transparent}
+.gnav button{font:700 15px var(--sub);padding:20px 11px 17px;text-transform:uppercase;letter-spacing:.2px;border-bottom:3px solid transparent}
 .sbar{background:#0b0b0b;border-bottom:1px solid var(--line);padding:0 22px;min-height:0;gap:2px}
 .sbar button{font:700 13px var(--sub);padding:11px 14px 9px;text-transform:uppercase;letter-spacing:.5px;border-bottom:3px solid transparent;margin-bottom:0}
 .sbar button.lnk{text-transform:none;letter-spacing:0;font:400 13px var(--body);text-decoration:underline;color:var(--glacier)}
@@ -309,7 +309,7 @@ header h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;
 <button id="xclose" title="Close" aria-label="Close">&times;</button>
 <header>
   <svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><rect x="14.38" y="10.62" width="35.25" height="42.75" rx="2.25" fill="#FFFFFF"/><rect x="14.38" y="10.62" width="11.88" height="42.75" rx="2.25" fill="#1A1A1A"/><rect x="20.62" y="10.62" width="5.62" height="42.75" fill="#1A1A1A"/><g fill="#FFFFFF"><rect x="18.12" y="13.19" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="18.06" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="22.94" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="27.81" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="32.69" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="37.56" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="42.44" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="47.31" width="4.38" height="3.5" rx="0.6"/></g><g fill="#B8B8B8"><rect x="30" y="18.75" width="16.5" height="2.5" rx="1.25"/><rect x="30" y="25" width="11.5" height="2.5" rx="1.25"/><rect x="30" y="31.25" width="16.5" height="2.5" rx="1.25"/><rect x="30" y="37.5" width="11.5" height="2.5" rx="1.25"/><rect x="30" y="43.75" width="16.5" height="2.5" rx="1.25"/></g><circle class="dot" cx="45.62" cy="13.75" r="5.62" fill="#FF0000" stroke="#000000" stroke-width="1.62"/></svg><h1>PRODUCTION STUDIO</h1><span class="tag"><span data-t>Documents and invoices</span><br><b id="hdr_ver" style="color:var(--red)"></b></span>
-  <button id="gback" class="gback" title="Back" aria-label="Back" disabled><span>&#8592;</span><span class="lb"></span></button>
+  <button id="gback" class="gback" title="Back" aria-label="Back" disabled style="display:none"><span>&#8592;</span><span class="lb"></span></button>
   <div class="gnav" id="gnav"></div>
   <button id="bell" class="ghost" style="display:none;padding:4px 10px;white-space:nowrap" title="Needs attention"><span id="bell_n"></span></button>
   <input id="gsearch" class="gsearch" type="search" data-ph="Search invoices, suppliers, numbers" placeholder="Search invoices, suppliers, numbers" autocomplete="off">
@@ -1169,18 +1169,18 @@ async function getRate() {
   $("rate_msg").textContent = (r.rate_date === $("rate_date").value ? tr("ECB reference rate of ") : tr("No rate on that day. Last ECB rate, from ")) + r.rate_date + ". " + tr("The ECB publishes about 30 currencies. For others, type the rate.");
 }
 $("getrate").onclick = getRate;
-$("newinv").onclick = () => resetForm();
+$("newinv").onclick = () => { window._rec = null; resetForm(); };
 $("generate").onclick = async () => {
   const items = [...document.querySelectorAll("#items .it")].map(r => ({desc: r.querySelector(".desc").value.trim(), amount: num(r.querySelector(".amt").value)}));
   const tax_lines = [...document.querySelectorAll("#taxes .it")].map(r => ({label: r.querySelector(".desc").value.trim(), amount: num(r.querySelector(".amt").value)}));
   $("gen_msg").className = "msg"; $("gen_msg").textContent = tr("Generating...");
   let b64 = ""; const pf = $("orig_pdf").files[0];
   if (pf) { try { b64 = await readB64(pf); } catch (e) { $("gen_msg").className = "msg err"; $("gen_msg").textContent = e.message; return; } }
-  const r = await J("/api/invoice", {original_pdf: b64, client: readClient(), save_client: $("n_save").checked, lang: $("lang").value, number: $("number").value.trim(), date: $("date").value, due: $("due").value,
+  const r = await J("/api/invoice", {recurring: window._rec || null, original_pdf: b64, client: readClient(), save_client: $("n_save").checked, lang: $("lang").value, number: $("number").value.trim(), date: $("date").value, due: $("due").value,
     currency: $("currency").value.trim().toUpperCase(), doc_title: $("doc_title").value.trim(), items, tax_lines, total_label: $("total_label").value.trim(), note: $("note").value.trim(), tax_note: $("tax_note").value.trim(),
     payment_ref: $("payment_ref").value.trim(), vat_rate: $("vat_rate").value, original_no: $("original_no").value.trim(), ref_currency: $("ref_currency").value.trim().toUpperCase(), rate: String($("rate").value).replace(",", "."), rate_date: $("rate_date").value, project_id: $("inv_project").value});
   if (r.error) { $("gen_msg").className = "msg err"; $("gen_msg").textContent = r.error; return; }
-  clients = r.clients; renderClients(); $("client_id").value = r.client_id; updateSaveText();
+  clients = r.clients; renderClients(); $("client_id").value = r.client_id; updateSaveText(); window._rec = null;
   $("number").value = await nextNumber();
   $("gen_msg").textContent = tr("Saved in the invoices_pdf folder.");
   $("preview").src = "/pdf/" + encodeURIComponent(r.file) + "?t=" + Date.now();
@@ -3256,7 +3256,8 @@ $("ar_date").value = iso(new Date());
 
 // ---------- V2.10.0: grouped navigation (top groups, a second row of sub tabs)
 const GROUPS = [
-  {id: "projects", label: "Projects", subs: [["Projects", {tab: "arc", view: "board"}], ["Calendar", {tab: "arc", view: "calendar"}], ["Leads", {tab: "arc", view: "leads"}], ["Money", {tab: "arc", view: "money"}], ["Reports", {tab: "arc", view: "profit"}]], go: {tab: "arc", view: "board"}},
+  {id: "projects", label: "Projects", subs: [["Projects", {tab: "arc", view: "board"}], ["Leads", {tab: "arc", view: "leads"}], ["Money", {tab: "arc", view: "money"}], ["Reports", {tab: "arc", view: "profit"}]], go: {tab: "arc", view: "board"}},
+  {id: "calendar", label: "Calendar", subs: [], go: {tab: "arc", view: "calendar"}},
   {id: "docs", label: "Documents", subs: [["Proposal", {tab: "doc", type: "PROP"}], ["Call sheet", {tab: "doc", type: "CLSHT"}], ["Shotlist", {tab: "doc", type: "SHTLST"}], ["Report", {tab: "doc", type: "PRPT"}], ["Release", {tab: "doc", type: "RLS"}], ["Agreement", {tab: "doc", type: "LSA"}], ["Audio", {tab: "doc", type: "AUD"}], ["Billing", {tab: "new"}]]},
   {id: "money", label: "Archive", badge: true, subs: [], go: {tab: "arc", view: "queue"}},
   {id: "media", label: "Media", subs: [["Library", {tab: "media", view: "drives"}], ["Project media", {tab: "media", view: "projects"}], ["Duplicates", {tab: "media", view: "dups"}], ["Single copy", {tab: "media", view: "single"}], ["Resolve", {tab: "media", view: "resolve"}]], go: {tab: "media", view: "drives"}},
@@ -3351,6 +3352,7 @@ window.addEventListener("message", async e => {
   }
   if (m.ps === "update" && m.file) { installUpdate(m.file); return; }
   if (m.ps === "go") {          // the archive asks for a document or an invoice of one of its projects
+    window._rec = (m.tab === "new" && m.recurring && m.recurring.id) ? m.recurring : null;       // V4.2: a retainer invoice marks its period as invoiced when it is made
     goTo({tab: m.tab, type: m.type || undefined, view: m.view || undefined});
     const pj = m.project || {};
     if (m.tab === "media") { medView("projects"); setTimeout(async () => { if (pj.id && $("mp_proj")) { $("mp_proj").value = "a" + pj.id; $("mp_proj").dispatchEvent(new Event("change")); } }, 900); return; }

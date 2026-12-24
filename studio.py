@@ -30,7 +30,7 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "4.1.0"
+VERSION = "4.2.0"
 try:
     from build_info import BUILD
 except ImportError:
@@ -104,7 +104,7 @@ def jbody():
 
 
 app = Flask(__name__, template_folder=os.path.join(RES_DIR, "templates"), static_folder=os.path.join(RES_DIR, "static"))
-lock = threading.Lock()
+lock = threading.RLock()
 app.json.sort_keys = False
 
 
@@ -880,6 +880,13 @@ def invoice_create():
             clients.sort(key=lambda x: x["name"].lower())
             save("clients.json", clients)
             client_id = rec["id"]
+        rc = d.get("recurring") or {}
+        if rc.get("id") and rc.get("period") and ARC.get("port"):        # V4.2: the retainer period this invoice is for is done
+            try:
+                import arc_core
+                arc_core.recurring_done(int(rc["id"]), str(rc["period"]))
+            except Exception as e:
+                print("retainer period not marked:", repr(e)[:120], flush=True)
         return jsonify(file=fname, client_id=client_id, clients=clients, merged=bool(orig_bytes), counters=get_settings()["numbering"], **res)
 
 
@@ -5490,12 +5497,14 @@ def arc_boot():
         import arc_core
         arc_core.EXTRA_ALERTS = arc_tax_alerts
         arc_core.EXTRA_PARTIES["fn"] = _arc_extra_parties
+        arc_core.PROJECT_HOOK["fn"] = lambda n, t: ensure_client(n, t)
         arc_app.OLDPROJ.update(scan=oldproj_scan, run=oldproj_run, status=oldproj_status)
         if "w" in WINDOW and WINDOW.get("w"):
             arc_app.WINDOW["w"] = WINDOW["w"]
         arc_sync()
         def migrate_then_scan():
             arc_migrate()
+            clients_from_projects()        # V4.2: clients of projects filed by an earlier version become saved clients
             cleanup_scan()                 # V3.0.3: old copies left by earlier versions
         threading.Thread(target=migrate_then_scan, daemon=True).start()
         print("archive engine ready on port", port, flush=True)
@@ -5830,6 +5839,52 @@ def _arc_extra_parties():
     return out
 
 
+def ensure_client(name, tax="", lang=""):
+    """V4.2: a client typed anywhere (old project import, proposal, new project) is a saved client, so it autofills on documents and shows in
+    Clients and suppliers. Never duplicates: matched by tax number, then by name. Returns True when a client was added."""
+    name = re.sub(r"\s+", " ", str(name or "")).strip()
+    if not name:
+        return False
+    tax = str(tax or "").strip()
+    with lock:
+        clients = load("clients.json", [])
+        key = records.norm(name)
+        tk = re.sub(r"[^A-Za-z0-9]", "", tax).upper()
+        for c in clients:
+            ct = re.sub(r"[^A-Za-z0-9]", "", str(c.get("vat") or c.get("uid") or "")).upper()
+            if records.norm(c.get("name", "")) == key or (tk and ct and ct == tk):
+                if tax and not (c.get("vat") or c.get("uid")):          # the name was known, the tax number is new
+                    c["vat"] = tax
+                    save("clients.json", clients)
+                return False
+        s = get_settings()
+        cc = re.match(r"[A-Z]{2}", tk or "")
+        clients.append({"id": uuid.uuid4().hex[:10], "name": name, "uid": "", "vat": tax, "street": "", "number": "", "pcode": "", "city": "",
+                        "country": cc.group(0) if cc and tk[2:3].isdigit() else (s.get("reg_country") or ""), "lang": lang or s.get("ui_lang", "en"), "imported": True})
+        clients.sort(key=lambda x: x["name"].lower())
+        save("clients.json", clients)
+        return True
+
+
+def clients_from_projects():
+    """Runs at every start: every client of a project (proposals, not accepted ones, old projects) becomes a saved client when it is not one yet.
+    Safe to run again and again; what you already saved is never changed except for a missing tax number."""
+    try:
+        import arc_core
+        con = arc_core.db()
+        try:
+            owners = [(r[0], r[1]) for r in con.execute("SELECT owner_name, owner_tax FROM properties WHERE COALESCE(owner_name,'')<>'' ORDER BY id")]
+        finally:
+            con.close()
+        n = sum(1 for nm, tx in owners if ensure_client(nm, tx))
+        if n:
+            print("clients rebuilt from projects: %d added" % n, flush=True)
+        return n
+    except Exception as e:
+        print("clients_from_projects:", repr(e)[:160], flush=True)
+        return 0
+
+
 def _saved_party_tax(name):
     n = records.norm(name or "")
     if not n:
@@ -5965,6 +6020,7 @@ def oldproj_run(choices, copy_photos=False, delete_originals=False):
                         "note": ("Imported from a dropped folder: %s" % p["name"]) if "_dropped_projects" in p["folder"] else "Imported from %s" % p["folder"]}
                 pid = arc_core.save_property_and_move(body)
                 res["ref"], res["pid"] = body["ref"], pid
+                ensure_client(body["owner_name"], body["owner_tax"])
                 for d in ch.get("shoot_days") or []:
                     try:
                         arc_core.save_shoot_day(pid, {"day": d, "location": ""})

@@ -400,6 +400,8 @@ def _db_open(s=None):
         con.execute("ALTER TABLE pay_plan ADD COLUMN paid_at TEXT DEFAULT ''")
     if "shot_at" not in [r[1] for r in con.execute("PRAGMA table_info(shoot_days)")]:     # V3.5: a shoot day can be marked as shot
         con.execute("ALTER TABLE shoot_days ADD COLUMN shot_at TEXT DEFAULT ''")
+    if "post" not in [r[1] for r in con.execute("PRAGMA table_info(shoot_days)")]:        # V4.2: where each shoot day stands in post-production
+        con.execute("ALTER TABLE shoot_days ADD COLUMN post TEXT DEFAULT '{}'")
     con.executescript(CAL_SCHEMA)
     con.executescript(STUDIO_SCHEMA)
     studio_cols(con)
@@ -1737,6 +1739,7 @@ def restore_document(doc_id):
 
 
 EXTRA_PARTIES = {"fn": None}
+PROJECT_HOOK = {"fn": None}
 
 
 def known_parties(con):
@@ -2596,6 +2599,11 @@ def save_property_and_move(p):
                 cleanup_tree(old_dir)
     if failed:
         raise PartialMove(pid, failed)
+    try:
+        if PROJECT_HOOK["fn"] and (p.get("owner_name") or "").strip():
+            PROJECT_HOOK["fn"](p.get("owner_name"), p.get("owner_tax"))      # V4.2: the client of a project is a saved client
+    except Exception as e:
+        print("project hook:", repr(e)[:120], flush=True)
     return pid
 
 
@@ -2974,6 +2982,25 @@ def delete_task(tid):
                 con.execute("DELETE FROM tasks WHERE id=?", (tid,))
                 plog(con, t["property_id"], "task_deleted", {"task": t["title"]})
                 con.commit()
+        finally:
+            con.close()
+
+
+def change_note(nid, text=None):
+    """V4.2: a note of a project can be corrected or removed (text None removes it)."""
+    with lock:
+        con = db()
+        try:
+            if not con.execute("SELECT 1 FROM notes WHERE id=?", (int(nid),)).fetchone():
+                raise ValueError("err_not_found")
+            if text is None:
+                con.execute("DELETE FROM notes WHERE id=?", (int(nid),))
+            else:
+                text = str(text).strip()
+                if not text:
+                    raise ValueError("err_note_empty")
+                con.execute("UPDATE notes SET text=? WHERE id=?", (text, int(nid)))
+            con.commit()
         finally:
             con.close()
 
@@ -7150,9 +7177,22 @@ def parties_list():
     try:
         docs = rows(con.execute("SELECT id, kind, party_tax, party_name, total, doc_date FROM documents WHERE removed=0 AND family='invoice'"))
         sup = {r["tax_key"]: r for r in rows(con.execute("SELECT * FROM suppliers"))}
+        owners = rows(con.execute("SELECT owner_name, owner_tax, updated FROM properties WHERE COALESCE(owner_name,'')<>''"))
     finally:
         con.close()
     out = {}
+    for o in owners:                       # V4.2: a client of a project is a client even before any invoice (proposals, not accepted ones, old projects)
+        k = _party_key(o.get("owner_tax"), o.get("owner_name"))
+        if k == "N":
+            continue
+        g = out.setdefault(k, {"key": k, "tax": "", "names": {}, "count": 0, "total": 0.0, "last": "", "kinds": set()})
+        t = normalize_tax(o.get("owner_tax") or "")
+        if t:
+            g["tax"] = t["display"]
+        nm = (o.get("owner_name") or "").strip()
+        if nm:
+            g["names"][nm] = g["names"].get(nm, 0) + 1
+        g["kinds"].add("income")
     for d in docs:
         k = _party_key(d.get("party_tax"), d.get("party_name"))
         if k == "N":
@@ -7204,6 +7244,10 @@ def party_save(key, name, legal="", tax="", apply=True):
                 save_supplier(con, nt["key"], legal_name=legal or None, short_name=name, country=nt["country"])
             elif old_tk:
                 con.execute("DELETE FROM suppliers WHERE tax_key=?", (old_tk,))
+            if apply:                      # the clients of projects take the new name and tax number too
+                for pr in rows(con.execute("SELECT id, owner_name, owner_tax FROM properties WHERE COALESCE(owner_name,'')<>''")):
+                    if _party_key(pr.get("owner_tax"), pr.get("owner_name")) == key:
+                        con.execute("UPDATE properties SET owner_name=?, owner_tax=?, updated=? WHERE id=?", (name, nt["display"] if nt else (tax or ""), now(), pr["id"]))
             if apply and mine:
                 q = ",".join("?" * len(mine))
                 con.execute(f"UPDATE documents SET party_name=?, party_tax=?, updated_at=? WHERE id IN ({q})",
@@ -7253,6 +7297,8 @@ def prod_tables(con):
     con.executescript(PROD_SCHEMA)
     if "paid_at" not in [r[1] for r in con.execute("PRAGMA table_info(pay_plan)")]:
         con.execute("ALTER TABLE pay_plan ADD COLUMN paid_at TEXT DEFAULT ''")
+    if "post" not in [r[1] for r in con.execute("PRAGMA table_info(shoot_days)")]:
+        con.execute("ALTER TABLE shoot_days ADD COLUMN post TEXT DEFAULT '{}'")        # V4.2: where each shoot day stands in post-production
 
 
 def project_types(s=None):
@@ -7306,8 +7352,40 @@ def _days(con, pid):
             r["crew"] = json.loads(r.get("crew") or "[]")
         except ValueError:
             r["crew"] = []
+        try:
+            r["post"] = json.loads(r.get("post") or "{}")
+        except ValueError:
+            r["post"] = {}
         out.append(r)
     return out
+
+
+POST_STEPS = ("ingest", "selects", "rough", "final")
+
+
+def set_day_post(pid, did, step, done):
+    """V4.2: for a project with several shoot days, each day has its own post-production steps (footage ingested, selects, rough cut, final)."""
+    if step not in POST_STEPS:
+        raise ValueError("err_generic")
+    with lock:
+        con = db()
+        try:
+            r = con.execute("SELECT post FROM shoot_days WHERE id=? AND property_id=?", (int(did), pid)).fetchone()
+            if not r:
+                raise ValueError("err_not_found")
+            try:
+                post = json.loads(r[0] or "{}")
+            except ValueError:
+                post = {}
+            if done:
+                post[step] = date.today().isoformat()
+            else:
+                post.pop(step, None)
+            con.execute("UPDATE shoot_days SET post=? WHERE id=?", (json.dumps(post), int(did)))
+            plog(con, pid, "day_post", {"day": did, "step": step, "done": bool(done)})
+            con.commit()
+        finally:
+            con.close()
 
 
 def shoot_days(con, p):
@@ -8729,6 +8807,137 @@ def profit_report(year):
     tot = {f: round(sum(p[f] for p in projects), 2) for f in ("income", "costs", "hours", "margin", "margin_net")}
     tot["pct"] = round(tot["margin"] / tot["income"] * 100, 1) if tot["income"] else None
     return {"year": int(year), "by_client": group("client", "client"), "by_type": group("ptype", "type_name"), "projects": sorted(projects, key=lambda x: -x["margin"]), "totals": tot}
+
+
+def insights_report(year=None):
+    """V4.2: the year (or all years) beyond the money: how many proposals went out and how many were accepted, the pipeline, shoot days, hours, kilometres, costs by category,
+    the months, and the clients that came back. Every list carries the project ids so the screen can open them."""
+    s = get_settings()
+    con = db(s)
+    y = str(year) if year else ""
+    ptypes = {t["key"]: (t["name"].get(s.get("ui_lang") or "en") or t["name"].get("en") or t["key"]) for t in project_types(s)}
+    km_rate = _num(s.get("km_rate")) or 0
+    try:
+        props = [dict(r) for r in con.execute("SELECT * FROM properties")]
+        yr = lambda d: (not y) or (str(d or "")[:4] == y)
+        def started(p):
+            return (p.get("created") or "")[:10]
+        mine = [p for p in props if yr(started(p)) or yr(p.get("closed_at")) or yr(p.get("archived_year"))]
+        sent = [p for p in props if yr(started(p))]
+        accepted = [p for p in sent if p.get("accepted_at")]
+        declined = [p for p in sent if p.get("state") == "declined"]
+        waiting = [p for p in sent if not p.get("accepted_at") and p.get("state") not in ("declined", "withdrawn") and (p.get("stage") or "") == "proposta"]
+        days_to = []
+        for p in accepted:
+            try:
+                days_to.append((date.fromisoformat(p["accepted_at"][:10]) - date.fromisoformat(started(p))).days)
+            except (ValueError, TypeError):
+                pass
+        stages = {}
+        for p in props:
+            if p.get("state") in ("done", "declined", "withdrawn") or p.get("archived_year"):
+                continue
+            stages[p.get("stage") or ""] = stages.get(p.get("stage") or "", 0) + 1
+        month = lambda d: str(d or "")[:7]
+        months = {}
+        def m(k):
+            return months.setdefault(k, {"month": k, "proposals": 0, "accepted": 0, "shoot_days": 0, "income": 0.0, "costs": 0.0})
+        for p in sent:
+            if started(p):
+                m(month(started(p)))["proposals"] += 1
+        for p in accepted:
+            if p.get("accepted_at"):
+                m(month(p["accepted_at"]))["accepted"] += 1
+        shoot = [dict(r) for r in con.execute("SELECT d.*, p.ref, p.address FROM shoot_days d JOIN properties p ON p.id=d.property_id")]
+        shoot = [d for d in shoot if yr(d.get("day")) and d.get("day")]
+        for d in shoot:
+            m(month(d["day"]))["shoot_days"] += 1
+        inc_total = cost_total = 0.0
+        cats = {}
+        clients = {}
+        proj_shoot = {}
+        for d in shoot:
+            proj_shoot[d["property_id"]] = proj_shoot.get(d["property_id"], 0) + 1
+        for d in con.execute("SELECT d.*, p.owner_name FROM documents d LEFT JOIN properties p ON p.id=d.property_id WHERE d.removed=0 AND d.family='invoice'"):
+            d = dict(d)
+            if not yr(d.get("doc_date")):
+                continue
+            v = signed_total(d)
+            if v is None:
+                continue
+            if d["kind"] == "income":
+                e = _eur(con, v, d.get("currency"), d.get("doc_date"))
+                inc_total += e
+                m(month(d["doc_date"]))["income"] += e
+                nm = (d.get("owner_name") or d.get("party_name") or "").strip() or "-"
+                c = clients.setdefault(nm, {"name": nm, "income": 0.0, "projects": set()})
+                c["income"] += e
+                if d.get("property_id"):
+                    c["projects"].add(d["property_id"])
+            else:
+                net = v - (_num(d.get("vat")) or 0) if _num(d.get("vat")) else v
+                e = _eur(con, net, d.get("currency"), d.get("doc_date"))
+                cost_total += e
+                m(month(d["doc_date"]))["costs"] += e
+                cat = d.get("category") or d.get("doc_type") or "-"
+                cats[cat] = cats.get(cat, 0.0) + e
+        for r in con.execute("SELECT e.category, e.amount, e.exp_date, e.property_id, p.currency FROM expenses e LEFT JOIN properties p ON p.id=e.property_id WHERE e.removed=0 AND COALESCE(e.doc_id,0)=0"):
+            r = dict(r)
+            if not yr(r.get("exp_date")):
+                continue
+            e = _eur(con, _num(r["amount"]) or 0, r.get("currency"), r.get("exp_date"))
+            cost_total += e
+            if r.get("exp_date"):
+                m(month(r["exp_date"]))["costs"] += e
+            cats[r.get("category") or "-"] = cats.get(r.get("category") or "-", 0.0) + e
+        hours = sum((r[0] or 0) for r in con.execute("SELECT hours, day FROM time_entries") if yr(r[1]))
+        km = 0.0
+        trips_n = 0
+        for r in con.execute("SELECT km, round_trip, day FROM trips"):
+            if yr(r[2]):
+                km += (r[0] or 0) * (2 if r[1] else 1)
+                trips_n += 1
+        delivered = [dict(r) for r in con.execute("SELECT name, delivered, rounds_used FROM deliverables WHERE delivered<>''") if yr(r[1])]
+        counts = {}
+        for p in props:
+            nm = (p.get("owner_name") or "").strip()
+            if nm:
+                counts[nm] = counts.get(nm, 0) + 1
+        top = sorted(clients.values(), key=lambda c: -c["income"])[:10]
+        for c in top:
+            c["projects"] = len(c["projects"])
+            c["income"] = round(c["income"], 2)
+        by_type = {}
+        for p in mine:
+            k = ptypes.get(p.get("ptype") or "", "") or "-"
+            by_type[k] = by_type.get(k, 0) + 1
+        locs = {}
+        for d in shoot:
+            lc = (d.get("location") or "").strip()
+            if lc:
+                locs[lc] = locs.get(lc, 0) + 1
+        for v in months.values():
+            v["income"], v["costs"] = round(v["income"], 2), round(v["costs"], 2)
+        return {
+            "year": int(year) if year else 0,
+            "proposals": {"sent": len(sent), "accepted": len(accepted), "declined": len(declined), "waiting": len(waiting),
+                          "rate": round(len(accepted) / len(sent) * 100) if sent else None,
+                          "avg_days": round(sum(days_to) / len(days_to), 1) if days_to else None,
+                          "ids": {"sent": [p["id"] for p in sent], "accepted": [p["id"] for p in accepted], "declined": [p["id"] for p in declined], "waiting": [p["id"] for p in waiting]}},
+            "pipeline": [{"stage": k, "n": v} for k, v in stages.items()],
+            "production": {"shoot_days": len(shoot), "projects_shot": len(proj_shoot), "hours": round(hours, 1), "km": round(km), "trips": trips_n, "trip_cost": round(km * km_rate, 2),
+                           "deliverables": len(delivered), "rounds": sum(int(d.get("rounds_used") or 0) for d in delivered),
+                           "locations": sorted(({"name": k, "days": v} for k, v in locs.items()), key=lambda x: -x["days"])[:10]},
+            "money": {"income": round(inc_total, 2), "costs": round(cost_total, 2), "margin": round(inc_total - cost_total, 2),
+                      "costs_by_category": sorted(({"name": k, "amount": round(v, 2)} for k, v in cats.items()), key=lambda x: -x["amount"])[:12]},
+            "clients": {"total": len({(p.get("owner_name") or "").strip() for p in mine if (p.get("owner_name") or "").strip()}),
+                        "repeat": sum(1 for v in counts.values() if v > 1), "top": top},
+            "by_type": sorted(({"name": k, "n": v} for k, v in by_type.items()), key=lambda x: -x["n"]),
+            "months": [months[k] for k in sorted(months) if k and (not y or k.startswith(y))],
+            "projects": {p["id"]: {"ref": p["ref"], "title": p.get("address") or "", "client": p.get("owner_name") or "", "stage": p.get("stage") or "", "state": p.get("state") or ""} for p in props},
+        }
+    finally:
+        con.close()
 
 
 def studio_alerts(con, today):

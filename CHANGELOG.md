@@ -2,6 +2,18 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V4.2.0
+Main: old-project import without errors, every client filed as a client, a right-click menu for projects that were not accepted, a Calendar tab, Reports with clickable insights and printing, and post-production by shoot day.
+- Old projects: ticking "delete the originals" no longer gives an error. The confirmation returns to the window with everything you typed if you cancel.
+- The client typed on an old project, a proposal or a new project is saved as a client and shows in Clients and suppliers. At every start the program looks at what was filed before and adds every client of a project that is missing, without touching what you saved.
+- Not accepted and closed projects have a right-click menu: open, accepted after all (brings it back and confirms it), reopen, and delete when the project has no documents.
+- The Make a document button is gone from the list of projects (Documents does that). The Back button in the header is gone. Calendar is its own main tab.
+- Reports: clickable figures for proposals, production and money, a chart by month, top clients, costs by category, locations, pipeline and types. All years or one year. Print as PDF or export to Excel.
+- Retainers: the invoice made from a retainer line marks that period as done.
+- Costs and mileage are available from Confirmed to Delivered (flights and hotels before the shoot, costs after it), with a total line. The fee card no longer overflows.
+- Notes: double-click to edit, right-click to edit, copy, make a task or remove.
+- Shoot days: add several days at once. In Post-production, each shoot day has its own steps (footage copied, selects, rough cut, final) with the date kept.
+
 ## V4.1.0
 Main: the program knows every kind of document, asks each one only for its own fields, adapts to Portugal, Switzerland or both, keeps every proposal in the client's folder, and rearranges the archive by itself when the folder structure changes.
 - Document kinds: invoice, invoice-receipt, simplified invoice, receipt, credit note, debit note, sales slip, quote or pro forma, contract, other; for payments: bank transfer, direct debit, payment to the State, bank statement. Each has its own required fields. A receipt, a sales slip or a payment proof is no longer held back for a missing invoice number, and a bank statement or a payment to the State is no longer held back for a missing supplier.

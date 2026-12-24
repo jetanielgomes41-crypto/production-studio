@@ -1900,6 +1900,16 @@ def day_api(pid):
     return jsonify(ok=True, id=i)
 
 
+@app.route("/api/properties/<int:pid>/days/<int:did>/post", methods=["POST"])
+def day_post_api(pid, did):
+    b = request.get_json() or {}
+    try:
+        core.set_day_post(pid, did, b.get("step") or "", bool(b.get("done")))
+    except ValueError as e:
+        return err(str(e))
+    return jsonify(ok=True)
+
+
 @app.route("/api/properties/<int:pid>/days/<int:did>", methods=["DELETE"])
 def day_del_api(pid, did):
     core.delete_shoot_day(pid, did)
@@ -2787,6 +2797,15 @@ def property_dossier(pid):
 def property_note(pid):
     try:
         core.add_note(pid, (request.get_json() or {}).get("text"))
+    except ValueError as e:
+        return err(str(e))
+    return jsonify(ok=True)
+
+
+@app.route("/api/notes/<int:nid>", methods=["POST", "DELETE"])
+def note_change(nid):
+    try:
+        core.change_note(nid, (request.get_json() or {}).get("text") if request.method == "POST" else None)
     except ValueError as e:
         return err(str(e))
     return jsonify(ok=True)
@@ -4573,6 +4592,156 @@ def statement_read_api():
 @app.route("/api/statement/apply", methods=["POST"])
 def statement_apply_api():
     return jsonify(ok=True, paid=core.apply_statement((request.get_json() or {}).get("ids") or []))
+
+
+@app.route("/api/insights")
+def insights_api():
+    y = request.args.get("year") or ""
+    return jsonify(core.insights_report(int(y) if y.isdigit() else None))
+
+
+@app.route("/api/insights/export", methods=["POST"])
+def insights_export_api():
+    """The reports of a year (or all years) as a PDF to print or an Excel file: everything on the Reports screen, money and the rest."""
+    b = request.get_json() or {}
+    y = str(b.get("year") or "")
+    year = int(y) if y.isdigit() else None
+    kind = "xlsx" if b.get("kind") == "xlsx" else "pdf"
+    ins = core.insights_report(year)
+    prof = core.profit_report(year or date.today().year) if year else None
+    lang = (core.get_settings().get("ui_lang") or "en")[:2]
+    base = ("Reports " if lang != "pt" else "Relatorio ") + (str(year) if year else "all years")
+    out = os.path.join(core.export_dir(), core.clean_part(base, " ") + "." + kind)
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    try:
+        (_insights_pdf if kind == "pdf" else _insights_xlsx)(out, ins, prof, lang, year)
+    except OSError as e:
+        return err("err_file_locked", detail=str(e))
+    try:
+        open_path(out, reveal=True)
+    except Exception as e:
+        print("report export: file not shown", repr(e), flush=True)
+    return jsonify(ok=True, path=out)
+
+
+_IL = {"en": {"title": "Studio report", "all": "All years", "prop": "Proposals", "sent": "Sent", "acc": "Accepted", "dec": "Not accepted", "wait": "Waiting for an answer", "rate": "Acceptance rate",
+              "days": "Average days to accept", "prod": "Production", "sd": "Shoot days", "shot": "Projects shot", "hrs": "Hours logged", "km": "Kilometres", "dlv": "Deliverables delivered",
+              "rounds": "Revision rounds used", "money": "Money", "inc": "Income", "cost": "Costs", "mar": "Margin", "cats": "Costs by category", "cl": "Clients", "top": "Top clients",
+              "rep": "Clients with more than one project", "month": "Months", "mp": "Proposals", "ma": "Accepted", "ms": "Shoot days", "pipe": "Active projects by stage", "typ": "Projects by type",
+              "loc": "Locations", "prj": "Projects", "name": "Name", "n": "Number", "amount": "Amount", "page": "Page"},
+       "pt": {"title": "Relatorio do estudio", "all": "Todos os anos", "prop": "Propostas", "sent": "Enviadas", "acc": "Aceites", "dec": "Nao aceites", "wait": "A aguardar resposta", "rate": "Taxa de aceitacao",
+              "days": "Dias medios ate aceitar", "prod": "Producao", "sd": "Dias de rodagem", "shot": "Projetos filmados", "hrs": "Horas registadas", "km": "Quilometros", "dlv": "Entregas feitas",
+              "rounds": "Rondas de revisao usadas", "money": "Dinheiro", "inc": "Receitas", "cost": "Custos", "mar": "Margem", "cats": "Custos por categoria", "cl": "Clientes", "top": "Melhores clientes",
+              "rep": "Clientes com mais de um projeto", "month": "Meses", "mp": "Propostas", "ma": "Aceites", "ms": "Dias de rodagem", "pipe": "Projetos ativos por fase", "typ": "Projetos por tipo",
+              "loc": "Locais", "prj": "Projetos", "name": "Nome", "n": "Numero", "amount": "Valor", "page": "Pagina"}}
+
+
+def _insights_rows(ins, prof, L):
+    t = _IL.get(L) or _IL["en"]
+    P, D, M, C = ins["proposals"], ins["production"], ins["money"], ins["clients"]
+    sec = [(t["prop"], [(t["sent"], P["sent"]), (t["acc"], P["accepted"]), (t["dec"], P["declined"]), (t["wait"], P["waiting"]),
+                        (t["rate"], "-" if P["rate"] is None else "%d%%" % P["rate"]), (t["days"], "-" if P["avg_days"] is None else P["avg_days"])]),
+           (t["prod"], [(t["sd"], D["shoot_days"]), (t["shot"], D["projects_shot"]), (t["hrs"], D["hours"]), (t["km"], D["km"]), (t["dlv"], D["deliverables"]), (t["rounds"], D["rounds"])]),
+           (t["money"], [(t["inc"], "%.2f" % M["income"]), (t["cost"], "%.2f" % M["costs"]), (t["mar"], "%.2f" % M["margin"])]),
+           (t["cl"], [(t["cl"], C["total"]), (t["rep"], C["repeat"])])]
+    tabs = [(t["top"], [(c["name"], "%s | %d %s" % ("%.2f" % c["income"], c["projects"], t["prj"].lower())) for c in C["top"]]),
+            (t["cats"], [(c["name"], "%.2f" % c["amount"]) for c in M["costs_by_category"]]),
+            (t["pipe"], [(x["stage"] or "-", x["n"]) for x in ins["pipeline"]]),
+            (t["typ"], [(x["name"], x["n"]) for x in ins["by_type"]]),
+            (t["loc"], [(x["name"], x["days"]) for x in D["locations"]])]
+    return t, sec, tabs
+
+
+def _insights_pdf(path, ins, prof, L, year):
+    from reportlab.lib.pagesizes import A4
+    from reportlab.pdfgen import canvas
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+    fd = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "fonts")
+    try:
+        pdfmetrics.registerFont(TTFont("Body", os.path.join(fd, "Carlito-Regular.ttf")))
+        pdfmetrics.registerFont(TTFont("BodyB", os.path.join(fd, "Carlito-Bold.ttf")))
+        fb, fbb = "Body", "BodyB"
+    except Exception:
+        fb, fbb = "Helvetica", "Helvetica-Bold"
+    t, sec, tabs = _insights_rows(ins, prof, L)
+    W, H = A4
+    c = canvas.Canvas(path, pagesize=A4)
+    state = {"y": 0, "page": 0}
+
+    def head():
+        state["page"] += 1
+        c.setFillColorRGB(0, 0, 0); c.rect(0, H - 70, W, 70, fill=1, stroke=0)
+        c.setFillColorRGB(1, 0, 0); c.rect(0, H - 74, W, 4, fill=1, stroke=0)
+        c.setFillColorRGB(1, 1, 1); c.setFont(fbb, 20); c.drawString(40, H - 38, t["title"].upper())
+        c.setFont(fb, 11); c.setFillColorRGB(0.72, 0.72, 0.72); c.drawString(40, H - 56, str(year) if year else t["all"])
+        c.setFont(fb, 9); c.setFillColorRGB(0.3, 0.3, 0.3); c.drawRightString(W - 40, 22, "%s %d" % (t["page"], state["page"]))
+        state["y"] = H - 100
+
+    def need(h):
+        if state["y"] - h < 50:
+            c.showPage(); head()
+
+    def title(txt):
+        need(60)
+        c.setFillColorRGB(1, 0, 0); c.rect(40, state["y"] - 2, 4, 16, fill=1, stroke=0)
+        c.setFillColorRGB(0, 0, 0); c.setFont(fbb, 13); c.drawString(50, state["y"], txt); state["y"] -= 22
+
+    def line(a, b):
+        need(16)
+        c.setFont(fb, 10.5); c.setFillColorRGB(0.1, 0.1, 0.1); c.drawString(50, state["y"], str(a)[:70])
+        c.setFont(fbb, 10.5); c.drawRightString(W - 50, state["y"], str(b)[:60])
+        c.setStrokeColorRGB(0.85, 0.85, 0.85); c.line(50, state["y"] - 4, W - 50, state["y"] - 4); state["y"] -= 16
+
+    head()
+    for ttl, items in sec + tabs:
+        if not items:
+            continue
+        title(ttl)
+        for a, b in items:
+            line(a, b)
+        state["y"] -= 10
+    if ins["months"]:
+        title(t["month"])
+        line("", "%s | %s | %s | %s | %s" % (t["mp"], t["ma"], t["ms"], t["inc"], t["cost"]))
+        for mo in ins["months"]:
+            line(mo["month"], "%d | %d | %d | %.0f | %.0f" % (mo["proposals"], mo["accepted"], mo["shoot_days"], mo["income"], mo["costs"]))
+    if prof and prof.get("projects"):
+        state["y"] -= 10; title(t["prj"] + " - " + t["mar"])
+        for p in prof["projects"][:60]:
+            line("%s  %s  (%s)" % (p["ref"], p["title"][:34], p["client"][:24]), "%.2f | %.2f | %.2f" % (p["income"], p["costs"], p["margin"]))
+    c.save()
+
+
+def _insights_xlsx(path, ins, prof, L, year):
+    import openpyxl
+    from openpyxl.styles import Font, PatternFill
+    t, sec, tabs = _insights_rows(ins, prof, L)
+    wb = openpyxl.Workbook()
+    ws = wb.active; ws.title = t["title"][:30]
+    hd = PatternFill("solid", fgColor="000000"); hf = Font(bold=True, color="FFFFFF")
+    ws.append([t["title"], str(year) if year else t["all"]])
+    ws["A1"].font = Font(bold=True, size=14)
+    for ttl, items in sec + tabs:
+        ws.append([]); ws.append([ttl]); ws.cell(ws.max_row, 1).font = Font(bold=True, color="FF0000")
+        for a, b in items:
+            ws.append([a, b])
+    w2 = wb.create_sheet(t["month"])
+    w2.append(["", t["mp"], t["ma"], t["ms"], t["inc"], t["cost"]])
+    for mo in ins["months"]:
+        w2.append([mo["month"], mo["proposals"], mo["accepted"], mo["shoot_days"], mo["income"], mo["costs"]])
+    w3 = wb.create_sheet(t["prj"])
+    w3.append(["Ref", t["prj"], t["cl"], t["inc"], t["cost"], t["mar"]])
+    for p in (prof or {}).get("projects", []):
+        w3.append([p["ref"], p["title"], p["client"], p["income"], p["costs"], p["margin"]])
+    for w in wb.worksheets:
+        for cell in w[1]:
+            if w is not ws:
+                cell.fill = hd; cell.font = hf
+        w.column_dimensions["A"].width = 38
+        for col in "BCDEF":
+            w.column_dimensions[col].width = 18
+    wb.save(path)
 
 
 @app.route("/api/profit")
