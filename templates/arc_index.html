@@ -2606,6 +2606,8 @@ let curProp = null, propData = null, procTab = null;
 const STAGE_TAB = {cal: "preproducao", days: "rodagem", deliv: "posproducao", photos: "rodagem", expenses: "pagamento", contracts: "confirmado", ids: ""};
 const STAGE_CARDS = {proposta: ["accept", "budget", "tpl"], confirmado: ["accept", "plan", "contracts", "costs", "tpl"], preproducao: ["cal", "costs", "trips"], rodagem: ["days", "photos", "costs", "trips", "time"],
   posproducao: ["pdays", "deliv", "mgr", "time", "costs", "trips"], entrega: ["deliv", "costs"], pagamento: ["plan", "summary", "costs", "time"]};
+/* V4.4.0: an own production (spec ad, documentary, personal film) has no client, proposal or payment stage */
+const OWN_CARDS = {preproducao: ["cal", "costs", "trips"], rodagem: ["days", "photos", "costs", "trips", "time"], posproducao: ["pdays", "deliv", "mgr", "time", "costs", "trips"], entrega: ["deliv", "ownrev", "costs"]};
 const LINK_STAGE = {plan: "confirmado", expense: "pagamento", day: "rodagem", deliv: "posproducao", event: "preproducao"};
 let procFocus = "";
 async function openProc(id, tab, focus) {
@@ -3608,7 +3610,8 @@ function renderProc() {
       <p class="muted small">${t("mgr_help")}</p></div>`;
   const cards = {budget: cardBudget, plan: () => planCard(p), contracts: cardContracts, cal: () => calProjectCard(p), days: () => daysCard(p), photos: cardPhotos,
     costs: cardCosts, pdays: () => postDaysCard(p), deliv: () => delivCard(p), mgr: cardMgr, summary: cardSummary, accept: () => acceptCard(p), tpl: () => tplCard(p), time: () => timeCard(p), trips: () => tripsCard(p)};
-  main += (STAGE_CARDS[procTab] || []).map(k => cards[k] ? cards[k]() : "").join("");
+  cards.ownrev = () => ownRevCard(p);
+  main += ((p.business === "own" ? OWN_CARDS : STAGE_CARDS)[procTab] || []).map(k => cards[k] ? cards[k]() : "").join("");
   const allDone = open && bizBase(p.business) !== "hold" && cur === st.length - 1 && !cl.filter(c => c.stage === p.stage && !["na", "later", "ok", "soon"].includes(c.state)).length
     && !tasks.filter(x => x.stage === p.stage && !x.done_at && x.doc_type !== "__archive").length;
   $("procPage").innerHTML = `
@@ -3637,7 +3640,7 @@ function renderProc() {
         ${open ? `<div class="drop small" id="procDrop"><b>${t("proc_drop")}</b><div class="muted small">${t("proc_drop_help2")}</div>
           <div class="actions" style="margin-top:8px"><button class="btn small" onclick="addMenu(event, ${p.id}, '', '')">+ ${t("prop_add_docs")} &#9662;</button></div></div>` : ""}
         ${partiesCard(p, propData)}
-        ${feeCard(p, propData, open)}
+        ${p.business === "own" ? ownCard(p, propData, open) : feeCard(p, propData, open)}
         <div class="card"><h2>${t("notes")}</h2>
           <div class="row"><textarea id="newNote" rows="2" placeholder="${t("note_ph")}"></textarea></div>
           <div class="actions" style="margin-top:6px"><button class="btn ghost small" onclick="noteAdd(${p.id})">${t("note_add")}</button></div>
@@ -3681,7 +3684,7 @@ function projLine(p) {
           p.place ? esc(p.place) : "",
           p.shoot_from || p.shoot_to ? t("pj_shoot") + " " + esc(dr(p.shoot_from, p.shoot_to)) : "",
           p.delivery_date ? t("pj_delivery_s") + " " + esc(fmtD(p.delivery_date)) : "",
-          num(p.price) ? t("pj_fee") + " " + fmtMoney(num(p.price)) + " " + esc(curSym(p)) : "",
+          num(p.price) ? t(p.business === "own" ? "own_budget" : "pj_fee") + " " + fmtMoney(num(p.price)) + " " + esc(curSym(p)) : "",
           p.proposal_ref ? esc(p.proposal_ref) : ""].filter(Boolean).join(" | ");
 }
 /* Client and suppliers of the project: the client from the project, the suppliers from its costs. A click shows all of one. */
@@ -3692,7 +3695,7 @@ function partiesCard(p, D) {
   const list = Object.values(sup).sort((a, b) => b.total - a.total), cs = " " + curSym(p);
   const js = v => esc(JSON.stringify(v || ""));
   return `<div class="card"><h2>${t("pj_parties")}</h2>
-    ${p.owner_name ? `<div class="person"><div><span class="chip">${t("pj_client")}</span> <a href="#" onclick="relatedOpen(${js(p.owner_tax)}, ${js(p.owner_name)});return false"><b>${esc(p.owner_name)}</b></a>
+    ${p.business === "own" ? "" : p.owner_name ? `<div class="person"><div><span class="chip">${t("pj_client")}</span> <a href="#" onclick="relatedOpen(${js(p.owner_tax)}, ${js(p.owner_name)});return false"><b>${esc(p.owner_name)}</b></a>
       <div class="muted small">${[p.owner_tax, p.client_contact].filter(Boolean).map(esc).join(" | ")}</div></div></div>` : `<p class="muted small">${t("pj_no_client")}</p>`}
     ${list.map(x => `<div class="person"><div><span class="chip">${t("pj_supplier")}</span> <a href="#" onclick="relatedOpen(${js(x.tax)}, ${js(x.name)});return false"><b>${esc(x.name)}</b></a>
       <div class="muted small">${x.n} | ${fmtMoney(x.total) + cs}</div></div></div>`).join("")}
@@ -3717,6 +3720,115 @@ function feeCard(p, D, open) {
     ${open ? `<div class="actions" style="margin-top:8px">${done ? "" : `<button class="btn small ${F.fee ? "" : "ghost"}" onclick="psGo('new', '', ${p.id})">${t("pj_make_invoice")}${F.to_invoice > 0.005 ? " (" + fmtMoney(F.to_invoice) + cs + ")" : ""}</button>`}
       <button class="btn ghost small" onclick="projFiles(${p.id}, 'income')">${t("pf_link_existing")}</button>
       <button class="btn ghost small" onclick="addDocsAs(${p.id}, 'fatura_comissao')">+ ${t("pj_add_invoice")}</button></div>` : ""}</div>`;
+}
+function isoToday() { return new Date().toISOString().slice(0, 10); }
+/* ---------------------------------------------------------------- V4.4.0: own productions, entities and starting funds */
+function ownCard(p, D, open) {
+  const O = D.own || {budget: 0, invested: 0, earned: 0, open: 0, left: null}, cs = " " + curSym(p), eur = v => fmtMoney(v || 0) + cs;
+  return `<div class="card"><h2>${t("own_card")}</h2>
+    <div class="kv"><span>${t("own_budget")}${open ? ` <button class="btn link" onclick="feeEdit()" title="${esc(t("edit"))}">&#9998;</button>` : ""}</span><span><b>${O.budget ? eur(O.budget) : "&ndash;"}</b></span>
+      <span>${t("own_invested")}</span><span>${eur(O.invested)}</span>
+      <span>${t("own_earned")}</span><span>${eur(O.earned)}</span>
+      <span>${t("own_open")}</span><span class="${O.open > 0 ? "neg" : ""}"><b>${eur(O.open)}</b></span>
+      ${O.left === null ? "" : `<span>${t("own_left")}</span><span class="${O.left < 0 ? "neg" : ""}">${eur(O.left)}</span>`}</div>
+    <p class="muted small">${t("own_help")}</p></div>`;
+}
+function ownRevCard(p) {
+  const L = propData.own_revenue || [], cs = " " + curSym(p), open = isOpen(p);
+  return `<div class="card"><h2>${t("own_rev_title")}</h2><p class="muted small">${t("own_rev_help")}</p>
+    ${L.length ? `<table class="list"><thead><tr><th>${t("col_date")}</th><th>${t("own_rev_source")}</th><th style="text-align:right">${t("exp_amount")}</th><th></th></tr></thead><tbody>
+      ${L.map(r => `<tr><td>${esc(fmtD(r.day))}</td><td class="wrap">${esc(r.source || "")}${r.note ? `<div class="muted small">${esc(r.note)}</div>` : ""}</td><td class="num">${fmtMoney(num(r.amount)) + cs}</td>
+        <td style="text-align:right">${open ? `<button class="btn ghost small" onclick="revDel(${r.id})">${t("remove")}</button>` : ""}</td></tr>`).join("")}</tbody></table>` : `<p class="muted small">${t("own_rev_none")}</p>`}
+    ${open ? `<h3>${t("own_rev_new")}</h3><div class="grid3"><div><label>${t("col_date")}</label><input type="text" id="rv_day" placeholder="${datePh()}" value="${esc(fmtD(isoToday()))}"></div>
+      <div><label>${t("own_rev_source")}</label><input type="text" id="rv_src" placeholder="${esc(t("own_rev_src_ph"))}"></div>
+      <div><label>${t("exp_amount")} (${esc(curSym(p))})</label><input type="text" id="rv_amt" placeholder="0,00"></div></div>
+      <div class="actions" style="margin-top:8px"><button class="btn" onclick="revAdd(${p.id})">${t("own_rev_add")}</button></div>` : ""}</div>`;
+}
+async function revAdd(pid) {
+  const day = parseD($("rv_day").value.trim());
+  if (!day) { toast(t("err_date"), true); return; }
+  try { await api("/api/own-revenue", {property_id: pid, day, source: $("rv_src").value, amount: $("rv_amt").value, currency: (propData.property.currency || "EUR")}); toast(t("saved")); await loadProc(); } catch (e) { fail(e); }
+}
+async function revDel(id) { if (!await confirmBox(t("own_rev_del_q"), t("remove"))) return; try { await api("/api/own-revenue/" + id, undefined, "DELETE"); await loadProc(); } catch (e) { fail(e); } }
+
+/* The books: one entity at a time (independent, company). Starting funds are optional; without them there is no funds line. */
+let BK = {id: ""};
+const MOVE_KINDS_UI = ["capital", "loan", "withdrawal", "salary", "dividend", "loan_repay"];
+function entLabel(e) { return (e.name || t(e.kind === "company" ? "ent_company" : "ent_independent")) + " (" + (e.start ? fmtD(e.start) : t("ent_always")) + " - " + (e.end ? fmtD(e.end) : t("ent_now")) + ")"; }
+async function renderBooks() {
+  const box = $("booksBox"); if (!box) return;
+  let B; try { B = await api("/api/books" + (BK.id ? "?entity=" + encodeURIComponent(BK.id) : "")); } catch (e) { fail(e); return; }
+  BK.id = B.entity.id; const e = B.entity, f = B.funds, m = v => fmtMoney(v || 0) + " " + coSym(), open = !e.end;
+  box.innerHTML = `<div class="card"><div class="chead"><h2>${t("ent_books")}</h2><span style="display:flex;gap:6px;flex-wrap:wrap">
+      <select id="bkSel" style="width:auto">${B.entities.map(x => `<option value="${esc(x.id)}" ${x.id === e.id ? "selected" : ""}>${esc(entLabel(x))}</option>`).join("")}</select>
+      <button class="btn ghost small" onclick="entEdit('${esc(e.id)}')">${t("ent_edit")}</button><button class="btn small" onclick="entNew()">${t("ent_new")}</button></span></div>
+    <div class="money"><div><label>${t("income")}</label><b>${m(B.income)}</b></div><div><label>${t("expense")}</label><b>${m(B.costs)}</b></div>
+      <div><label>${t("exp_result")}</label><b class="${B.result < 0 ? "neg" : ""}">${m(B.result)}</b></div></div>
+    <p class="muted small">${t("ent_help")}${B.income_open || B.costs_open ? " " + t("ent_open_amounts").replace("{i}", m(B.income_open)).replace("{c}", m(B.costs_open)) : ""}</p>
+    ${f ? `<div class="money" style="margin-top:8px"><div><label>${t("ent_funds_start")}</label><b>${m(f.start)}</b></div><div><label>${t("ent_funds_left")}</label><b class="${f.left < 0 ? "neg" : ""}">${m(f.left)}</b></div>
+      <div><label>${t("ent_months_left")}</label><b>${f.months_left === null ? "&ndash;" : f.months_left}</b></div><div><label>${t("ent_avg_spend")}</label><b>${m(f.avg_spend)}</b></div></div>
+      <p class="muted small">${t("ent_funds_help")}</p>` : `<p class="muted small">${t("ent_no_funds")} <button class="btn link" onclick="entEdit('${esc(e.id)}')">${t("ent_set_funds")}</button></p>`}
+    ${f || B.moves.length ? `<h3>${t("ent_moves")}</h3>
+      ${B.moves.length ? `<table class="list"><tbody>${B.moves.map(x => `<tr><td>${esc(fmtD(x.day))}</td><td>${esc(t("mv_" + x.kind))}</td><td class="wrap">${esc(x.note || "")}</td>
+        <td class="num ${MOVE_SIGN[x.kind] < 0 ? "" : ""}">${MOVE_SIGN[x.kind] < 0 ? "-" : "+"}${fmtMoney(num(x.amount))} ${coSym()}</td><td style="text-align:right"><button class="btn ghost small" onclick="moveDel(${x.id})">${t("remove")}</button></td></tr>`).join("")}</tbody></table>` : `<p class="muted small">${t("ent_moves_none")}</p>`}
+      <div class="grid4" style="margin-top:6px"><div><label>${t("col_date")}</label><input type="text" id="mv_day" placeholder="${datePh()}" value="${esc(fmtD(isoToday()))}"></div>
+        <div><label>${t("ent_move_kind")}</label><select id="mv_kind">${MOVE_KINDS_UI.map(k => `<option value="${k}">${esc(t("mv_" + k))}</option>`).join("")}</select></div>
+        <div><label>${t("exp_amount")}</label><input type="text" id="mv_amt" placeholder="0,00"></div><div><label>${t("note")}</label><input type="text" id="mv_note"></div></div>
+      <div class="actions" style="margin-top:6px"><button class="btn small" onclick="moveAdd('${esc(e.id)}')">${t("ent_move_add")}</button></div>` : ""}</div>
+    ${B.own.length ? `<div class="card"><h2>${t("own_reports")}</h2><table class="list"><thead><tr><th>${t("process")}</th><th style="text-align:right">${t("own_invested")}</th><th style="text-align:right">${t("own_earned")}</th><th style="text-align:right">${t("own_open")}</th></tr></thead><tbody>
+      ${B.own.map(x => `<tr class="r" onclick="openProc(${x.id})"><td><b>${esc(x.ref)}</b> <span class="muted small">${esc(x.title)}</span></td><td class="num">${m(x.invested)}</td><td class="num">${m(x.earned)}</td><td class="num ${x.open > 0 ? "neg" : ""}">${m(x.open)}</td></tr>`).join("")}
+      <tr><td><b>${t("total")}</b></td><td class="num"><b>${m(B.own_total.invested)}</b></td><td class="num"><b>${m(B.own_total.earned)}</b></td><td class="num"><b>${m(B.own_total.open)}</b></td></tr></tbody></table>
+      <p class="muted small">${t("own_reports_help")}</p></div>` : ""}`;
+  $("bkSel").onchange = ev => { BK.id = ev.target.value; renderBooks(); };
+}
+const MOVE_SIGN = {capital: 1, loan: 1, withdrawal: -1, salary: -1, dividend: -1, loan_repay: -1};
+async function moveAdd(eid) {
+  const day = parseD($("mv_day").value.trim());
+  if (!day) { toast(t("err_date"), true); return; }
+  try { await api("/api/owner-moves", {entity: eid, day, kind: $("mv_kind").value, amount: $("mv_amt").value, note: $("mv_note").value}); toast(t("saved")); renderBooks(); } catch (e) { fail(e); }
+}
+async function moveDel(id) { try { await api("/api/owner-moves/" + id, undefined, "DELETE"); renderBooks(); } catch (e) { fail(e); } }
+function entFields(e, isNew) {
+  return `<div class="grid2"><div><label>${t("ent_name")}</label><input type="text" id="en_name" value="${esc(e.name || "")}"></div>
+      <div><label>${t("ent_kind")}</label>${isNew ? `<select id="en_kind"><option value="company">${t("ent_company")}</option><option value="independent">${t("ent_independent")}</option></select>` : `<input type="text" disabled value="${esc(t(e.kind === "company" ? "ent_company" : "ent_independent"))}">`}</div>
+      <div><label>${t("ent_tax")}</label><input type="text" id="en_tax" value="${esc(e.tax || "")}"></div>
+      <div><label>${t("ent_country")}</label><input type="text" id="en_cty" maxlength="2" value="${esc(e.country || "")}" style="text-transform:uppercase"></div>
+      <div><label>${t("ent_start")}</label><input type="text" id="en_start" placeholder="${datePh()}" value="${esc(e.start ? fmtD(e.start) : (isNew ? fmtD(isoToday()) : ""))}"></div>
+      ${isNew ? "" : `<div><label>${t("ent_end")}</label><input type="text" id="en_end" placeholder="${datePh()}" value="${esc(e.end ? fmtD(e.end) : "")}"></div>`}
+      <div><label>${t("ent_funds")} (${esc(coSym())})</label><input type="text" id="en_funds" value="${esc(e.funds ? fmtEdit(num(e.funds)) : "")}" placeholder="${esc(t("ent_funds_ph"))}"></div></div>
+    <p class="muted small">${t("ent_funds_note")}</p>`;
+}
+function entNew() {
+  modal(`<h2>${t("ent_new")}</h2><p class="muted small">${t("ent_new_help")}</p>${entFields({}, true)}
+    <div class="actions"><button class="btn" id="enOk">${t("save")}</button><button class="btn ghost" onclick="closeModal()">${t("cancel")}</button></div>`);
+  $("enOk").onclick = async () => {
+    const start = parseD($("en_start").value.trim()); if (!start) { toast(t("err_date"), true); return; }
+    try { const j = await api("/api/entities/open", {kind: $("en_kind").value, name: $("en_name").value, tax: $("en_tax").value, country: $("en_cty").value, start, funds: $("en_funds").value});
+      closeModal(); BK.id = (j.entities[j.entities.length - 1] || {}).id || ""; toast(t("saved")); if ($("booksBox")) renderBooks(); if ($("entBox")) renderEntBox(); } catch (e) { fail(e); }
+  };
+}
+async function entEdit(id) {
+  let B; try { B = await api("/api/books?entity=" + encodeURIComponent(id)); } catch (e) { fail(e); return; }
+  const e = B.entity;
+  modal(`<h2>${t("ent_edit")}</h2>${entFields(e, false)}<div class="actions"><button class="btn" id="enOk">${t("save")}</button><button class="btn ghost" onclick="closeModal()">${t("cancel")}</button></div>`);
+  $("enOk").onclick = async () => {
+    const st = $("en_start").value.trim(), en = $("en_end").value.trim(), start = st ? parseD(st) : "", end = en ? parseD(en) : "";
+    if ((st && !start) || (en && !end)) { toast(t("err_date"), true); return; }
+    try { await api("/api/entities/save", {id: e.id, name: $("en_name").value, tax: $("en_tax").value, country: $("en_cty").value, start, end, funds: $("en_funds").value});
+      closeModal(); toast(t("saved")); if ($("booksBox")) renderBooks(); if ($("entBox")) renderEntBox(); } catch (e2) { fail(e2); }
+  };
+}
+async function renderEntBox() {
+  const box = $("entBox"); if (!box) return;
+  let B; try { B = await api("/api/books"); } catch (e) { return; }
+  box.innerHTML = B.entities.map(x => `<div class="person"><div><span class="chip">${t(x.kind === "company" ? "ent_company" : "ent_independent")}</span> <b>${esc(entLabel(x))}</b>
+    <div class="muted small">${[x.tax, x.country, x.funds ? t("ent_funds") + " " + fmtMoney(num(x.funds)) : ""].filter(Boolean).map(esc).join(" | ")}</div></div>
+    <button class="btn ghost small" onclick="entEdit('${esc(x.id)}')">${t("ent_edit")}</button></div>`).join("");
+}
+function entitiesCard() {
+  setTimeout(renderEntBox, 0);
+  return `<div class="card"><div class="chead"><h2>${t("ent_title")}</h2><button class="btn small" onclick="entNew()">${t("ent_new")}</button></div>
+    <p class="muted small">${t("ent_settings_help")}</p><div id="entBox"></div></div>`;
 }
 /* Production Studio around this page: opens one of its own tabs (a document to make, Billing) for this project. */
 function psGo(tab, type, pid, line) {
@@ -3859,8 +3971,9 @@ function mgrOpen() { psGo("media", "", propData.property.id); }
 async function feeEdit() {
   const p = propData.property, F = propData.finance || {}, cs = curSym(p);
   const ps = p.price_src || "", src = ps.startsWith("proposal ") ? t("fee_src_prop").replace("{r}", ps.slice(9)) : ps === "import" ? t("fee_src_import") : ps === "typed" ? t("fee_src_typed") : p.proposal_ref ? t("fee_src_prop").replace("{r}", p.proposal_ref) : t("fee_src_typed");
-  modal(`<h2>${t("pj_fee")}</h2><p class="muted small">${esc(src)}</p>
-    <label>${t("pj_fee")} (${esc(cs)})</label><input type="text" id="feV" value="${esc(F.fee ? fmtEdit(F.fee) : "")}">
+  const flab = p.business === "own" ? t("own_budget") : t("pj_fee");
+  modal(`<h2>${flab}</h2><p class="muted small">${esc(src)}</p>
+    <label>${flab} (${esc(cs)})</label><input type="text" id="feV" value="${esc(F.fee ? fmtEdit(F.fee) : "")}">
     ${F.income ? `<p class="muted small">${t("fee_invoiced").replace("{v}", fmtMoney(F.income) + " " + cs)} <button class="btn link" id="feUse">${t("fee_use_invoiced")}</button></p>` : ""}
     <div class="actions"><button class="btn" id="feOk">${t("save")}</button><button class="btn ghost" onclick="closeModal()">${t("cancel")}</button><button class="btn ghost" onclick="$('feV').value = ''">${t("pj_fee_clear")}</button></div>`);
   if ($("feUse")) $("feUse").onclick = () => { $("feV").value = fmtEdit(F.income); };
@@ -4203,25 +4316,39 @@ function propForm(p, fromInbox, old) {
         ${isNew ? `<div><label>${t(old ? "stage_reached" : "stage_start")}</label>${sel("pf_stage", stageOpts(p.business), old ? lastStage(p.business) : stagesOf(p)[0])}</div>`
           : `<div><label>${t("pj_footage")}</label><input type="text" id="pf_foot" value="${esc(p.footage || "")}" placeholder="${esc(t("pj_footage_ph"))}"></div>`}
         <div><label>${t("pj_type")}</label>${sel("pf_ptype", [["", t("pj_type_none")]].concat((S.project_types || []).map(x => [x.key, ptName(x)])), p.ptype || "")}</div>
-        <div><label>${t("pj_proposal_ref")}</label><input type="text" id="pf_prop" value="${esc(p.proposal_ref || "")}" placeholder="EV-PROP-2026-0052"></div>
+        <div class="pf_cl"><label>${t("pj_proposal_ref")}</label><input type="text" id="pf_prop" value="${esc(p.proposal_ref || "")}" placeholder="EV-PROP-2026-0052"></div>
+        <div><label>${t("pj_kind")}</label>${sel("pf_biz", [["flip", t("biz_flip")], ["own", t("biz_own")]], p.business === "own" ? "own" : "flip")}</div>
         ${isNew && tpls.length ? `<div><label>${t("sx_tpl_use")}</label>${sel("pf_tpl", [["", t("sx_tpl_use_none")]].concat(tpls.map(x => [String(x.id), x.name])), "")}</div>` : ""}
       </div>
       <label>${t("pj_title")} *</label><input type="text" id="pf_addr" value="${esc(p.address || "")}" placeholder="${esc(t("pj_title_ph"))}">
       <div class="grid3">
-        <div><label>${t("pj_client")}</label><input type="text" id="pf_own" list="partyNames" autocomplete="off" value="${esc(p.owner_name || "")}"></div>
-        <div><label>${t("pj_client_tax")}</label><input type="text" id="pf_otax" list="partyTaxes" autocomplete="off" value="${esc(p.owner_tax || "")}"></div>
-        <div><label>${t("pj_contact")}</label><input type="text" id="pf_contact" value="${esc(p.client_contact || "")}" placeholder="${esc(t("pj_contact_ph"))}"></div>
+        <div class="pf_cl"><label>${t("pj_client")}</label><input type="text" id="pf_own" list="partyNames" autocomplete="off" value="${esc(p.owner_name || "")}"></div>
+        <div class="pf_cl"><label>${t("pj_client_tax")}</label><input type="text" id="pf_otax" list="partyTaxes" autocomplete="off" value="${esc(p.owner_tax || "")}"></div>
+        <div class="pf_cl"><label>${t("pj_contact")}</label><input type="text" id="pf_contact" value="${esc(p.client_contact || "")}" placeholder="${esc(t("pj_contact_ph"))}"></div>
         <div><label>${t("pj_location")}</label><input type="text" id="pf_place" value="${esc(p.place || "")}"></div>
         <div><label>${t("pj_shoot_from")}</label><input type="text" id="pf_sf" placeholder="${datePh()}" value="${dv("shoot_from")}" ${byDays ? `disabled title="${esc(t("pj_by_days"))}"` : ""}></div>
         <div><label>${t("pj_shoot_to")}</label><input type="text" id="pf_st" placeholder="${datePh()}" value="${dv("shoot_to")}" ${byDays ? `disabled title="${esc(t("pj_by_days"))}"` : ""}></div>
         <div><label>${t("pj_delivery")}</label><input type="text" id="pf_del" placeholder="${datePh()}" value="${dv("delivery_date")}"></div>
-        <div><label>${t("pj_fee")}</label><input type="text" id="pf_price" value="${esc(p.price ? fmtEdit(num(p.price)) : "")}"></div>
+        <div><label id="pf_pl">${t("pj_fee")}</label><input type="text" id="pf_price" value="${esc(p.price ? fmtEdit(num(p.price)) : "")}"></div>
         <div><label>${t("pj_currency")}</label><input type="text" id="pf_cur" maxlength="3" value="${esc(p.currency || "EUR")}" style="text-transform:uppercase"></div>
       </div>${partyLists()}
       <label>${t("note")}</label><textarea id="pf_note">${esc(p.note || "")}</textarea>
       <p class="muted small">${t("pj_form_help")}</p>
       <div class="actions"><button class="btn" id="pf_save">${t("save")}</button><button class="btn ghost" id="pf_no">${t("cancel")}</button><span class="status bad" id="pf_err"></span></div></div>`);
     $("modalBox").classList.add("wide");
+    let refAuto = isNew ? $("pf_ref").value : null;
+    const applyBiz = () => {                                    // V4.4.0: an own production has no client, no proposal and fewer stages
+      const b = $("pf_biz").value, own = b === "own";
+      document.querySelectorAll(".pf_cl").forEach(el => { el.style.display = own ? "none" : ""; });
+      $("pf_pl").textContent = own ? t("own_budget") : t("pj_fee");
+      if (isNew) {
+        if ($("pf_ref").value === refAuto) { refAuto = (S.next_refs || {})[b] || refAuto; $("pf_ref").value = refAuto; }
+        const st = (S.stages[bizBase(b)] || []), cur = $("pf_stage").value, last = st[st.length - 1];
+        $("pf_stage").innerHTML = st.map(x => `<option value="${x}">${esc(stageName(x))}</option>`).join("");
+        $("pf_stage").value = old ? last : (st.includes(cur) ? cur : st[0]);
+      }
+    };
+    $("pf_biz").onchange = applyBiz; applyBiz();
     $("pf_own").addEventListener("change", () => { const x = findParty("name", $("pf_own").value); if (x && x.tax) $("pf_otax").value = x.tax; });
     $("pf_otax").addEventListener("change", () => { const x = findParty("tax", $("pf_otax").value); if (x) { $("pf_own").value = x.name; $("pf_otax").value = x.tax; } });
     const close = v => { $("modalBox").classList.remove("wide"); closeModal(); res(v); };
@@ -4230,7 +4357,7 @@ function propForm(p, fromInbox, old) {
     $("pf_save").onclick = async () => {
       const d = id => { const v = $(id).value.trim(); return v ? parseD(v) || "x" : ""; };
       const body = Object.assign({}, isNew ? {} : p, {id: p.id || null, ref: $("pf_ref").value, address: $("pf_addr").value, place: $("pf_place").value,
-        business: "flip", owner_name: $("pf_own").value.trim(), owner_tax: $("pf_otax").value.trim(), client_contact: $("pf_contact").value.trim(),
+        business: $("pf_biz").value, owner_name: $("pf_own").value.trim(), owner_tax: $("pf_otax").value.trim(), client_contact: $("pf_contact").value.trim(),
         shoot_from: d("pf_sf"), shoot_to: d("pf_st"), delivery_date: d("pf_del"), price: $("pf_price").value, currency: ($("pf_cur").value || "EUR").trim().toUpperCase(),
         proposal_ref: $("pf_prop").value.trim(), note: $("pf_note").value, ptype: $("pf_ptype").value});
       if ($("pf_foot")) body.footage = $("pf_foot").value.trim();
@@ -6044,6 +6171,7 @@ function renderSettings() {
         <button class="btn ghost" onclick="logoUpload()">${t(S.has_logo ? "logo_change" : "logo_add")}</button>
         ${S.has_logo ? `<button class="btn ghost" onclick="logoRemove()">${t("logo_remove")}</button>` : ""}</div></div>
     ${sg("procs", bizCard(s))}
+    ${sg("procs", entitiesCard())}
     ${sg("procs", ptypesCard(s))}
     ${sg("contracts", templatesCard(s))}
     ${sg("contracts", libraryCard(s))}
@@ -7826,7 +7954,7 @@ async function renderProfit() {
   const tbl = (arr, first) => `<table><thead><tr><th>${first}</th><th class="num">${t("sx_p_projects")}</th><th class="num">${t("income")}</th><th class="num">${t("expense")}</th><th class="num">${t("pj_margin")}</th><th class="num">%</th><th class="num">${t("sx_p_hours")}</th><th class="num">${t("sx_p_net")}</th><th class="num">${t("sx_p_per_hour")}</th></tr></thead><tbody>
     ${arr.map(x => `<tr><td><b>${esc(x.name || "-")}</b> ${bar(x.margin)}</td><td class="num">${x.projects}</td><td class="num">${fmtMoney(x.income)}</td><td class="num">${fmtMoney(x.costs)}</td><td class="num ${x.margin < 0 ? "neg" : ""}">${fmtMoney(x.margin)}</td>
       <td class="num">${x.pct === null ? "" : x.pct + "%"}</td><td class="num">${x.hours ? x.hours : ""}</td><td class="num ${x.margin_net < 0 ? "neg" : ""}">${fmtMoney(x.margin_net)}</td><td class="num">${x.per_hour === null ? "" : fmtMoney(x.per_hour)}</td></tr>`).join("")}</tbody></table>`;
-  $("profitPage").innerHTML = `<div id="insBox"></div><div class="card"><div class="chead"><h2>${t("sx_profit")}</h2><span><select id="pfY" style="width:auto">${yearOpts(PRF.year)}</select></span></div>
+  $("profitPage").innerHTML = `<div id="booksBox"></div><div id="insBox"></div><div class="card"><div class="chead"><h2>${t("sx_profit")}</h2><span><select id="pfY" style="width:auto">${yearOpts(PRF.year)}</select></span></div>
       <div class="money"><div><label>${t("income")}</label><b>${fmtMoney(T.income)} ${coSym()}</b></div><div><label>${t("expense")}</label><b>${fmtMoney(T.costs)} ${coSym()}</b></div>
         <div><label>${t("pj_margin")}</label><b class="${T.margin < 0 ? "neg" : ""}">${fmtMoney(T.margin)} ${coSym()}</b></div><div><label>${t("pj_margin_pct")}</label><b>${T.pct === null ? "-" : T.pct + "%"}</b></div>
         <div><label>${t("sx_p_hours")}</label><b>${T.hours}</b></div><div><label>${t("sx_p_net")}</label><b class="${T.margin_net < 0 ? "neg" : ""}">${fmtMoney(T.margin_net)} ${coSym()}</b></div></div>
@@ -7837,7 +7965,7 @@ async function renderProfit() {
         <td class="num">${fmtMoney(x.income)}</td><td class="num">${fmtMoney(x.costs)}</td><td class="num ${x.margin < 0 ? "neg" : ""}">${fmtMoney(x.margin)}</td><td class="num">${x.pct === null ? "" : x.pct + "%"}</td></tr>`).join("")}</tbody></table></div>`
       : `<div class="card"><p class="muted">${t("sx_p_empty")}</p></div>`}`;
   $("pfY").onchange = e => { PRF.year = +e.target.value; renderProfit(); };
-  renderInsights();
+  renderInsights(); renderBooks();
 }
 /* V4.2: Reports beyond the money. Every number opens the projects behind it; the page prints to PDF and exports to Excel. */
 const INS_T = {

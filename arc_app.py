@@ -1805,10 +1805,68 @@ def production_detail(s, pid):
         for d in days:
             d["clash"] = clash.get(d["id"], [])
         ev = core.rows(con.execute("SELECT id, kind, title, day, done FROM cal_events WHERE property_id=? ORDER BY day, id", (pid,)))
-        return {"plan": core.plan_lines(con, p, s), "days": days, "deliverables": core.deliverables(con, pid), "events": ev,
-                "fee_value": core._f(p.get("price")) or 0}
+        out = {"plan": core.plan_lines(con, p, s), "days": days, "deliverables": core.deliverables(con, pid), "events": ev,
+               "fee_value": core._f(p.get("price")) or 0}
+        if p.get("business") == core.OWN_BIZ:             # V4.4.0: an own production shows its budget, what was put in and what came back
+            con.executescript(core.STUDIO_SCHEMA)
+            out["own"] = core.own_summary(con, p)
+            out["own_revenue"] = core.revenue_list(con, pid)
+        return out
     finally:
         con.close()
+
+
+# ---- V4.4.0: entities (sets of books), starting funds, owner money movements, revenue of own productions
+@app.route("/api/books")
+def books_api():
+    try:
+        return jsonify(core.books(request.args.get("entity") or None))
+    except ValueError as e:
+        return err(str(e))
+
+
+@app.route("/api/entities/save", methods=["POST"])
+def entity_save_api():
+    try:
+        return jsonify(ok=True, entities=core.entity_save(request.get_json() or {}))
+    except ValueError as e:
+        return err(str(e))
+
+
+@app.route("/api/entities/open", methods=["POST"])
+def entity_open_api():
+    try:
+        return jsonify(ok=True, entities=core.entity_open(request.get_json() or {}))
+    except ValueError as e:
+        return err(str(e))
+
+
+@app.route("/api/owner-moves", methods=["POST"])
+def move_save_api():
+    try:
+        return jsonify(ok=True, id=core.move_save(request.get_json() or {}))
+    except ValueError as e:
+        return err(str(e))
+
+
+@app.route("/api/owner-moves/<int:i>", methods=["DELETE"])
+def move_delete_api(i):
+    core.move_delete(i)
+    return jsonify(ok=True)
+
+
+@app.route("/api/own-revenue", methods=["POST"])
+def revenue_save_api():
+    try:
+        return jsonify(ok=True, id=core.revenue_save(request.get_json() or {}))
+    except ValueError as e:
+        return err(str(e))
+
+
+@app.route("/api/own-revenue/<int:i>", methods=["DELETE"])
+def revenue_delete_api(i):
+    core.revenue_delete(i)
+    return jsonify(ok=True)
 
 
 @app.route("/api/calendar")

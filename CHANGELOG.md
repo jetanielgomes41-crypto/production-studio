@@ -2,6 +2,14 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V4.4.0
+Main: own productions, entities (independent or company) and optional starting funds.
+- Own production: a new kind of project for what you make with your own money (spec ad, commercial, documentary). It has no client, proposal, payment plan or invoicing, four steps (pre-production, shoot, post-production, delivered) and its own reference (EV-OWN-2026-001). Everything you spend counts as money put in, against an optional budget. Revenue (a sale, licensing, a platform payout) is added on the last step with its source. You can change the kind of a project later, in Edit; nothing is lost.
+- Entities: the profit page has a Books card for one entity at a time (independent or company), with income and costs that were paid, without VAT. A new entity starts on a date you choose (for example when the company opens) and the one that was open ends the day before. Nothing is deleted or moved: every document belongs to the entity of its date. Settings lists the entities.
+- Starting funds are optional on every entity (your savings, or the opening capital of a company). Without them nothing changes and there is no funds line. With them the Books card shows funds left (starting funds plus income received, minus costs paid, plus money you put in, minus money you take out) and months left at your recent spend. Money you put in or take out (capital, owner loan, withdrawal, salary, dividend, loan paid back) is its own list and never counts as income or cost.
+- The Books card also lists the own productions: put in, earned back, still open.
+- This is a management view. Your accountant's figures stay the legal ones.
+
 ## V4.3.6
 Main: fixes the start error of V4.3.5 ("No module named cProfile").
 - V4.3.5 used a tool that the Windows program does not include, and stopped at start. The first screen update is now followed with a sampler that needs nothing extra, and its result goes to startup_times.txt.

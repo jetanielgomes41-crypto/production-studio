@@ -2096,12 +2096,15 @@ def years_available(con):
 # key of the first kind of process in Property Investor, whose engine this is), so the engine needs no other change.
 STAGES = {
     "flip": ["proposta", "confirmado", "preproducao", "rodagem", "posproducao", "entrega", "pagamento"],
+    # V4.4.0: a production you fund yourself (spec ad, documentary, personal film): no proposal, no client, no payment stage
+    "own": ["preproducao", "rodagem", "posproducao", "entrega"],
 }
-BUSINESSES = ["flip"]
+BUSINESSES = ["flip", "own"]
 # the word in the reference: EV-PROJ-2026-001. Changed in Settings.
-BIZ_CODES = {"flip": "PROJ"}
+BIZ_CODES = {"flip": "PROJ", "own": "OWN"}
 ALL_STAGES = ["proposta", "confirmado", "preproducao", "rodagem", "posproducao", "entrega", "pagamento"]
-HOME_MAP = {}
+# documents of a stage that an own production does not have go to the nearest one it has
+HOME_MAP = {"own": {"proposta": "preproducao", "confirmado": "preproducao", "pagamento": "entrega"}}
 STATES = ["open", "done", "withdrawn", "declined"]
 
 # Who works on a stage: in a production company always the company itself (the "mediator" of Property Investor does not exist here).
@@ -7951,6 +7954,8 @@ CREATE TABLE IF NOT EXISTS gear(id INTEGER PRIMARY KEY, name TEXT, kit TEXT DEFA
 CREATE TABLE IF NOT EXISTS proj_templates(id INTEGER PRIMARY KEY, name TEXT, ptype TEXT DEFAULT '', plan TEXT DEFAULT '[]', crew TEXT DEFAULT '[]',
   deliverables TEXT DEFAULT '[]', tasks TEXT DEFAULT '[]', gear_kit TEXT DEFAULT '', note TEXT DEFAULT '', created TEXT);
 CREATE TABLE IF NOT EXISTS dunning(id INTEGER PRIMARY KEY, doc_id INTEGER, ts TEXT, level INTEGER);
+CREATE TABLE IF NOT EXISTS own_revenue(id INTEGER PRIMARY KEY, property_id INTEGER, day TEXT, source TEXT DEFAULT '', amount TEXT DEFAULT '', currency TEXT DEFAULT '', note TEXT DEFAULT '', created TEXT);
+CREATE TABLE IF NOT EXISTS owner_moves(id INTEGER PRIMARY KEY, entity TEXT, day TEXT, kind TEXT, amount TEXT DEFAULT '', note TEXT DEFAULT '', created TEXT);
 """
 
 
@@ -9063,3 +9068,277 @@ def waiting():
         con.close()
     out["count"] = sum(len(v) for v in out.values() if isinstance(v, list))
     return out
+
+
+# ---------------------------------------------------------------- V4.4.0: own productions, entities and starting funds
+OWN_BIZ = "own"
+MOVE_KINDS = {"capital": 1, "loan": 1, "withdrawal": -1, "salary": -1, "dividend": -1, "loan_repay": -1}
+
+
+def _own_conn(s=None):
+    con = db(s or get_settings())
+    con.executescript(STUDIO_SCHEMA)
+    return con
+
+
+def entities_list(s=None):
+    """The sets of books, oldest first. Nothing saved yet means one independent entity that covers all the dates, with no starting funds."""
+    s = s or get_settings()
+    out = []
+    for x in (s.get("entities") or []):
+        if isinstance(x, dict) and x.get("id"):
+            out.append({"id": str(x["id"]), "name": str(x.get("name") or ""), "kind": "company" if x.get("kind") == "company" else "independent",
+                        "tax": str(x.get("tax") or ""), "country": str(x.get("country") or ""), "start": str(x.get("start") or ""), "end": str(x.get("end") or ""),
+                        "funds": str(x.get("funds") or "")})
+    if not out:
+        out = [{"id": "e1", "name": "", "kind": "independent", "tax": "", "country": "", "start": "", "end": "", "funds": "", "implied": True}]
+    return sorted(out, key=lambda e: e["start"] or "0000")
+
+
+def entity_at(day, s=None):
+    es = entities_list(s)
+    d = day or _today().isoformat()
+    for e in reversed(es):
+        if (e["start"] or "0000") <= d and (not e["end"] or d <= e["end"]):
+            return e
+    return es[-1]
+
+
+def _chk_date(v, req=False):
+    v = (v or "").strip()
+    if not v:
+        if req:
+            raise ValueError("err_date")
+        return ""
+    try:
+        date.fromisoformat(v)
+    except ValueError:
+        raise ValueError("err_date")
+    return v
+
+
+def entity_save(x):
+    """Change one entity (name, tax number, country, dates, starting funds). The funds are optional: empty means no funds line."""
+    s = get_settings()
+    with lock:
+        es = entities_list(s)
+        if es and es[0].get("implied"):
+            es = [dict(es[0])]
+        i = str(x.get("id") or "")
+        cur = next((e for e in es if e["id"] == i), None)
+        if not cur:
+            raise ValueError("err_not_found")
+        funds = str(x.get("funds") or "").strip()
+        if funds and parse_amount(funds) is None:
+            raise ValueError("err_amount")
+        cur.update(name=str(x.get("name") or "").strip(), tax=str(x.get("tax") or "").strip(), country=str(x.get("country") or "").strip().upper()[:2],
+                   start=_chk_date(x.get("start")), end=_chk_date(x.get("end")), funds=funds)
+        cur.pop("implied", None)
+        if cur["start"] and cur["end"] and cur["end"] < cur["start"]:
+            raise ValueError("err_date")
+        s["entities"] = es
+        save_settings(s)
+        return entities_list(s)
+
+
+def entity_open(x):
+    """Start a new set of books from a date, for example the company after years as an independent. The one that was open ends the day before.
+    Nothing is deleted or moved: documents belong to the entity of their date."""
+    s = get_settings()
+    with lock:
+        start = _chk_date(x.get("start"), True)
+        kind = "company" if x.get("kind") == "company" else "independent"
+        funds = str(x.get("funds") or "").strip()
+        if funds and parse_amount(funds) is None:
+            raise ValueError("err_amount")
+        es = [dict(e) for e in entities_list(s)]
+        for e in es:
+            e.pop("implied", None)
+        for e in es:
+            if e["start"] and start <= e["start"]:
+                raise ValueError("err_entity_before")
+        for e in es:
+            if not e["end"]:
+                e["end"] = (date.fromisoformat(start) - timedelta(days=1)).isoformat()
+        n = 1 + max([int(re.sub(r"\D", "", e["id"]) or 0) for e in es] + [0])
+        es.append({"id": "e%d" % n, "name": str(x.get("name") or "").strip(), "kind": kind, "tax": str(x.get("tax") or "").strip(),
+                   "country": str(x.get("country") or "").strip().upper()[:2], "start": start, "end": "", "funds": funds})
+        s["entities"] = es
+        save_settings(s)
+        return entities_list(s)
+
+
+def move_save(x):
+    k = str(x.get("kind") or "")
+    if k not in MOVE_KINDS:
+        raise ValueError("err_move_kind")
+    day = _chk_date(x.get("day"), True)
+    amt = parse_amount(x.get("amount") or "")
+    if amt is None or float(amt) <= 0:
+        raise ValueError("err_amount")
+    with lock:
+        con = _own_conn()
+        try:
+            if x.get("id"):
+                con.execute("UPDATE owner_moves SET entity=?, day=?, kind=?, amount=?, note=? WHERE id=?", (str(x.get("entity") or ""), day, k, str(amt), str(x.get("note") or ""), int(x["id"])))
+                i = int(x["id"])
+            else:
+                i = con.execute("INSERT INTO owner_moves(entity, day, kind, amount, note, created) VALUES(?,?,?,?,?,?)",
+                                (str(x.get("entity") or ""), day, k, str(amt), str(x.get("note") or ""), now())).lastrowid
+            con.commit()
+            return i
+        finally:
+            con.close()
+
+
+def move_delete(i):
+    with lock:
+        con = _own_conn()
+        try:
+            con.execute("DELETE FROM owner_moves WHERE id=?", (int(i),))
+            con.commit()
+        finally:
+            con.close()
+
+
+def revenue_list(con, pid):
+    return rows(con.execute("SELECT * FROM own_revenue WHERE property_id=? ORDER BY day DESC, id DESC", (int(pid),)))
+
+
+def revenue_save(x):
+    day = _chk_date(x.get("day"), True)
+    amt = parse_amount(x.get("amount") or "")
+    if amt is None or float(amt) <= 0:
+        raise ValueError("err_amount")
+    pid = int(x.get("property_id") or 0)
+    with lock:
+        con = _own_conn()
+        try:
+            if not con.execute("SELECT 1 FROM properties WHERE id=?", (pid,)).fetchone():
+                raise ValueError("err_prop_missing")
+            cur = str(x.get("currency") or "EUR").upper()[:3]
+            if x.get("id"):
+                con.execute("UPDATE own_revenue SET day=?, source=?, amount=?, currency=?, note=? WHERE id=? AND property_id=?",
+                            (day, str(x.get("source") or "").strip(), str(amt), cur, str(x.get("note") or ""), int(x["id"]), pid))
+                i = int(x["id"])
+            else:
+                i = con.execute("INSERT INTO own_revenue(property_id, day, source, amount, currency, note, created) VALUES(?,?,?,?,?,?,?)",
+                                (pid, day, str(x.get("source") or "").strip(), str(amt), cur, str(x.get("note") or ""), now())).lastrowid
+            con.commit()
+            return i
+        finally:
+            con.close()
+
+
+def revenue_delete(i):
+    with lock:
+        con = _own_conn()
+        try:
+            con.execute("DELETE FROM own_revenue WHERE id=?", (int(i),))
+            con.commit()
+        finally:
+            con.close()
+
+
+def own_summary(con, p):
+    """One own production: what you put in (costs, in euros), what came back, and what is still open."""
+    inv = cost = rev = 0.0
+    for d in property_invoices(con, p["id"]):
+        if doc_type_of(d.get("doc_type")) in ("receipt", "payment_proof"):
+            continue
+        v = signed_total(d)
+        if v is None:
+            continue
+        if d["kind"] == "income":
+            rev += _eur(con, v, d.get("currency"), d.get("doc_date"))
+        else:
+            cost += _eur(con, v, d.get("currency"), d.get("doc_date"))
+    for e in list_expenses(con, p["id"]):
+        if not e.get("doc_id"):
+            cost += _eur(con, _num(e.get("amount")) or 0, p.get("currency"), e.get("exp_date"))
+    for r in revenue_list(con, p["id"]):
+        rev += _eur(con, _num(r.get("amount")) or 0, r.get("currency"), r.get("day"))
+    budget = _eur(con, _num(p.get("price")) or 0, p.get("currency"), _today().isoformat())
+    return {"budget": round(budget, 2), "invested": round(cost, 2), "earned": round(rev, 2), "open": round(cost - rev, 2), "left": round(budget - cost, 2) if budget else None}
+
+
+def books(entity_id=None):
+    """The books of one entity over its dates. Income and costs are what was paid, in euros. Starting funds are optional: without them there is no funds line."""
+    s = get_settings()
+    es = entities_list(s)
+    e = next((x for x in es if x["id"] == entity_id), None) or entity_at(None, s)
+    lo, hi = e["start"] or "0000-01-01", e["end"] or "9999-12-31"
+    con = _own_conn()
+    try:
+        inc_in = inc_gross = inc_open = cost_net = cost_gross = cost_open = 0.0
+        for d in con.execute("SELECT * FROM documents WHERE removed=0 AND family='invoice' AND doc_date>=? AND doc_date<=?", (lo, hi)):
+            d = dict(d)
+            if doc_type_of(d.get("doc_type")) in ("receipt", "payment_proof"):
+                continue
+            v = signed_total(d)
+            if v is None:
+                continue
+            g = _eur(con, v, d.get("currency"), d.get("doc_date"))
+            vat = _num(d.get("vat")) or 0
+            net = _eur(con, v - vat, d.get("currency"), d.get("doc_date")) if vat else g
+            paid = bool(d.get("paid"))
+            if d["kind"] == "income":
+                if paid:
+                    inc_gross += g
+                    inc_in += net
+                else:
+                    inc_open += g
+            else:
+                if paid:
+                    cost_gross += g
+                    cost_net += net
+                else:
+                    cost_open += g
+        for r in con.execute("SELECT e.* FROM expenses e WHERE e.removed=0 AND COALESCE(e.doc_id,0)=0 AND e.exp_date>=? AND e.exp_date<=?", (lo, hi)):
+            r = dict(r)
+            pc = con.execute("SELECT currency FROM properties WHERE id=?", (r["property_id"],)).fetchone()
+            a = _eur(con, _num(r.get("amount")) or 0, pc[0] if pc else "EUR", r.get("exp_date"))
+            if (r.get("paid_at") or ""):
+                cost_gross += a
+                cost_net += a
+            else:
+                cost_open += a
+        for r in con.execute("SELECT * FROM own_revenue WHERE day>=? AND day<=?", (lo, hi)):
+            a = _eur(con, _num(r["amount"]) or 0, r["currency"], r["day"])
+            inc_gross += a
+            inc_in += a
+        moves = rows(con.execute("SELECT * FROM owner_moves WHERE entity=? ORDER BY day DESC, id DESC", (e["id"],)))
+        mv_in = sum(_num(m["amount"]) or 0 for m in moves if MOVE_KINDS.get(m["kind"]) == 1)
+        mv_out = sum(_num(m["amount"]) or 0 for m in moves if MOVE_KINDS.get(m["kind"]) == -1)
+        out = {"entity": e, "from": e["start"], "to": e["end"], "income": round(inc_in, 2), "income_gross": round(inc_gross, 2), "income_open": round(inc_open, 2),
+               "costs": round(cost_net, 2), "costs_gross": round(cost_gross, 2), "costs_open": round(cost_open, 2), "result": round(inc_in - cost_net, 2),
+               "moves": moves, "moves_in": round(mv_in, 2), "moves_out": round(mv_out, 2), "funds": None}
+        funds = parse_amount(e.get("funds") or "")
+        if funds is not None:
+            left = float(funds) + inc_gross - cost_gross + mv_in - mv_out
+            today = _today().isoformat()
+            a0 = max(lo, (_today() - timedelta(days=183)).isoformat())
+            spent = 0.0
+            for d in con.execute("SELECT * FROM documents WHERE removed=0 AND family='invoice' AND kind='expense' AND paid=1 AND doc_date>=? AND doc_date<=?", (a0, min(hi, today))):
+                d = dict(d)
+                if doc_type_of(d.get("doc_type")) in ("receipt", "payment_proof"):
+                    continue
+                v = signed_total(d)
+                if v is not None:
+                    spent += _eur(con, v, d.get("currency"), d.get("doc_date"))
+            for r in con.execute("SELECT * FROM expenses WHERE removed=0 AND COALESCE(doc_id,0)=0 AND COALESCE(paid_at,'')<>'' AND exp_date>=? AND exp_date<=?", (a0, min(hi, today))):
+                spent += _num(r["amount"]) or 0
+            months = max(1.0, (date.fromisoformat(today) - date.fromisoformat(a0)).days / 30.4)
+            avg = spent / months
+            out["funds"] = {"start": round(float(funds), 2), "left": round(left, 2), "avg_spend": round(avg, 2), "months_left": round(left / avg, 1) if avg > 0 and left > 0 else None}
+        own = []
+        for p in list_properties(con, include_closed=True):
+            if p.get("business") == OWN_BIZ:
+                sm = own_summary(con, p)
+                own.append(dict(sm, id=p["id"], ref=p["ref"], title=p.get("address") or "", state=p.get("state")))
+        out["own"] = own
+        out["own_total"] = {k: round(sum(x[k] for x in own), 2) for k in ("invested", "earned", "open")}
+        out["entities"] = es
+        return out
+    finally:
+        con.close()
