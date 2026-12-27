@@ -33,7 +33,7 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "4.4.0"
+VERSION = "4.5.0"
 try:
     from build_info import BUILD
 except ImportError:
@@ -1004,13 +1004,20 @@ def tiers_of(s):
 
 
 def load_lists():
-    """Reads pricelist/pricelist.xlsx every time, so changes made in Excel show up at once."""
+    """Reads pricelist/pricelist.xlsx every time, so changes made in Excel show up at once. {market: {"currency", "rows"}}"""
     os.makedirs(PRICE, exist_ok=True)
     s = get_settings()
     if not os.path.exists(PL_FILE):
-        pricelist.export_xlsx(PL_FILE, pricelist.sample_lists(), tiers_of(s))
+        pricelist.export_xlsx(PL_FILE, pricelist.sample_lists(s["default_currency"] or "EUR"), tiers_of(s))
     with open(PL_FILE, "rb") as f:
-        return pricelist.parse_file("pricelist.xlsx", f.read(), s["default_currency"] or "EUR")
+        lists = pricelist.parse_file("pricelist.xlsx", f.read(), s["default_currency"] or "EUR")
+    if list(lists) == ["EUR", "CHF"] and s.get("reg_country") == "PT":      # V4.5.0: a Portuguese company's sheets named by currency become Portugal and Switzerland
+        lists = {"Portugal": lists["EUR"], "Switzerland": lists["CHF"]}
+        try:
+            save_lists(lists)
+        except Exception:
+            pass
+    return lists
 
 
 def save_lists(lists):
@@ -1020,9 +1027,34 @@ def save_lists(lists):
         bdir = os.path.join(DATA, "pricelist_backups")
         os.makedirs(bdir, exist_ok=True)
         shutil.copy(PL_FILE, os.path.join(bdir, "pricelist_" + datetime.now().strftime("%Y%m%d_%H%M%S") + ".xlsx"))
-        for old in sorted(os.listdir(bdir))[:-20]:
+        for old in [x for x in sorted(os.listdir(bdir)) if x.startswith("pricelist_")][:-20]:
             os.remove(os.path.join(bdir, old))
     pricelist.export_xlsx(PL_FILE, lists, tiers_of(s))
+
+
+def pricelist_payload(lists):
+    s = get_settings()
+    return dict(rows=pricelist.flatten(lists), lists=lists, markets=[{"name": k, "currency": v["currency"], "count": len(v["rows"])} for k, v in lists.items()],
+                tiers=list(tiers_of(s)), currencies=sorted({v["currency"] for v in lists.values()}), types=pricelist.TYPES, prefix=pricelist.PREFIX)
+
+
+def clean_lists(lists):
+    """Checks what the page sends: market names and currency codes. Returns (clean, error)."""
+    clean, seen = {}, set()
+    for name, m in (lists or {}).items():
+        name = str(name).strip()
+        if not pricelist.market_name_ok(name):
+            return None, f"'{name}' is not a usable market name (1 to 31 characters, without [ ] : * ? / \\)."
+        if name.lower() in seen:
+            return None, f"There are two markets called '{name}'."
+        seen.add(name.lower())
+        if isinstance(m, list):                                   # an older page sent a bare list: the name is the currency
+            m = {"currency": name.upper(), "rows": m}
+        cur = str((m or {}).get("currency") or "").strip().upper()
+        if not re.fullmatch(r"[A-Z]{3}", cur):
+            return None, f"'{cur}' is not a currency code (three letters, for example EUR) for the market {name}."
+        clean[name] = {"currency": cur, "rows": [pricelist._clean(r) for r in (m.get("rows") or []) if str(r.get("name", "")).strip()]}
+    return clean, None
 
 
 @app.route("/api/pricelist")
@@ -1031,8 +1063,7 @@ def pricelist_api():
         lists = load_lists()
     except Exception as e:
         return jsonify(error=f"The price list could not be read ({e}). Close it in Excel and try again."), 400
-    s = get_settings()
-    return jsonify(rows=pricelist.flatten(lists), lists=lists, tiers=list(tiers_of(s)), currencies=list(lists), types=pricelist.TYPES, prefix=pricelist.PREFIX)
+    return jsonify(**pricelist_payload(lists))
 
 
 @app.route("/api/pricelist/save", methods=["POST"])
@@ -1040,18 +1071,95 @@ def pricelist_save():
     lists = (jbody()).get("lists")
     if not isinstance(lists, dict):
         return jsonify(error="Nothing to save."), 400
-    clean = {}
-    for cur, rows in lists.items():
-        cur = str(cur).strip().upper()
-        if not re.fullmatch(r"[A-Z]{3}", cur):
-            return jsonify(error=f"'{cur}' is not a currency code (three letters, for example EUR)."), 400
-        clean[cur] = [pricelist._clean(r) for r in rows if str(r.get("name", "")).strip()]
+    clean, err = clean_lists(lists)
+    if err:
+        return jsonify(error=err), 400
     try:
         with lock:
             save_lists(clean)
     except PermissionError:
         return jsonify(error="The price list is open in Excel. Close it there, then save again."), 400
-    return jsonify(ok=True, currencies=list(clean))
+    return jsonify(ok=True, currencies=sorted({v["currency"] for v in clean.values()}), markets=list(clean))
+
+
+@app.route("/api/pricelist/suggest", methods=["POST"])
+def pricelist_suggest():
+    """The price a pack comes to from the services in its contents, in the same market."""
+    d = jbody()
+    rows = [pricelist._clean(r) for r in ((d.get("rows") or []))]
+    return jsonify(pricelist.contents_price(rows, d.get("contents") or ""))
+
+
+def price_roles():
+    """The rows a crew member can be picked from: crew and third party rows (and any row marked internal), with their markets."""
+    lists = load_lists()
+    out = []
+    for r in pricelist.flatten(lists):
+        if r.get("category") == "Third party" or (r.get("internal") and r.get("category") not in ("Monthly pack", "Quarterly pack")):
+            out.append({"name": r["name"], "unit": r.get("unit", ""), "market": r["market"], "currency": r["currency"],
+                        "price_1": r["price_1"], "price_2": r["price_2"], "price_3": r["price_3"]})
+    return {"roles": out, "tiers": list(tiers_of(get_settings()))}
+
+
+PL_IMPORTS = {}          # token -> (file name, bytes) of a file waiting for the mapping screen
+
+
+@app.route("/api/pricelist/inspect", methods=["POST"])
+def pricelist_inspect():
+    f = request.files.get("file")
+    if not f:
+        return jsonify(error="Choose a file."), 400
+    data = f.read()
+    try:
+        info = pricelist.inspect_file(f.filename or "list.xlsx", data, get_settings()["default_currency"] or "EUR")
+    except Exception as e:
+        return jsonify(error=f"The file could not be read ({e})."), 400
+    token = uuid.uuid4().hex[:12]
+    PL_IMPORTS.clear()
+    PL_IMPORTS[token] = (f.filename or "list.xlsx", data)
+    return jsonify(token=token, **info)
+
+
+@app.route("/api/pricelist/import", methods=["POST"])
+def pricelist_import():
+    """Reads the waiting file with the columns and sheets chosen on the mapping screen and rewrites the list in the program's layout.
+    mode 'replace' = the file becomes the whole list; 'add' = its markets are added, a market with the same name is replaced."""
+    d = jbody()
+    got = PL_IMPORTS.get(d.get("token"))
+    if not got:
+        return jsonify(error="The file is no longer waiting. Choose it again."), 400
+    name, data = got
+    s = get_settings()
+    sheets = {x["name"]: {"use": bool(x.get("use")), "market": str(x.get("market") or "").strip(), "currency": str(x.get("currency") or "").strip().upper()} for x in (d.get("sheets") or [])}
+    try:
+        new = pricelist.parse_file(name, data, s["default_currency"] or "EUR", columns=d.get("columns") or None, sheets=sheets or None)
+        if sheets:
+            for x in sheets.values():
+                if x["use"] and x["market"] and x["market"] not in new and len(new) == 1 and sum(1 for y in sheets.values() if y["use"]) == 1:
+                    new = {x["market"]: next(iter(new.values()))}
+    except Exception as e:
+        return jsonify(error=f"The file could not be imported ({e})."), 400
+    if d.get("mode") == "add":
+        try:
+            merged = load_lists()
+        except Exception:
+            merged = {}
+        merged.update(new)
+        new = merged
+    new, err = clean_lists(new)
+    if err:
+        return jsonify(error=err), 400
+    try:
+        with lock:
+            bdir = os.path.join(DATA, "pricelist_backups")
+            os.makedirs(bdir, exist_ok=True)
+            with open(os.path.join(bdir, "import_" + datetime.now().strftime("%Y%m%d_%H%M%S") + "_" + re.sub(r"[^\w.\-]", "_", name)), "wb") as f:
+                f.write(data)                                  # the file as it came, kept
+            save_lists(new)
+    except PermissionError:
+        return jsonify(error="The price list is open in Excel. Close it there, then import again."), 400
+    PL_IMPORTS.pop(d.get("token"), None)
+    return jsonify(ok=True, **pricelist_payload(new))
 
 
 @app.route("/api/docs")
@@ -6016,6 +6124,7 @@ def arc_boot():
         arc_core.EXTRA_PARTIES["fn"] = _arc_extra_parties
         arc_core.PROJECT_HOOK["fn"] = lambda n, t: ensure_client(n, t)
         arc_app.OLDPROJ.update(scan=oldproj_scan, run=oldproj_run, status=oldproj_status)
+        arc_app.PRICE_HOOK["roles"] = price_roles          # V4.5.0: Crew and gear picks a role and its rate from the price list
         if "w" in WINDOW and WINDOW.get("w"):
             arc_app.WINDOW["w"] = WINDOW["w"]
         arc_sync()

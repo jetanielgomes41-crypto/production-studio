@@ -877,23 +877,61 @@ header h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;
  </div>
  <div id="st_price" style="display:none">
  <div>
+  <style>
+   .plbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+   .plbar .grow{flex:1}
+   .plseg{display:flex;gap:0;flex-wrap:wrap}
+   .plseg button{background:none;color:var(--white);border:1px solid var(--shadow);margin-right:-1px;font:700 13px "Trebuchet MS",Arial,sans-serif;padding:8px 14px;cursor:pointer}
+   .plseg button.on{background:var(--red);border-color:var(--red)}
+   .plseg button small{opacity:.7;margin-left:6px;font-weight:400}
+   .pldot{width:9px;height:9px;border-radius:50%;background:var(--red);visibility:hidden}
+   .plmenu{position:relative}
+   .plmenu .pm{position:absolute;right:0;top:100%;z-index:20;background:var(--panel);border:1px solid var(--shadow);min-width:230px;display:none}
+   .plmenu .pm button{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--shadow);color:var(--white);padding:9px 12px;font:13px Calibri,Carlito,sans-serif;cursor:pointer}
+   .plmenu .pm button:hover{background:#141414;color:var(--red)}
+   .plsec{margin-bottom:14px}
+   .plsec h3{font-family:var(--title,'Prosto One');font-weight:400;font-size:15px;margin:0;padding:0 0 0 10px;border-left:3px solid var(--red);display:flex;align-items:center;gap:10px;cursor:pointer}
+   .plsec h3 .n{color:var(--glacier);font-size:12px;font-family:Calibri,Carlito,sans-serif}
+   .plsec h3 .sp{flex:1}
+   .plsec table{width:100%;border-collapse:collapse;margin-top:8px}
+   .plsec th{font:700 11px Catamaran,Calibri,sans-serif;color:var(--glacier);text-align:right;padding:4px 6px;border-bottom:1px solid var(--shadow)}
+   .plsec th.l{text-align:left}
+   .plsec td{padding:3px 4px;border-bottom:1px solid #1d1d1d;vertical-align:middle}
+   .plsec td input,.plsec td select{width:100%}
+   .plsec td input.pr{text-align:right;width:92px}
+   .plsec tr.det td{background:#0a0a0a;padding:10px 12px}
+   .plsec .dgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px 12px}
+   .plsec .dgrid label{font-size:11px;color:var(--glacier);display:block;margin-bottom:2px}
+   .plsec .dgrid .w2{grid-column:span 2}.plsec .dgrid .w3{grid-column:span 3}
+   .plsec .rowx{width:30px;text-align:center}
+   .plsec .plx{background:none;border:0;color:var(--glacier);cursor:pointer;font-size:16px}
+   .plsec .plx:hover{color:var(--red)}
+   .pldlg{border-color:var(--red)}
+   .pldlg .dgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px}
+   .mapt{width:100%;border-collapse:collapse;font-size:12px}.mapt td,.mapt th{border:1px solid var(--shadow);padding:3px 6px;text-align:left}
+  </style>
+  <div class="card"><div class="plbar">
+   <div class="plseg" id="pl_markets"></div>
+   <button class="ghost" id="pl_addmk" data-t>+ Market</button>
+   <button class="ghost" id="pl_editmk" data-t>Edit market</button>
+   <span class="grow"></span>
+   <input id="pl_search" data-ph="Search the list" style="width:200px">
+   <span class="pldot" id="pl_dot" title="Not saved"></span>
+   <button class="btn" id="pl_save" data-t>Save price list</button>
+   <div class="plmenu"><button class="ghost" id="pl_xl" data-t>Excel</button><div class="pm" id="pl_xlm">
+    <button id="pl_open" data-t>Open in Excel</button><button id="pl_reload" data-t>Reload from Excel</button><button id="pl_import" data-t>Bring in a price list</button><button id="pl_folder" data-t>Show price list folder</button></div></div>
+   <input type="file" id="pl_file" accept=".xlsx,.csv,.docx" style="display:none">
+  </div>
+  <div class="msg" id="pl_msg"></div></div>
+  <div class="card pldlg" id="pl_dlg" style="display:none"></div>
+  <div id="pl_sections"></div>
   <div class="card"><h2 data-t>Price columns</h2>
    <p class="hint" data-t>Names of the three price columns in your price list.</p>
    <div class="row c3"><div><label data-t>Price column 1</label><input id="pt_1"></div><div><label data-t>Price column 2</label><input id="pt_2"></div><div><label data-t>Price column 3</label><input id="pt_3"></div></div>
    <div class="actions"><button class="ghost" id="pt_save" data-t>Save column names</button><span class="msg" id="pt_msg"></span></div>
   </div>
-  <div class="card"><h2 data-t>Your price list</h2>
-   <p class="hint" data-t>The price list is the Excel file pricelist.xlsx in the pricelist folder, one sheet per currency. The program reads it every time and saves your edits back to it, so the program and Excel are always the same list.</p>
-   <div class="actions" id="pl_tabs"></div>
-   <div class="actions" style="margin-top:10px"><input id="pl_newcur" maxlength="3" placeholder="USD" style="width:90px;text-transform:uppercase"><button class="ghost" id="pl_addcur" data-t>+ Add currency</button><span class="hint" data-t>The new list can start as a copy of the current one.</span></div>
-  </div>
-  <div class="card">
-   <div class="actions" style="margin-bottom:10px"><select id="pl_type" style="width:auto"></select><button class="ghost" id="pl_addrow" data-t>+ Add row</button><button class="btn" id="pl_save" data-t>Save price list</button>
-    <button class="ghost" id="pl_reload" data-t>Reload from Excel</button><button class="ghost" id="pl_open" data-t>Open in Excel</button><button class="ghost" id="pl_folder" data-t>Show price list folder</button>
-    <button class="ghost" id="pl_delcur" data-t>Delete this currency list</button><span class="msg" id="pl_msg"></span></div>
-   <div style="overflow-x:auto"><table class="prev" id="pl_table"><thead id="pl_head"></thead><tbody id="pl_body"></tbody></table></div>
-   <datalist id="pl_units"><option value="day"><option value="half day"><option value="hour"><option value="reel"><option value="video"><option value="session"><option value="photo"><option value="pack"><option value="month"><option value="quarter"><option value="project"><option value="job"></datalist>
-  </div>
+  <datalist id="pl_units"><option value="day"><option value="half day"><option value="hour"><option value="reel"><option value="video"><option value="session"><option value="photo"><option value="pack"><option value="month"><option value="quarter"><option value="project"><option value="job"></datalist>
+  <p class="hint" data-t>The price list is the Excel file pricelist.xlsx in the pricelist folder, one sheet per market. The program reads it every time and saves your edits back to it, so the program and Excel are always the same list. A list from another program can be brought in and is rewritten in this layout.</p>
  </div>
  </div>
  <div id="st_storage" style="display:none">
@@ -1207,38 +1245,164 @@ async function reuse(n) {
 }
 async function openFile(file, dir) { const r = await J("/api/open", file ? {file, dir} : {dir}); if (r.error) alert(r.error); }
 
-let PLD = {lists: {}, cur: "", dirty: false, tiers: ["Low", "Standard", "High"], types: ["Service", "Monthly pack", "Quarterly pack", "Add-on", "Third party", "Other"], prefix: {}};
-const PLCOLS = ["id", "category", "name", "detail", "unit", "price_1", "price_2", "price_3"];
-const PLTR = ["name_fr", "detail_fr", "name_pt", "detail_pt", "name_es", "detail_es"];
+let PLD = {lists: {}, cur: "", dirty: false, tiers: ["Low", "Standard", "High"], types: ["Service", "Monthly pack", "Quarterly pack", "Add-on", "Third party", "Other"], prefix: {}, open: {}, shut: {}, q: ""};
+const PLSEC = [["Service", "Services"], ["Monthly pack", "Monthly packs"], ["Quarterly pack", "Quarterly packs"], ["Add-on", "Add-ons"], ["Third party", "Crew and third party"], ["Other", "Other"]];
+const PLLANG = ["fr", "pt", "es"];
+const secOf = r => (PLSEC.some(x => x[0] === r.category && x[0] !== "Other") ? r.category : "Other");
+const plRows = () => (PLD.lists[PLD.cur] ? PLD.lists[PLD.cur].rows : []);
+function plDirty(v) { PLD.dirty = v; $("pl_dot").style.visibility = v ? "visible" : "hidden"; }
+function plMsg(t, err) { const m = $("pl_msg"); m.className = "msg" + (err ? " err" : ""); m.textContent = t || ""; }
 async function loadPrice() {
   const r = await J("/api/pricelist");
-  if (r.error) { $("pl_msg").className = "msg err"; $("pl_msg").textContent = r.error; return; }
-  PLD.lists = r.lists; PLD.tiers = r.tiers; PLD.types = r.types; PLD.prefix = r.prefix; if (!PLD.lists[PLD.cur]) PLD.cur = Object.keys(PLD.lists)[0] || ""; PLD.dirty = false;
-  $("pl_type").innerHTML = PLD.types.map(t => `<option value="${esc(t)}">${esc(tr(t))}</option>`).join(""); drawPrice();
+  if (r.error) { plMsg(r.error, true); return; }
+  PLD.lists = r.lists; PLD.tiers = r.tiers; PLD.types = r.types; PLD.prefix = r.prefix;
+  if (!PLD.lists[PLD.cur]) PLD.cur = Object.keys(PLD.lists)[0] || "";
+  plDirty(false); drawPrice();
 }
 function nextCode(type) {
   const pre = PLD.prefix[type] || "O"; let max = 0;
-  (PLD.lists[PLD.cur] || []).forEach(r => { const m = String(r.id || "").match(new RegExp("^" + pre + "-(\\d+)$")); if (m) max = Math.max(max, parseInt(m[1])); });
+  plRows().forEach(r => { const m = String(r.id || "").match(new RegExp("^" + pre + "-(\\d+)$")); if (m) max = Math.max(max, parseInt(m[1])); });
   return pre + "-" + String(max + 1).padStart(3, "0");
 }
 function drawPrice() {
-  const curs = Object.keys(PLD.lists);
-  $("pl_tabs").innerHTML = curs.map(c => `<button class="${c === PLD.cur ? "btn" : "ghost"}" data-cur="${c}">${c} (${PLD.lists[c].length})</button>`).join("") || `<span class="hint">${esc(tr("No price list yet. Add a currency."))}</span>`;
-  $("pl_tabs").querySelectorAll("button").forEach(b => b.onclick = () => { PLD.cur = b.dataset.cur; drawPrice(); });
-  const cols = PLCOLS.concat(PLTR);
-  const labels = {id: tr("Code"), category: tr("Type"), name: tr("Name"), detail: tr("Detail"), unit: tr("Unit"), price_1: PLD.tiers[0], price_2: PLD.tiers[1], price_3: PLD.tiers[2]};
-  $("pl_head").innerHTML = "<tr>" + cols.map(c => `<th>${esc(labels[c] || (c.startsWith("name") ? tr("Name") : tr("Detail")) + " (" + c.slice(-2) + ")")}</th>`).join("") + `<th>${esc(tr("Internal"))}</th><th></th></tr>`;
-  const rows = PLD.lists[PLD.cur] || [];
-  const catOpts = [...new Set(PLD.types.concat(rows.map(r => r.category).filter(Boolean)))];
-  const cell = (r, i, c) => {
-    if (c === "category") return `<select data-i="${i}" data-k="category" style="width:130px">${catOpts.map(t => `<option value="${esc(t)}"${t === r.category ? " selected" : ""}>${esc(tr(t))}</option>`).join("")}</select>`;
-    const price = c.startsWith("price"), wide = c === "name" || c === "detail" || c.startsWith("name_") || c.startsWith("detail_");
-    return `<input data-i="${i}" data-k="${c}" value="${esc(r[c] == null ? "" : r[c])}"${price ? ' inputmode="decimal" style="width:84px;text-align:right"' : (c === "id" ? ' style="width:70px"' : (c === "unit" ? ' list="pl_units" style="width:90px"' : (wide ? ' style="min-width:170px"' : "")))}>`;
+  const names = Object.keys(PLD.lists);
+  $("pl_markets").innerHTML = names.map(n => `<button data-mk="${esc(n)}" class="${n === PLD.cur ? "on" : ""}">${esc(n)}<small>${esc(PLD.lists[n].currency)}</small></button>`).join("") || `<span class="hint">${esc(tr("No market yet. Add one."))}</span>`;
+  $("pl_markets").querySelectorAll("button").forEach(b => b.onclick = () => { PLD.cur = b.dataset.mk; drawPrice(); });
+  $("pl_editmk").style.display = PLD.cur ? "" : "none";
+  const q = PLD.q.trim().toLowerCase(), rows = plRows();
+  const hit = r => !q || [r.name, r.detail, r.id, r.unit, r.name_fr, r.name_pt, r.name_es].some(x => String(x || "").toLowerCase().includes(q));
+  const th = `<th class="l">${esc(tr("Name"))}</th><th class="l">${esc(tr("Unit"))}</th>${PLD.tiers.map(x => `<th>${esc(x)}</th>`).join("")}<th></th><th></th>`;
+  const cell = (i, k, cls, extra) => `<input data-i="${i}" data-k="${k}" class="${cls || ""}" value="${esc(rows[i][k] == null ? "" : rows[i][k])}" ${extra || ""}>`;
+  const sec = ([type, label]) => {
+    const items = rows.map((r, i) => [r, i]).filter(([r]) => secOf(r) === type && hit(r));
+    if (q && !items.length) return "";
+    const shut = PLD.shut[type] && !q;
+    const rowHtml = ([r, i]) => {
+      const op = PLD.open[PLD.cur + "|" + i];
+      let h = `<tr><td>${cell(i, "name", "", `placeholder="${esc(tr("Name"))}"`)}</td><td style="width:110px">${cell(i, "unit", "", 'list="pl_units"')}</td>` +
+        ["price_1", "price_2", "price_3"].map(k => `<td style="width:100px">${cell(i, k, "pr", 'inputmode="decimal"')}</td>`).join("") +
+        `<td class="rowx"><button class="plx" data-more="${i}" title="${esc(tr("Details"))}">${op ? "▴" : "▾"}</button></td><td class="rowx"><button class="plx" data-del="${i}" title="${esc(tr("Remove"))}">×</button></td></tr>`;
+      if (op) {
+        const packs = type === "Monthly pack" || type === "Quarterly pack";
+        h += `<tr class="det"><td colspan="7"><div class="dgrid">
+          <div class="w3"><label>${esc(tr("Detail"))}</label>${cell(i, "detail")}</div>
+          <div><label>${esc(tr("Type"))}</label><select data-i="${i}" data-k="category">${[...new Set(PLD.types.concat(rows.map(x => x.category).filter(Boolean)))].map(t => `<option value="${esc(t)}"${t === r.category ? " selected" : ""}>${esc(tr(t))}</option>`).join("")}</select></div>
+          <div><label>${esc(tr("Code"))}</label>${cell(i, "id")}</div>
+          <div><label>${esc(tr("Internal"))}</label><label style="display:flex;gap:6px;align-items:center;font-size:13px;color:var(--white)"><input type="checkbox" data-i="${i}" data-k="internal" style="width:auto"${r.internal ? " checked" : ""}> ${esc(tr("Hide from proposals"))}</label></div>
+          ${PLLANG.map(l => `<div><label>${esc(tr("Name"))} (${l})</label>${cell(i, "name_" + l)}</div>`).join("")}
+          ${PLLANG.map(l => `<div class="w3" style="grid-column:span 1"><label>${esc(tr("Detail"))} (${l})</label>${cell(i, "detail_" + l)}</div>`).join("")}
+          ${packs ? `<div class="w3"><label>${esc(tr("Contents"))}</label><input data-i="${i}" data-k="contents" value="${esc(r.contents || "")}" placeholder="2 x Shoot day; 6 x Social reel">
+            <div style="margin-top:6px"><button class="ghost" data-sug="${i}">${esc(tr("Suggest the price from the contents"))}</button> <span class="hint" id="sug_${i}">${esc(tr("One line per item: quantity x name of a service in this market. Only a suggestion, you set the price."))}</span></div></div>` : ""}
+          </div></td></tr>`;
+      }
+      return h;
+    };
+    return `<div class="card plsec"><h3 data-sec="${esc(type)}"><span>${esc(tr(label))}</span><span class="n">${items.length}</span><span class="sp"></span><button class="ghost" data-add="${esc(type)}">+ ${esc(tr("Add"))}</button><span>${shut ? "▸" : "▾"}</span></h3>
+      ${shut ? "" : (items.length ? `<table><thead><tr>${th}</tr></thead><tbody>${items.map(rowHtml).join("")}</tbody></table>` : `<p class="hint" style="margin:8px 0 0">${esc(tr("Nothing here yet."))}</p>`)}</div>`;
   };
-  $("pl_body").innerHTML = rows.map((r, i) => "<tr>" + cols.map(c => `<td>${cell(r, i, c)}</td>`).join("") +
-    `<td><input type="checkbox" data-i="${i}" data-k="internal" style="width:auto"${r.internal ? " checked" : ""}></td><td><button class="ghost" data-del="${i}">×</button></td></tr>`).join("");
-  $("pl_body").querySelectorAll("input,select").forEach(inp => { const on = () => { const r = PLD.lists[PLD.cur][inp.dataset.i]; r[inp.dataset.k] = inp.type === "checkbox" ? (inp.checked ? "yes" : "") : inp.value; PLD.dirty = true; }; inp.oninput = on; inp.onchange = on; });
-  $("pl_body").querySelectorAll("button[data-del]").forEach(b => b.onclick = () => { PLD.lists[PLD.cur].splice(parseInt(b.dataset.del), 1); PLD.dirty = true; drawPrice(); });
+  $("pl_sections").innerHTML = PLD.cur ? PLSEC.map(sec).join("") : "";
+  const box = $("pl_sections");
+  box.querySelectorAll("input,select").forEach(inp => { const on = () => { const r = rows[inp.dataset.i]; if (!r) return; r[inp.dataset.k] = inp.type === "checkbox" ? (inp.checked ? "yes" : "") : inp.value; plDirty(true);
+    if (inp.dataset.k === "category" && inp.type !== "checkbox") drawPrice(); }; inp.oninput = on; inp.onchange = on; });
+  box.querySelectorAll("button[data-del]").forEach(b => b.onclick = () => { rows.splice(parseInt(b.dataset.del), 1); PLD.open = {}; plDirty(true); drawPrice(); });
+  box.querySelectorAll("button[data-more]").forEach(b => b.onclick = () => { const k = PLD.cur + "|" + b.dataset.more; PLD.open[k] = !PLD.open[k]; drawPrice(); });
+  box.querySelectorAll("button[data-add]").forEach(b => b.onclick = ev => { ev.stopPropagation(); plAdd(b.dataset.add); });
+  box.querySelectorAll("h3[data-sec]").forEach(h => h.onclick = () => { PLD.shut[h.dataset.sec] = !PLD.shut[h.dataset.sec]; drawPrice(); });
+  box.querySelectorAll("button[data-sug]").forEach(b => b.onclick = async () => {
+    const i = b.dataset.sug, r = rows[i], out = $("sug_" + i);
+    const res = await J("/api/pricelist/suggest", {rows, contents: r.contents || ""});
+    ["price_1", "price_2", "price_3"].forEach(k => { r[k] = res[k]; }); plDirty(true);
+    drawPrice(); const o = $("sug_" + i); if (o) o.textContent = (res.missing.length ? tr("Not found in this market:") + " " + res.missing.join(", ") + ". " : "") + tr("Price filled from the contents. Change it if you want another price.");
+  });
+}
+function plAdd(type) {
+  if (!PLD.cur) { plMsg(tr("Add a market first."), true); return; }
+  const rows = plRows();
+  rows.push({id: nextCode(type), category: type, name: "", detail: "", unit: "", price_1: "", price_2: "", price_3: "", internal: type === "Third party" ? "yes" : "", contents: ""});
+  PLD.shut[type] = false; PLD.q = ""; $("pl_search").value = ""; plDirty(true); drawPrice();
+  const n = $("pl_sections").querySelectorAll(`input[data-i="${rows.length - 1}"][data-k="name"]`)[0]; if (n) n.focus();
+}
+async function savePrice() {
+  const r = await J("/api/pricelist/save", {lists: PLD.lists});
+  if (r.error) { plMsg(r.error, true); return false; }
+  plDirty(false); plMsg(tr("Saved in pricelist.xlsx.")); return true;
+}
+$("pl_save").onclick = savePrice;
+$("pl_search").oninput = () => { PLD.q = $("pl_search").value; drawPrice(); };
+$("pl_reload").onclick = async () => { $("pl_xlm").style.display = "none"; await loadPrice(); plMsg(tr("Reloaded from the Excel file.")); };
+$("pl_open").onclick = async () => { $("pl_xlm").style.display = "none"; if (PLD.dirty) await savePrice(); openFile("pricelist.xlsx", "pricelist"); };
+$("pl_folder").onclick = () => { $("pl_xlm").style.display = "none"; openFile(null, "pricelist"); };
+$("pl_xl").onclick = ev => { ev.stopPropagation(); const m = $("pl_xlm"); m.style.display = m.style.display === "block" ? "none" : "block"; };
+document.addEventListener("click", () => { const m = $("pl_xlm"); if (m) m.style.display = "none"; });
+function plDlg(html) { const d = $("pl_dlg"); d.innerHTML = html; d.style.display = ""; d.scrollIntoView({block: "nearest"}); return d; }
+function plDlgClose() { $("pl_dlg").style.display = "none"; $("pl_dlg").innerHTML = ""; }
+function plMarketDlg(edit) {
+  const m = edit ? PLD.lists[PLD.cur] : null;
+  const d = plDlg(`<h2>${esc(tr(edit ? "Edit market" : "New market"))}</h2>
+    <div class="dgrid"><div><label>${esc(tr("Market name"))}</label><input id="mk_name" value="${esc(edit ? PLD.cur : "")}" placeholder="${esc(tr("Portugal, Switzerland, UK..."))}"></div>
+    <div><label>${esc(tr("Currency (3 letters)"))}</label><input id="mk_cur" maxlength="3" value="${esc(edit ? m.currency : "")}" placeholder="EUR" style="text-transform:uppercase"></div></div>
+    ${edit ? "" : `<div style="margin-top:10px"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="mk_copy" style="width:auto"${PLD.cur ? " checked" : ""}> ${esc(tr("Start from a copy of the prices of the market shown"))}</label>
+      <div class="hint">${esc(tr("Prices are not converted. Each market has its own prices: change them after copying."))}</div></div>`}
+    <div class="actions"><button class="btn" id="mk_ok">${esc(tr("OK"))}</button><button class="ghost" id="mk_x">${esc(tr("Cancel"))}</button>${edit ? `<button class="ghost" id="mk_del" style="margin-left:auto">${esc(tr("Delete this market"))}</button>` : ""}</div>`);
+  $("mk_x").onclick = plDlgClose;
+  $("mk_ok").onclick = () => {
+    const name = $("mk_name").value.trim(), cur = $("mk_cur").value.trim().toUpperCase();
+    if (!name || name.length > 31 || /[\[\]:*?\/\\]/.test(name)) { plMsg(tr("Type a market name (up to 31 characters, without [ ] : * ? / \\)."), true); return; }
+    if (!/^[A-Z]{3}$/.test(cur)) { plMsg(tr("Type a currency code of three letters, for example USD."), true); return; }
+    if (Object.keys(PLD.lists).some(k => k.toLowerCase() === name.toLowerCase() && k !== (edit ? PLD.cur : null))) { plMsg(tr("A market with this name exists."), true); return; }
+    if (edit) { const lists = {}; Object.keys(PLD.lists).forEach(k => { if (k === PLD.cur) lists[name] = Object.assign(PLD.lists[k], {currency: cur}); else lists[k] = PLD.lists[k]; }); PLD.lists = lists; PLD.open = {}; }
+    else { const copy = $("mk_copy") && $("mk_copy").checked && PLD.cur; PLD.lists[name] = {currency: cur, rows: copy ? JSON.parse(JSON.stringify(plRows())) : []}; }
+    PLD.cur = name; plMsg(""); plDirty(true); plDlgClose(); drawPrice();
+  };
+  if (edit) $("mk_del").onclick = async () => {
+    if (!confirm(tr("Delete the whole price list of this market? The sheet is removed from the Excel file too."))) return;
+    delete PLD.lists[PLD.cur]; PLD.cur = Object.keys(PLD.lists)[0] || ""; PLD.open = {}; plDlgClose(); plDirty(true); drawPrice(); await savePrice();
+  };
+}
+$("pl_addmk").onclick = () => plMarketDlg(false);
+$("pl_editmk").onclick = () => plMarketDlg(true);
+// Bring in a price list from another program: the program reads it, you check the columns, it is rewritten in the program's layout.
+$("pl_import").onclick = () => { $("pl_xlm").style.display = "none"; $("pl_file").value = ""; $("pl_file").click(); };
+$("pl_file").onchange = async () => {
+  const f = $("pl_file").files[0]; if (!f) return;
+  if (PLD.dirty && !(await savePrice())) return;
+  const fd = new FormData(); fd.append("file", f);
+  let r; try { r = await fetch("/api/pricelist/inspect", {method: "POST", body: fd}).then(x => x.json()); } catch (e) { plMsg(String(e), true); return; }
+  if (r.error) { plMsg(r.error, true); return; }
+  plMapDlg(f.name, r);
+};
+const PLFIELD = {name: "Name", category: "Type or category", unit: "Unit", price_1: null, price_2: null, price_3: null, detail: "Detail", id: "Code", internal: "Internal", contents: "Contents", market: "Market", currency: "Currency"};
+function plMapDlg(fname, r) {
+  const heads = [...new Set(r.sheets.flatMap(s => s.headers).filter(Boolean))], found = {};
+  r.sheets.forEach(s => Object.entries(s.found).forEach(([k, v]) => { if (!found[k]) found[k] = v; }));
+  const label = k => PLFIELD[k] ? tr(PLFIELD[k]) : PLD.tiers[parseInt(k.slice(-1)) - 1];
+  const opt = (k) => `<option value="">${esc(tr("(none)"))}</option>` + heads.map(h => `<option value="${esc(h)}"${found[k] === h ? " selected" : ""}>${esc(h)}</option>`).join("");
+  const s0 = r.sheets[0];
+  plDlg(`<h2>${esc(tr("Bring in a price list"))}: ${esc(fname)}</h2>
+    <p class="hint">${esc(tr("The program recognised the columns it could. Check them, then import. The file is rewritten in the program's own layout and your original is kept in the backups folder."))}</p>
+    <h3>${esc(tr("Sheets"))}</h3>
+    <table class="mapt"><thead><tr><th></th><th>${esc(tr("Sheet"))}</th><th>${esc(tr("Rows"))}</th><th>${esc(tr("Market name"))}</th><th>${esc(tr("Currency"))}</th></tr></thead><tbody>
+    ${r.sheets.map((s, i) => `<tr><td><input type="checkbox" class="im_use" data-i="${i}" style="width:auto"${s.rows ? " checked" : ""}></td><td>${esc(s.name)}</td><td>${s.rows}</td>
+      <td><input class="im_mk" data-i="${i}" value="${esc(s.market)}"></td><td><input class="im_cur" data-i="${i}" maxlength="3" value="${esc(s.currency)}" style="width:70px;text-transform:uppercase"></td></tr>`).join("")}</tbody></table>
+    <p class="hint">${esc(tr("A market and currency column in the sheet, if there is one, decides the market of each row."))}</p>
+    <h3>${esc(tr("Columns"))}</h3>
+    <div class="dgrid">${r.fields.map(k => `<div><label>${esc(label(k))}</label><select class="im_col" data-k="${k}">${opt(k)}</select></div>`).join("")}</div>
+    <h3>${esc(tr("First rows of the file"))}</h3>
+    <div style="overflow-x:auto"><table class="mapt"><thead><tr>${s0.headers.map(h => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${s0.sample.map(row => `<tr>${row.map(c => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
+    <div class="row c2" style="margin-top:10px"><div><label>${esc(tr("What to do with my list"))}</label><select id="im_mode"><option value="add">${esc(tr("Add these markets to my list"))}</option><option value="replace">${esc(tr("Replace my list with this file"))}</option></select></div></div>
+    <div class="actions"><button class="btn" id="im_go">${esc(tr("Import"))}</button><button class="ghost" id="im_x">${esc(tr("Cancel"))}</button></div>`);
+  $("im_x").onclick = plDlgClose;
+  $("im_go").onclick = async () => {
+    const columns = {}; document.querySelectorAll(".im_col").forEach(s => { if (s.value) columns[s.dataset.k] = s.value; });
+    if (!columns.name) { plMsg(tr("Choose the column that holds the name of each service."), true); return; }
+    const sheets = r.sheets.map((s, i) => ({name: s.name, use: document.querySelector(`.im_use[data-i="${i}"]`).checked, market: document.querySelector(`.im_mk[data-i="${i}"]`).value.trim(), currency: document.querySelector(`.im_cur[data-i="${i}"]`).value.trim().toUpperCase()}));
+    if (sheets.some(s => s.use && !/^[A-Z]{3}$/.test(s.currency))) { plMsg(tr("Type a currency code of three letters, for example USD."), true); return; }
+    if (!sheets.some(s => s.use)) { plMsg(tr("Tick at least one sheet."), true); return; }
+    const res = await J("/api/pricelist/import", {token: r.token, columns, sheets, mode: $("im_mode").value});
+    if (res.error) { plMsg(res.error, true); return; }
+    PLD.lists = res.lists; PLD.tiers = res.tiers; PLD.cur = Object.keys(res.lists)[0] || ""; PLD.open = {}; plDirty(false); plDlgClose(); drawPrice();
+    plMsg(tr("Imported and saved in pricelist.xlsx. Your original file is kept in the backups folder."));
+  };
 }
 function drawTiers() { [1, 2, 3].forEach(i => $("pt_" + i).value = settings["tier_" + i] || ["Low", "Standard", "High"][i - 1]); }
 $("pt_save").onclick = async () => {
@@ -1248,32 +1412,6 @@ $("pt_save").onclick = async () => {
   if (r.error) { $("pt_msg").className = "msg err"; $("pt_msg").textContent = r.error; return; }
   settings = r; dateRefresh(); $("pt_msg").className = "msg"; $("pt_msg").textContent = tr("Saved."); await loadPrice();
 };
-async function savePrice() {
-  const r = await J("/api/pricelist/save", {lists: PLD.lists}); const m = $("pl_msg");
-  if (r.error) { m.className = "msg err"; m.textContent = r.error; return false; }
-  PLD.dirty = false; m.className = "msg"; m.textContent = tr("Saved in pricelist.xlsx."); return true;
-}
-$("pl_save").onclick = savePrice;
-$("pl_reload").onclick = async () => { await loadPrice(); $("pl_msg").className = "msg"; $("pl_msg").textContent = tr("Reloaded from the Excel file."); };
-$("pl_addrow").onclick = () => {
-  if (!PLD.cur) { $("pl_msg").className = "msg err"; $("pl_msg").textContent = tr("Add a currency first."); return; }
-  const type = $("pl_type").value;
-  PLD.lists[PLD.cur].push({id: nextCode(type), category: type, name: "", detail: "", unit: "", price_1: "", price_2: "", price_3: "", internal: type === "Third party" ? "yes" : ""}); PLD.dirty = true; drawPrice();
-  const last = $("pl_body").querySelector("tr:last-child input[data-k=name]"); if (last) last.focus();
-};
-$("pl_addcur").onclick = () => {
-  const code = $("pl_newcur").value.trim().toUpperCase(); const m = $("pl_msg");
-  if (!/^[A-Z]{3}$/.test(code)) { m.className = "msg err"; m.textContent = tr("Type a currency code of three letters, for example USD."); return; }
-  if (PLD.lists[code]) { PLD.cur = code; drawPrice(); return; }
-  const copy = PLD.cur && confirm(tr("Copy the prices of the current list as a starting point? You can then change them."));
-  PLD.lists[code] = copy ? JSON.parse(JSON.stringify(PLD.lists[PLD.cur])) : []; PLD.cur = code; PLD.dirty = true; $("pl_newcur").value = ""; drawPrice();
-};
-$("pl_delcur").onclick = async () => {
-  if (!PLD.cur || !confirm(tr("Delete the whole price list for this currency? The sheet is removed from the Excel file too."))) return;
-  delete PLD.lists[PLD.cur]; PLD.cur = Object.keys(PLD.lists)[0] || ""; PLD.dirty = true; drawPrice(); await savePrice();
-};
-$("pl_open").onclick = async () => { if (PLD.dirty) await savePrice(); openFile("pricelist.xlsx", "pricelist"); };
-$("pl_folder").onclick = () => openFile(null, "pricelist");
 $("lang_folder").onclick = () => openFile(null, "languages");
 $("fonts_folder").onclick = () => openFile(null, "fonts");
 async function showFonts() {
@@ -3313,7 +3451,7 @@ const GROUPS = [
   {id: "money", label: "Archive", badge: true, subs: [], go: {tab: "arc", view: "queue"}},
   {id: "media", label: "Media", subs: [["Library", {tab: "media", view: "drives"}], ["Project media", {tab: "media", view: "projects"}], ["Duplicates", {tab: "media", view: "dups"}], ["Single copy", {tab: "media", view: "single"}], ["Resolve", {tab: "media", view: "resolve"}]], go: {tab: "media", view: "drives"}},
   {id: "taxes", label: "Taxes", subs: [], go: {tab: "taxes"}},
-  {id: "settings", label: "Settings", subs: [["Settings", {tab: "settings", view: "main"}], ["Archive", {tab: "arc", view: "settings"}], ["Crew and gear", {tab: "arc", view: "studio"}], ["Clients", {tab: "settings", view: "clients"}], ["Price list", {tab: "settings", view: "price"}], ["Storage", {tab: "settings", view: "storage"}], ["Help", {tab: "settings", view: "help"}]]}
+  {id: "settings", label: "Settings", subs: [["Settings", {tab: "settings", view: "main"}], ["Entities", {tab: "arc", view: "entities"}], ["Archive", {tab: "arc", view: "settings"}], ["Crew and gear", {tab: "arc", view: "studio"}], ["Clients", {tab: "settings", view: "clients"}], ["Price list", {tab: "settings", view: "price"}], ["Storage", {tab: "settings", view: "storage"}], ["Help", {tab: "settings", view: "help"}]]}
 ];
 function legacyFor(g) { return document.querySelector('#legacy_nav button[data-tab="' + g.tab + '"]' + (g.type ? '[data-type="' + g.type + '"]' : '')); }
 function goTo(g) { const b = legacyFor(g); if (!b) return; if (g.view) b.dataset.view = g.view; else delete b.dataset.view; b.click();
@@ -3367,7 +3505,7 @@ setTimeout(backSync, 400);
 
 // ---------- V3.0.0: Projects and Archive run in a frame (the Property Investor engine, made for production projects)
 const ARCX = {port: 0, view: "board", loaded: false, want: null, up: ""};
-const arcFamily = v => ["leads", "money", "profit", "studio"].includes(v) ? v : v === "settings" ? "settings" : v === "calendar" ? "calendar" : ["board", "proc", "closed"].includes(v) ? "projects" : "archive";
+const arcFamily = v => ["leads", "money", "profit", "studio"].includes(v) ? v : v === "settings" ? "settings" : v === "entities" ? "entities" : v === "calendar" ? "calendar" : ["board", "proc", "closed"].includes(v) ? "projects" : "archive";
 function arcFit() { const f = $("arc_frame"); if (!f || !f.offsetParent) return; const z = parseFloat(getComputedStyle(document.body).zoom) || 1; f.style.height = Math.max(300, innerHeight / z - f.getBoundingClientRect().top / z) + "px"; }
 window.addEventListener("resize", arcFit);
 async function arcShow(view) {

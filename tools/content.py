@@ -120,7 +120,7 @@ EN = dict(
                "<b>Agreement:</b> clauses are samples. Have a lawyer review them before you rely on them."]),
 
         ("h", "Price list"),
-        ("p", "The price list is the Excel file <b>pricelist.xlsx</b> in the pricelist folder, with one sheet per currency named with the currency code (EUR, CHF). The program reads it every time and saves your edits back to it, so the program and Excel are always the same list."),
+        ("p", "The price list is the Excel file <b>pricelist.xlsx</b> in the pricelist folder, with one sheet per market (Portugal, Switzerland, any market you add) and the currency of each market in a column. The program reads it every time and saves your edits back to it, so the program and Excel are always the same list. The page groups the rows in sections (services, monthly and quarterly packs, add-ons, crew and third party), the Excel button brings in a price list from another program and rewrites it in this layout, and a pack can list its contents and suggest its price."),
         ("t", [["Column", "Meaning"],
                ["id, category, name, detail, unit", "Identity and description of the line."],
                ["price_1, price_2, price_3", "The three price columns. You name them in Settings."],
@@ -128,7 +128,7 @@ EN = dict(
                ["name_fr, name_pt, name_es (and detail)", "Translations for documents in other languages."]], [0.38, 0.62]),
         ("b", ["Edit in the <b>Price list</b> tab and press <b>Save price list</b>, or press <b>Open in Excel</b>.",
                "Close the file in Excel before saving in the program. Use <b>Reload from Excel</b> after editing in Excel.",
-               "To use your own file: close the program, replace pricelist.xlsx in the pricelist folder, open the program.",
+               "To use a file from another program: Settings, Price list, Excel, Bring in a price list. Check the columns it recognised, choose to add the markets or replace your list, and import. Your original file is kept in data/pricelist_backups.",
                "Dated backups of the list are kept in data/pricelist_backups."]),
 
         ("h", "Settings"),
@@ -149,7 +149,7 @@ EN = dict(
         ("h", "Problems and answers"),
         ("t", [["Problem", "What to do"],
                ["The file is open in Word or Excel", "Close it there, then generate or save again."],
-               ["The price list shows too few services", "Check that the file is called pricelist.xlsx, sits in the pricelist folder and has a sheet named with the currency."],
+               ["The price list shows too few services", "Check that the file is called pricelist.xlsx, sits in the pricelist folder and has a sheet for each market with a name column."],
                ["The exchange rate does not load", "Check the internet connection or a firewall. Type the rate in the box."],
                ["Windows or Chrome warns about the file", "The program is not signed. Use Keep in Chrome and Run anyway in Windows."],
                ["The Mac refuses to open the app", "Right-click, Open. Or use the Terminal command in section 3."],
@@ -277,7 +277,7 @@ FR = dict(
                "<b>Contrat :</b> les clauses sont des exemples. Faites-les relire par un juriste avant de vous y fier."]),
 
         ("h", "Liste de prix"),
-        ("p", "La liste de prix est le fichier Excel <b>pricelist.xlsx</b> du dossier pricelist, avec une feuille par devise nommée avec le code de la devise (EUR, CHF). Le programme le lit à chaque fois et y réenregistre vos modifications : le programme et Excel sont toujours la même liste."),
+        ("p", "La liste de prix est le fichier Excel <b>pricelist.xlsx</b> du dossier pricelist, avec une feuille par marché (Portugal, Suisse, tout marché ajouté) et la devise de chaque marché dans une colonne. Le programme le lit à chaque fois et y réenregistre vos modifications : le programme et Excel sont toujours la même liste. La page range les lignes en sections (prestations, packs mensuels et trimestriels, options, équipe et tiers), le bouton Excel importe une liste d'un autre programme et la réécrit dans ce format, et un pack peut lister son contenu et proposer son prix."),
         ("t", [["Colonne", "Signification"],
                ["id, category, name, detail, unit", "Identité et description de la ligne."],
                ["price_1, price_2, price_3", "Les trois colonnes de prix. Vous les nommez dans les Réglages."],
@@ -285,7 +285,7 @@ FR = dict(
                ["name_fr, name_pt, name_es (et detail)", "Traductions pour les documents dans d'autres langues."]], [0.38, 0.62]),
         ("b", ["Modifiez dans l'onglet <b>Liste de prix</b> et appuyez sur <b>Enregistrer la liste de prix</b>, ou appuyez sur <b>Ouvrir dans Excel</b>.",
                "Fermez le fichier dans Excel avant d'enregistrer dans le programme. Utilisez <b>Recharger depuis Excel</b> après une modification dans Excel.",
-               "Pour utiliser votre propre fichier : fermez le programme, remplacez pricelist.xlsx dans le dossier pricelist, ouvrez le programme.",
+               "Pour utiliser un fichier d'un autre programme : Réglages, Liste de prix, Excel, Importer une liste de prix. Vérifiez les colonnes reconnues, choisissez d'ajouter les marchés ou de remplacer votre liste, puis importez. Votre fichier d'origine est conservé dans data/pricelist_backups.",
                "Des sauvegardes datées de la liste sont conservées dans data/pricelist_backups."]),
 
         ("h", "Réglages"),
@@ -306,7 +306,7 @@ FR = dict(
         ("h", "Problèmes et réponses"),
         ("t", [["Problème", "Que faire"],
                ["Le fichier est ouvert dans Word ou Excel", "Fermez-le là-bas, puis générez ou enregistrez à nouveau."],
-               ["La liste de prix montre trop peu de prestations", "Vérifiez que le fichier s'appelle pricelist.xlsx, qu'il est dans le dossier pricelist et qu'il a une feuille nommée avec la devise."],
+               ["La liste de prix montre trop peu de prestations", "Vérifiez que le fichier s'appelle pricelist.xlsx, qu'il est dans le dossier pricelist et qu'il a une feuille par marché avec une colonne de nom."],
                ["Le taux de change ne se charge pas", "Vérifiez la connexion Internet ou un pare-feu. Saisissez le taux dans la case."],
                ["Windows ou Chrome avertit à propos du fichier", "Le programme n'est pas signé. Utilisez Conserver dans Chrome et Exécuter quand même dans Windows."],
                ["Le Mac refuse d'ouvrir l'application", "Clic droit, Ouvrir. Ou utilisez la commande Terminal de la section 3."],

@@ -1926,6 +1926,7 @@ def calendar_ics_api():
     return jsonify(ok=True, path=path, events=len(ev))
 
 
+PRICE_HOOK = {}       # V4.5.0: Production Studio's price list (roles and rates for Crew and gear)
 OLDPROJ = {}          # V3.1: Production Studio's import of old project folders (scan, run, status)
 
 
@@ -4576,6 +4577,16 @@ def trips_csv_api():
 @app.route("/api/waiting")
 def waiting_api():
     return jsonify(core.waiting())
+
+
+@app.route("/api/pricelist/roles")
+def price_roles_api():
+    if not PRICE_HOOK:
+        return jsonify(roles=[], tiers=[])
+    try:
+        return jsonify(**PRICE_HOOK["roles"]())
+    except Exception as e:
+        return jsonify(roles=[], tiers=[], error=str(e))
 
 
 @app.route("/api/crew")

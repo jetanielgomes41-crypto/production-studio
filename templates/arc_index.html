@@ -981,8 +981,11 @@ document.querySelectorAll("#subnav button[data-s]").forEach(b => b.onclick = () 
 let curView = "board";
 const ARQ = ["queue", "archive", "invoices", "parties", "contracts"];
 let lastArq = "";
+let entView = false;                 // V4.5.0: the Entities page is the Settings page on its Entities tab
 function show(v) {
   if (!S) return;                    // the data did not load: the red bar says why, nothing to draw yet
+  entView = v === "entities";
+  if (entView) { setTab = "ent"; v = "settings"; }
   if (qFocus && v !== "queue") qFocusSet(false, true);
   curView = v;
   if (v === "sort" || v === "orph") { openQueue(v === "sort" ? sortPid : "none"); return; }
@@ -6058,7 +6061,7 @@ async function makeZip() {
 /* ---------------------------------------------------------------- settings */
 let editCompany = null;
 /* Settings in sub tabs: every card is drawn (their fields stay reachable), only the cards of the chosen tab are shown. */
-const SET_TABS = EMBED ? ["procs", "files"] : ["company", "procs", "files", "contracts", "program"];   // inside Production Studio its own Settings has the company, folders and program
+const SET_TABS = EMBED ? ["ent", "procs", "files"] : ["company", "ent", "procs", "files", "contracts", "program"];   // inside Production Studio the Entities tab is its own menu item (Settings, Entities)   // inside Production Studio its own Settings has the company, folders and program
 let setTab = EMBED ? "procs" : "company";
 
 /* V3.1: types of project and the documents each one does not ask for */
@@ -6121,7 +6124,7 @@ function renderSettings() {
     <label>${t(label)}</label><div class="pathrow"><input type="text" id="s_${key}" value="${esc(s[key] || "")}" placeholder="${esc(key === "library" ? S.library : key === "inbox" ? S.inbox : key === "export_dir" ? S.export_dir : "")}">
     <button class="btn ghost small" onclick="chooseFolder('${key}')">${t("choose")}</button>${place ? `<button class="btn ghost small" onclick="openPlace('${place}')">${t("open")}</button>` : ""}</div>`;
   if (!EMBED && (!S.companies.length || editCompany)) setTab = "company";
-  $("settingsPage").innerHTML = `<div class="stabs" id="stabs">${SET_TABS.map(g => `<button data-g="${g}" class="${g === setTab ? "on" : ""}" onclick="setTabGo('${g}')">${t("stab_" + g)}</button>`).join("")}</div>
+  $("settingsPage").innerHTML = `<div class="stabs" id="stabs" ${EMBED && entView ? 'style="display:none"' : ""}>${(EMBED ? ["procs", "files"] : SET_TABS).map(g => `<button data-g="${g}" class="${g === setTab ? "on" : ""}" onclick="setTabGo('${g}')">${t("stab_" + g)}</button>`).join("")}</div>
     ${!S.companies.length ? `<div class="card" data-g="company" style="border-color:var(--red)"><h2>${t("setup_title")}</h2><p class="muted">${t("setup_help")}</p></div>` : ""}
     <div class="card" data-g="program"><h2>${t("setup_h")}</h2>
       <p class="muted small">${t("setup_datefmt")}: <b>${esc(fmtD(new Date().toISOString().slice(0, 10)))}</b></p>
@@ -6171,7 +6174,7 @@ function renderSettings() {
         <button class="btn ghost" onclick="logoUpload()">${t(S.has_logo ? "logo_change" : "logo_add")}</button>
         ${S.has_logo ? `<button class="btn ghost" onclick="logoRemove()">${t("logo_remove")}</button>` : ""}</div></div>
     ${sg("procs", bizCard(s))}
-    ${sg("procs", entitiesCard())}
+    ${sg("ent", entitiesCard())}
     ${sg("procs", ptypesCard(s))}
     ${sg("contracts", templatesCard(s))}
     ${sg("contracts", libraryCard(s))}
@@ -7733,12 +7736,13 @@ window.addEventListener("message", async e => {
   if (!m.arc) return;
   if (m.arc === "show") { if (m.lang && m.lang !== L && ["pt", "en"].includes(m.lang)) { L = m.lang; try { S = await api("/api/settings", {ui_lang: L}); await loadState(); } catch (x) {} applyT(); }
     try { await loadState(); } catch (x) {}          // a proposal or an invoice made in Production Studio may have changed the projects
+    if (m.view === "settings" && EMBED) setTab = "procs";
     if (m.view === "proc" && m.pid) openProc(+m.pid); else if (m.view === "proc" && curProp) show("proc"); else show(m.view || "board"); }
   if (m.arc === "search") { show("archive"); setTimeout(() => { $("fQ").value = m.q || ""; loadDocs(); }, 300); }
   if (m.arc === "refresh") refreshNow();
 });
 const _show0 = show;
-show = function (v) { _show0(v); psTell({up: (navUp() || [""])[0], view: curView, archive: ["queue", "inbox", "archive", "invoices", "parties", "contracts", "export"].includes(curView)}); };
+show = function (v) { _show0(v); psTell({up: (navUp() || [""])[0], view: entView ? "entities" : curView, archive: ["queue", "inbox", "archive", "invoices", "parties", "contracts", "export"].includes(curView)}); };
 
 
 // ---------- V3.9.0: close button, Escape and Back for the whole archive frame
@@ -8042,7 +8046,18 @@ function simpleForm(title, fields, vals, url, id, after, delUrl) {
   $("sfSave").onclick = async () => { const b = {id: id || undefined}; fields.forEach(([k]) => b[k] = $("sf_" + k).value); try { await api(url, b); closeModal(); after(); toast(t("saved")); } catch (e) { fail(e); } };
   if (id) $("sfDel").onclick = async () => { if (!confirm(t("sx_del_q"))) return; try { await api(delUrl + id, undefined, "DELETE"); closeModal(); after(); } catch (e) { fail(e); } };
 }
-const crewForm = id => simpleForm(id ? t("sx_crew_edit") : t("sx_crew_new"), [["name", t("sx_name") + " *"], ["role", t("sx_role")], ["phone", t("sx_lead_phone")], ["email", t("sx_lead_email")], ["rate", t("sx_day_rate")], ["kit", t("sx_crew_kit")]], ST.crew.find(x => x.id === id) || {}, "/api/crew/save", id, renderStudio, "/api/crew/");
+async function crewForm(id) {
+  simpleForm(id ? t("sx_crew_edit") : t("sx_crew_new"), [["name", t("sx_name") + " *"], ["role", t("sx_role")], ["phone", t("sx_lead_phone")], ["email", t("sx_lead_email")], ["rate", t("sx_day_rate")], ["kit", t("sx_crew_kit")]], ST.crew.find(x => x.id === id) || {}, "/api/crew/save", id, renderStudio, "/api/crew/");
+  /* V4.5.0: the role and its rate can come from the price list (crew and third party rows); both stay editable */
+  let R; try { R = await api("/api/pricelist/roles"); } catch (e) { return; }
+  if (!R || !(R.roles || []).length || !$("sf_name")) return;
+  const grid = $("sf_name").closest(".grid3"); if (!grid) return;
+  const box = document.createElement("div"); box.style.gridColumn = "span 3";
+  box.innerHTML = `<label>${t("sx_from_list")}</label><select id="sf_pick"><option value="">-</option>${R.roles.map((x, i) => `<option value="${i}">${esc(x.name)} | ${esc(x.market)} ${esc(x.currency)}${x.unit ? " / " + esc(x.unit) : ""}: ${[x.price_1, x.price_2, x.price_3].map(v => fmtEdit(num(v))).join(" / ")}</option>`).join("")}</select>
+    <div class="muted small">${t("sx_from_list_help").replace("{tiers}", esc((R.tiers || []).join(" / ")))}</div>`;
+  grid.prepend(box);
+  $("sf_pick").onchange = ev => { const x = R.roles[ev.target.value]; if (!x) return; $("sf_role").value = x.name; $("sf_rate").value = fmtEdit(num(x.price_2)) + " " + x.currency; };
+}
 const gearForm = id => simpleForm(id ? t("sx_gear_edit") : t("sx_gear_new"), [["name", t("sx_name") + " *"], ["kit", t("sx_gear_kit")], ["qty", t("sx_qty")], ["note", t("note")]], ST.gear.find(x => x.id === id) || {qty: 1}, "/api/gear/save", id, renderStudio, "/api/gear/");
 function tplForm(id) {
   const x = ST.tpl.find(y => y.id === id) || {name: "", ptype: "", plan: [], deliverables: [], tasks: [], crew: [], gear_kit: "", note: ""};

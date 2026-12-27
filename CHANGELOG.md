@@ -2,6 +2,15 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V4.5.0
+Main: a new Price list page with markets, sections, Excel import and crew linked to the list; Entities moved to Settings.
+- Markets: the price list is now one list per market, each with its own currency (Portugal EUR, Switzerland CHF, and any market you add: UK, USA, Spain). Two markets can share a currency. Prices are never converted between markets. The conversion of invoices (CHF quote to EUR at the ECB rate of the day) is unchanged.
+- The Price list page has a market switch, search, and sections (Services, Monthly packs, Quarterly packs, Add-ons, Crew and third party, Other). One line per row; a click opens the details, the translations, the type, the internal switch and the code. A dot shows when something is not saved.
+- Packs can list their contents ("2 x Shoot day; 6 x Social reel") and suggest their price from the services of the same market. The price is still yours to set.
+- Excel: the file has one sheet per market with the currency in a column. A Portuguese company's old EUR and CHF sheets are renamed Portugal and Switzerland. Excel, Bring in a price list: a file from another program (any column names, a title above the table, a market or currency column, only translated names) is read, you check the columns on a mapping screen, and it is rewritten in the program's layout. The original is kept in data/pricelist_backups.
+- Crew and gear: a crew member can be picked from the crew and third party rows of the price list, which fills the role and the regular rate. Both stay editable.
+- Entities moved: Settings, Entities has its own item. The card is no longer under Settings, Archive.
+
 ## V4.4.0
 Main: own productions, entities (independent or company) and optional starting funds.
 - Own production: a new kind of project for what you make with your own money (spec ad, commercial, documentary). It has no client, proposal, payment plan or invoicing, four steps (pre-production, shoot, post-production, delivered) and its own reference (EV-OWN-2026-001). Everything you spend counts as money put in, against an optional budget. Revenue (a sale, licensing, a platform payout) is added on the last step with its source. You can change the kind of a project later, in Edit; nothing is lost.
