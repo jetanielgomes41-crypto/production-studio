@@ -68,6 +68,7 @@ jobs:
           python tools/entity_test.py
           LANGS=en,fr python tools/own_ui_test.py
           python tools/pricelist_test.py
+          python tools/discount_test.py
       - name: Self-test of the program from source
         run: python studio.py --selftest
       - name: "Layout measurements (warnings only, pixel sizes differ a little between computers)"

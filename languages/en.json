@@ -45,6 +45,17 @@
   "Tick at least one sheet.": "Tick at least one sheet.",
   "Type a market name (up to 31 characters, without [ ] : * ? / \\).": "Type a market name (up to 31 characters, without [ ] : * ? / \\).",
   "Type or category": "Type or category",
-  "What to do with my list": "What to do with my list"
+  "What to do with my list": "What to do with my list",
+  "An empty language field uses the name and detail above. If you change the name above, a language field that still matches it changes with it.": "An empty language field uses the name and detail above. If you change the name above, a language field that still matches it changes with it.",
+  "Discount on the whole project": "Discount on the whole project",
+  "Total to pay": "Total to pay",
+  "Disc. %": "Disc. %",
+  "Discount on the whole project (for example a bundle)": "Discount on the whole project (for example a bundle)",
+  "Discount value (a percent or an amount, as chosen above)": "Discount value (a percent or an amount, as chosen above)",
+  "Name of the discount (printed in red)": "Name of the discount (printed in red)",
+  "General total before the project discount (empty = sum of the line totals)": "General total before the project discount (empty = sum of the line totals)",
+  "None": "None",
+  "Percent": "Percent",
+  "Amount": "Amount"
  }
 }

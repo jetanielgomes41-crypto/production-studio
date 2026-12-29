@@ -371,8 +371,9 @@ def proposal_pdf(d, s, logo, out_path):
 
     def line_of(r):
         q = db.num(r.get("qty")) if str(r.get("qty", "")).strip() else _D(1)
-        return (q if q > 0 else _D(1)) * db.num(r.get("price"))
-    total = db.num(d.get("total")) if str(d.get("total", "")).strip() else sum((line_of(r) for r in packs), _D(0))
+        return (q if q > 0 else _D(1)) * db.num(r.get("price")) * (_D(100) - db.disc_of(r)) / _D(100)
+    amt = db.proposal_amounts(d)
+    subtotal, pdisc, total = amt["subtotal"], amt["discount"], amt["total"]       # total = what the client pays, after every discount
 
     def section(title, text):
         nonlocal n
@@ -398,13 +399,22 @@ def proposal_pdf(d, s, logo, out_path):
         section(d.get("s1_title", ""), d.get("s1_text"))
         itemized = str(d.get("price_mode", "")).startswith("Itemized")
         rows = [[P(T["cols1"][0], cellb), P(T["cols1"][1], cellb), P(T["cols1"][2] + f" ({cur})", cellb)]]
+        green = ParagraphStyle("g", parent=cell, fontName="BodyB", textColor=colors.Color(.18, .62, .36))
+        red = ParagraphStyle("r", parent=cell, fontName="BodyB", textColor=colors.red)
         for r in packs:
             has = str(r.get("price", "")).strip() != ""
-            rows.append([P(r["name"], cell), P(r.get("detail", ""), cell), P(db.money(line_of(r), cur, lang) if (itemized and has) else "", cell)])
-        if not itemized:
-            rows.append([P(T["total"], cell), "", P(db.money(total, cur, lang), cell)])
-        else:
-            rows.append([P(T["total"], cell), "", P(db.money(total, cur, lang), cell)])
+            dp = db.disc_of(r)
+            amount = P(db.money(line_of(r), cur, lang) if (itemized and has) else "", cell)
+            if itemized and has and dp > 0:
+                amount = [P(db.money(line_of(r), cur, lang), cell), P(f"-{dp.normalize():f}%", red)]
+            rows.append([P(r["name"], cell), P(r.get("detail", ""), cell), amount])
+        dlabel = (d.get("proj_disc_label") or "").strip() or {"pt": "Desconto", "fr": "Remise", "es": "Descuento"}.get(lang, "Discount")
+        if amt["kind"] == "Percent" and pdisc > 0:
+            dlabel += f" (-{amt['value'].normalize():f}%)"
+        if pdisc > 0:
+            rows.append([P(T["subtotal"], cell), "", P(db.money(subtotal, cur, lang), cell)])
+            rows.append([P(dlabel, red), "", P("-" + db.money(pdisc, cur, lang), red)])
+        rows.append([P(T["total"], green), "", P(db.money(total, cur, lang), green)])         # the price to pay is green, red is kept for discounts
         grid(rows, [W_ * .30, W_ * .42, W_ * .28], acc)
         disc = [r for r in d.get("discounts", []) if (r.get("label") or "").strip()]
         if d.get("show_s2", False) and disc:

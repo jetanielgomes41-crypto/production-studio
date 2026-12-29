@@ -1289,8 +1289,9 @@ function drawPrice() {
           <div><label>${esc(tr("Type"))}</label><select data-i="${i}" data-k="category">${[...new Set(PLD.types.concat(rows.map(x => x.category).filter(Boolean)))].map(t => `<option value="${esc(t)}"${t === r.category ? " selected" : ""}>${esc(tr(t))}</option>`).join("")}</select></div>
           <div><label>${esc(tr("Code"))}</label>${cell(i, "id")}</div>
           <div><label>${esc(tr("Internal"))}</label><label style="display:flex;gap:6px;align-items:center;font-size:13px;color:var(--white)"><input type="checkbox" data-i="${i}" data-k="internal" style="width:auto"${r.internal ? " checked" : ""}> ${esc(tr("Hide from proposals"))}</label></div>
-          ${PLLANG.map(l => `<div><label>${esc(tr("Name"))} (${l})</label>${cell(i, "name_" + l)}</div>`).join("")}
-          ${PLLANG.map(l => `<div class="w3" style="grid-column:span 1"><label>${esc(tr("Detail"))} (${l})</label>${cell(i, "detail_" + l)}</div>`).join("")}
+          ${PLLANG.map(l => `<div><label>${esc(tr("Name"))} (${l})</label>${cell(i, "name_" + l, "", `placeholder="${esc(r.name || "")}"`)}</div>`).join("")}
+          ${PLLANG.map(l => `<div class="w3" style="grid-column:span 1"><label>${esc(tr("Detail"))} (${l})</label>${cell(i, "detail_" + l, "", `placeholder="${esc(r.detail || "")}"`)}</div>`).join("")}
+          <div class="w3 hint" style="margin:0">${esc(tr("An empty language field uses the name and detail above. If you change the name above, a language field that still matches it changes with it."))}</div>
           ${packs ? `<div class="w3"><label>${esc(tr("Contents"))}</label><input data-i="${i}" data-k="contents" value="${esc(r.contents || "")}" placeholder="2 x Shoot day; 6 x Social reel">
             <div style="margin-top:6px"><button class="ghost" data-sug="${i}">${esc(tr("Suggest the price from the contents"))}</button> <span class="hint" id="sug_${i}">${esc(tr("One line per item: quantity x name of a service in this market. Only a suggestion, you set the price."))}</span></div></div>` : ""}
           </div></td></tr>`;
@@ -1302,8 +1303,13 @@ function drawPrice() {
   };
   $("pl_sections").innerHTML = PLD.cur ? PLSEC.map(sec).join("") : "";
   const box = $("pl_sections");
-  box.querySelectorAll("input,select").forEach(inp => { const on = () => { const r = rows[inp.dataset.i]; if (!r) return; r[inp.dataset.k] = inp.type === "checkbox" ? (inp.checked ? "yes" : "") : inp.value; plDirty(true);
-    if (inp.dataset.k === "category" && inp.type !== "checkbox") drawPrice(); }; inp.oninput = on; inp.onchange = on; });
+  box.querySelectorAll("input,select").forEach(inp => { const on = () => { const r = rows[inp.dataset.i]; if (!r) return; const k = inp.dataset.k, prev = r[k] == null ? "" : String(r[k]);
+    r[k] = inp.type === "checkbox" ? (inp.checked ? "yes" : "") : inp.value; plDirty(true);
+    if ((k === "name" || k === "detail") && inp.type !== "checkbox") {      /* the name and detail in a language follow the main ones, unless you wrote them differently */
+      PLLANG.forEach(l => { const kk = k + "_" + l; if (prev !== "" && String(r[kk] || "") === prev) { r[kk] = r[k]; const o = box.querySelector(`input[data-i="${inp.dataset.i}"][data-k="${kk}"]`); if (o) o.value = r[k]; } });
+      box.querySelectorAll(`input[data-i="${inp.dataset.i}"][data-k^="${k}_"]`).forEach(o => { o.placeholder = r[k]; });
+    }
+    if (k === "category" && inp.type !== "checkbox") drawPrice(); }; inp.oninput = on; inp.onchange = on; });
   box.querySelectorAll("button[data-del]").forEach(b => b.onclick = () => { rows.splice(parseInt(b.dataset.del), 1); PLD.open = {}; plDirty(true); drawPrice(); });
   box.querySelectorAll("button[data-more]").forEach(b => b.onclick = () => { const k = PLD.cur + "|" + b.dataset.more; PLD.open[k] = !PLD.open[k]; drawPrice(); });
   box.querySelectorAll("button[data-add]").forEach(b => b.onclick = ev => { ev.stopPropagation(); plAdd(b.dataset.add); });
@@ -1597,12 +1603,22 @@ function renderTable(f, map) {
     if (!f.linesum) return;
     let sum = 0;
     rows.forEach(r => { const c = r.cells, q = String(c.qty.value).trim() === "" ? 1 : num(c.qty.value), p = String(c.price.value).trim();
-      if (p === "") { c.line.value = ""; return; } const v = (q > 0 ? q : 1) * num(p); c.line.value = fmt(v); sum += v; });
+      if (p === "") { c.line.value = ""; return; }
+      const dp = c.disc && String(c.disc.value).trim() !== "" ? Math.min(Math.max(num(c.disc.value), 0), 100) : 0;
+      const v = (q > 0 ? q : 1) * num(p) * (100 - dp) / 100; c.line.value = fmt(v); sum += v; });
     const cur = map && map.currency ? map.currency.get() : "";
-    sumBox.innerHTML = `<span>${esc(tr("Grand total of the lines"))}</span><span>${esc(cur)} ${fmt(sum)}</span>`;
+    const tot = map && map.total && String(map.total.get()).trim() !== "" ? num(map.total.get()) : sum;          // a general total typed by hand replaces the sum of the lines
+    const kind = map && map.proj_disc_type ? map.proj_disc_type.get() : "None", val = map && map.proj_disc ? num(map.proj_disc.get()) : 0;
+    let dsc = kind === "Percent" ? tot * Math.min(Math.max(val, 0), 100) / 100 : kind === "Amount" ? Math.min(Math.max(val, 0), tot) : 0;
+    dsc = Math.round(dsc * 100) / 100;
+    const row = (l, v, st) => `<div style="display:flex;justify-content:space-between;width:100%;${st || ""}"><span>${l}</span><span>${esc(cur)} ${v}</span></div>`;
+    sumBox.style.flexDirection = "column";
+    sumBox.innerHTML = dsc > 0
+      ? row(esc(tr("Grand total of the lines")), fmt(tot)) + row(esc(tr("Discount on the whole project")), "- " + fmt(dsc), "color:var(--red)") + row(esc(tr("Total to pay")), fmt(tot - dsc), "color:#2E9E5B;font-size:20px;margin-top:4px")
+      : row(esc(tr("Grand total of the lines")), fmt(tot));
   };
   if (f.linesum) t.addEventListener("input", sumUp);
-  if (f.linesum) setTimeout(() => { sumUp(); if (map.currency) map.currency.input.addEventListener("input", sumUp); }, 0);
+  if (f.linesum) setTimeout(() => { sumUp(); ["currency", "total", "proj_disc_type", "proj_disc"].forEach(k => { if (map[k] && map[k].input) { map[k].input.addEventListener("input", sumUp); map[k].input.addEventListener("change", sumUp); } }); }, 0);
   wrap.append(el("label", "", esc(tr(f.label))), t, ab);
   if (f.linesum) wrap.appendChild(sumBox);
   (f.rows_def || []).forEach(add);

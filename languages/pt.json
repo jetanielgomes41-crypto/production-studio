@@ -1514,6 +1514,15 @@
   "Tick at least one sheet.": "Marque pelo menos uma folha.",
   "Type a market name (up to 31 characters, without [ ] : * ? / \\).": "Escreva um nome de mercado (até 31 caracteres, sem [ ] : * ? / \\).",
   "Type or category": "Tipo ou categoria",
-  "What to do with my list": "O que fazer com a minha lista"
+  "What to do with my list": "O que fazer com a minha lista",
+  "An empty language field uses the name and detail above. If you change the name above, a language field that still matches it changes with it.": "Um campo de idioma vazio usa o nome e o detalhe acima. Se mudar o nome acima, um campo de idioma que ainda é igual muda com ele.",
+  "Discount on the whole project": "Desconto no projeto inteiro",
+  "Total to pay": "Total a pagar",
+  "Disc. %": "Desc. %",
+  "Discount on the whole project (for example a bundle)": "Desconto no projeto inteiro (por exemplo, um pacote)",
+  "Discount value (a percent or an amount, as chosen above)": "Valor do desconto (uma percentagem ou um montante, conforme escolhido acima)",
+  "Name of the discount (printed in red)": "Nome do desconto (impresso a vermelho)",
+  "General total before the project discount (empty = sum of the line totals)": "Total geral antes do desconto do projeto (vazio = soma dos totais das linhas)",
+  "Percent": "Percentagem"
  }
 }

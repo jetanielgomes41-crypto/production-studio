@@ -503,19 +503,44 @@ def qr_png(text, scale=5):
     return buf
 
 
+def disc_of(r):
+    """The discount percent of a pricing line, between 0 and 100."""
+    v = num(r.get("disc")) if str((r or {}).get("disc", "")).strip() else Decimal(0)
+    return min(max(v, Decimal(0)), Decimal(100))
+
+
+def proposal_amounts(d):
+    """What a proposal comes to: the lines after their own discounts (or the general total typed by hand), the discount on the whole project, and the total to pay."""
+    def line(r):
+        q = num(r.get("qty")) if str(r.get("qty", "")).strip() else Decimal(1)
+        q = q if q > 0 else Decimal(1)
+        return q * num(r.get("price")) * (Decimal(100) - disc_of(r)) / Decimal(100)
+    packs = [r for r in (d.get("pack") or []) if (r.get("name") or "").strip()]
+    subtotal = num(d.get("total")) if str(d.get("total", "")).strip() else sum((line(r) for r in packs), Decimal(0))
+    kind, val = str(d.get("proj_disc_type") or "None"), (num(d.get("proj_disc")) if str(d.get("proj_disc", "")).strip() else Decimal(0))
+    if kind == "Percent":
+        disc = subtotal * min(max(val, Decimal(0)), Decimal(100)) / Decimal(100)
+    elif kind == "Amount":
+        disc = min(max(val, Decimal(0)), subtotal)
+    else:
+        disc = Decimal(0)
+    disc = disc.quantize(Decimal("0.01"))
+    return {"subtotal": subtotal, "discount": disc, "total": subtotal - disc, "kind": kind, "value": val}
+
+
 # ---------- proposal ----------
 PROP_T = {
     "pt": dict(title="PROPOSTA", ref="Réf.", cols1=("PRESTAÇÃO", "DETALHE", "VALOR"), cols2=("COMPROMISSO", "DESCONTO", "VALOR"),
-               cols3=("PRESTAÇÃO", "DETALHE", "VALOR UNITÁRIO"), cold=("ENTREGÁVEL", "DETALHE", "QTD."), total="TOTAL",
+               cols3=("PRESTAÇÃO", "DETALHE", "VALOR UNITÁRIO"), cold=("ENTREGÁVEL", "DETALHE", "QTD."), total="TOTAL", subtotal="SUBTOTAL", dcol="DESC.",
                sign=dict(client="CLIENTE", provider="PRESTADOR", name="Nome", role="Cargo", date="Data")),
     "fr": dict(title="PROPOSITION", ref="Réf.", cols1=("PRESTATION", "DÉTAIL", "MONTANT"), cols2=("ENGAGEMENT", "REMISE", "MONTANT"),
-               cols3=("PRESTATION", "DÉTAIL", "PRIX UNITAIRE"), cold=("LIVRABLE", "DÉTAIL", "QTÉ"), total="TOTAL",
+               cols3=("PRESTATION", "DÉTAIL", "PRIX UNITAIRE"), cold=("LIVRABLE", "DÉTAIL", "QTÉ"), total="TOTAL", subtotal="SOUS-TOTAL", dcol="REMISE",
                sign=dict(client="CLIENT", provider="PRESTATAIRE", name="Nom", role="Fonction", date="Date")),
     "en": dict(title="PROPOSAL", ref="Ref.", cols1=("SERVICE", "DETAILS", "AMOUNT"), cols2=("COMMITMENT", "DISCOUNT", "AMOUNT"),
-               cols3=("SERVICE", "DETAILS", "UNIT PRICE"), cold=("DELIVERABLE", "DETAILS", "QTY"), total="TOTAL",
+               cols3=("SERVICE", "DETAILS", "UNIT PRICE"), cold=("DELIVERABLE", "DETAILS", "QTY"), total="TOTAL", subtotal="SUBTOTAL", dcol="DISC.",
                sign=dict(client="CLIENT", provider="PROVIDER", name="Name", role="Role", date="Date")),
     "es": dict(title="PROPUESTA", ref="Ref.", cols1=("SERVICIO", "DETALLE", "IMPORTE"), cols2=("COMPROMISO", "DESCUENTO", "IMPORTE"),
-               cols3=("SERVICIO", "DETALLE", "PRECIO UNITARIO"), cold=("ENTREGABLE", "DETALLE", "CANT."), total="TOTAL",
+               cols3=("SERVICIO", "DETALLE", "PRECIO UNITARIO"), cold=("ENTREGABLE", "DETALLE", "CANT."), total="TOTAL", subtotal="SUBTOTAL", dcol="DESC.",
                sign=dict(client="CLIENTE", provider="PRESTADOR", name="Nombre", role="Cargo", date="Fecha")),
 }
 
@@ -571,9 +596,11 @@ def build_prop(doc, usable, d, s):
         return q if q > 0 else Decimal(1)
 
     def line_of(r):
-        return qty_of(r) * num(r.get("price"))
+        return qty_of(r) * num(r.get("price")) * (Decimal(100) - disc_of(r)) / Decimal(100)
 
-    total = num(d.get("total")) if str(d.get("total", "")).strip() else sum((line_of(r) for r in packs), Decimal(0))
+    amt = proposal_amounts(d)
+    subtotal, pdisc, total = amt["subtotal"], amt["discount"], amt["total"]       # total = what the client pays, after every discount
+    any_disc = any(disc_of(r) > 0 for r in packs)
 
     if d.get("show_proj", True) and ((d.get("proj_text") or "").strip() or d.get("notes_proj")):
         n += 1
@@ -612,7 +639,11 @@ def build_prop(doc, usable, d, s):
         itemized = str(d.get("price_mode", "")).startswith("Itemized")
         rows = packs or [{"name": "", "detail": "", "price": ""}]
         showq = any(str(r.get("qty", "")).strip() for r in rows)
-        if itemized and showq:
+        showdisc = itemized and any_disc                       # a discount column only when a line has a discount, and only where line prices are shown
+        if itemized and (showq or showdisc) and showdisc:
+            ncol, cms = 6, [usable * 0.20, usable * 0.25, usable * 0.07, usable * 0.17, usable * 0.10, usable * 0.21]
+            heads = [T["cols1"][0], T["cols1"][1], T["cold"][2], T["cols3"][2] + f" ({cur})", T["dcol"], T["cols1"][2] + f" ({cur})"]
+        elif itemized and showq:
             ncol, cms = 5, [usable * 0.22, usable * 0.30, usable * 0.08, usable * 0.20, usable * 0.20]
             heads = [T["cols1"][0], T["cols1"][1], T["cold"][2], T["cols3"][2] + f" ({cur})", T["cols1"][2] + f" ({cur})"]
         elif showq:
@@ -622,7 +653,11 @@ def build_prop(doc, usable, d, s):
             ncol, cms = 3, [usable * 0.27, usable * 0.41, usable * 0.32]
             heads = [T["cols1"][0], T["cols1"][1], T["cols1"][2] + f" ({cur})"]
         last_i = ncol - 1
-        t = make_table(doc, 1 + len(rows) + (1 if itemized else 0), ncol, cms)
+        dlabel = (d.get("proj_disc_label") or "").strip() or {"pt": "Desconto", "fr": "Remise", "es": "Descuento"}.get(lang, "Discount")
+        if amt["kind"] == "Percent" and pdisc > 0:
+            dlabel += f" (-{amt['value'].normalize():f}%)"
+        sumrows = ((2 if pdisc > 0 else 0) + 1) if itemized else 0       # itemized: subtotal and discount lines, then the total; the one-total mode keeps them inside its merged cell
+        t = make_table(doc, 1 + len(rows) + sumrows, ncol, cms)
         for i, label in enumerate(heads):
             c = t.rows[0].cells[i]
             shade(c, ACCENT)
@@ -634,28 +669,44 @@ def build_prop(doc, usable, d, s):
                 c.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
             cell_para(cs[0], r.get("name", ""), size=10, bold=True, color=WHITE)
             cell_para(cs[1], r.get("detail", ""), size=10, color=WHITE)
-            if showq:
+            if showq or showdisc:
                 q = qty_of(r)
                 cell_para(cs[2], f"{q.normalize():f}", size=10, color=WHITE, align="c")
             if itemized:
                 has = str(r.get("price", "")).strip() != ""
-                if showq:
+                if showq or showdisc:
                     cell_para(cs[3], money(r["price"], cur, lang) if has else "", size=10, color=WHITE, align="c")
+                if showdisc:
+                    dp = disc_of(r)
+                    cell_para(cs[4], f"-{dp.normalize():f}%" if dp > 0 else "", size=10, bold=True, color=RED, align="c")
                 cell_para(cs[last_i], money(line_of(r), cur, lang) if has else "", size=11, bold=True, color=PRICE, align="c")
             no_split(t.rows[i])
+        base = len(rows) + 1
         if itemized:
-            last = t.rows[len(rows) + 1].cells
-            for c in last:
-                shade(c, ACCENT)
-            cell_para(last[0], T["total"], font=SUB, size=11, bold=True, color=WHITE)
-            cell_para(last[last_i], money(total, cur, lang), size=13, bold=True, color=WHITE, align="c")
+            def sumrow(ix, label, value, vcolor, vsize, lcolor=WHITE):
+                cs = t.rows[ix].cells
+                for c in cs:
+                    shade(c, DARK)
+                cell_para(cs[0], label, font=SUB, size=10 if vsize < 13 else 11, bold=True, color=lcolor)
+                cell_para(cs[last_i], value, size=vsize, bold=True, color=vcolor, align="c")
+                no_split(t.rows[ix])
+            if pdisc > 0:
+                sumrow(base, T["subtotal"], money(subtotal, cur, lang), GLACIER, 11, GLACIER)
+                sumrow(base + 1, dlabel, "-" + money(pdisc, cur, lang), RED, 11, RED)
+                base += 2
+            sumrow(base, T["total"], money(total, cur, lang), PRICE, 14)        # the price to pay is always green, red is kept for discounts
         else:
             top = t.rows[1].cells[last_i]
             if len(rows) > 1:
                 top = top.merge(t.rows[len(rows)].cells[last_i])
             shade(top, DARK)
             top.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
-            cell_para(top, money(total, cur, lang), size=28, bold=True, color=PRICE, align="c")
+            if pdisc > 0:
+                cell_para(top, f"{T['subtotal']}  {money(subtotal, cur, lang)}", size=9, color=GLACIER, align="c", after=2)
+                cell_para(top, f"{dlabel}  -{money(pdisc, cur, lang)}", first=False, size=10, bold=True, color=RED, align="c", after=4)
+                cell_para(top, money(total, cur, lang), first=False, size=28, bold=True, color=PRICE, align="c")
+            else:
+                cell_para(top, money(total, cur, lang), size=28, bold=True, color=PRICE, align="c")
 
         disc = [r for r in d.get("discounts", []) if (r.get("label") or "").strip()]
         if d.get("show_s2", False) and disc:

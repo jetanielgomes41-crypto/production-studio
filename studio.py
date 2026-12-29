@@ -33,7 +33,7 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "4.5.0"
+VERSION = "4.5.1"
 try:
     from build_info import BUILD
 except ImportError:
@@ -78,6 +78,16 @@ import docs_build  # noqa: E402
 import pricelist  # noqa: E402
 import records  # noqa: E402
 from docs_build import build_doc  # noqa: E402
+
+
+def proposal_total(d):
+    """The amount a proposal comes to after every discount; it becomes the fee of the project the proposal starts. Empty when there is no amount."""
+    try:
+        t = docs_build.proposal_amounts(d)["total"]
+    except Exception:
+        return str(d.get("total") or "")
+    return "" if t <= 0 else format(t, "f")
+
 from docs_schema import CODES, DEFAULT_NUMBERING, LABELS, SCHEMAS, SETTINGS_FORM, CURRENCIES  # noqa: E402
 import docs_schema  # noqa: E402
 
@@ -1213,7 +1223,7 @@ def doc_create(code):
             if code == "PROP" and not project_id:     # a proposal starts its project
                 try:
                     project_id = "a%d" % arc_new_project(d.get("project_title") or label, d.get("client") or "", d.get("client_tax") or d.get("tax_id") or "",
-                                                         number, str(d.get("total") or ""), d.get("currency") or "")
+                                                         number, str(proposal_total(d)), d.get("currency") or "")
                 except Exception as e:
                     print("archive: project not created:", repr(e), flush=True)
                     project_id = ""

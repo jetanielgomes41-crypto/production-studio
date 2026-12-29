@@ -2,6 +2,15 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V4.5.1
+Main: discounts in the proposal, per line and on the whole project; the price to pay is always green and discounts are red.
+- Proposal, Pricing table: a new Disc. % column per line. In the one-total mode the discount lowers the total; in the itemized mode the line shows its price and the red percent.
+- Discount on the whole project (for example a bundle): choose Percent or Amount, a value and a name. The proposal prints Subtotal, the discount in red with the amount taken off, then the total after the discount. The same in the Word file, the PDF and the live total in the form.
+- The total to pay is green in every mode (the itemized table used a red band before). Red is kept for discounts.
+- The Commitment discounts table now applies to the total after the project discount.
+- The project started by a proposal gets the fee after the discount, also when no general total was typed.
+- Price list: the name and detail in a language start empty and show the main name as a hint. When you change the main name, a language name that was equal to it changes too; one you wrote differently stays.
+
 ## V4.5.0
 Main: a new Price list page with markets, sections, Excel import and crew linked to the list; Entities moved to Settings.
 - Markets: the price list is now one list per market, each with its own currency (Portugal EUR, Switzerland CHF, and any market you add: UK, USA, Spain). Two markets can share a currency. Prices are never converted between markets. The conversion of invoices (CHF quote to EUR at the ECB rate of the day) is unchanged.
