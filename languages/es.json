@@ -1652,6 +1652,19 @@
   "Generate slides (PowerPoint and PDF)": "Generar diapositivas (PowerPoint y PDF)",
   "Title font (empty = Settings)": "Fuente de títulos (vacío = Ajustes)",
   "Body font (empty = Settings)": "Fuente del texto (vacío = Ajustes)",
-  "Footer line (empty = standard)": "Línea de pie (vacío = estándar)"
+  "Footer line (empty = standard)": "Línea de pie (vacío = estándar)",
+  "Background": "Fondo",
+  "Background colour": "Color de fondo",
+  "Background picture": "Imagen de fondo",
+  "Remove background picture": "Quitar imagen de fondo",
+  "No font found": "Ninguna fuente encontrada",
+  "A storyboard exists for this film": "Existe un storyboard para esta película",
+  "A shotlist exists for this film": "Existe una lista de planos para esta película",
+  "shots": "planos",
+  "Pull its shots into this one? Pictures, sizes, movements, notes and sound come across; what you already typed stays.": "¿Traer sus planos aquí? Imágenes, tamaños, movimientos, notas y sonido pasan; lo que ya escribió se mantiene.",
+  "Pull from the storyboard": "Traer del storyboard",
+  "Pull from the shotlist": "Traer de la lista de planos",
+  "Shots pulled from": "Planos traídos de",
+  "Check them and generate.": "Revise y genere."
  }
 }

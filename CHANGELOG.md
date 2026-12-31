@@ -2,6 +2,17 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V4.7.2
+
+Main: Menus open everywhere, the font list floats over the page with real previews and every installed font, slide arrow keys work, backgrounds can be changed, and the storyboard and shotlist pull from each other.
+
+- Fixed: the menu element lived inside the Media Manager, so right click menus, the Slide and Insert menus and the "..." menus on repeated blocks never showed anywhere else.
+- Font picker: a list that floats over the page (above the field when there is no room below), filtered while you type, arrow keys and Enter work, every font shown in its own face. Used for the deck title and body fonts and for each text box.
+- Fonts: the list now reads every font installed on the computer (Windows registry, per-user and collection .ttc files included). The canvas loads the real font file, the same one the PDF uses.
+- Slide buttons: Left and Right (also Page Up, Page Down, Home, End) move between slides.
+- Background: double click an empty part of a slide (or use Slide, Background, or right click) for colour or a picture; a picture can be removed again.
+- Storyboard and shotlist: open one for a film that already has the other (same project or same title) and a bar offers to pull its shots. Pictures, sizes, movements, notes and sound come across by act, scene and shot number; what you typed stays.
+
 ## V4.7.1
 
 Main: Right click, touch and trackpad work on the new features, and the pitch canvas toolbar is now menus instead of a row of buttons.

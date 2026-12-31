@@ -33,7 +33,7 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "4.7.1"
+VERSION = "4.7.2"
 try:
     from build_info import BUILD
 except ImportError:
@@ -591,18 +591,55 @@ def system_font_dirs():
     return ["/usr/share/fonts", "/usr/local/share/fonts", os.path.join(home, ".fonts"), os.path.join(home, ".local", "share", "fonts"), USER_FONTS]
 
 
+def windows_registry_fonts():
+    """Every font Windows lists as installed, including per-user and store fonts that are not in C:\\Windows\\Fonts."""
+    out = []
+    if os.name != "nt":
+        return out
+    try:
+        import winreg
+        wf = os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts")
+        for hive in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+            try:
+                k = winreg.OpenKey(hive, r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts")
+            except OSError:
+                continue
+            i = 0
+            while True:
+                try:
+                    _n, v, _t = winreg.EnumValue(k, i)
+                except OSError:
+                    break
+                i += 1
+                if isinstance(v, str):
+                    out.append(v if os.path.isabs(v) else os.path.join(wf, v))
+    except Exception:
+        pass
+    return out
+
+
 def scan_system_fonts(force=False):
     if _SYSFONTS and not force:
         return _SYSFONTS
     _SYSFONTS.clear()
+    seen = set()
+
+    def add(f):
+        if f in seen or not f.lower().endswith((".ttf", ".otf", ".ttc")) or not os.path.isfile(f):
+            return
+        seen.add(f)
+        for idx in range(40 if f.lower().endswith(".ttc") else 1):
+            info = _font_names(f, idx)
+            if not info:
+                break
+            if info["family"]:
+                _SYSFONTS.setdefault(info["family"], []).append({"file": f, "style": (info["style"] or "Regular").lower(), "ttf": info["ttf"] and not f.lower().endswith(".ttc"), "idx": idx})
     for base in system_font_dirs():
         for root, _d, files in os.walk(base):
             for fn in files:
-                if fn.lower().endswith((".ttf", ".otf")):
-                    f = os.path.join(root, fn)
-                    info = _font_names(f)
-                    if info and info["family"]:
-                        _SYSFONTS.setdefault(info["family"], []).append({"file": f, "style": (info["style"] or "Regular").lower(), "ttf": info["ttf"]})
+                add(os.path.join(root, fn))
+    for f in windows_registry_fonts():
+        add(f)
     return _SYSFONTS
 
 
@@ -620,6 +657,27 @@ def find_font_file(family, bold=False):
 
 
 docs_build.FONT_FINDER[0] = find_font_file
+
+
+def font_file_for(family, bold=False):
+    fam = scan_system_fonts().get(family)
+    if not fam:
+        return None
+    want = ("bold",) if bold else ("regular", "book", "roman", "normal", "medium")
+    for st in want:
+        for x in fam:
+            if x["style"] == st and not x["file"].lower().endswith(".ttc"):
+                return x["file"]
+    return next((x["file"] for x in fam if not x["file"].lower().endswith(".ttc")), None)
+
+
+@app.route("/api/fonts/file")
+def fonts_file_api():
+    """The installed font file itself, so the screen shows exactly what the PDF will use. Only fonts found by the scan are served."""
+    fp = font_file_for(request.args.get("f", ""), request.args.get("b") == "1")
+    if not fp:
+        return Response(status=404)
+    return send_from_directory(os.path.dirname(fp), os.path.basename(fp), max_age=3600)
 
 
 @app.route("/api/fonts/system")
@@ -1375,15 +1433,18 @@ def invoice_create():
 
 
 # ---------- fonts folder ----------
-def _font_names(path):
-    """Reads the font's own family and style from the file (TrueType or OpenType). Returns None if the file is not a font."""
+def _font_names(path, idx=0):
+    """Reads the font's own family and style from the file (TrueType or OpenType). Returns None if the file is not a font. idx picks a font inside a .ttc collection."""
     import struct
     try:
         with open(path, "rb") as f:
             head = f.read(12)
             tag = head[:4]
             if tag == b"ttcf":
-                f.seek(12); off = struct.unpack(">I", f.read(4))[0]; f.seek(off); head = f.read(12); tag = head[:4]
+                cnt_ = struct.unpack(">I", head[8:12])[0]
+                if idx >= cnt_:
+                    return None
+                f.seek(12 + 4 * idx); off = struct.unpack(">I", f.read(4))[0]; f.seek(off); head = f.read(12); tag = head[:4]
             if tag not in (b"\x00\x01\x00\x00", b"OTTO", b"true"):
                 return None
             n = struct.unpack(">H", head[4:6])[0]
@@ -1406,7 +1467,7 @@ def _font_names(path):
                 continue
             if txt and (nid not in names or pid == 3):
                 names[nid] = txt
-        return {"family": names.get(1, ""), "style": names.get(2, "Regular"), "ttf": tag != b"OTTO"}
+        return {"family": names.get(16) or names.get(1, ""), "style": names.get(17) or names.get(2, "Regular"), "ttf": tag != b"OTTO"}
     except Exception:
         return None
 

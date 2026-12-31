@@ -1123,6 +1123,19 @@
   "Generate slides (PowerPoint and PDF)": "",
   "Title font (empty = Settings)": "",
   "Body font (empty = Settings)": "",
-  "Footer line (empty = standard)": ""
+  "Footer line (empty = standard)": "",
+  "Background": "",
+  "Background colour": "",
+  "Background picture": "",
+  "Remove background picture": "",
+  "No font found": "",
+  "A storyboard exists for this film": "",
+  "A shotlist exists for this film": "",
+  "shots": "",
+  "Pull its shots into this one? Pictures, sizes, movements, notes and sound come across; what you already typed stays.": "",
+  "Pull from the storyboard": "",
+  "Pull from the shotlist": "",
+  "Shots pulled from": "",
+  "Check them and generate.": ""
  }
 }

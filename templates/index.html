@@ -192,6 +192,8 @@ header{gap:14px;padding:10px 28px}
 .dk .it.slot{border:2px dashed #666;display:flex;align-items:center;justify-content:center;color:#888;font-size:13px;text-align:center}
 .dk .it.txt{white-space:pre-wrap;word-break:break-word;overflow:hidden}.dk .it.txt[contenteditable=true]{cursor:text;outline:2px solid var(--red)}
 .dk .hd{position:absolute;right:-7px;bottom:-7px;width:14px;height:14px;background:var(--red);border:1px solid #fff;cursor:nwse-resize;display:none}.dk .it.sel .hd{display:block}
+.fpop{position:fixed;z-index:95;background:#0b0b0b;border:1px solid var(--red);overflow-y:auto;box-shadow:0 8px 24px #000}.fpop div{padding:7px 12px;font-size:17px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.fpop div:hover,.fpop div.hot{background:#2a0a0a}.fpop .hint3{font-family:inherit;font-size:12px}
+.linkbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border:1px solid var(--red);background:#140505;padding:8px 12px;margin:8px 0}.linkbar span{flex:1;min-width:220px}
 .dk .hint3{color:var(--glacier);font-size:12px;margin:4px 0}
 .imgs{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;margin:6px 0}
 .imgc{border:1px solid var(--shadow);background:#0b0b0b;display:flex;flex-direction:column}.imgc img{width:100%;height:80px;object-fit:cover}
@@ -341,6 +343,7 @@ header h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;
 </head>
 <body>
 <button id="xclose" title="Close" aria-label="Close">&times;</button>
+<div class="mm-ctx" id="mm_ctx" style="display:none"></div>
 <header>
   <svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><rect x="14.38" y="10.62" width="35.25" height="42.75" rx="2.25" fill="#FFFFFF"/><rect x="14.38" y="10.62" width="11.88" height="42.75" rx="2.25" fill="#1A1A1A"/><rect x="20.62" y="10.62" width="5.62" height="42.75" fill="#1A1A1A"/><g fill="#FFFFFF"><rect x="18.12" y="13.19" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="18.06" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="22.94" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="27.81" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="32.69" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="37.56" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="42.44" width="4.38" height="3.5" rx="0.6"/><rect x="18.12" y="47.31" width="4.38" height="3.5" rx="0.6"/></g><g fill="#B8B8B8"><rect x="30" y="18.75" width="16.5" height="2.5" rx="1.25"/><rect x="30" y="25" width="11.5" height="2.5" rx="1.25"/><rect x="30" y="31.25" width="16.5" height="2.5" rx="1.25"/><rect x="30" y="37.5" width="11.5" height="2.5" rx="1.25"/><rect x="30" y="43.75" width="16.5" height="2.5" rx="1.25"/></g><circle class="dot" cx="45.62" cy="13.75" r="5.62" fill="#FF0000" stroke="#000000" stroke-width="1.62"/></svg><h1>PRODUCTION STUDIO</h1><span class="tag"><span data-t>Documents and invoices</span><br><b id="hdr_ver" style="color:var(--red)"></b></span>
   <button id="gback" class="gback" title="Back" aria-label="Back" disabled style="display:none"><span>&#8592;</span><span class="lb"></span></button>
@@ -655,7 +658,6 @@ header h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;
   </div>
  </div>
  <div class="mdl" id="mm_mdl"><div class="box mm-dlg" id="mm_box"></div></div>
- <div class="mm-ctx" id="mm_ctx" style="display:none"></div>
 </section>
 <section id="tab-taxes" class="tab">
  <div>
@@ -831,6 +833,7 @@ header h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;
 
 <section id="tab-doc" class="tab">
  <div class="split">
+  <div id="doc_link" class="linkbar" style="display:none"><span id="doc_link_t"></span><button class="ghost" id="doc_link_b"></button></div>
   <div id="doc_form"></div>
   <div class="side">
    <div class="card"><h2 id="doc_title_h">Document</h2>
@@ -1912,8 +1915,46 @@ function renderImages(f) {
 }
 
 /* ---- the pitch deck canvas: every picture, shape and text box is an object you move, resize and edit ---- */
-let SYSFONTS = null;
-function fontList() { if (!SYSFONTS) { SYSFONTS = []; fetch("/api/fonts/system").then(r => r.json()).then(r => { SYSFONTS = r.families || []; document.querySelectorAll("datalist.fontdl").forEach(d => d.innerHTML = SYSFONTS.map(x => '<option value="' + esc(x) + '">').join("")); }); } return SYSFONTS; }
+let SYSFONTS = null; const FONTS_LOADED = new Set();
+function fontList() { if (!SYSFONTS) { SYSFONTS = []; fetch("/api/fonts/system").then(r => r.json()).then(r => { SYSFONTS = r.families || []; document.dispatchEvent(new Event("fontsready")); }); } return SYSFONTS; }
+/* the real font file from this computer, so the screen shows what the PDF prints */
+function ensureFont(fam, cb) {
+  if (!fam || FONTS_LOADED.has(fam) || typeof FontFace === "undefined" || !fontList().includes(fam)) return; FONTS_LOADED.add(fam);
+  const u = f => "url(/api/fonts/file?f=" + encodeURIComponent(fam) + (f ? "&b=1" : "") + ")";
+  new FontFace(fam, u(0)).load().then(ff => { document.fonts.add(ff); cb && cb(); }).catch(() => {});
+  new FontFace(fam, u(1), {weight: "700"}).load().then(ff => { document.fonts.add(ff); cb && cb(); }).catch(() => {});
+}
+/* a font list that floats over the page, each font drawn in its own face, filtered while typing */
+function fontPicker(inp, extra, onPick) {
+  let pop = null, typed = false, hot = -1;
+  const z = () => parseFloat(getComputedStyle(document.body).zoom) || 1;
+  const close = () => { if (pop) { pop.remove(); pop = null; } hot = -1; typed = false; };
+  const items = () => { const q = typed ? inp.value.trim().toLowerCase() : ""; return (extra || []).concat(fontList().filter(n => !q || n.toLowerCase().includes(q)).slice(0, 400)); };
+  const pickIt = n => { inp.value = n; close(); onPick && onPick(n); inp.dispatchEvent(new Event("change", {bubbles: true})); inp.dispatchEvent(new Event("input", {bubbles: true})); };
+  const open = () => {
+    const L = items(); if (!pop) { pop = el("div", "fpop"); document.body.appendChild(pop); }
+    pop.innerHTML = ""; hot = -1;
+    L.forEach((n, i) => { const d = el("div"); d.textContent = n; if (!(extra || []).includes(n)) d.style.fontFamily = '"' + n + '", sans-serif'; d.onmousedown = ev => { ev.preventDefault(); pickIt(n); }; pop.appendChild(d); });
+    if (!L.length) pop.appendChild(el("div", "hint3", tr("No font found")));
+    const r = inp.getBoundingClientRect(), k = z(), below = innerHeight - r.bottom - 10, above = r.top - 10, up = below < 220 && above > below, h = Math.min(340, up ? above : below);
+    pop.style.width = Math.max(r.width, 280) / k + "px"; pop.style.maxHeight = h / k + "px"; pop.style.left = Math.max(8, Math.min(r.left, innerWidth - Math.max(r.width, 280) - 8)) / k + "px";
+    pop.style.top = (up ? Math.max(8, r.top - Math.min(h, pop.scrollHeight) - 4) : r.bottom + 4) / k + "px";
+  };
+  const mark = () => { [...pop.children].forEach((c, i) => c.classList.toggle("hot", i === hot)); if (pop.children[hot]) pop.children[hot].scrollIntoView({block: "nearest"}); };
+  inp.addEventListener("focus", () => { typed = false; open(); });
+  inp.addEventListener("click", () => { if (!pop) { typed = false; open(); } });
+  inp.addEventListener("input", () => { typed = true; open(); });
+  inp.addEventListener("blur", () => setTimeout(close, 120));
+  inp.addEventListener("keydown", ev => {
+    if (!pop) { if (ev.key === "ArrowDown") { typed = false; open(); ev.preventDefault(); } return; }
+    if (ev.key === "ArrowDown") { hot = Math.min(pop.children.length - 1, hot + 1); mark(); ev.preventDefault(); }
+    else if (ev.key === "ArrowUp") { hot = Math.max(0, hot - 1); mark(); ev.preventDefault(); }
+    else if (ev.key === "Enter" && hot >= 0) { ev.preventDefault(); pickIt(pop.children[hot].textContent); }
+    else if (ev.key === "Escape") { ev.stopPropagation(); close(); }
+  });
+  document.addEventListener("fontsready", () => { if (pop) open(); });
+  window.addEventListener("scroll", ev => { if (pop && !(ev.target.closest && ev.target.closest(".fpop"))) close(); }, true);
+}
 function renderDeck(f, map) {
   const W = 1920, H = 1080, KINDS = ["Cover", "Text", "Act", "Visual reference", "Interviews", "Contact", "Thank you", "Blank"];
   const wrap = el("div", "fld wide dk"), tabs = el("div", "tabs"), stage = el("div", "stage"), tool = el("div", "bar"), prop = el("div", "bar"), msg = el("span", "msg");
@@ -1931,20 +1972,25 @@ function renderDeck(f, map) {
   const up1 = async (file, e) => { msg.className = "msg"; msg.textContent = "";
     try { const r = await J("/api/docimg", {data: await readB64(file)}); if (r.error) { msg.className = "msg err"; msg.textContent = tr(r.error); } else { e.id = r.id; fire(); draw(); } }
     catch (x) { msg.className = "msg err"; msg.textContent = tr("That picture could not be read. Use a JPG or PNG file."); } };
-  const pick = e => { const fi = el("input"); fi.type = "file"; fi.accept = "image/*"; fi.onchange = () => fi.files[0] && up1(fi.files[0], e); fi.click(); };
+  const fileIn = el("input", "dk_file"), colIn = el("input", "dk_col"); fileIn.type = "file"; fileIn.accept = "image/*"; fileIn.style.display = "none"; colIn.type = "color"; colIn.style.cssText = "position:absolute;opacity:0;width:1px;height:1px;pointer-events:none";
+  const pick = e => { fileIn.onchange = () => { if (fileIn.files[0]) up1(fileIn.files[0], e); fileIn.value = ""; }; fileIn.click(); };
+  const hasBg = () => L().findIndex(e => e.t === "img" && e.x === 0 && e.y === 0 && e.w >= 1900 && e.h >= 1060);
+  const bgPicture = () => { let i = hasBg(); let e; if (i < 0) { e = {t: "img", id: "", x: 0, y: 0, w: 1920, h: 1080}; L().unshift(e); sel = -1; } else e = L()[i]; pick(e); };
+  const bgColor = () => { colIn.value = rgb(slides[cur].bg); colIn.oninput = () => { slides[cur].bg = colIn.value.slice(1).toUpperCase(); fire(); draw(); }; colIn.click(); };
+  const bgItems = () => [["Background colour", bgColor], ["Background picture", bgPicture], ["Remove background picture", () => { const i = hasBg(); if (i >= 0) { L().splice(i, 1); sel = -1; fire(); draw(); } }, hasBg() >= 0]];
+  const go = d => { const j = Math.max(0, Math.min(slides.length - 1, cur + d)); if (j === cur) return; cur = j; sel = -1; draw(); if (tabs.children[cur]) tabs.children[cur].focus(); };
   const ins = (obj, x, y) => { if (!slides[cur]) return; const o = JSON.parse(JSON.stringify(obj)); if (x != null) { o.x = Math.max(0, Math.round(x - o.w / 2)); o.y = Math.max(0, Math.round(y - o.h / 2)); } L().push(o); sel = L().length - 1; fire(); draw(); };
   const OBJ = {text: {t: "text", x: 200, y: 200, w: 800, h: 160, txt: "Text", size: 48, c: "FFFFFF", font: "@body", b: false, al: "l", ls: 1.18, a: 1},
     title: {t: "text", x: 200, y: 200, w: 1000, h: 240, txt: "TITLE", size: 120, c: "FF0000", font: "@title", b: false, al: "l", ls: 0.95, a: 1},
     pic: {t: "img", id: "", x: 300, y: 200, w: 640, h: 360}, rect: {t: "rect", x: 300, y: 300, w: 600, h: 300, c: "000000", a: 0.6}, circle: {t: "ell", x: 700, y: 300, w: 400, h: 400, c: "FF0000", a: 1}};
   const insertItems = (x, y) => [["Add text", () => ins(OBJ.text, x, y)], ["Add title text", () => ins(OBJ.title, x, y)], ["Add picture", () => ins(OBJ.pic, x, y)], ["Add rectangle", () => ins(OBJ.rect, x, y)], ["Add circle", () => ins(OBJ.circle, x, y)]];
-  const bgPick = () => { const i = el("input"); i.type = "color"; i.value = rgb(slides[cur].bg); i.oninput = () => { slides[cur].bg = i.value.slice(1).toUpperCase(); fire(); draw(); }; i.click(); };
   const slideItems = () => [
     ["Add slide", KINDS.map(k => [k, async () => { slides.splice(cur + 1, 0, await layout(k)); cur++; sel = -1; fire(); draw(); }])],
     ["Change layout", KINDS.map(k => [k, async () => { if (confirm(tr("Replace this slide with the standard layout of the chosen type?"))) { slides[cur] = await layout(k); sel = -1; fire(); draw(); } }])],
     ["Duplicate slide", () => { slides.splice(cur + 1, 0, JSON.parse(JSON.stringify(slides[cur]))); cur++; fire(); draw(); }],
     ["Move left", () => { if (cur > 0) { [slides[cur - 1], slides[cur]] = [slides[cur], slides[cur - 1]]; cur--; fire(); draw(); } }, cur > 0],
     ["Move right", () => { if (cur < slides.length - 1) { [slides[cur + 1], slides[cur]] = [slides[cur], slides[cur + 1]]; cur++; fire(); draw(); } }, cur < slides.length - 1],
-    ["Slide background", bgPick], "-",
+    ["Background", bgItems()], "-",
     ["Undo", () => undo(-1), hi > 0], ["Redo", () => undo(1), hi < hist.length - 1], "-",
     ["Delete slide", () => { if (slides.length > 1) { slides.splice(cur, 1); cur = Math.max(0, cur - 1); sel = -1; fire(); draw(); } }, slides.length > 1]];
   const objItems = i => { const e = L()[i]; if (!e) return []; const A = L(); const out = [];
@@ -1960,11 +2006,11 @@ function renderDeck(f, map) {
     else if (e.t === "text") { editing = true; b.contentEditable = "true"; b.focus(); const r = document.createRange(); r.selectNodeContents(b); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r);
       b.onblur = () => { editing = false; b.contentEditable = "false"; e.txt = b.innerText.replace(/\n$/, ""); fire(); props(); }; } };
   const draw = () => {
-    fontList();
     tabs.innerHTML = "";
     slides.forEach((sl, i) => { const b = el("button", "ghost" + (i === cur ? " on" : ""), String(i + 1)); b.onclick = () => { cur = i; sel = -1; draw(); };
       b.oncontextmenu = ev => { ev.preventDefault(); ev.stopPropagation(); cur = i; sel = -1; draw(); psMenu(ev.clientX, ev.clientY, slideItems()); }; tabs.appendChild(b); });
     stage.innerHTML = ""; const k = scale(), S = slides[cur]; if (!S) return;
+    S.els.forEach(e => { if (e.t === "text") { const fm = fam(e); ensureFont(fm, () => draw()); } });
     stage.style.background = rgb(S.bg);
     S.els.forEach((e, i) => {
       const b = el("div", "it"); b.style.left = e.x * k + "px"; b.style.top = e.y * k + "px"; b.style.width = e.w * k + "px"; b.style.height = e.h * k + "px";
@@ -2004,8 +2050,8 @@ function renderDeck(f, map) {
       num("Size", "size", 8, 400); col("c");
       const bb = el("button", "ghost", "B"); bb.title = tr("Bold"); bb.onclick = () => { e.b = !e.b; fire(); draw(); }; prop.appendChild(bb);
       const al = el("button", "ghost", tr("Align") + " ▾"); al.onclick = ev => { ev.stopPropagation(); psMenuAt(al, [["Left", () => { e.al = "l"; fire(); draw(); }], ["Centre", () => { e.al = "c"; fire(); draw(); }], ["Right", () => { e.al = "r"; fire(); draw(); }]]); }; prop.appendChild(al);
-      const ft = el("input"); ft.type = "text"; ft.setAttribute("list", "deck_fonts"); ft.placeholder = tr("Font"); ft.value = e.font === "@title" ? tr("Title font") : e.font === "@body" || !e.font ? tr("Body font") : e.font; ft.style.width = "170px";
-      ft.onchange = () => { const v = ft.value.trim(); e.font = v === tr("Title font") ? "@title" : v === tr("Body font") || !v ? "@body" : v; fire(); draw(); }; prop.appendChild(ft);
+      const ft = el("input"); ft.type = "text"; ft.autocomplete = "off"; ft.placeholder = tr("Font"); ft.value = e.font === "@title" ? tr("Title font") : e.font === "@body" || !e.font ? tr("Body font") : e.font; ft.style.width = "190px";
+      fontPicker(ft, [tr("Title font"), tr("Body font")], v => { e.font = v === tr("Title font") ? "@title" : v === tr("Body font") || !v ? "@body" : v; fire(); draw(); }); prop.appendChild(ft);
     } else if (e.t === "rect" || e.t === "ell") { col("c"); num("Opacity", "a", 0, 1, 0.05); }
     else if (e.t === "img") { const c = el("button", "ghost", tr(e.id ? "Change picture" : "Choose a picture")); c.onclick = () => pick(e); prop.appendChild(c); }
     else if (e.t === "brand") col("c");
@@ -2015,13 +2061,17 @@ function renderDeck(f, map) {
   menuBtn("Slide", slideItems); menuBtn("Insert", () => insertItems());
   const ub = el("button", "ghost", "↶"); ub.title = tr("Undo"); ub.onclick = () => undo(-1); const rb = el("button", "ghost", "↷"); rb.title = tr("Redo"); rb.onclick = () => undo(1); tool.append(ub, rb);
   stage.oncontextmenu = ev => { ev.preventDefault(); const r = stage.getBoundingClientRect(), k = scale(); sel = -1; stage.querySelectorAll(".it").forEach(x => x.classList.remove("sel")); props();
-    psMenu(ev.clientX, ev.clientY, [["Insert", insertItems((ev.clientX - r.left) / k, (ev.clientY - r.top) / k)], ["Slide", slideItems()]]); };
+    psMenu(ev.clientX, ev.clientY, [["Insert", insertItems((ev.clientX - r.left) / k, (ev.clientY - r.top) / k)], ["Background", bgItems()], ["Slide", slideItems()]]); };
+  stage.ondblclick = ev => { if (ev.target === stage) psMenu(ev.clientX, ev.clientY, bgItems()); };
   stage.addEventListener("pointerdown", ev => { if (ev.target === stage && ev.button !== 2) { sel = -1; stage.querySelectorAll(".it").forEach(x => x.classList.remove("sel")); props(); } });
-  const dl = el("datalist"); dl.id = "deck_fonts"; dl.className = "fontdl"; dl.innerHTML = fontList().map(x => '<option value="' + esc(x) + '">').join("");
-  wrap.append(el("label", "", esc(tr(f.label))), tabs, tool, stage, prop, msg, dl);
+  wrap.append(el("label", "", esc(tr(f.label))), tabs, tool, stage, prop, msg, fileIn, colIn); fontList();
+  document.addEventListener("deckfont", () => { if (wrap.isConnected) draw(); });
+  document.addEventListener("fontsready", () => { if (wrap.isConnected && slides.length) draw(); });
   wrap.tabIndex = 0;
   wrap.addEventListener("keydown", ev => { if (editing || ["INPUT", "TEXTAREA", "SELECT"].includes(ev.target.tagName)) return;
-    const mod = ev.ctrlKey || ev.metaKey;
+    const mod = ev.ctrlKey || ev.metaKey, onTab = !!ev.target.closest(".tabs");
+    if ((onTab || sel < 0) && !mod && ["ArrowLeft", "ArrowRight", "PageUp", "PageDown", "Home", "End"].includes(ev.key)) { ev.preventDefault();
+      if (ev.key === "Home") go(-slides.length); else if (ev.key === "End") go(slides.length); else go(ev.key === "ArrowLeft" || ev.key === "PageUp" ? -1 : 1); return; }
     if (mod && ev.key.toLowerCase() === "z") { ev.preventDefault(); undo(ev.shiftKey ? 1 : -1); return; }
     if (mod && ev.key.toLowerCase() === "y") { ev.preventDefault(); undo(1); return; }
     const e = L()[sel]; if (!e) return;
@@ -2034,12 +2084,11 @@ function renderDeck(f, map) {
   return {el: wrap, get: () => JSON.parse(JSON.stringify(slides)), set: v => { slides = Array.isArray(v) ? JSON.parse(JSON.stringify(v)) : []; cur = 0; sel = -1; hist = []; hi = -1; if (slides.length) { snap(); draw(); } else start(); }, input: wrap, redraw: draw, restart: start};
 }
 function renderFont(f) {
-  const wrap = el("div", "fld wide"), inp = el("input"), dl = el("datalist"); const id = "fdl_" + Math.random().toString(36).slice(2, 8);
-  dl.id = id; dl.className = "fontdl"; dl.innerHTML = fontList().map(x => '<option value="' + esc(x) + '">').join(""); inp.setAttribute("list", id); inp.autocomplete = "off";
-  inp.placeholder = tr("Type or pick a font installed on this computer");
+  const wrap = el("div", "fld wide"), inp = el("input"); inp.autocomplete = "off"; inp.placeholder = tr("Type or pick a font installed on this computer");
   inp.addEventListener("input", () => { if (typeof docDirty !== "undefined") docDirty[f.k] = true; });
-  wrap.append(el("label", "", esc(tr(f.label))), inp, dl);
-  return {el: wrap, get: () => inp.value.trim(), set: v => inp.value = v || "", input: inp};
+  fontPicker(inp, [], n => { if (typeof docDirty !== "undefined") docDirty[f.k] = true; document.dispatchEvent(new Event("deckfont")); });
+  wrap.append(el("label", "", esc(tr(f.label))), inp);
+  return {el: wrap, get: () => inp.value.trim(), set: v => { inp.value = v || ""; ensureFont(inp.value); }, input: inp};
 }
 function renderForm(fields) {
   const root = el("div", "fgrid"), map = {};
@@ -2165,7 +2214,7 @@ async function fillFromProject(pid) {          // V3.11.0: shoot days, crew, kit
   try { const r = await (await fetch("/api/docfill/" + curType + "/" + pid)).json(); const f = r.fill || {}; const m = form.map;
     Object.entries(f).forEach(([k, v]) => { if (v == null || v === "" || (Array.isArray(v) && !v.length)) return; if (m[k] && m[k].set) { m[k].set(v); docDirty[k] = true; } });
     form.refresh(); track(); } catch (e) { /* the form stays as it is */ } }
-function pullFrom(src) {
+function pullFrom(src) { setTimeout(linkBar, 400);
   const f = src.form || {}, days = f.days || [], m = form.map;
   const first = (arr, fn) => { for (const x of arr) { const v = fn(x); if (v) return v; } return ""; };
   const vals = {
@@ -2231,8 +2280,52 @@ async function openDoc(type) {
   lastState = JSON.stringify(form.get()); updUndo();
   $("doc_number").value = (await J("/api/next/" + type)).number;
   $("doc_msg").textContent = ""; $("doc_open").style.display = "none"; $("doc_phone").style.display = type === "SHTLST" ? "" : "none"; $("doc_tolist").style.display = type === "STORY" ? "" : "none";
+  ["title", "production_title"].forEach(k => form.map[k] && form.map[k].input && form.map[k].input.addEventListener("input", linkSoon)); if (!window.LINKWIRED) { window.LINKWIRED = true; $("doc_project").addEventListener("change", linkSoon); } linkBar();
   if (type === "SHTLST" && window.PENDING_SL) { const p = window.PENDING_SL; window.PENDING_SL = null; form.set(p); lastState = JSON.stringify(form.get()); $("doc_msg").className = "msg"; $("doc_msg").textContent = tr("Shotlist filled from the storyboard. Check it and generate."); }
 }
+
+/* ---------- storyboard and shotlist are one list of shots: whichever exists first, the other offers to pull from it ---------- */
+const sceneKey = v => { const m = /^\s*(\d+)\s*[.\-]\s*(\d+)\s*$/.exec(String(v || "")); if (m) return [+m[1], +m[2]]; const n = /^\s*(\d+)\s*$/.exec(String(v || "")); return n ? [1, +n[1]] : [1, 1]; };
+const blankShot = () => ({img: [], desc: "", size: "-", move: "-", sound: ""});
+function storyBlank(f) { const a = f.acts || []; return !a.length || (a.length === 1 && (a[0].scenes || []).length <= 1 && ((a[0].scenes || [])[0] ? (a[0].scenes[0].shots || []) : []).every(x => !(x.desc || x.sound || (x.img || []).length))); }
+function rowsIntoActs(rows, acts) {                              // shotlist -> storyboard: update the shots that exist, add the missing ones, touch nothing else
+  const out = JSON.parse(JSON.stringify(acts || [])); let n = 0;
+  rows.forEach(r => { const [a, sN] = sceneKey(r.scene), k = Math.max(1, parseInt(r.shot, 10) || 1);
+    while (out.length < a) out.push({title: "", scenes: []}); const A = out[a - 1];
+    while (A.scenes.length < sN) A.scenes.push({title: "", location: "", shots: []}); const sc = A.scenes[sN - 1];
+    while (sc.shots.length < k) sc.shots.push(blankShot()); const sh = sc.shots[k - 1];
+    if (r.size && r.size !== "-") sh.size = r.size; if (r.move && r.move !== "-") sh.move = r.move; if (r.notes) sh.desc = r.notes; if (r.img) sh.img = [r.img];
+    if (r.sound === "YES" && !sh.sound) sh.sound = tr("Sound"); if (r.location && !sc.location) sc.location = r.location; n++; });
+  return {acts: out, n};
+}
+function actsIntoRows(acts, rows) {                              // storyboard -> shotlist
+  const out = rows.filter(r => r.scene || r.notes || r.img).map(r => Object.assign({}, r)), key = r => sceneKey(r.scene).join(".") + "|" + (parseInt(r.shot, 10) || 1); let n = 0;
+  (acts || []).forEach((a, ai) => (a.scenes || []).forEach((sc, si) => (sc.shots || []).forEach((sh, i) => { n++;
+    const scn = (ai + 1) + "." + (si + 1), tmp = {scene: scn, shot: String(i + 1)}, ex = out.find(r => key(r) === key(tmp));
+    const vals = {size: sh.size && sh.size !== "-" ? sh.size : null, move: sh.move && sh.move !== "-" ? sh.move : null, notes: sh.desc || null, sound: sh.sound ? "YES" : null, img: (sh.img || [])[0] || null, location: sc.location || null};
+    if (ex) { Object.entries(vals).forEach(([k, v]) => { if (v) ex[k] = v; }); }
+    else out.push(Object.assign({scene: scn, shot: String(i + 1), take: "", stype: "-", size: "Medium", move: "Handheld", location: "", intext: "INT", notes: "", duration: "", sound: "NO", cam: "-", img: ""}, Object.fromEntries(Object.entries(vals).filter(([k, v]) => v)))); })));
+  return {rows: out, n};
+}
+function findPartner() {
+  if (!form || !["STORY", "SHTLST"].includes(curType)) return null;
+  const want = curType === "STORY" ? "SHTLST" : "STORY", titleK = curType === "STORY" ? "title" : "production_title", otherK = want === "STORY" ? "title" : "production_title";
+  const t = String((form.map[titleK] && form.map[titleK].get()) || "").trim().toLowerCase(), pid = $("doc_project").value || "";
+  return DOCS.find(d => d.code === want && d.form && ((pid && d.project_id === pid) || (t && String(d.form[otherK] || "").trim().toLowerCase() === t))) || null;
+}
+function linkBar() {
+  const bar = $("doc_link"), d = findPartner(); if (!d) { bar.style.display = "none"; return; }
+  const shots = d.code === "STORY" ? (d.form.acts || []).reduce((n, a) => n + (a.scenes || []).reduce((m, sc) => m + (sc.shots || []).length, 0), 0) : (d.form.rows || []).filter(r => r.scene || r.notes || r.img).length;
+  $("doc_link_t").textContent = tr(d.code === "STORY" ? "A storyboard exists for this film" : "A shotlist exists for this film") + ": " + d.number + " (" + shots + " " + tr("shots") + "). " + tr("Pull its shots into this one? Pictures, sizes, movements, notes and sound come across; what you already typed stays.");
+  $("doc_link_b").textContent = tr(d.code === "STORY" ? "Pull from the storyboard" : "Pull from the shotlist");
+  $("doc_link_b").onclick = () => {
+    if (curType === "SHTLST") { const r = actsIntoRows(d.form.acts || [], form.map.rows.get()); form.map.rows.set(r.rows); docDirty.rows = true; if (form.map.production_title && !form.map.production_title.get()) form.map.production_title.set(d.form.title || ""); }
+    else { const f = form.get(), r = rowsIntoActs(d.form.rows || [], storyBlank(f) ? [] : f.acts); form.map.acts.set(r.acts); docDirty.acts = true; if (form.map.title && !form.map.title.get()) form.map.title.set(d.form.production_title || ""); }
+    $("doc_msg").className = "msg"; $("doc_msg").textContent = tr("Shots pulled from") + " " + d.number + ". " + tr("Check them and generate.");
+  };
+  bar.style.display = "flex";
+}
+let linkT = 0; const linkSoon = () => { clearTimeout(linkT); linkT = setTimeout(linkBar, 250); };
 $("sb_to_sl").onclick = () => {
   const f = form.get(), rows = [];
   (f.acts || []).forEach((a, ai) => (a.scenes || []).forEach((sc, si) => (sc.shots || []).forEach((sh, n) => rows.push({

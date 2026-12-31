@@ -1676,6 +1676,19 @@
   "Generate slides (PowerPoint and PDF)": "Générer les diapositives (PowerPoint et PDF)",
   "Title font (empty = Settings)": "Police des titres (vide = Réglages)",
   "Body font (empty = Settings)": "Police du texte (vide = Réglages)",
-  "Footer line (empty = standard)": "Ligne de pied (vide = standard)"
+  "Footer line (empty = standard)": "Ligne de pied (vide = standard)",
+  "Background": "Arrière-plan",
+  "Background colour": "Couleur de fond",
+  "Background picture": "Image de fond",
+  "Remove background picture": "Retirer l'image de fond",
+  "No font found": "Aucune police trouvée",
+  "A storyboard exists for this film": "Un storyboard existe pour ce film",
+  "A shotlist exists for this film": "Une liste de plans existe pour ce film",
+  "shots": "plans",
+  "Pull its shots into this one? Pictures, sizes, movements, notes and sound come across; what you already typed stays.": "Reprendre ses plans ici ? Images, tailles, mouvements, notes et son sont repris ; ce que vous avez déjà saisi reste.",
+  "Pull from the storyboard": "Reprendre du storyboard",
+  "Pull from the shotlist": "Reprendre de la liste de plans",
+  "Shots pulled from": "Plans repris de",
+  "Check them and generate.": "Vérifiez et générez."
  }
 }
