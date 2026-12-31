@@ -1659,6 +1659,23 @@
   "Visual reference": "Référence visuelle",
   "Interviews": "Entretiens",
   "Thank you": "Merci",
-  "Blank": "Vide"
+  "Blank": "Vide",
+  "Slide": "Diapositive",
+  "Insert": "Insérer",
+  "Arrange": "Organiser",
+  "Align": "Alignement",
+  "Centre": "Centre",
+  "Right": "Droite",
+  "Bold": "Gras",
+  "Edit text": "Modifier le texte",
+  "Bring forward": "Avancer",
+  "Send backward": "Reculer",
+  "Duplicate row": "Dupliquer la ligne",
+  "Remove row": "Retirer la ligne",
+  "Click an object to edit it. Double click a text to type, a picture slot to add a picture. Right click or press and hold for more.": "Cliquez sur un objet pour le modifier. Double-clic sur un texte pour écrire, sur un cadre pour ajouter une image. Clic droit ou appui long pour plus d'options.",
+  "Generate slides (PowerPoint and PDF)": "Générer les diapositives (PowerPoint et PDF)",
+  "Title font (empty = Settings)": "Police des titres (vide = Réglages)",
+  "Body font (empty = Settings)": "Police du texte (vide = Réglages)",
+  "Footer line (empty = standard)": "Ligne de pied (vide = standard)"
  }
 }

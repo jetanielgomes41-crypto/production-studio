@@ -1659,6 +1659,23 @@
   "Visual reference": "Referência visual",
   "Interviews": "Entrevistas",
   "Thank you": "Obrigado",
-  "Blank": "Vazio"
+  "Blank": "Vazio",
+  "Slide": "Diapositivo",
+  "Insert": "Inserir",
+  "Arrange": "Organizar",
+  "Align": "Alinhamento",
+  "Centre": "Centro",
+  "Right": "Direita",
+  "Bold": "Negrito",
+  "Edit text": "Editar texto",
+  "Bring forward": "Trazer para a frente",
+  "Send backward": "Enviar para trás",
+  "Duplicate row": "Duplicar linha",
+  "Remove row": "Remover linha",
+  "Click an object to edit it. Double click a text to type, a picture slot to add a picture. Right click or press and hold for more.": "Clique num objeto para o editar. Duplo clique num texto para escrever, numa caixa para adicionar imagem. Botão direito ou toque longo para mais opções.",
+  "Generate slides (PowerPoint and PDF)": "Gerar diapositivos (PowerPoint e PDF)",
+  "Title font (empty = Settings)": "Fonte dos títulos (vazio = Definições)",
+  "Body font (empty = Settings)": "Fonte do texto (vazio = Definições)",
+  "Footer line (empty = standard)": "Linha de rodapé (vazio = padrão)"
  }
 }

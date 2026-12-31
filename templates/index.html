@@ -329,11 +329,14 @@ header h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;
  input[type=checkbox],input[type=radio]{width:22px;height:22px}
  input[type=time],input[type=date]{min-width:0;width:100%;max-width:100%;box-sizing:border-box;padding-left:6px;padding-right:4px;font-size:14px}
  #ctxm button{min-height:46px;padding:12px 18px;font-size:15px}
- .mm-ctx div{padding:13px 18px;font-size:15px;min-height:44px;display:flex;align-items:center}
+ .mm-ctx .subbox{padding-left:14px;border-left:2px solid var(--red);margin-left:8px}.mm-ctx div{padding:13px 18px;font-size:15px;min-height:44px;display:flex;align-items:center}
  .seg button,.step,#gnav button,#sbar button{min-height:44px}
  table.list td,table.list th,tr.r td{padding-top:11px;padding-bottom:11px}
  [oncontextmenu],tr.mr{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 }
+.mm-ctx .subbox{padding-left:12px;border-left:2px solid var(--red);margin-left:8px}.mm-ctx .sub{font-weight:bold}
+.dk .it{touch-action:none}
+@media (pointer:coarse){.dk .hd{width:30px;height:30px;right:-15px;bottom:-15px}.dk .bar button,.dk .tabs button{min-height:42px}}
 </style>
 </head>
 <body>
@@ -1704,8 +1707,11 @@ function renderTable(f, map) {
       cells[c.k] = inp; td.appendChild(inp);
       tr_.appendChild(td);
     });
-    const x = el("button", "ghost", "×"); x.onclick = () => { tr_.remove(); const i = rows.indexOf(rec); if (i >= 0) rows.splice(i, 1); sumUp(); };
+    const x = el("button", "ghost", "×"); x.title = tr("Remove row"); x.onclick = () => { tr_.remove(); const i = rows.indexOf(rec); if (i >= 0) rows.splice(i, 1); sumUp(); };
     const td = el("td"); td.appendChild(x); tr_.appendChild(td);
+    const mv = d => { const i = rows.indexOf(rec), j = i + d; if (j < 0 || j >= rows.length) return; rows.splice(i, 1); rows.splice(j, 0, rec); t.insertBefore(tr_, d < 0 ? rows[j + 1].tr : rows[j].tr.nextSibling); sumUp(); };
+    tr_.oncontextmenu = ev => { if (ev.target.closest("input,select,textarea") && ev.target.matches(":focus")) return; ev.preventDefault(); ev.stopPropagation();
+      psMenu(ev.clientX, ev.clientY, [["Duplicate row", () => add(Object.assign({}, rec.extra, Object.fromEntries(Object.entries(cells).map(([k, i]) => [k, i.value]))))], ["Move up", () => mv(-1), rows.indexOf(rec) > 0], ["Move down", () => mv(1), rows.indexOf(rec) < rows.length - 1], "-", ["Remove row", () => x.click()]]); };
     rows.push(rec); t.appendChild(tr_); sumUp(); return rec;
   };
   const set = v => { rows.splice(0).forEach(r => r.tr.remove()); (v || []).forEach(add); sumUp(); };
@@ -1884,6 +1890,7 @@ function renderImages(f) {
       l.onclick = () => { if (n > 0) { [ids[n - 1], ids[n]] = [ids[n], ids[n - 1]]; draw(); fire(); } };
       r.onclick = () => { if (n < ids.length - 1) { [ids[n + 1], ids[n]] = [ids[n], ids[n + 1]]; draw(); fire(); } };
       const b = el("div", "imgb"); b.append(l, r, x); c.append(im, b); grid.appendChild(c);
+      c.oncontextmenu = ev => { ev.preventDefault(); psMenu(ev.clientX, ev.clientY, [["Move left", () => l.click(), n > 0], ["Move right", () => r.click(), n < ids.length - 1], "-", ["Remove", () => x.click()]]); };
     });
     add.style.display = f.max && ids.length >= f.max ? "none" : "";
   };
@@ -1910,103 +1917,121 @@ function fontList() { if (!SYSFONTS) { SYSFONTS = []; fetch("/api/fonts/system")
 function renderDeck(f, map) {
   const W = 1920, H = 1080, KINDS = ["Cover", "Text", "Act", "Visual reference", "Interviews", "Contact", "Thank you", "Blank"];
   const wrap = el("div", "fld wide dk"), tabs = el("div", "tabs"), stage = el("div", "stage"), tool = el("div", "bar"), prop = el("div", "bar"), msg = el("span", "msg");
-  let slides = [], cur = 0, sel = -1, editing = false;
-  const fire = () => { if (typeof docDirty !== "undefined") docDirty[f.k] = true; wrap.dispatchEvent(new Event("input", {bubbles: true})); };
+  let slides = [], cur = 0, sel = -1, editing = false, hist = [], hi = -1, lastTap = {t: 0, i: -1};
+  const snap = () => { const j = JSON.stringify(slides); if (hist[hi] === j) return; hist = hist.slice(0, hi + 1); hist.push(j); if (hist.length > 60) hist.shift(); hi = hist.length - 1; };
+  const fire = () => { snap(); if (typeof docDirty !== "undefined") docDirty[f.k] = true; wrap.dispatchEvent(new Event("input", {bubbles: true})); };
+  const undo = d => { const j = hi + d; if (j < 0 || j >= hist.length) return; hi = j; slides = JSON.parse(hist[hi]); cur = Math.min(cur, slides.length - 1); sel = -1; if (typeof docDirty !== "undefined") docDirty[f.k] = true; draw(); };
   const val = k => (map[k] && map[k].get) ? map[k].get() : "";
   const ctx = () => ({lang: val("lang"), title: val("title"), tagline: val("tagline"), director: val("director"), date: val("date"), credit: val("credit")});
   const fam = e => { const x = e.font || "@body"; return x === "@title" ? (val("deck_title_font") || settings.font_title || "Arial Black") : x === "@body" ? (val("deck_body_font") || settings.font_body || "Arial") : x; };
   const scale = () => stage.clientWidth / W;
-  const fillBox = (box, id, e) => { box.style.background = id ? "center/cover no-repeat url(/api/docimg/" + id + ")" : ""; box.classList.toggle("slot", !id); box.textContent = id ? "" : tr("Double click to add a picture"); };
   const rgb = h => "#" + String(h || "FFFFFF").replace("#", "");
+  const L = () => slides[cur] ? slides[cur].els : [];
+  const layout = async (kind, n) => (await J("/api/deck/layout", Object.assign(ctx(), {kind, spec: {n: n || 0}}))).slide;
+  const up1 = async (file, e) => { msg.className = "msg"; msg.textContent = "";
+    try { const r = await J("/api/docimg", {data: await readB64(file)}); if (r.error) { msg.className = "msg err"; msg.textContent = tr(r.error); } else { e.id = r.id; fire(); draw(); } }
+    catch (x) { msg.className = "msg err"; msg.textContent = tr("That picture could not be read. Use a JPG or PNG file."); } };
+  const pick = e => { const fi = el("input"); fi.type = "file"; fi.accept = "image/*"; fi.onchange = () => fi.files[0] && up1(fi.files[0], e); fi.click(); };
+  const ins = (obj, x, y) => { if (!slides[cur]) return; const o = JSON.parse(JSON.stringify(obj)); if (x != null) { o.x = Math.max(0, Math.round(x - o.w / 2)); o.y = Math.max(0, Math.round(y - o.h / 2)); } L().push(o); sel = L().length - 1; fire(); draw(); };
+  const OBJ = {text: {t: "text", x: 200, y: 200, w: 800, h: 160, txt: "Text", size: 48, c: "FFFFFF", font: "@body", b: false, al: "l", ls: 1.18, a: 1},
+    title: {t: "text", x: 200, y: 200, w: 1000, h: 240, txt: "TITLE", size: 120, c: "FF0000", font: "@title", b: false, al: "l", ls: 0.95, a: 1},
+    pic: {t: "img", id: "", x: 300, y: 200, w: 640, h: 360}, rect: {t: "rect", x: 300, y: 300, w: 600, h: 300, c: "000000", a: 0.6}, circle: {t: "ell", x: 700, y: 300, w: 400, h: 400, c: "FF0000", a: 1}};
+  const insertItems = (x, y) => [["Add text", () => ins(OBJ.text, x, y)], ["Add title text", () => ins(OBJ.title, x, y)], ["Add picture", () => ins(OBJ.pic, x, y)], ["Add rectangle", () => ins(OBJ.rect, x, y)], ["Add circle", () => ins(OBJ.circle, x, y)]];
+  const bgPick = () => { const i = el("input"); i.type = "color"; i.value = rgb(slides[cur].bg); i.oninput = () => { slides[cur].bg = i.value.slice(1).toUpperCase(); fire(); draw(); }; i.click(); };
+  const slideItems = () => [
+    ["Add slide", KINDS.map(k => [k, async () => { slides.splice(cur + 1, 0, await layout(k)); cur++; sel = -1; fire(); draw(); }])],
+    ["Change layout", KINDS.map(k => [k, async () => { if (confirm(tr("Replace this slide with the standard layout of the chosen type?"))) { slides[cur] = await layout(k); sel = -1; fire(); draw(); } }])],
+    ["Duplicate slide", () => { slides.splice(cur + 1, 0, JSON.parse(JSON.stringify(slides[cur]))); cur++; fire(); draw(); }],
+    ["Move left", () => { if (cur > 0) { [slides[cur - 1], slides[cur]] = [slides[cur], slides[cur - 1]]; cur--; fire(); draw(); } }, cur > 0],
+    ["Move right", () => { if (cur < slides.length - 1) { [slides[cur + 1], slides[cur]] = [slides[cur], slides[cur + 1]]; cur++; fire(); draw(); } }, cur < slides.length - 1],
+    ["Slide background", bgPick], "-",
+    ["Undo", () => undo(-1), hi > 0], ["Redo", () => undo(1), hi < hist.length - 1], "-",
+    ["Delete slide", () => { if (slides.length > 1) { slides.splice(cur, 1); cur = Math.max(0, cur - 1); sel = -1; fire(); draw(); } }, slides.length > 1]];
+  const objItems = i => { const e = L()[i]; if (!e) return []; const A = L(); const out = [];
+    if (e.t === "text") out.push(["Edit text", () => { sel = i; draw(); activate(i); }]);
+    if (e.t === "img") out.push([e.id ? "Change picture" : "Choose a picture", () => pick(e)], ["Remove picture", () => { e.id = ""; fire(); draw(); }, !!e.id]);
+    out.push(["Duplicate", () => { A.push(Object.assign({}, e, {x: e.x + 30, y: e.y + 30})); sel = A.length - 1; fire(); draw(); }],
+      ["Bring forward", () => { if (i < A.length - 1) { [A[i], A[i + 1]] = [A[i + 1], A[i]]; sel = i + 1; fire(); draw(); } }, i < A.length - 1],
+      ["Send backward", () => { if (i > 0) { [A[i], A[i - 1]] = [A[i - 1], A[i]]; sel = i - 1; fire(); draw(); } }, i > 0], "-",
+      ["Delete", () => { A.splice(i, 1); sel = -1; fire(); draw(); }]);
+    return out; };
+  const activate = i => { const e = L()[i], b = stage.children[i]; if (!e || !b) return;
+    if (e.t === "img") pick(e);
+    else if (e.t === "text") { editing = true; b.contentEditable = "true"; b.focus(); const r = document.createRange(); r.selectNodeContents(b); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r);
+      b.onblur = () => { editing = false; b.contentEditable = "false"; e.txt = b.innerText.replace(/\n$/, ""); fire(); props(); }; } };
   const draw = () => {
     fontList();
     tabs.innerHTML = "";
-    slides.forEach((sl, i) => { const b = el("button", "ghost" + (i === cur ? " on" : ""), String(i + 1)); b.onclick = () => { cur = i; sel = -1; draw(); }; tabs.appendChild(b); });
+    slides.forEach((sl, i) => { const b = el("button", "ghost" + (i === cur ? " on" : ""), String(i + 1)); b.onclick = () => { cur = i; sel = -1; draw(); };
+      b.oncontextmenu = ev => { ev.preventDefault(); ev.stopPropagation(); cur = i; sel = -1; draw(); psMenu(ev.clientX, ev.clientY, slideItems()); }; tabs.appendChild(b); });
     stage.innerHTML = ""; const k = scale(), S = slides[cur]; if (!S) return;
     stage.style.background = rgb(S.bg);
     S.els.forEach((e, i) => {
       const b = el("div", "it"); b.style.left = e.x * k + "px"; b.style.top = e.y * k + "px"; b.style.width = e.w * k + "px"; b.style.height = e.h * k + "px";
-      if (e.t === "img") fillBox(b, e.id, e);
+      if (e.t === "img") { b.style.background = e.id ? "center/cover no-repeat url(/api/docimg/" + e.id + ")" : ""; b.classList.toggle("slot", !e.id); b.textContent = e.id ? "" : tr("Double click to add a picture"); }
       else if (e.t === "rect" || e.t === "ell") { b.style.background = rgb(e.c); b.style.opacity = e.a == null ? 1 : e.a; if (e.t === "ell") b.style.borderRadius = "50%"; }
       else if (e.t === "brand") { const im = el("img"); im.src = e.role === "logo_dark" ? "/brand/logo_dark.png" : "/brand/" + e.role + ".png?c=" + String(e.c || "FFFFFF").replace("#", ""); im.style.cssText = "width:100%;height:100%;object-fit:contain;pointer-events:none"; b.appendChild(im); }
       else if (e.t === "text") { b.classList.add("txt"); b.textContent = e.txt; b.style.fontFamily = '"' + fam(e) + '", sans-serif'; b.style.fontSize = e.size * k + "px"; b.style.color = rgb(e.c); b.style.fontWeight = e.b ? "700" : "400"; b.style.textAlign = {l: "left", c: "center", r: "right"}[e.al || "l"]; b.style.lineHeight = e.ls || 1.18; b.style.opacity = e.a == null ? 1 : e.a; }
       if (i === sel) b.classList.add("sel");
       const hd = el("div", "hd"); b.appendChild(hd);
       b.onpointerdown = ev => {
+        if (ev.button === 2) { sel = i; stage.querySelectorAll(".it").forEach((x, n) => x.classList.toggle("sel", n === i)); return; }
         if (editing && ev.target === b) return;
         ev.preventDefault(); sel = i; stage.querySelectorAll(".it").forEach((x, n) => x.classList.toggle("sel", n === i)); props();
+        const now = Date.now(), dbl = ev.pointerType === "touch" && lastTap.i === i && now - lastTap.t < 380; lastTap = {t: now, i};
+        if (dbl) { lastTap = {t: 0, i: -1}; activate(i); return; }
         const sx = ev.clientX, sy = ev.clientY, ox = e.x, oy = e.y, ow = e.w, oh = e.h, resize = ev.target === hd; let moved = false;
-        const mv = m => { moved = true; const dx = (m.clientX - sx) / k, dy = (m.clientY - sy) / k;
+        const mv = m => { const dx = (m.clientX - sx) / k, dy = (m.clientY - sy) / k; if (!moved && Math.abs(dx) + Math.abs(dy) < 3) return; moved = true;
           if (resize) { e.w = Math.max(40, Math.round(ow + dx)); e.h = Math.max(30, Math.round(oh + dy)); } else { e.x = Math.round(ox + dx); e.y = Math.round(oy + dy); }
           b.style.left = e.x * k + "px"; b.style.top = e.y * k + "px"; b.style.width = e.w * k + "px"; b.style.height = e.h * k + "px"; };
-        const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); if (moved) fire(); };
-        window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up);
+        const upf = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", upf); window.removeEventListener("pointercancel", upf); if (moved) fire(); };
+        window.addEventListener("pointermove", mv); window.addEventListener("pointerup", upf); window.addEventListener("pointercancel", upf);
       };
-      b.ondblclick = () => {
-        if (e.t === "img") pick(e); else if (e.t === "text") { editing = true; b.contentEditable = "true"; b.focus();
-          b.onblur = () => { editing = false; b.contentEditable = "false"; e.txt = b.innerText.replace(/\n$/, ""); fire(); props(); }; }
-      };
+      b.ondblclick = () => activate(i);
+      b.oncontextmenu = ev => { ev.preventDefault(); ev.stopPropagation(); sel = i; stage.querySelectorAll(".it").forEach((x, n) => x.classList.toggle("sel", n === i)); props(); psMenu(ev.clientX, ev.clientY, objItems(i).concat(["-", ["Insert", insertItems((ev.clientX - stage.getBoundingClientRect().left) / scale(), (ev.clientY - stage.getBoundingClientRect().top) / scale())]])); };
       if (e.t === "img") { b.ondragover = ev => { if ([...(ev.dataTransfer.types || [])].includes("Files")) { ev.preventDefault(); ev.stopPropagation(); } };
         b.ondrop = ev => { if (ev.dataTransfer.files.length) { ev.preventDefault(); ev.stopPropagation(); up1(ev.dataTransfer.files[0], e); } }; }
       stage.appendChild(b);
     });
     props();
   };
-  const up1 = async (file, e) => { msg.className = "msg"; msg.textContent = "";
-    try { const r = await J("/api/docimg", {data: await readB64(file)}); if (r.error) { msg.className = "msg err"; msg.textContent = tr(r.error); } else { e.id = r.id; fire(); draw(); } }
-    catch (x) { msg.className = "msg err"; msg.textContent = tr("That picture could not be read. Use a JPG or PNG file."); } };
-  const pick = e => { const fi = el("input"); fi.type = "file"; fi.accept = "image/*"; fi.onchange = () => fi.files[0] && up1(fi.files[0], e); fi.click(); };
   const props = () => {
-    prop.innerHTML = ""; const e = slides[cur] && slides[cur].els[sel]; if (!e) { prop.appendChild(el("span", "hint3", tr("Click an object to edit it. Double click a text to type, a picture slot to add a picture."))); return; }
+    prop.innerHTML = ""; const e = L()[sel];
+    if (!e) { prop.appendChild(el("span", "hint3", tr("Click an object to edit it. Double click a text to type, a picture slot to add a picture. Right click or press and hold for more."))); return; }
     const num = (lab, key, mn, mx, st) => { const i = el("input"); i.type = "number"; i.min = mn; i.max = mx; i.step = st || 1; i.value = e[key]; i.style.width = "76px"; i.title = tr(lab); i.oninput = () => { e[key] = parseFloat(i.value) || 0; fire(); draw(); }; prop.append(el("span", "hint3", tr(lab)), i); };
-    const col = (key) => { const i = el("input"); i.type = "color"; i.value = rgb(e[key] || "FFFFFF"); i.oninput = () => { e[key] = i.value.slice(1).toUpperCase(); fire(); draw(); }; prop.appendChild(i); };
+    const col = key => { const i = el("input"); i.type = "color"; i.value = rgb(e[key] || "FFFFFF"); i.oninput = () => { e[key] = i.value.slice(1).toUpperCase(); fire(); draw(); }; prop.appendChild(i); };
     if (e.t === "text") {
       num("Size", "size", 8, 400); col("c");
-      const bb = el("button", "ghost", "B"); bb.onclick = () => { e.b = !e.b; fire(); draw(); }; prop.appendChild(bb);
-      ["l", "c", "r"].forEach(a => { const ab = el("button", "ghost", {l: "◧", c: "▥", r: "◨"}[a]); ab.onclick = () => { e.al = a; fire(); draw(); }; prop.appendChild(ab); });
-      const ft = el("input"); ft.type = "text"; ft.setAttribute("list", "deck_fonts"); ft.placeholder = tr("Font"); ft.value = e.font === "@title" ? tr("Title font") : e.font === "@body" || !e.font ? tr("Body font") : e.font; ft.style.width = "150px";
+      const bb = el("button", "ghost", "B"); bb.title = tr("Bold"); bb.onclick = () => { e.b = !e.b; fire(); draw(); }; prop.appendChild(bb);
+      const al = el("button", "ghost", tr("Align") + " ▾"); al.onclick = ev => { ev.stopPropagation(); psMenuAt(al, [["Left", () => { e.al = "l"; fire(); draw(); }], ["Centre", () => { e.al = "c"; fire(); draw(); }], ["Right", () => { e.al = "r"; fire(); draw(); }]]); }; prop.appendChild(al);
+      const ft = el("input"); ft.type = "text"; ft.setAttribute("list", "deck_fonts"); ft.placeholder = tr("Font"); ft.value = e.font === "@title" ? tr("Title font") : e.font === "@body" || !e.font ? tr("Body font") : e.font; ft.style.width = "170px";
       ft.onchange = () => { const v = ft.value.trim(); e.font = v === tr("Title font") ? "@title" : v === tr("Body font") || !v ? "@body" : v; fire(); draw(); }; prop.appendChild(ft);
-      const tt = el("button", "ghost", tr("Title font")); tt.onclick = () => { e.font = "@title"; fire(); draw(); }; prop.appendChild(tt);
-      const bf = el("button", "ghost", tr("Body font")); bf.onclick = () => { e.font = "@body"; fire(); draw(); }; prop.appendChild(bf);
     } else if (e.t === "rect" || e.t === "ell") { col("c"); num("Opacity", "a", 0, 1, 0.05); }
-    else if (e.t === "img") { const c = el("button", "ghost", tr(e.id ? "Change picture" : "Choose a picture")); c.onclick = () => pick(e); prop.appendChild(c); if (e.id) { const r = el("button", "ghost", tr("Remove picture")); r.onclick = () => { e.id = ""; fire(); draw(); }; prop.appendChild(r); } }
+    else if (e.t === "img") { const c = el("button", "ghost", tr(e.id ? "Change picture" : "Choose a picture")); c.onclick = () => pick(e); prop.appendChild(c); }
     else if (e.t === "brand") col("c");
-    const z = (lab, fn) => { const x = el("button", "ghost", tr(lab)); x.onclick = () => { fn(); fire(); draw(); }; prop.appendChild(x); };
-    const L = slides[cur].els;
-    z("Forward", () => { if (sel < L.length - 1) { [L[sel], L[sel + 1]] = [L[sel + 1], L[sel]]; sel++; } });
-    z("Backward", () => { if (sel > 0) { [L[sel], L[sel - 1]] = [L[sel - 1], L[sel]]; sel--; } });
-    z("Duplicate", () => { L.push(Object.assign({}, e, {x: e.x + 30, y: e.y + 30})); sel = L.length - 1; });
-    z("Delete", () => { L.splice(sel, 1); sel = -1; });
+    const ar = el("button", "ghost", tr("Arrange") + " ▾"); ar.onclick = ev => { ev.stopPropagation(); psMenuAt(ar, objItems(sel)); }; prop.appendChild(ar);
   };
-  const layout = async (kind, n) => (await J("/api/deck/layout", Object.assign(ctx(), {kind, spec: {n: n || 0}}))).slide;
-  const ks = el("select", "", KINDS.map(x => `<option value="${x}">${esc(tr(x))}</option>`).join(""));
-  const mk = (lab, fn) => { const b = el("button", "ghost", tr(lab)); b.onclick = fn; tool.appendChild(b); return b; };
-  tool.append(ks);
-  mk("Add slide", async () => { slides.splice(cur + 1, 0, await layout(ks.value)); cur++; sel = -1; fire(); draw(); });
-  mk("Change layout", async () => { if (!slides[cur]) return; if (confirm(tr("Replace this slide with the standard layout of the chosen type?"))) { slides[cur] = await layout(ks.value); sel = -1; fire(); draw(); } });
-  mk("Duplicate slide", () => { slides.splice(cur + 1, 0, JSON.parse(JSON.stringify(slides[cur]))); cur++; fire(); draw(); });
-  mk("Move left", () => { if (cur > 0) { [slides[cur - 1], slides[cur]] = [slides[cur], slides[cur - 1]]; cur--; fire(); draw(); } });
-  mk("Move right", () => { if (cur < slides.length - 1) { [slides[cur + 1], slides[cur]] = [slides[cur], slides[cur + 1]]; cur++; fire(); draw(); } });
-  mk("Delete slide", () => { if (slides.length > 1) { slides.splice(cur, 1); cur = Math.max(0, cur - 1); sel = -1; fire(); draw(); } });
-  const tool2 = el("div", "bar");
-  const add2 = (lab, obj) => { const b = el("button", "ghost", tr(lab)); b.onclick = () => { if (!slides[cur]) return; slides[cur].els.push(JSON.parse(JSON.stringify(obj))); sel = slides[cur].els.length - 1; fire(); draw(); }; tool2.appendChild(b); };
-  add2("Add text", {t: "text", x: 200, y: 200, w: 800, h: 160, txt: "Text", size: 48, c: "FFFFFF", font: "@body", b: false, al: "l", ls: 1.18, a: 1});
-  add2("Add title text", {t: "text", x: 200, y: 200, w: 1000, h: 240, txt: "TITLE", size: 120, c: "FF0000", font: "@title", b: false, al: "l", ls: 0.95, a: 1});
-  add2("Add picture", {t: "img", id: "", x: 300, y: 200, w: 640, h: 360});
-  add2("Add rectangle", {t: "rect", x: 300, y: 300, w: 600, h: 300, c: "000000", a: 0.6});
-  add2("Add circle", {t: "ell", x: 700, y: 300, w: 400, h: 400, c: "FF0000", a: 1});
-  const bgc = el("input"); bgc.type = "color"; bgc.title = tr("Slide background"); bgc.oninput = () => { if (slides[cur]) { slides[cur].bg = bgc.value.slice(1).toUpperCase(); fire(); draw(); } }; tool2.append(el("span", "hint3", tr("Slide background")), bgc);
+  const menuBtn = (lab, items) => { const b = el("button", "ghost", tr(lab) + " ▾"); b.onclick = ev => { ev.stopPropagation(); psMenuAt(b, items()); }; tool.appendChild(b); return b; };
+  menuBtn("Slide", slideItems); menuBtn("Insert", () => insertItems());
+  const ub = el("button", "ghost", "↶"); ub.title = tr("Undo"); ub.onclick = () => undo(-1); const rb = el("button", "ghost", "↷"); rb.title = tr("Redo"); rb.onclick = () => undo(1); tool.append(ub, rb);
+  stage.oncontextmenu = ev => { ev.preventDefault(); const r = stage.getBoundingClientRect(), k = scale(); sel = -1; stage.querySelectorAll(".it").forEach(x => x.classList.remove("sel")); props();
+    psMenu(ev.clientX, ev.clientY, [["Insert", insertItems((ev.clientX - r.left) / k, (ev.clientY - r.top) / k)], ["Slide", slideItems()]]); };
+  stage.addEventListener("pointerdown", ev => { if (ev.target === stage && ev.button !== 2) { sel = -1; stage.querySelectorAll(".it").forEach(x => x.classList.remove("sel")); props(); } });
   const dl = el("datalist"); dl.id = "deck_fonts"; dl.className = "fontdl"; dl.innerHTML = fontList().map(x => '<option value="' + esc(x) + '">').join("");
-  wrap.append(el("label", "", esc(tr(f.label))), tabs, tool, tool2, stage, prop, msg, dl);
+  wrap.append(el("label", "", esc(tr(f.label))), tabs, tool, stage, prop, msg, dl);
   wrap.tabIndex = 0;
-  wrap.addEventListener("keydown", ev => { const e = slides[cur] && slides[cur].els[sel]; if (!e || editing || ["INPUT", "TEXTAREA", "SELECT"].includes(ev.target.tagName)) return;
+  wrap.addEventListener("keydown", ev => { if (editing || ["INPUT", "TEXTAREA", "SELECT"].includes(ev.target.tagName)) return;
+    const mod = ev.ctrlKey || ev.metaKey;
+    if (mod && ev.key.toLowerCase() === "z") { ev.preventDefault(); undo(ev.shiftKey ? 1 : -1); return; }
+    if (mod && ev.key.toLowerCase() === "y") { ev.preventDefault(); undo(1); return; }
+    const e = L()[sel]; if (!e) return;
+    if (mod && ev.key.toLowerCase() === "d") { ev.preventDefault(); L().push(Object.assign({}, e, {x: e.x + 30, y: e.y + 30})); sel = L().length - 1; fire(); draw(); return; }
     const st = ev.shiftKey ? 20 : 4, m = {ArrowLeft: ["x", -st], ArrowRight: ["x", st], ArrowUp: ["y", -st], ArrowDown: ["y", st]}[ev.key];
-    if (m) { ev.preventDefault(); e[m[0]] += m[1]; fire(); draw(); } else if (ev.key === "Delete" || ev.key === "Backspace") { ev.preventDefault(); slides[cur].els.splice(sel, 1); sel = -1; fire(); draw(); } });
+    if (m) { ev.preventDefault(); e[m[0]] += m[1]; fire(); draw(); } else if (ev.key === "Delete" || ev.key === "Backspace") { ev.preventDefault(); L().splice(sel, 1); sel = -1; fire(); draw(); } else if (ev.key === "Enter") { ev.preventDefault(); activate(sel); } });
   new ResizeObserver(() => { if (slides.length) draw(); }).observe(stage);
-  const start = async () => { slides = (await J("/api/deck/layout", Object.assign(ctx(), {defaults: true}))).slides; cur = 0; sel = -1; draw(); };
-  // the first time the form opens with nothing in it, the standard deck is laid out
+  const start = async () => { slides = (await J("/api/deck/layout", Object.assign(ctx(), {defaults: true}))).slides; cur = 0; sel = -1; hist = []; hi = -1; snap(); draw(); };
   setTimeout(() => { if (!slides.length) start(); }, 60);
-  return {el: wrap, get: () => JSON.parse(JSON.stringify(slides)), set: v => { slides = Array.isArray(v) ? JSON.parse(JSON.stringify(v)) : []; cur = 0; sel = -1; if (slides.length) draw(); else start(); }, input: wrap, redraw: draw, restart: start};
+  return {el: wrap, get: () => JSON.parse(JSON.stringify(slides)), set: v => { slides = Array.isArray(v) ? JSON.parse(JSON.stringify(v)) : []; cur = 0; sel = -1; hist = []; hi = -1; if (slides.length) { snap(); draw(); } else start(); }, input: wrap, redraw: draw, restart: start};
 }
 function renderFont(f) {
   const wrap = el("div", "fld wide"), inp = el("input"), dl = el("datalist"); const id = "fdl_" + Math.random().toString(36).slice(2, 8);
@@ -2192,7 +2217,7 @@ async function openDoc(type) {
   const pl = await J("/api/pricelist"); PL = pl.rows || []; PLTIERS = pl.tiers || ["Low", "Standard", "High"];
   DOCS = await J("/api/docs"); clients = await J("/api/clients"); renderClients(); await loadProjects();
   curType = type; docDirty = {}; undoStack = []; redoStack = [];
-  $("doc_title_h").textContent = tr(DT.labels[type]);
+  $("doc_title_h").textContent = tr(DT.labels[type]); $("doc_gen").textContent = tr(type === "PITCH" ? "Generate slides (PowerPoint and PDF)" : "Generate Word file");
   $("doc_form").innerHTML = ""; const card = el("div", "card"); $("doc_form").appendChild(card);
   form = renderForm(DT.schemas[type]); card.appendChild(form.el);
   setDates();
@@ -2858,9 +2883,19 @@ async function mmSearch() { const q = $("mm_q").value.trim(); const r = await J(
 /* One menu for the whole shell: right-click, press and hold on a touch screen, or the "..." button. items: [label, fn, enabled?] or "-" */
 function psMenu(x, y, items) {
   const c = $("mm_ctx"), z = parseFloat(getComputedStyle(document.body).zoom) || 1; c.innerHTML = "";
-  items.forEach(it => { if (it === "-") { c.appendChild(document.createElement("hr")); return; } const d = document.createElement("div"); d.textContent = tr(it[0]); if (it[2] === false) d.className = "dis"; else d.onclick = () => { mmCtxClose(); it[1](); }; c.appendChild(d); });
-  c.style.display = "block"; const w = c.offsetWidth, h = c.offsetHeight;
-  c.style.left = Math.max(8, Math.min(x, innerWidth - w - 8)) / z + "px"; c.style.top = Math.max(8, Math.min(y, innerHeight - h - 8)) / z + "px";
+  const fill = (host, list) => list.forEach(it => {
+    if (it === "-") { host.appendChild(document.createElement("hr")); return; }
+    const d = document.createElement("div");
+    if (Array.isArray(it[1])) {                                  // a submenu opens in place under its title
+      d.textContent = tr(it[0]) + "  ▸"; d.className = "sub"; const box = document.createElement("div"); box.className = "subbox"; box.style.display = "none"; fill(box, it[1]);
+      d.onclick = e => { e.stopPropagation(); const open = box.style.display === "none"; box.style.display = open ? "block" : "none"; d.textContent = tr(it[0]) + (open ? "  ▾" : "  ▸"); place(); };
+      host.append(d, box); return;
+    }
+    d.textContent = tr(it[0]); if (it[2] === false) d.className = "dis"; else d.onclick = () => { mmCtxClose(); it[1](); }; host.appendChild(d);
+  });
+  const place = () => { const w = c.offsetWidth, h = c.offsetHeight; c.style.maxHeight = (innerHeight - 16) / z + "px"; c.style.overflowY = "auto";
+    c.style.left = Math.max(8, Math.min(x, innerWidth - w - 8)) / z + "px"; c.style.top = Math.max(8, Math.min(y, innerHeight - h - 8)) / z + "px"; };
+  fill(c, items); c.style.display = "block"; place();
 }
 function psMenuAt(btn, items) { const r = btn.getBoundingClientRect(); psMenu(r.left, r.bottom + 4, items); }
 function mmCtxClose() { const c = $("mm_ctx"); if (c) c.style.display = "none"; }
@@ -2873,6 +2908,15 @@ function mmCtx(x, y, blank) {
   c.style.display = "block"; c.style.left = Math.min(x, innerWidth - 230) / z + "px"; c.style.top = Math.min(y, innerHeight - 20 - items.length * 30) / z + "px";
 }
 document.addEventListener("click", e => { if (!e.target.closest("#mm_ctx")) mmCtxClose(); });
+/* Every list row: right click (or press and hold) shows the actions of its own buttons, so the menu always matches the row. */
+document.addEventListener("contextmenu", e => {
+  if (e.defaultPrevented || e.target.closest("input,textarea,select,[contenteditable=true],#mm_ctx")) return;
+  const row = e.target.closest("tr"); if (!row || row.closest("thead") || row.closest("#mm_body")) return;
+  const items = [];
+  if (row.onclick && row.style.cursor === "pointer") items.push([tr("Open"), () => row.click()]);
+  row.querySelectorAll("button").forEach(b => { const t = (b.title || b.textContent || "").trim(); if (!t || !/[A-Za-z\u00C0-\u024F]/.test(t) || b.disabled || b.offsetParent === null) return; items.push([t, () => b.click()]); });
+  if (!items.length) return; e.preventDefault(); psMenu(e.clientX, e.clientY, items);
+});
 document.addEventListener("scroll", mmCtxClose, true);
 // actions
 async function mmNew() { const n = await mmPrompt(tr("New folder"), tr("Name of the new folder"), "", tr("Create")); if (!n) return; const r = await J("/api/media/fs/mkdir", {drive: MED.did, path: MED.path, name: n}); if (r.error) { mmMsg(tr(r.error), true); return; } await mmLoad(); const k = MED.shown.findIndex(i => i.dir && i.name === n); if (k >= 0) { MED.sel.add(k); mmRender(); } }
@@ -4178,7 +4222,7 @@ setTimeout(pollNotify, 4000); setInterval(pollNotify, 300000);
   document.addEventListener("touchstart", e => {
     clear(); fired = false; if (e.touches.length !== 1) return;
     const t = e.touches[0]; sx = t.clientX; sy = t.clientY;
-    const el = e.target; if (!el || !el.closest || el.closest("input,textarea,select,[contenteditable]")) return;
+    const el = e.target; if (!el || !el.closest || el.closest("input,textarea,select,[contenteditable=true]")) return;
     tm = setTimeout(() => { tm = null; if (Date.now() - native < 1200) return;
       const handled = !el.dispatchEvent(new MouseEvent("contextmenu", {bubbles: true, cancelable: true, clientX: sx, clientY: sy, button: 2}));
       if (handled) { fired = true; try { if (navigator.vibrate) navigator.vibrate(12); } catch (_) {} } }, 520);

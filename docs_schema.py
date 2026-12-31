@@ -321,9 +321,9 @@ PITCH = [
     T("lang", "Language of this document", "select", opts=LANGS, val="en"),
     T("title", "Film title"), T("tagline", "Tagline (under the title on the cover)"),
     T("client", "Client"), T("director", "Director"), T("date", "Date", "date"),
-    T("deck_title_font", "Title font of this deck (any font installed on this computer; empty = the title font of Settings)", "font"),
-    T("deck_body_font", "Body font of this deck (empty = the body font of Settings)", "font"),
-    T("credit", "Line at the bottom of each slide (empty = company, director, date, rights)"),
+    T("deck_title_font", "Title font (empty = Settings)", "font"),
+    T("deck_body_font", "Body font (empty = Settings)", "font"),
+    T("credit", "Footer line (empty = standard)"),
     T("slides", "Slides", "deck"),
 ]
 

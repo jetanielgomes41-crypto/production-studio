@@ -2,6 +2,17 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V4.7.1
+
+Main: Right click, touch and trackpad work on the new features, and the pitch canvas toolbar is now menus instead of a row of buttons.
+
+- Menus can have submenus (they open in place, so they work with mouse, trackpad and finger).
+- Every list row (clients, projects, price list, archive and search results) shows its own actions on right click or press and hold.
+- Form tables: right click a row to duplicate, move or remove it. Picture fields: right click a thumbnail to move or remove it.
+- Pitch canvas: Slide and Insert menus, right click on a slide, object or slide number, Arrange menu, undo and redo (Ctrl+Z, Ctrl+Y), Ctrl+D duplicates, Enter edits, double tap on a touch screen, bigger resize handle on touch screens.
+- Fixed: press and hold stopped working on a text after it had been edited once.
+- The pitch form says "Generate slides (PowerPoint and PDF)".
+
 ## V4.7.0
 
 Main: The Director's pitch is now a slide deck you build on a canvas, saved as an editable PowerPoint file and a PDF.

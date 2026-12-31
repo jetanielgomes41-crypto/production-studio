@@ -1105,6 +1105,24 @@
   "Visual reference": "",
   "Interviews": "",
   "Thank you": "",
-  "Blank": ""
+  "Blank": "",
+  "Slide": "",
+  "Insert": "",
+  "Arrange": "",
+  "Align": "",
+  "Left": "",
+  "Centre": "",
+  "Right": "",
+  "Bold": "",
+  "Edit text": "",
+  "Bring forward": "",
+  "Send backward": "",
+  "Duplicate row": "",
+  "Remove row": "",
+  "Click an object to edit it. Double click a text to type, a picture slot to add a picture. Right click or press and hold for more.": "",
+  "Generate slides (PowerPoint and PDF)": "",
+  "Title font (empty = Settings)": "",
+  "Body font (empty = Settings)": "",
+  "Footer line (empty = standard)": ""
  }
 }
