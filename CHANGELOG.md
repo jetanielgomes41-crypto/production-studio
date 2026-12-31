@@ -2,6 +2,12 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V4.7.4
+
+Main: You can type in every project list. Click the field and write part of the name, the client or the group (ongoing, done, archived) and the list narrows as you type. Arrow keys and Enter pick, Escape closes, a second click closes.
+Where: project fields on Invoices, Documents, Archive, Search, Inbox, Media and Resolve, the category filter and the "which invoice does it settle" list.
+Accents are ignored (type "lumiere" to find "Lumière").
+
 ## V4.7.3
 
 Main: Menus close when you click their button again, Left and Right keep working after you click a slide button, and Billing is its own top tab.

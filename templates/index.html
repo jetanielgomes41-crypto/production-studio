@@ -192,6 +192,8 @@ header{gap:14px;padding:10px 28px}
 .dk .it.slot{border:2px dashed #666;display:flex;align-items:center;justify-content:center;color:#888;font-size:13px;text-align:center}
 .dk .it.txt{white-space:pre-wrap;word-break:break-word;overflow:hidden}.dk .it.txt[contenteditable=true]{cursor:text;outline:2px solid var(--red)}
 .dk .hd{position:absolute;right:-7px;bottom:-7px;width:14px;height:14px;background:var(--red);border:1px solid #fff;cursor:nwse-resize;display:none}.dk .it.sel .hd{display:block}
+.ss-in{padding-right:26px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23B8B8B8' stroke-width='2'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 9px center;text-overflow:ellipsis}.ss-in::placeholder{color:var(--glacier);opacity:1}
+.sspop{position:fixed;z-index:400;background:#0b0b0b;border:1px solid var(--red);overflow-y:auto;box-shadow:0 8px 24px #000}.sspop .it{padding:7px 12px;font-size:15px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sspop .it:hover,.sspop .it.hot{background:#2a0a0a}.sspop .it.on{color:var(--red)}.sspop .gh{padding:6px 12px 3px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--glacier);border-top:1px solid #222}.sspop .gh:first-child{border-top:0}.sspop .none{padding:8px 12px;font-size:13px;color:var(--glacier)}
 .fpop{position:fixed;z-index:95;background:#0b0b0b;border:1px solid var(--red);overflow-y:auto;box-shadow:0 8px 24px #000}.fpop div{padding:7px 12px;font-size:17px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.fpop div:hover,.fpop div.hot{background:#2a0a0a}.fpop .hint3{font-family:inherit;font-size:12px}
 .linkbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border:1px solid var(--red);background:#140505;padding:8px 12px;margin:8px 0}.linkbar span{flex:1;min-width:220px}
 .dk .hint3{color:var(--glacier);font-size:12px;margin:4px 0}
@@ -2412,6 +2414,58 @@ $("doc_price").onclick = () => openSettingsView("price");
 
 
 
+// ---------- searchable lists (V4.7.4) ----------
+// Turns a <select> into a field you can type in. The select stays in the page (hidden) and keeps the value, so every other part of the program works as before.
+const ssNorm = x => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+function searchSelect(sel) {
+  if (!sel || sel._ss) return; sel._ss = true;
+  const inp = el("input", "ss-in"); inp.type = "text"; inp.autocomplete = "off"; inp.spellcheck = false; inp.setAttribute("role", "combobox");
+  if (sel.id) inp.id = sel.id + "_ss"; inp.className = (sel.className ? sel.className + " " : "") + "ss-in"; inp.style.cssText = sel.style.cssText;
+  sel.parentNode.insertBefore(inp, sel); sel.style.display = "none";
+  let pop = null, typed = false, hot = -1, rows = [];
+  const vd = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value");
+  const z = () => parseFloat(getComputedStyle(document.body).zoom) || 1;
+  const shown = () => { const o = sel.options[sel.selectedIndex]; return o && o.value !== "" ? o.textContent : ""; };
+  const sync = () => { if (!typed) inp.value = shown(); inp.disabled = sel.disabled; inp.placeholder = sel.options.length && sel.options[0].value === "" ? sel.options[0].textContent : tr("Type to search"); };
+  const entries = () => { const out = []; [...sel.children].forEach(c => { if (c.tagName === "OPTGROUP") [...c.children].forEach(o => out.push({v: o.value, t: o.textContent, g: c.label})); else out.push({v: c.value, t: c.textContent, g: ""}); }); return out; };
+  const close = () => { if (pop) { pop.remove(); pop = null; } hot = -1; typed = false; rows = []; sync(); };
+  const pickIt = v => { const was = vd.get.call(sel); close(); vd.set.call(sel, v); sync(); if (was !== v) sel.dispatchEvent(new Event("change", {bubbles: true})); };
+  const open = () => {
+    const q = typed ? ssNorm(inp.value).split(/\s+/).filter(Boolean) : [], cur = vd.get.call(sel);
+    const list = entries().filter(e => q.length ? e.v !== "" && q.every(w => ssNorm(e.t + " " + e.g).includes(w)) : true);
+    if (!pop) { pop = el("div", "sspop"); document.body.appendChild(pop); }
+    pop.innerHTML = ""; rows = []; let g = null;
+    list.forEach(e => { if (e.g && e.g !== g) { pop.appendChild(el("div", "gh", e.g)); } g = e.g;
+      const d = el("div", "it" + (e.v === cur && e.v !== "" ? " on" : "")); d.textContent = e.t; d.dataset.v = e.v; d.title = e.t; d.onmousedown = ev => { ev.preventDefault(); pickIt(e.v); }; pop.appendChild(d); rows.push(d); });
+    if (!rows.length) pop.appendChild(el("div", "none", tr("Nothing found")));
+    hot = typed ? (rows.length ? 0 : -1) : rows.findIndex(d => d.classList.contains("on"));
+    mark();
+    const r = inp.getBoundingClientRect(), k = z(), below = innerHeight - r.bottom - 10, above = r.top - 10, up = below < 200 && above > below, h = Math.min(340, up ? above : below), w = Math.max(r.width, 260);
+    pop.style.width = w / k + "px"; pop.style.maxHeight = h / k + "px"; pop.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) / k + "px";
+    pop.style.top = (up ? Math.max(8, r.top - Math.min(h, pop.scrollHeight) - 4) : r.bottom + 4) / k + "px";
+  };
+  const mark = () => { rows.forEach((d, i) => d.classList.toggle("hot", i === hot)); if (rows[hot]) rows[hot].scrollIntoView({block: "nearest"}); };
+  inp.addEventListener("focus", () => { focusAt = Date.now(); typed = false; inp.select(); open(); });
+  let had = false; inp.addEventListener("mousedown", () => { had = document.activeElement === inp; });
+  inp.addEventListener("click", () => { if (!had) return; if (pop) close(); else { typed = false; inp.select(); open(); } });
+  inp.addEventListener("input", () => { typed = true; open(); });
+  inp.addEventListener("blur", () => setTimeout(close, 120));
+  inp.addEventListener("keydown", ev => {
+    if (!pop) { if (ev.key === "ArrowDown" || ev.key === "ArrowUp") { typed = false; open(); ev.preventDefault(); } return; }
+    if (ev.key === "ArrowDown") { hot = Math.min(rows.length - 1, hot + 1); mark(); ev.preventDefault(); }
+    else if (ev.key === "ArrowUp") { hot = Math.max(0, hot - 1); mark(); ev.preventDefault(); }
+    else if (ev.key === "Enter") { ev.preventDefault(); ev.stopPropagation(); if (rows[hot]) pickIt(rows[hot].dataset.v); }
+    else if (ev.key === "Escape") { ev.stopPropagation(); close(); }
+    else if (ev.key === "Tab") close();
+  });
+  window.addEventListener("scroll", ev => { if (pop && !(ev.target.closest && ev.target.closest(".sspop"))) close(); }, true);
+  // programmatic changes (sel.value = x, new options) must show in the field
+  Object.defineProperty(sel, "value", {configurable: true, get() { return vd.get.call(sel); }, set(v) { vd.set.call(sel, v); sync(); }});
+  new MutationObserver(() => { sync(); if (pop) open(); }).observe(sel, {childList: true, subtree: true});
+  sel.addEventListener("change", sync); sync();
+}
+['ar_project', 'inv_project', 'doc_project', 'sr_project', 'sr_cat', 'ib_project', 'ib_fproject', 'ib_pjproject', 'bt_project', 'mp_proj', 'rs_proj', 'ib_pinv', 'iai_co'].forEach(id => searchSelect($(id)));
+
 // ---------- projects, archive and search (V2.0.0) ----------
 let PROJECTS = [], META = {categories: [], clients: [], suppliers: [], labels: {}};
 const money = m => { const k = Object.keys(m || {}); return k.length ? k.map(c => c + " " + Number(m[c]).toLocaleString("en-GB", {minimumFractionDigits: 2, maximumFractionDigits: 2})).join("<br>") : "–"; };
@@ -2588,7 +2642,7 @@ function arEdit(it, r) {
     fld("amount", "Amount", r.amount, 'inputmode="decimal"') + fld("cur", "Currency", r.currency, 'maxlength="3" list="cur_list"') + fld("vat", "VAT included in the amount (optional)", r.vat, 'inputmode="decimal"') +
     (exp ? fld("cat", "Category", r.category, 'list="dl_cats" autocomplete="off"') : "") + '<div><label>' + esc(tr("Project (optional)")) + '</label><select id="ae_project"></select></div>' + fld("desc", "Note", r.description) + fld("atcud", "ATCUD (if the invoice has one)", r.atcud) +
     '</div><label class="chk"><input type="checkbox" id="ae_paid"' + (r.paid ? " checked" : "") + '><span>' + esc(tr("Paid or received")) + '</span></label><div class="actions" style="margin-top:8px"><button class="btn" id="ae_save">' + esc(tr("Save")) + '</button><button class="ghost" id="ae_cancel">' + esc(tr("Cancel")) + '</button><span class="msg" id="ae_msg"></span></div>';
-  $("ae_project").innerHTML = projOptions(tr("No project")); $("ae_project").value = r.project_id || "";
+  $("ae_project").innerHTML = projOptions(tr("No project")); $("ae_project").value = r.project_id || ""; searchSelect($("ae_project"));
   pspAttach("ae_party", () => exp ? pspSuppliers() : pspClients(), {tax: "ae_tax"}); pspAttach("ae_tax", () => exp ? pspSuppliers() : pspClients(), {by: "tax", name: "ae_party"});
   $("ae_cancel").onclick = () => arInfo(it);
   $("ae_save").onclick = async () => {
@@ -2847,7 +2901,7 @@ function mmModal(html, wide) { $("mm_box").className = "box mm-dlg" + (wide ? " 
 function mmClose() { $("mm_mdl").style.display = "none"; $("mm_box").innerHTML = ""; }
 function mmAsk(title, body, ok, o) { o = o || {};
   return new Promise(res => { mmModal("<h2>" + esc(title) + "</h2>" + body + "<div class=\"actions\"><button class=\"" + (o.danger ? "btn danger" : "btn") + "\" id=\"mm_ok\">" + esc(ok) + "</button><button class=\"ghost\" id=\"mm_no\">" + esc(tr("Cancel")) + "</button></div>", o.wide);
-    const fin = v => { mmClose(); res(v); }; $("mm_no").onclick = () => fin(null);
+    if (o.after) o.after(); const fin = v => { mmClose(); res(v); }; $("mm_no").onclick = () => fin(null);
     $("mm_ok").onclick = () => fin(o.read ? o.read() : true);
     const i = $("mm_box").querySelector("input[type=text]"); if (i) { i.focus(); i.select(); i.onkeydown = e => { if (e.key === "Enter") $("mm_ok").click(); if (e.key === "Escape") $("mm_no").click(); }; } }); }
 const mmConfirm = (title, text, ok, danger) => mmAsk(title, "<p>" + text + "</p>", ok, {danger}).then(v => !!v);
@@ -3039,7 +3093,7 @@ async function mmSendProject() {
     + "<div style=\"margin-top:10px\"><label class=\"chk\"><input type=\"radio\" name=\"sp_m\" value=\"link\"" + (one ? " checked" : " disabled") + "><span>" + esc(tr("Use this folder as the media folder of the project (nothing moves)")) + "</span></label>"
     + "<label class=\"chk\"><input type=\"radio\" name=\"sp_m\" value=\"move\"" + (one ? "" : " checked") + "><span>" + esc(tr("Move the selection into the media folder of the project")) + "</span></label>"
     + "<label class=\"chk\"><input type=\"radio\" name=\"sp_m\" value=\"copy\"><span>" + esc(tr("Copy the selection into the media folder of the project")) + "</span></label></div><div class=\"hint\">" + esc(tr("If the project has no media folder yet, its folders are created on the drive of the selection first.")) + "</div>",
-    tr("Send"), {read: () => ({p: $("sp_p").value, m: document.querySelector("input[name=sp_m]:checked").value})}); if (!v) return;
+    tr("Send"), {after: () => searchSelect($("sp_p")), read: () => ({p: $("sp_p").value, m: document.querySelector("input[name=sp_m]:checked").value})}); if (!v) return;
   const first = mmItemRef(L[0]), d = MED.drives.find(x => x.id === first.drive);
   if (v.m === "link") { const r = await J("/api/media/project/link", {project: v.p, drive: first.drive, rel: first.rel}); if (r.error) { mmMsg(tr(r.error), true); return; } await mmProjLoad(); mmMsg(tr("Done")); MED.search ? mmSearch() : mmLoad(); return; }
   let p = MED.projects.find(x => x.id === v.p);

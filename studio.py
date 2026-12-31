@@ -33,7 +33,7 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "4.7.3"
+VERSION = "4.7.4"
 try:
     from build_info import BUILD
 except ImportError:
