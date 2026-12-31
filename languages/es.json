@@ -1681,6 +1681,10 @@
   "Amount to pay": "Importe a pagar",
   "Generate payment notice": "Generar aviso de pago",
   "Payment notices issued": "Avisos de pago emitidos",
-  "Payment notice": "Aviso de pago"
+  "Payment notice": "Aviso de pago",
+  "Taken from the proposal of the project:": "Tomado de la propuesta del proyecto:",
+  "amount": "importe",
+  "currency": "moneda",
+  "rate": "tipo"
  }
 }

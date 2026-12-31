@@ -2523,10 +2523,25 @@ function drawProjects() {
 $("pj_filter").onchange = drawProjects; $("pj_q").oninput = drawProjects;
 function showProjectList() { $("pj_page").style.display = "none"; $("pj_list_view").style.display = "block"; loadProjects(); }
 $("pjp_back").onclick = showProjectList;
+// V4.7.7: a project's proposal gives the notice its amount, its currency and the rate it was quoted with (the price stays fixed in the quoted currency)
+async function invPull(p) {
+  if (!p) return; const msg = [];
+  try { DOCS = await J("/api/docs"); } catch (e) { /* the list stays as it was */ }
+  const pr = DOCS.find(d => d.project_id === p.id && d.code === "PROP" && d.form), f = pr ? pr.form : {};
+  const fee = parseFloat(String(p.fee || "").replace(",", ".")) || 0, cur = String(p.currency || f.currency || "").trim().toUpperCase();
+  const row = $("items").children[0], empty = [...$("items").children].every(r => !r.querySelector(".amt").value.trim() && !r.querySelector(".desc").value.trim());
+  if (row && empty && fee > 0) { row.querySelector(".desc").value = p.title || ""; row.querySelector(".amt").value = fee.toFixed(2); msg.push(tr("amount")); }
+  if (cur && /^[A-Z]{3}$/.test(cur) && !dirty.currency) { $("currency").value = cur; dirty.currency = true; msg.push(tr("currency")); }
+  const rc = $("ref_currency").value.trim().toUpperCase();
+  if (pr && cur && cur !== "EUR" && rc === "EUR" && String(f.eur_rate || "").trim() && !$("rate").value.trim()) { $("rate").value = String(f.eur_rate).replace(",", "."); $("rate_date").value = f.eur_rate_date || (pr.form.date || ""); msg.push(tr("rate")); }
+  recalc(); showEpc();
+  if (msg.length) { $("gen_msg").className = "msg"; $("gen_msg").textContent = tr("Taken from the proposal of the project:") + " " + msg.join(", "); }
+}
 $("inv_project").onchange = () => {
-  const p = PROJECTS.find(x => x.id === $("inv_project").value); if (!p || !p.client) return;
-  const c = clients.find(x => x.name.trim().toLowerCase() === p.client.trim().toLowerCase());
+  const p = PROJECTS.find(x => x.id === $("inv_project").value); if (!p) return;
+  const c = p.client ? clients.find(x => x.name.trim().toLowerCase() === p.client.trim().toLowerCase()) : null;
   if (c) { $("client_id").value = c.id; fillClient(c); applyMode(); }
+  invPull(p);
 };
 $("pj_new").onclick = () => { fillProjectPage(null); };
 
@@ -4052,7 +4067,7 @@ window.addEventListener("message", async e => {
     if (m.lead && m.tab === "doc") { setTimeout(() => { const pf = window.pullFrom; if (typeof pf === "function") pf({code: "", number: "", form: {client: m.lead.company || "", lang: m.lead.language || ""}}); }, 500); }
     if (pj.id) { await loadProjects(); const id = "a" + pj.id;
       if (m.tab === "doc" && $("doc_project")) { $("doc_project").value = id; $("doc_project").dispatchEvent(new Event("change")); }
-      if (m.tab === "new" && $("inv_project")) { $("inv_project").value = id; if (!$("n_name").value.trim() && pj.client) { $("n_name").value = pj.client; $("n_name").dispatchEvent(new Event("input")); }
+      if (m.tab === "new" && $("inv_project")) { $("inv_project").value = id; if (!m.line) invPull(pj); if (!$("n_name").value.trim() && pj.client) { $("n_name").value = pj.client; $("n_name").dispatchEvent(new Event("input")); }
         if (m.line && m.line.amount) {      // V3.1: a line of the project's payment plan
           if (m.line.currency && $("currency")) { $("currency").value = m.line.currency; $("currency").dispatchEvent(new Event("change")); }
           $("items").innerHTML = ""; addLine(m.line.desc || "", Number(m.line.amount).toFixed(2)); recalc(); } } }

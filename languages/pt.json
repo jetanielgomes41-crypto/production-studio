@@ -1705,6 +1705,10 @@
   "Amount to pay": "Valor a pagar",
   "Generate payment notice": "Gerar aviso de pagamento",
   "Payment notices issued": "Avisos de pagamento emitidos",
-  "Payment notice": "Aviso de pagamento"
+  "Payment notice": "Aviso de pagamento",
+  "Taken from the proposal of the project:": "Retirado da proposta do projeto:",
+  "amount": "valor",
+  "currency": "moeda",
+  "rate": "taxa"
  }
 }

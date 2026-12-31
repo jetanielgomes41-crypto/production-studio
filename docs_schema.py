@@ -64,6 +64,8 @@ PROP = [
     T("project_title", "Project title (saved with the proposal)"),
     T("lang", "Language of this document", "select", opts=LANGS, val="en"),
     T("currency", "Currency", "currency", val="EUR"),
+    T("eur_note", "Show the euro equivalent for the record (only when the currency is not EUR; the price stays fixed in the quoted currency)", "check", val=True),
+    T("eur_rate", "Rate for that line (1 unit of the currency in EUR, empty = ECB rate of the proposal date)"),
     T("date", "Date", "date"),
     T("place", "Place"),
     T("valid_days", "Proposal valid for (days, empty = no limit)", val="30"),

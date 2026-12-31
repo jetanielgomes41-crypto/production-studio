@@ -1705,6 +1705,10 @@
   "Amount to pay": "Montant à payer",
   "Generate payment notice": "Générer l'avis de paiement",
   "Payment notices issued": "Avis de paiement émis",
-  "Payment notice": "Avis de paiement"
+  "Payment notice": "Avis de paiement",
+  "Taken from the proposal of the project:": "Repris de la proposition du projet :",
+  "amount": "montant",
+  "currency": "devise",
+  "rate": "taux"
  }
 }

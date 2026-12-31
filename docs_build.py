@@ -711,6 +711,26 @@ def proposal_amounts(d):
     return {"subtotal": subtotal, "discount": disc, "total": subtotal - disc, "kind": kind, "value": val}
 
 
+EUR_REC = {"en": "Equivalent for the record: {eur} (ECB reference rate of {date}, 1 {cur} = {rate} EUR). The price stays fixed in {cur}.",
+           "fr": "Équivalent pour mémoire : {eur} (taux de référence BCE du {date}, 1 {cur} = {rate} EUR). Le prix reste fixé en {cur}.",
+           "pt": "Equivalente para registo: {eur} (taxa de referência BCE de {date}, 1 {cur} = {rate} EUR). O preço mantém-se fixo em {cur}.",
+           "es": "Equivalente a título informativo: {eur} (tipo de referencia BCE del {date}, 1 {cur} = {rate} EUR). El precio queda fijado en {cur}."}
+
+
+def eur_record(d, total, cur, lang):
+    """The line that shows what a price in another currency comes to in euros, for the record. Empty when it does not apply."""
+    if cur == "EUR" or d.get("eur_note") is False or not str(d.get("eur_rate", "")).strip():
+        return ""
+    try:
+        r = Decimal(str(d["eur_rate"]).replace(",", "."))
+    except Exception:
+        return ""
+    if r <= 0:
+        return ""
+    eur = (total * r).quantize(Decimal("0.01"), ROUND_HALF_UP)
+    return EUR_REC.get(lang, EUR_REC["en"]).format(eur=money(eur, "EUR", lang), date=fdate(d.get("eur_rate_date") or d.get("date"), lang), cur=cur, rate=f"{r.normalize():f}")
+
+
 # ---------- proposal ----------
 PROP_T = {
     "pt": dict(title="PROPOSTA", ref="Réf.", cols1=("PRESTAÇÃO", "DETALHE", "VALOR"), cols2=("COMPROMISSO", "DESCONTO", "VALOR"),
@@ -891,6 +911,9 @@ def build_prop(doc, usable, d, s):
             else:
                 cell_para(top, money(total, cur, lang), size=28, bold=True, color=PRICE, align="c")
 
+        rec = eur_record(d, total, cur, lang)
+        if rec:
+            para(doc, rec, size=9, color=GLACIER, before=4, after=4)
         disc = [r for r in d.get("discounts", []) if (r.get("label") or "").strip()]
         if d.get("show_s2", False) and disc:
             para(doc, d.get("s2_title", ""), SUB, 11, BLACK, bold=True, before=10, after=3, keep=True)

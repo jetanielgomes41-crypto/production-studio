@@ -1152,6 +1152,10 @@
   "Amount to pay": "",
   "Generate payment notice": "",
   "Payment notices issued": "",
-  "Payment notice": ""
+  "Payment notice": "",
+  "Taken from the proposal of the project:": "",
+  "amount": "",
+  "currency": "",
+  "rate": ""
  }
 }

@@ -2,6 +2,11 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V4.7.7
+
+Main: Billing now takes the quote from the project. Pick the project on a payment notice and it fills the amount, the currency and the exchange rate the proposal was quoted with, so the euro figure on the notice is the one you gave the client. The price stays fixed in the quoted currency (CHF, USD).
+A proposal in another currency now always prints its euro equivalent for the record: when the rate box is empty the ECB rate of the proposal date is fetched and saved with the proposal. If the ECB cannot be reached you are told to type the rate or untick the line.
+
 ## V4.7.6
 
 Main: A notice in your client's currency (CHF, USD) for a euro original now carries the SEPA QR for the euro amount of the original, so a client without a CHF route can pay the exact euros by scanning. The exchange rate fields disappear when the notice is in the same currency as the original (for example a Portuguese or EU client in EUR).

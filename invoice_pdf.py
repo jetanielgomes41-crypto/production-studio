@@ -477,6 +477,9 @@ def proposal_pdf(d, s, logo, out_path):
             rows.append([P(dlabel, red), "", P("-" + db.money(pdisc, cur, lang), red)])
         rows.append([P(T["total"], green), "", P(db.money(total, cur, lang), green)])         # the price to pay is green, red is kept for discounts
         grid(rows, [W_ * .30, W_ * .42, W_ * .28], acc)
+        rec = db.eur_record(d, total, cur, lang)
+        if rec:
+            story.append(P(rec, ParagraphStyle("rec", parent=cell, fontSize=8.5, textColor=colors.Color(.4, .4, .4))))
         disc = [r for r in d.get("discounts", []) if (r.get("label") or "").strip()]
         if d.get("show_s2", False) and disc:
             story.append(P(d.get("s2_title", ""), h2))

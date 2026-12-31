@@ -33,7 +33,7 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "4.7.6"
+VERSION = "4.7.7"
 try:
     from build_info import BUILD
 except ImportError:
@@ -1730,6 +1730,18 @@ def doc_create(code):
             fname = "%s_R%d%s" % (b0, rev_n, e0)
         extra_files = []
         font_note = []
+        if code == "PROP":                            # V4.7.7: the euro equivalent "for the record" needs a rate; empty = ECB rate of the proposal date
+            cur_p = str(d.get("currency") or "EUR").strip().upper()
+            if cur_p != "EUR" and d.get("eur_note") is not False and not str(d.get("eur_rate", "")).strip():
+                try:
+                    day = date.fromisoformat(str(d.get("date") or "")[:10]) if d.get("date") else date.today()
+                except ValueError:
+                    day = date.today()
+                try:
+                    pa, da = ecb_per_eur(cur_p, day)
+                    d["eur_rate"] = format((Decimal(1) / pa).quantize(Decimal("0.000001")).normalize(), "f"); d["eur_rate_date"] = str(da)[:10]
+                except Exception as e:
+                    return jsonify(error="The euro equivalent needs a rate and the ECB could not be reached (" + str(e) + "). Type the rate in 'Rate for that line', or untick 'Show the euro equivalent for the record'."), 400
         try:
             logo = logo_path() if os.path.exists(logo_path()) else None
             if code == "PITCH":                       # V4.6.1: a PowerPoint file and a PDF, both from the slides on the canvas
@@ -7541,7 +7553,7 @@ def arc_projects():
         for p in arc_core.list_properties(con, include_closed=True):
             st = "Archived" if p.get("archived_year") and p["state"] == "done" else ARC_STATUS.get(p["state"], "Open")
             out.append({"id": "a%d" % p["id"], "ref": p["ref"], "title": p.get("address") or p["ref"], "client": p.get("owner_name") or "",
-                        "client_tax": p.get("owner_tax") or "", "status": st, "stage": p.get("stage") or "", "currency": p.get("currency") or ""})
+                        "client_tax": p.get("owner_tax") or "", "status": st, "stage": p.get("stage") or "", "currency": p.get("currency") or "", "fee": p.get("price") or ""})
         return out
     finally:
         con.close()
