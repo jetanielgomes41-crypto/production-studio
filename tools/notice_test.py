@@ -120,6 +120,10 @@ def main():
         check("a preview files nothing and keeps the counter", len(before) == len(after) and json.dumps(st0.get("numbering")) == json.dumps(st1.get("numbering")), (len(before), len(after)))
         req = urllib.request.Request(base + "/preview/notice"); pdfb = urllib.request.urlopen(req).read()
         check("the preview is a PDF with the notice and the original attached", pdfb.startswith(b"%PDF") and len(pdfb) > 3000, len(pdfb))
+        # V4.7.9: a preview works with no original PDF, no original number and no rate
+        bare = notice("EV-INV-2026-0098", cur="CHF") | {"preview": True, "original_pdf": "", "original_no": "", "rate": "", "rate_date": ""}
+        c, r = rq("/api/invoice", bare); check("a preview needs no original, no original number, no rate", c == 200 and r.get("preview") is True, r)
+        c, r = rq("/api/invoice", bare | {"preview": False}); check("the real notice still needs the original", c != 200, r)
         # filed as income
         dbs = []
         for root, _d, files in os.walk(app):

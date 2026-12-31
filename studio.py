@@ -34,7 +34,7 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "4.7.8"
+VERSION = "4.7.9"
 try:
     from build_info import BUILD
 except ImportError:
@@ -1358,12 +1358,13 @@ def invoice_create():
                 raise ValueError("An amount or the exchange rate is not a valid number.")
             if str(d.get("rate", "")).strip() and not str(d.get("ref_currency", "")).strip():
                 raise ValueError("Enter the currency of the original invoice.")
-            if mode["original"] == "required" and not d.get("original_pdf"):
+            prev = bool(d.get("preview"))     # V4.7.9: a preview needs no original, no original number, no rate
+            if mode["original"] == "required" and not prev and not d.get("original_pdf"):
                 raise ValueError("Attach the original invoice PDF: your setup says your invoices are issued in another program, so this document is a payment notice.")
-            if mode["original"] == "required" and not str(d.get("original_no", "")).strip():
+            if mode["original"] == "required" and not prev and not str(d.get("original_no", "")).strip():
                 raise ValueError("Enter the original invoice number.")
             cur_in = (d.get("currency") or "").strip().upper()
-            if mode["original"] == "required" and cur_in and cur_in != (d.get("ref_currency") or "").strip().upper() and not str(d.get("rate", "")).strip():
+            if mode["original"] == "required" and not prev and cur_in and cur_in != (d.get("ref_currency") or "").strip().upper() and not str(d.get("rate", "")).strip():
                 raise ValueError("The notice is in a different currency from the original invoice. Get the ECB rate or type it.")
             if s["issuer_region"] == "CH" and (d.get("currency") or "CHF").upper() != "CHF":
                 raise ValueError("Swiss invoices are in CHF.")

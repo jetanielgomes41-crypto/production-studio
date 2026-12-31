@@ -2,6 +2,14 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V4.7.9
+
+Main: The payment notice and the invoice follow the brand picture. One thin red line runs down the right side, the dot grid sits top right, the title is large, the table has thin rules instead of a black band, the thick red line under the header is gone, and the website is printed bottom left.
+The Swiss QR-bill page keeps its payment part untouched.
+The dot grid keeps clear of the address block, and the red side line is a little thicker (2.4 pt).
+Preview works without an original PDF, original number or rate.
+The SEPA QR is larger and sits under a red heading with the amount and a plain warning: it works only if the bank supports QR scanning, otherwise use the IBAN.
+
 ## V4.7.8
 
 Main: Preview the payment notice before you generate it. The new Preview button on the billing screen shows the real PDF (with the original attached) in the preview pane. Nothing is saved, the number is not used and nothing is filed.

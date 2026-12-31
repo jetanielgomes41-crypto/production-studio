@@ -58,19 +58,19 @@ LABELS = {
     "en": dict(notice_title="PAYMENT NOTICE", notice_text="This is a payment notice, not an invoice. The original invoice is attached after this page.", vatword="VAT", title="INVOICE", ref="Reference", date="Date", due="Due date", provider="From", client="Bill to", uid="Reg. no.", vat="VAT no.", taxid="Tax ID",
                detail="Details", desc="Description", amount="Amount", subtotal="Subtotal", total="TOTAL DUE", taxnote="Tax note",
                original="Original invoice no.", rate="Exchange rate of", equiv="Equivalent of the total", pay="Payment details",
-               holder="Account holder", bank="Bank", iban="IBAN / account", bic="BIC / SWIFT", payref="Payment reference", epc="Scan with your banking app (SEPA transfer, EUR)", link="Pay online", src="Reference rate: European Central Bank"),
+               holder="Account holder", bank="Bank", iban="IBAN / account", bic="BIC / SWIFT", payref="Payment reference", epc="Scan with your banking app (SEPA transfer, EUR)", epc_h="Pay by QR code", epc_w="Scan this code with your banking app. It fills in the SEPA transfer for you. This works only if your bank supports QR scanning, otherwise use the IBAN above.", link="Pay online", src="Reference rate: European Central Bank"),
     "fr": dict(notice_title="AVIS DE PAIEMENT", notice_text="Ceci est un avis de paiement, pas une facture. La facture d'origine suit cette page.", vatword="TVA", title="FACTURE", ref="Référence", date="Date", due="Échéance", provider="Prestataire", client="Client", uid="N° IDE", vat="N° TVA", taxid="N° fiscal",
                detail="Détail", desc="Description", amount="Montant", subtotal="Sous-total", total="TOTAL À PAYER", taxnote="Mention fiscale",
                original="Facture d'origine n°", rate="Taux du", equiv="Contre-valeur du total", pay="Coordonnées de paiement",
-               holder="Titulaire", bank="Banque", iban="IBAN / compte", bic="BIC / SWIFT", payref="Référence de paiement", epc="À scanner avec votre application bancaire (virement SEPA, EUR)", link="Payer en ligne", src="Taux de référence : Banque centrale européenne"),
+               holder="Titulaire", bank="Banque", iban="IBAN / compte", bic="BIC / SWIFT", payref="Référence de paiement", epc="À scanner avec votre application bancaire (virement SEPA, EUR)", epc_h="Payer par code QR", epc_w="Scannez ce code avec votre application bancaire. Il remplit le virement SEPA pour vous. Cela fonctionne uniquement si votre banque accepte le scan de QR, sinon utilisez l'IBAN ci-dessus.", link="Payer en ligne", src="Taux de référence : Banque centrale européenne"),
     "pt": dict(notice_title="AVISO DE PAGAMENTO", notice_text="Este documento é um aviso de pagamento, não uma fatura. A fatura original segue em anexo após esta página.", vatword="IVA", title="FATURA", ref="Referência", date="Data", due="Vencimento", provider="Prestador", client="Cliente", uid="N.º registo", vat="N.º IVA", taxid="NIF",
                detail="Detalhe", desc="Descrição", amount="Montante", subtotal="Subtotal", total="TOTAL A PAGAR", taxnote="Nota fiscal",
                original="Fatura de origem n.º", rate="Taxa de", equiv="Contravalor do total", pay="Dados de pagamento",
-               holder="Titular", bank="Banco", iban="IBAN / conta", bic="BIC / SWIFT", payref="Referência de pagamento", epc="Ler com a app do banco (transferência SEPA, EUR)", link="Pagar online", src="Taxa de referência: Banco Central Europeu"),
+               holder="Titular", bank="Banco", iban="IBAN / conta", bic="BIC / SWIFT", payref="Referência de pagamento", epc="Ler com a app do banco (transferência SEPA, EUR)", epc_h="Pagar com código QR", epc_w="Leia este código com a app do seu banco. Preenche a transferência SEPA por si. Só funciona se o seu banco aceitar leitura de QR, caso contrário use o IBAN acima.", link="Pagar online", src="Taxa de referência: Banco Central Europeu"),
     "es": dict(notice_title="AVISO DE PAGO", notice_text="Este documento es un aviso de pago, no una factura. La factura original se adjunta tras esta página.", vatword="IVA", title="FACTURA", ref="Referencia", date="Fecha", due="Vencimiento", provider="Emisor", client="Cliente", uid="N.º registro", vat="N.º IVA", taxid="NIF",
                detail="Detalle", desc="Descripción", amount="Importe", subtotal="Subtotal", total="TOTAL A PAGAR", taxnote="Nota fiscal",
                original="Factura de origen n.º", rate="Tipo del", equiv="Contravalor del total", pay="Datos de pago",
-               holder="Titular", bank="Banco", iban="IBAN / cuenta", bic="BIC / SWIFT", payref="Referencia de pago", epc="Escanee con su app bancaria (transferencia SEPA, EUR)", link="Pagar en línea", src="Tipo de referencia: Banco Central Europeo"),
+               holder="Titular", bank="Banco", iban="IBAN / cuenta", bic="BIC / SWIFT", payref="Referencia de pago", epc="Escanee con su app bancaria (transferencia SEPA, EUR)", epc_h="Pagar con código QR", epc_w="Escanee este código con su app bancaria. Rellena la transferencia SEPA por usted. Solo funciona si su banco admite el escaneo de QR, de lo contrario use el IBAN anterior.", link="Pagar en línea", src="Tipo de referencia: Banco Central Europeo"),
 }
 COUNTRIES = {"CH": "Switzerland", "PT": "Portugal", "FR": "France", "DE": "Germany", "IT": "Italy", "ES": "Spain", "GB": "United Kingdom", "US": "United States",
              "LI": "Liechtenstein", "BE": "Belgium", "NL": "Netherlands", "LU": "Luxembourg", "AT": "Austria"}
@@ -139,21 +139,29 @@ def build_invoice(data, s, out_path):
     c.setAuthor(s.get("company_legal", ""))
     top = lambda t: H - t
 
-    # invoice stationery: a faint dot grid at the top and a red line down the right edge (notices and invoices, not the QR-bill zone)
+    # invoice stationery (V4.7.9, as in the brand picture): a dot grid at the top right and one thin red line down the right side (not in the QR-bill zone)
     try:
         import docs_build as db
         from reportlab.lib.utils import ImageReader
         m = db.brand_mask("dots.png")
         if m is not None and s.get("ui_pattern", True) is not False:
-            w = 330.0
-            c.drawImage(ImageReader(io.BytesIO(db.tint_png(m, "B8B8B8", 0.28, width=900))), W - w, H - w * m.size[1] / m.size[0] * 0.55, width=w, height=w * m.size[1] / m.size[0], mask="auto")
+            w = 300.0; hh = w * m.size[1] / m.size[0]
+            c.drawImage(ImageReader(io.BytesIO(db.tint_png(m, "4D4D4D", 0.6, width=900))), W - w + 20, H - hh * 0.66, width=w, height=hh, mask="auto")
         c.setFillColorRGB(*ACC)
         low = PAYMENT_TOP if data.get("qr") else 0
-        c.rect(W - 14, low, 3, H - low, stroke=0, fill=1)
+        c.rect(W - 27, low, 2.4, H - low, stroke=0, fill=1)
     except Exception:
         pass
 
-    # header
+    # header: a white pad behind the address block keeps the dot grid off the text (V4.7.9)
+    hl = [x for x in s.get("header_lines", []) if x.strip()]
+    hr = [x for x in s.get("header_red_lines", []) if x.strip()]
+    if hl or hr:
+        from reportlab.pdfbase.pdfmetrics import stringWidth
+        wmax = max([stringWidth(x, "Body", 9.0) for x in hl] + [stringWidth(x, "BodyB", 9.0) for x in hr])
+        n = len(hl) + len(hr)
+        c.setFillColorRGB(1, 1, 1)
+        c.rect(MR - wmax - 16, top(33 + 11 * (n - 1) + 12), wmax + 30, 11 * n + 18, stroke=0, fill=1)
     if os.path.exists(LOGO):
         c.drawImage(LOGO, ML, top(28 + 36), width=170, height=36, mask="auto", preserveAspectRatio=True, anchor="sw")
     c.setFillColorRGB(0, 0, 0)
@@ -167,29 +175,26 @@ def build_invoice(data, s, out_path):
     for line in [x for x in s.get("header_red_lines", []) if x.strip()]:
         c.drawRightString(MR, top(y), line)
         y += 11
-    c.setStrokeColorRGB(*ACC)
-    c.setLineWidth(2)
-    c.line(ML, top(70), MR - 2, top(70))
 
     # title and reference line
     c.setFillColorRGB(0, 0, 0)
-    c.setFont(F_TITLE, 15)
-    c.drawString(ML, top(104), (data.get("doc_title") or (L["notice_title"] if data.get("kind") == "notice" else L["title"])).upper())
+    c.setFont(F_TITLE, 26)
+    c.drawString(ML, top(108), (data.get("doc_title") or (L["notice_title"] if data.get("kind") == "notice" else L["title"])).upper())
     x = ML
     for font, text in [("BodyB", L["ref"] + " : "), ("Body", data["number"] + "   |   "),
                        ("BodyB", L["date"] + " : "), ("Body", fdate(data["date"], lang) + "   |   "),
                        ("BodyB", L["due"] + " : "), ("Body", fdate(data["due"], lang))]:
         c.setFont(font, 10)
-        c.drawString(x, top(124), text)
+        c.drawString(x, top(130), text)
         x += pdfmetrics.stringWidth(text, font, 10)
 
     if data.get("kind") == "notice":
         c.setFont("BodyI", 9)
         c.setFillColorRGB(0.3, 0.3, 0.3)
-        c.drawString(ML, top(139), L["notice_text"])
+        c.drawString(ML, top(145), L["notice_text"])
         c.setFillColorRGB(0, 0, 0)
     # provider and client
-    ty = 158
+    ty = 170
     c.setFont(F_SUB, 11)
     c.drawString(ML, top(ty), L["provider"])
     c.drawString(310, top(ty), L["client"])
@@ -219,14 +224,14 @@ def build_invoice(data, s, out_path):
     c.setFont(F_SUB, 11)
     c.drawString(ML, top(y), L["detail"])
     y += 9
-    c.setFillColorRGB(*DARK)
-    c.rect(ML, top(y + 23), MR - ML, 23, stroke=0, fill=1)
-    c.setFillColorRGB(1, 1, 1)
-    c.setFont("BodyB", 10)
-    c.drawString(ML + 6, top(y + 15.5), L["desc"])
-    c.drawRightString(MR - 6, top(y + 15.5), f"{L['amount']} ({cur})")
-    y += 23
     c.setFillColorRGB(0, 0, 0)
+    c.setFont("BodyB", 10)
+    c.drawString(ML, top(y + 15.5), L["desc"])
+    c.drawRightString(MR, top(y + 15.5), f"{L['amount']} ({cur})")
+    c.setStrokeColorRGB(0, 0, 0)
+    c.setLineWidth(0.9)
+    c.line(ML, top(y + 23), MR, top(y + 23))
+    y += 23
 
     def row(desc, amt, bold=False):
         nonlocal y
@@ -234,11 +239,11 @@ def build_invoice(data, s, out_path):
         h = max(24, len(lines) * 12 + 12)
         c.setFont("BodyB" if bold else "Body", 10)
         for i, ln in enumerate(lines):
-            c.drawString(ML + 6, top(y + 6 + 10 + i * 12) if h > 24 else top(y + h / 2 + 3.5), ln)
-        c.drawRightString(MR - 6, top(y + h / 2 + 3.5), ("– " if amt < 0 else "") + fm(amt, lang))
+            c.drawString(ML, top(y + 6 + 10 + i * 12) if h > 24 else top(y + h / 2 + 3.5), ln)
+        c.drawRightString(MR, top(y + h / 2 + 3.5), ("– " if amt < 0 else "") + fm(amt, lang))
         y += h
-        c.setStrokeColorRGB(0.55, 0.55, 0.55)
-        c.setLineWidth(1.0)
+        c.setStrokeColorRGB(0.72, 0.72, 0.72)
+        c.setLineWidth(0.5)
         c.line(ML, top(y), MR, top(y))
 
     for desc, amt in items:
@@ -248,11 +253,11 @@ def build_invoice(data, s, out_path):
         for label, amt in taxes:
             row(label, amt)
     c.setStrokeColorRGB(0, 0, 0)
-    c.setLineWidth(1.6)
+    c.setLineWidth(0.9)
     c.line(ML, top(y + 2), MR, top(y + 2))
-    c.setFont("BodyB", 12)
-    c.drawString(ML + 6, top(y + 22), (data.get("total_label") or L["total"]))
-    c.drawRightString(MR - 6, top(y + 22), f"{cur} {fm(total, lang)}")
+    c.setFont("BodyB", 13)
+    c.drawString(ML, top(y + 22), (data.get("total_label") or L["total"]))
+    c.drawRightString(MR, top(y + 22), f"{cur} {fm(total, lang)}")
     y += 30
 
     for txt, font in ((data.get("note"), "BodyI"),):
@@ -286,8 +291,8 @@ def build_invoice(data, s, out_path):
             c.drawString(ML, top(y), label)
             c.setFont("Body", 10)
             c.drawString(256, top(y), value)
-            c.setStrokeColorRGB(0.55, 0.55, 0.55)
-            c.setLineWidth(1.0)
+            c.setStrokeColorRGB(0.72, 0.72, 0.72)
+            c.setLineWidth(0.5)
             c.line(ML, top(y + 5), MR, top(y + 5))
             y += 20
         if eq:
@@ -310,7 +315,7 @@ def build_invoice(data, s, out_path):
             c.drawString(ML, top(y), L["pay"])
             y += 8
             c.setStrokeColorRGB(*ACC)
-            c.setLineWidth(1.2)
+            c.setLineWidth(0.6)
             c.line(ML, top(y), MR, top(y))
             y += 14
             for a, b in pay:
@@ -327,10 +332,10 @@ def build_invoice(data, s, out_path):
         from reportlab.lib.utils import ImageReader
         qrs = []
         if cur == "EUR" and s.get("iban") and s.get("epc_qr", True) and data.get("epc", True) is not False:
-            qrs.append((L["epc"], epc_payload(s.get("account_holder") or s.get("company_legal", ""), s.get("iban"), s.get("bic"), total, data.get("payment_ref") or data["number"])))
+            qrs.append(("EUR " + fm(total, lang) + "|" + L["epc"], epc_payload(s.get("account_holder") or s.get("company_legal", ""), s.get("iban"), s.get("bic"), total, data.get("payment_ref") or data["number"])))
         elif cur != "EUR" and ref_cur == "EUR" and eq and s.get("iban") and s.get("epc_qr", True) and data.get("epc", True) is not False:
             # V4.7.6: the invoice is in another currency, the original is in euro: the SEPA QR carries the euro amount of the original
-            qrs.append(("EUR " + fm(eq, lang) + ". " + L["epc"], epc_payload(s.get("account_holder") or s.get("company_legal", ""), s.get("iban"), s.get("bic"), eq, data.get("payment_ref") or data["number"])))
+            qrs.append(("EUR " + fm(eq, lang) + "|" + L["epc"], epc_payload(s.get("account_holder") or s.get("company_legal", ""), s.get("iban"), s.get("bic"), eq, data.get("payment_ref") or data["number"])))
         if str(s.get("pay_link", "")).strip():
             qrs.append(((s.get("pay_link_label") or L["link"]), str(s["pay_link"]).strip()))
         other = [ln for ln in str(s.get("pay_note_other", "")).splitlines() if ln.strip()] if not s.get("iban") or cur != "EUR" else []
@@ -342,18 +347,28 @@ def build_invoice(data, s, out_path):
                     c.drawString(ML, top(y), ln)
                     y += 12.5
         if qrs:
-            size = 84
-            y += 10
+            size = 128
+            y += 12
             if y + size + 24 > H - 40:
                 raise ValueError("Too many lines for one page. Shorten the descriptions or the notes.")
             x = ML
             for label, text in qrs:
                 c.drawImage(ImageReader(io.BytesIO(qr_png(text))), x, top(y + size), width=size, height=size)
-                c.setFont("Body", 8)
-                lines = simpleSplit(label, "Body", 8, 150)
-                for i, ln in enumerate(lines[:3]):
-                    c.drawString(x + size + 8, top(y + 14 + i * 10), ln)
-                x += size + 170
+                tx = x + size + 12
+                if "|" in label:                       # SEPA QR: heading, amount, then the warning
+                    amt, _ = label.split("|", 1)
+                    c.setFillColorRGB(*ACC); c.setFont("BodyB", 12)
+                    c.drawString(tx, top(y + 16), L["epc_h"])
+                    c.setFillColorRGB(0, 0, 0); c.setFont("BodyB", 11)
+                    c.drawString(tx, top(y + 32), amt)
+                    c.setFont("Body", 9.5)
+                    for i, ln in enumerate(simpleSplit(L["epc_w"], "Body", 9.5, 215)[:7]):
+                        c.drawString(tx, top(y + 48 + i * 12), ln)
+                else:
+                    c.setFillColorRGB(0, 0, 0); c.setFont("Body", 9)
+                    for i, ln in enumerate(simpleSplit(label, "Body", 9, 150)[:3]):
+                        c.drawString(tx, top(y + 14 + i * 11), ln)
+                x += size + 245
             y += size + 6
     limit = H - (PAYMENT_TOP if qr else 40) - 8
     if y > limit:
@@ -384,6 +399,12 @@ def build_invoice(data, s, out_path):
         drawing.width *= sc
         drawing.height *= sc
         renderPDF.draw(drawing, c, 0, -1 * 72 / 25.4)
+    if not qr:                                    # V4.7.9: the website bottom left, as in the brand picture
+        web = next((x.strip() for x in list(s.get("header_red_lines", [])) + list(s.get("header_lines", [])) if "www." in x.lower() or x.strip().lower().startswith("http")), "")
+        if web:
+            c.setFillColorRGB(*ACC)
+            c.setFont("BodyB", 9)
+            c.drawString(ML, 34, web)
     c.showPage()
     c.save()
     return {"total": str(total), "eq": str(eq) if eq else ""}
