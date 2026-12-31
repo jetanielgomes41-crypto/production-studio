@@ -58,19 +58,19 @@ LABELS = {
     "en": dict(notice_title="PAYMENT NOTICE", notice_text="This is a payment notice, not an invoice. The original invoice is attached after this page.", vatword="VAT", title="INVOICE", ref="Reference", date="Date", due="Due date", provider="From", client="Bill to", uid="Reg. no.", vat="VAT no.", taxid="Tax ID",
                detail="Details", desc="Description", amount="Amount", subtotal="Subtotal", total="TOTAL DUE", taxnote="Tax note",
                original="Original invoice no.", rate="Exchange rate of", equiv="Equivalent of the total", pay="Payment details",
-               holder="Account holder", bank="Bank", iban="IBAN / account", bic="BIC / SWIFT", payref="Payment reference", src="Reference rate: European Central Bank"),
+               holder="Account holder", bank="Bank", iban="IBAN / account", bic="BIC / SWIFT", payref="Payment reference", epc="Scan with your banking app (SEPA transfer, EUR)", link="Pay online", src="Reference rate: European Central Bank"),
     "fr": dict(notice_title="AVIS DE PAIEMENT", notice_text="Ceci est un avis de paiement, pas une facture. La facture d'origine suit cette page.", vatword="TVA", title="FACTURE", ref="Référence", date="Date", due="Échéance", provider="Prestataire", client="Client", uid="N° IDE", vat="N° TVA", taxid="N° fiscal",
                detail="Détail", desc="Description", amount="Montant", subtotal="Sous-total", total="TOTAL À PAYER", taxnote="Mention fiscale",
                original="Facture d'origine n°", rate="Taux du", equiv="Contre-valeur du total", pay="Coordonnées de paiement",
-               holder="Titulaire", bank="Banque", iban="IBAN / compte", bic="BIC / SWIFT", payref="Référence de paiement", src="Taux de référence : Banque centrale européenne"),
+               holder="Titulaire", bank="Banque", iban="IBAN / compte", bic="BIC / SWIFT", payref="Référence de paiement", epc="À scanner avec votre application bancaire (virement SEPA, EUR)", link="Payer en ligne", src="Taux de référence : Banque centrale européenne"),
     "pt": dict(notice_title="AVISO DE PAGAMENTO", notice_text="Este documento é um aviso de pagamento, não uma fatura. A fatura original segue em anexo após esta página.", vatword="IVA", title="FATURA", ref="Referência", date="Data", due="Vencimento", provider="Prestador", client="Cliente", uid="N.º registo", vat="N.º IVA", taxid="NIF",
                detail="Detalhe", desc="Descrição", amount="Montante", subtotal="Subtotal", total="TOTAL A PAGAR", taxnote="Nota fiscal",
                original="Fatura de origem n.º", rate="Taxa de", equiv="Contravalor do total", pay="Dados de pagamento",
-               holder="Titular", bank="Banco", iban="IBAN / conta", bic="BIC / SWIFT", payref="Referência de pagamento", src="Taxa de referência: Banco Central Europeu"),
+               holder="Titular", bank="Banco", iban="IBAN / conta", bic="BIC / SWIFT", payref="Referência de pagamento", epc="Ler com a app do banco (transferência SEPA, EUR)", link="Pagar online", src="Taxa de referência: Banco Central Europeu"),
     "es": dict(notice_title="AVISO DE PAGO", notice_text="Este documento es un aviso de pago, no una factura. La factura original se adjunta tras esta página.", vatword="IVA", title="FACTURA", ref="Referencia", date="Fecha", due="Vencimiento", provider="Emisor", client="Cliente", uid="N.º registro", vat="N.º IVA", taxid="NIF",
                detail="Detalle", desc="Descripción", amount="Importe", subtotal="Subtotal", total="TOTAL A PAGAR", taxnote="Nota fiscal",
                original="Factura de origen n.º", rate="Tipo del", equiv="Contravalor del total", pay="Datos de pago",
-               holder="Titular", bank="Banco", iban="IBAN / cuenta", bic="BIC / SWIFT", payref="Referencia de pago", src="Tipo de referencia: Banco Central Europeo"),
+               holder="Titular", bank="Banco", iban="IBAN / cuenta", bic="BIC / SWIFT", payref="Referencia de pago", epc="Escanee con su app bancaria (transferencia SEPA, EUR)", link="Pagar en línea", src="Tipo de referencia: Banco Central Europeo"),
 }
 COUNTRIES = {"CH": "Switzerland", "PT": "Portugal", "FR": "France", "DE": "Germany", "IT": "Italy", "ES": "Spain", "GB": "United Kingdom", "US": "United States",
              "LI": "Liechtenstein", "BE": "Belgium", "NL": "Netherlands", "LU": "Luxembourg", "AT": "Austria"}
@@ -103,6 +103,21 @@ def hexrgb(h, default):
         return hexrgb(default, default)
 
 
+def epc_payload(name, iban, bic, amount, info):
+    """The EPC (SEPA) QR text: version 002, UTF-8, credit transfer. One wrong line and banking apps refuse it, so the format is fixed."""
+    iban = "".join(str(iban).split()).upper()
+    amt = Decimal(str(amount)).quantize(Decimal("0.01"), ROUND_HALF_UP)
+    lines = ["BCD", "002", "1", "SCT", "".join(str(bic or "").split()).upper(), str(name or "").strip()[:70], iban, "EUR" + format(amt, "f"), "", "", str(info or "").strip()[:140]]
+    return "\n".join(lines)
+
+
+def qr_png(text, scale=6, border=1):
+    import segno
+    b = io.BytesIO()
+    segno.make(text, error="m").save(b, kind="png", scale=scale, border=border)
+    return b.getvalue()
+
+
 def build_invoice(data, s, out_path):
     lang = data["lang"] if data.get("lang") in LABELS else "en"
     L = LABELS[lang]
@@ -123,6 +138,20 @@ def build_invoice(data, s, out_path):
     c.setTitle(data["number"])
     c.setAuthor(s.get("company_legal", ""))
     top = lambda t: H - t
+
+    # invoice stationery: a faint dot grid at the top and a red line down the right edge (notices and invoices, not the QR-bill zone)
+    try:
+        import docs_build as db
+        from reportlab.lib.utils import ImageReader
+        m = db.brand_mask("dots.png")
+        if m is not None and s.get("ui_pattern", True) is not False:
+            w = 330.0
+            c.drawImage(ImageReader(io.BytesIO(db.tint_png(m, "B8B8B8", 0.28, width=900))), W - w, H - w * m.size[1] / m.size[0] * 0.55, width=w, height=w * m.size[1] / m.size[0], mask="auto")
+        c.setFillColorRGB(*ACC)
+        low = PAYMENT_TOP if data.get("qr") else 0
+        c.rect(W - 14, low, 3, H - low, stroke=0, fill=1)
+    except Exception:
+        pass
 
     # header
     if os.path.exists(LOGO):
@@ -288,12 +317,41 @@ def build_invoice(data, s, out_path):
                 c.setFont("BodyB", 9)
                 c.drawString(ML, top(y), a)
                 c.setFont("Body", 10)
-                c.drawString(150, top(y), str(b))
+                c.drawString(172, top(y), str(b))
                 y += 14
             for ln in simpleSplit(s.get("payment_note", ""), "BodyI", 9.5, MR - ML):
                 c.setFont("BodyI", 9.5)
                 c.drawString(ML, top(y), ln)
                 y += 12
+        # payment QR codes beside the text: SEPA transfer for euro notices, payment link when one is set
+        from reportlab.lib.utils import ImageReader
+        qrs = []
+        if cur == "EUR" and s.get("iban") and s.get("epc_qr", True) and data.get("epc", True) is not False:
+            qrs.append((L["epc"], epc_payload(s.get("account_holder") or s.get("company_legal", ""), s.get("iban"), s.get("bic"), total, data.get("payment_ref") or data["number"])))
+        if str(s.get("pay_link", "")).strip():
+            qrs.append(((s.get("pay_link_label") or L["link"]), str(s["pay_link"]).strip()))
+        other = [ln for ln in str(s.get("pay_note_other", "")).splitlines() if ln.strip()] if not s.get("iban") or cur != "EUR" else []
+        if other:
+            y += 6
+            for t in other:
+                for ln in simpleSplit(t, "Body", 10, MR - ML):
+                    c.setFont("Body", 10)
+                    c.drawString(ML, top(y), ln)
+                    y += 12.5
+        if qrs:
+            size = 84
+            y += 10
+            if y + size + 24 > H - 40:
+                raise ValueError("Too many lines for one page. Shorten the descriptions or the notes.")
+            x = ML
+            for label, text in qrs:
+                c.drawImage(ImageReader(io.BytesIO(qr_png(text))), x, top(y + size), width=size, height=size)
+                c.setFont("Body", 8)
+                lines = simpleSplit(label, "Body", 8, 150)
+                for i, ln in enumerate(lines[:3]):
+                    c.drawString(x + size + 8, top(y + 14 + i * 10), ln)
+                x += size + 170
+            y += size + 6
     limit = H - (PAYMENT_TOP if qr else 40) - 8
     if y > limit:
         raise ValueError("Too many lines for one page. Shorten the descriptions or the notes.")
@@ -443,8 +501,15 @@ def proposal_pdf(d, s, logo, out_path):
                     P(L["client"] + "\n" + client + "\n\n______________________\n" + L["date"] + ": ____________", cell)]], colWidths=[W_ / 2, W_ / 2])
         story.append(Spacer(1, 10)); story.append(KeepTogether(t))
 
+    style = db.style_of(s, "PROP", d)
+    art, _dark = db.page_art(style if style in db.STYLES_LIGHT else "Plain", s, 21.0, 29.7)       # the same picture behind the text as in the Word file
+
     def footer(c, doc):
-        c.saveState(); c.setFont("Body", 8); c.setFillColorRGB(.4, .4, .4)
+        from reportlab.lib.utils import ImageReader
+        c.saveState()
+        for a in art:
+            c.drawImage(ImageReader(io.BytesIO(a["png"])), a["x"] / 2.54 * 72, (29.7 - a["y"] - a["h"]) / 2.54 * 72, a["w"] / 2.54 * 72, a["h"] / 2.54 * 72, mask="auto")
+        c.setFont("Body", 8); c.setFillColorRGB(.4, .4, .4)
         c.drawString(ML, 28, " | ".join(x for x in [s.get("company_legal", ""), s.get("website", ""), d["number"]] if x))
         c.drawRightString(MR, 28, str(doc.page)); c.restoreState()
     SimpleDocTemplate(out_path, pagesize=A4, leftMargin=ML, rightMargin=ML, topMargin=48, bottomMargin=48, title=d["number"]).build(story, onFirstPage=footer, onLaterPages=footer)

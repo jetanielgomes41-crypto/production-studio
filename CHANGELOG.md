@@ -2,6 +2,18 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V4.6.0
+Main: the brand in the documents and in the program, a Settings page with a menu and search, a SEPA QR on payment notices, Director's pitch and Storyboard, and a scan notification.
+- Page styles for every document: Plain, Mountain (one large faint mountain behind the text), Ridge (the ridge pattern and a red line). Chosen per document, with a default per document type in Settings, Page styles. The picture is a real Word floating picture repeated on every page, so Word users can restyle it. The proposal PDF uses the same style.
+- Settings: a menu on the left with nine groups, a search box, a Save bar that stays visible with a dot when something is unsaved.
+- Brand kit (Settings, Brand): your own logo for dark pages, mountain, ridge, dot grid and cross images (the Eiger Visuals ones are the default). The images are recoloured from the brand colours. "Make the templates" writes blank Word stationery in five styles to the Templates folder, to use outside the program. They are also made on first start of each version.
+- Payment notice: a faint dot grid at the top and a red line at the right edge. For notices in EUR with a bank account, a SEPA (EPC) QR code is added so a banking app can fill in the transfer. It can be turned off in Settings, Invoicing and payment, or for one notice. A payment link can be printed as a QR code, and a free text for clients in other countries. The text still says the document is not an invoice. A notice with or without a project is filed as income in the archive.
+- Documents, Director's pitch: sections you include or leave out, pictures per section (drop files, reorder), a cover picture, a visual board in viewfinder frames. Word file, landscape, black or slate pages.
+- Documents, Storyboard: Act, Scene, Shot with a picture, description, shot size, movement and sound; panels per row 2 to 4. "Make shotlist from storyboard" fills a shotlist and keeps the frames in a Frame column.
+- Scan notification (Settings, Scans): a tiny scheduled task (Windows Task Scheduler, or launchd on a Mac) checks the watched folders about once a minute and shows a notification for each new scan, also when the program is closed. When the program opens it offers to add the waiting scans to the inbox. The files stay in the scan folder until you accept.
+- The ridge pattern shows faintly on the program background; one switch in Settings, Look of the program.
+- Page styles Slate and Black are only for the Pitch and the Storyboard, because the other documents print black text.
+
 ## V4.5.1
 Main: discounts in the proposal, per line and on the whole project; the price to pay is always green and discounts are red.
 - Proposal, Pricing table: a new Disc. % column per line. In the one-total mode the discount lowers the total; in the itemized mode the line shows its price and the red percent.

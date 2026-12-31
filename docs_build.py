@@ -268,7 +268,185 @@ def add_field(p, instr, size=8, color=SHADOW):
 
 
 # ---------- page, header, footer ----------
-def new_doc(s, ref, logo, landscape=False, top=3.4):
+# ---------------------------------------------------------------- brand kit and page styles (V4.6.0)
+# Brand images are 8-bit masks (white = ink) recoloured for any brand colour. The program looks first in the user's own
+# brand folder, then in the update folder, then in the built-in static/brand folder. BRAND_DIRS is set by studio.py.
+import os as _os
+from functools import lru_cache as _lru
+
+BRAND_DIRS = []
+INK = "000000"                       # text colour on the page: light on the dark styles
+STYLES_LIGHT = ["Default", "Plain", "Mountain", "Ridge"]
+STYLES_ALL = STYLES_LIGHT + ["Slate", "Black"]
+STYLE_DEFAULTS = {"PROP": "Ridge", "LSA": "Mountain", "RLS": "Mountain", "PRPT": "Plain", "CLSHT": "Plain", "SHTLST": "Plain", "AUD": "Plain",
+                  "PITCH": "Black", "STORY": "Slate"}
+DARK_BG = {"Slate": "3A3A3A", "Black": "0B0B0B"}
+DARK_OK = ("PITCH", "STORY")          # the documents built to be read on a dark page
+
+
+def brand_file(name):
+    for d in BRAND_DIRS:
+        f = _os.path.join(d, name)
+        if _os.path.exists(f):
+            return f
+    return None
+
+
+@_lru(maxsize=64)
+def _mask(name, mtime):
+    from PIL import Image, ImageOps
+    f = brand_file(name)
+    if not f:
+        return None
+    im = Image.open(f)
+    if im.mode == "L":
+        return im.copy()
+    im = im.convert("RGBA")
+    a = im.getchannel("A")
+    if a.getextrema()[0] < 250:                   # artwork on transparency: the alpha is the shape
+        return a
+    return ImageOps.invert(im.convert("L"))        # dark artwork on a plain background
+
+
+def brand_mask(name):
+    f = brand_file(name)
+    return _mask(name, _os.path.getmtime(f) if f else 0)
+
+
+def to_mask_png(raw, max_w=2400):
+    """An uploaded pattern or mark (any PNG or JPG) as a stored mask: the shape, whatever its colour."""
+    from PIL import Image, ImageOps
+    im = Image.open(io.BytesIO(raw))
+    im.load()
+    im = im.convert("RGBA")
+    a = im.getchannel("A")
+    m = a if a.getextrema()[0] < 250 else ImageOps.invert(im.convert("L"))
+    bb = m.point(lambda v: 255 if v > 8 else 0).getbbox()
+    if bb:
+        m = m.crop(bb)
+    if m.width > max_w:
+        m = m.resize((max_w, round(m.height * max_w / m.width)), Image.LANCZOS)
+    buf = io.BytesIO()
+    m.save(buf, "PNG", optimize=True)
+    return buf.getvalue()
+
+
+def tint_png(mask, hexcolor, opacity=1.0, width=None, crop_aspect=None):
+    """A PNG of the mask in one colour at the given opacity. crop_aspect = width/height crops the mask from the top left."""
+    from PIL import Image
+    m = mask
+    if crop_aspect:
+        w, h = m.size
+        if w / h > crop_aspect:
+            m = m.crop((0, 0, round(h * crop_aspect), h))
+        else:
+            m = m.crop((0, 0, w, round(w / crop_aspect)))
+    if width and m.width > width:
+        m = m.resize((width, round(m.height * width / m.width)), Image.LANCZOS)
+    hexcolor = (hexcolor or "B8B8B8").lstrip("#")
+    col = tuple(int(hexcolor[i:i + 2], 16) for i in (0, 2, 4))
+    im = Image.new("RGBA", m.size, col + (0,))
+    im.putalpha(m.point(lambda v: int(v * max(0.0, min(1.0, opacity)))))
+    buf = io.BytesIO()
+    im.save(buf, "PNG", optimize=True)
+    return buf.getvalue()
+
+
+def flat_png(hexcolor, w=8, h=8):
+    from PIL import Image
+    hexcolor = hexcolor.lstrip("#")
+    im = Image.new("RGB", (w, h), tuple(int(hexcolor[i:i + 2], 16) for i in (0, 2, 4)))
+    buf = io.BytesIO()
+    im.save(buf, "PNG")
+    return buf.getvalue()
+
+
+def style_of(s, code, d=None):
+    """The page style of a document: its own choice, else the default set in Settings, else the built-in one."""
+    v = (d or {}).get("doc_style") or "Default"
+    if v == "Default":
+        v = (s or {}).get("style_" + code) or STYLE_DEFAULTS.get(code, "Plain")
+    if v not in STYLES_ALL or (v in DARK_BG and code not in DARK_OK):
+        v = "Plain"
+    return v
+
+
+def page_art(style, s, pw, ph, accent=None):
+    """The images behind the text of a page, in cm from the top left corner: [{png, x, y, w, h}], and whether the page is dark."""
+    s = s or {}
+    art = []
+    accent = (accent or s.get("color_accent") or "FF0000").lstrip("#")
+    grey = (s.get("wm_color") or GLACIER).lstrip("#")
+    try:
+        op = float(s.get("wm_opacity") or 7) / 100.0
+    except ValueError:
+        op = 0.07
+    op = max(0.02, min(0.25, op))
+    if style == "Mountain":
+        m = brand_mask("mark.png")
+        if m is not None:
+            w = pw * 0.80
+            h = w * m.height / m.width
+            art.append({"png": tint_png(m, grey, op, width=1200), "x": (pw - w) / 2, "y": ph * 0.56 - h / 2, "w": w, "h": h})
+    elif style == "Ridge":
+        m = brand_mask("ridge.png")
+        if m is not None:
+            art.append({"png": tint_png(m, grey, op * 0.7, width=1400, crop_aspect=pw / ph), "x": 0, "y": 0, "w": pw, "h": ph})
+        art.append({"png": flat_png(accent), "x": 1.05, "y": 4.0, "w": 0.07, "h": ph - 4.0 - 3.0})
+    elif style in DARK_BG:
+        art.append({"png": flat_png(DARK_BG[style]), "x": 0, "y": 0, "w": pw, "h": ph})
+        dots = brand_mask("dots.png")
+        if dots is not None:
+            w = pw * 0.42
+            h = w * dots.height / dots.width
+            art.append({"png": tint_png(dots, "FFFFFF", 0.16, width=900), "x": pw - w - 0.8, "y": 0.8, "w": w, "h": h})
+        if style == "Black":
+            art.append({"png": flat_png(accent), "x": 0, "y": 0, "w": 1.5, "h": ph})
+        else:
+            art.append({"png": flat_png(accent), "x": 1.05, "y": 4.0, "w": 0.07, "h": ph - 4.0 - 3.0})
+    return art, style in DARK_BG
+
+
+_ZC = [0]
+
+
+def add_floating(paragraph, png, x_cm, y_cm, w_cm, h_cm):
+    """A picture anchored to the page, behind the text (a real Word floating picture, repeated by the header on every page)."""
+    _ZC[0] += 1                      # later pictures sit above earlier ones (background, then pattern, then bands)
+    run = paragraph.add_run()
+    shape = run.add_picture(io.BytesIO(png), width=Cm(w_cm), height=Cm(h_cm))
+    inline = shape._inline
+    ns = {"wp": "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"}
+    anchor = OxmlElement("wp:anchor")
+    for k, v in (("distT", "0"), ("distB", "0"), ("distL", "0"), ("distR", "0"), ("simplePos", "0"), ("relativeHeight", str(1000 + _ZC[0])),
+                 ("behindDoc", "1"), ("locked", "0"), ("layoutInCell", "1"), ("allowOverlap", "1")):
+        anchor.set(k, v)
+    sp = OxmlElement("wp:simplePos")
+    sp.set("x", "0"); sp.set("y", "0")
+    anchor.append(sp)
+    for tag, val in (("wp:positionH", x_cm), ("wp:positionV", y_cm)):
+        pos = OxmlElement(tag)
+        pos.set("relativeFrom", "page")
+        off = OxmlElement("wp:posOffset")
+        off.text = str(int(val * 360000))
+        pos.append(off)
+        anchor.append(pos)
+    ext = inline.find("wp:extent", ns)
+    anchor.append(ext)
+    ee = OxmlElement("wp:effectExtent")
+    for k in ("l", "t", "r", "b"):
+        ee.set(k, "0")
+    anchor.append(ee)
+    anchor.append(OxmlElement("wp:wrapNone"))
+    anchor.append(inline.find("wp:docPr", ns))
+    anchor.append(inline.find("wp:cNvGraphicFramePr", ns))
+    anchor.append(inline.find("{http://schemas.openxmlformats.org/drawingml/2006/main}graphic"))
+    drawing = inline.getparent()
+    drawing.remove(inline)
+    drawing.append(anchor)
+
+
+def new_doc(s, ref, logo, landscape=False, top=3.4, style="Plain"):
     doc = Document()
     st = doc.styles["Normal"]
     st.font.name = BODY
@@ -295,12 +473,15 @@ def new_doc(s, ref, logo, landscape=False, top=3.4):
     hp._p.addprevious(t._tbl)
     c0, c1 = t.rows[0].cells
     c0.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
+    art, dark = page_art(style, s, sec.page_width / 360000, sec.page_height / 360000)
+    if dark and brand_file("logo_dark.png"):
+        logo = brand_file("logo_dark.png")           # the light version of the logo on a dark page
     if logo:
         c0.paragraphs[0].add_run().add_picture(logo, width=Cm(5.0))
     fmt(c0.paragraphs[0], after=0)
     first = True
     for line in s.get("header_lines", []):
-        cell_para(c1, line, first=first, size=8.5, align="r")
+        cell_para(c1, line, first=first, size=8.5, align="r", color=(GLACIER if dark else BLACK))
         first = False
     for line in s.get("header_red_lines", []):
         cell_para(c1, line, first=first, size=8.5, bold=True, color=RED, align="r")
@@ -314,14 +495,16 @@ def new_doc(s, ref, logo, landscape=False, top=3.4):
     pPr.append(bd)
     setfont(hp.add_run(""), BODY, 2)
     fmt(hp, after=0)
+    for a in art:                                    # page style: pictures behind the text, on every page
+        add_floating(hp, a["png"], a["x"], a["y"], a["w"], a["h"])
 
     # footer: company | phone | website | REF
     fp = sec.footer.paragraphs[0]
     phone = (s.get("header_red_lines") or [""])[0]
     web = next((x for x in s.get("header_red_lines", []) if "www" in x or "http" in x), "")
-    rich(fp, (s.get("company_legal") or "").upper(), size=8, bold=True, color=BLACK)
-    rich(fp, "  |  " + "  |  ".join(x for x in (phone if phone != web else "", web, ref) if x) + "  |  ", size=8, color=SHADOW)
-    add_field(fp, "PAGE")
+    rich(fp, (s.get("company_legal") or "").upper(), size=8, bold=True, color=(WHITE if dark else BLACK))
+    rich(fp, "  |  " + "  |  ".join(x for x in (phone if phone != web else "", web, ref) if x) + "  |  ", size=8, color=(GLACIER if dark else SHADOW))
+    add_field(fp, "PAGE", color=(GLACIER if dark else SHADOW))
     fmt(fp, align="c", after=0)
     return doc, usable
 
@@ -979,10 +1162,15 @@ def build_shtlst(doc, usable, d, s):
         spacer(doc, 6)
         para(doc, "**" + {"pt": "Câmara", "fr": "Caméra", "es": "Cámara"}.get(LANG, "Camera") + ":** " + ", ".join([x for x in cam if x] + ([multi] if d.get("cam_multi") else [])), size=9.5, after=0)
     spacer(doc, 8)
-    cols = X("sl_cols")
+    cols = list(X("sl_cols"))
     rel = [0.05, 0.05, 0.05, 0.11, 0.10, 0.09, 0.13, 0.06, 0.21, 0.08, 0.07]
     rows = list(d.get("rows", []))
+    thumbs = any(docimg_path(r.get("img")) for r in rows)
     rows += [{"stype": "-", "size": "Medium", "move": "Handheld", "intext": "INT", "sound": "NO"}] * int(num(d.get("blank_rows", 0)))
+    if thumbs:                                   # V4.6.0: a frame column when the rows came from a storyboard
+        cols = [{"pt": "Quadro", "fr": "Image", "es": "Cuadro"}.get(LANG, "Frame")] + cols
+        rel = [0.14] + [x * 0.86 for x in rel]
+    o = 1 if thumbs else 0
     t = make_table(doc, 1 + len(rows), len(cols), [usable * x for x in rel])
     table_grid(t, 4, "808080")
     for i, h in enumerate(cols):
@@ -992,16 +1180,20 @@ def build_shtlst(doc, usable, d, s):
     repeat_header(t.rows[0])
     for ri, r in enumerate(rows, start=1):
         cs = t.rows[ri].cells
+        if thumbs:
+            im = docimg_path(r.get("img"))
+            if im:
+                fit_picture(cs[0], im, usable * rel[0] / 1.0 - 0.5, 2.0)
         for ci, k in enumerate(["scene", "shot", "take"]):
-            cell_para(cs[ci], r.get(k, ""), size=9, align="c")
-        dropdown(cs[3], STYPES, r.get("stype") or "-")
-        dropdown(cs[4], SIZES, r.get("size") or "Medium")
-        dropdown(cs[5], MOVES, r.get("move") or "Handheld")
-        cell_para(cs[6], r.get("location", ""), size=9)
-        dropdown(cs[7], ["INT", "EXT"], r.get("intext") or "INT")
-        cell_para(cs[8], "  ".join(x for x in (r.get("notes", ""), "" if (r.get("cam") or "-") == "-" else "[" + r["cam"] + "]") if x), size=9)
-        cell_para(cs[9], r.get("duration", ""), size=9, align="c")
-        dropdown(cs[10], ["YES", "NO"], r.get("sound") or "NO")
+            cell_para(cs[o + ci], r.get(k, ""), size=9, align="c")
+        dropdown(cs[o + 3], STYPES, r.get("stype") or "-")
+        dropdown(cs[o + 4], SIZES, r.get("size") or "Medium")
+        dropdown(cs[o + 5], MOVES, r.get("move") or "Handheld")
+        cell_para(cs[o + 6], r.get("location", ""), size=9)
+        dropdown(cs[o + 7], ["INT", "EXT"], r.get("intext") or "INT")
+        cell_para(cs[o + 8], "  ".join(x for x in (r.get("notes", ""), "" if (r.get("cam") or "-") == "-" else "[" + r["cam"] + "]") if x), size=9)
+        cell_para(cs[o + 9], r.get("duration", ""), size=9, align="c")
+        dropdown(cs[o + 10], ["YES", "NO"], r.get("sound") or "NO")
         no_split(t.rows[ri])
 
 
@@ -1256,19 +1448,164 @@ def build_aud(doc, usable, d, s):
     para(doc, X("aud_end"), BODY, 9, SHADOW, italic=True, before=10)
 
 
+# ---------- V4.6.0: creative documents (director's pitch, storyboard) ----------
+DOCIMG_DIR = [_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "docimages")]    # studio.py points this at the data folder
+
+
+def docimg_path(i):
+    i = re.sub(r"[^0-9a-f]", "", str(i or ""))
+    f = _os.path.join(DOCIMG_DIR[0], i + ".jpg")
+    return f if i and _os.path.exists(f) else None
+
+
+def fit_picture(cell_or_par, path, w_cm, h_cm, align="c"):
+    """A picture scaled to fit inside w x h (cm), keeping its proportions."""
+    from PIL import Image as _I
+    with _I.open(path) as im:
+        iw, ih = im.size
+    k = min(w_cm / iw, h_cm / ih)
+    if hasattr(cell_or_par, "paragraphs"):
+        p = cell_or_par.paragraphs[0]
+    else:
+        p = cell_or_par
+    p.add_run().add_picture(path, width=Cm(iw * k), height=Cm(ih * k))
+    return fmt(p, align=align, after=0)
+
+
+def frame_cell(cell, fill=None):
+    """A viewfinder style frame: red corners at the top left, thin grey elsewhere."""
+    cell_borders(cell, top=(12, RED), left=(12, RED), bottom=(4, SHADOW), right=(4, SHADOW))
+    if fill:
+        shade(cell, fill)
+
+
+def sec_text(doc, text, size=10.5):
+    for chunk in [c.strip() for c in re.split(r"\n\s*\n", str(text or "")) if c.strip()]:
+        para(doc, chunk, BODY, size, INK, after=6)
+
+
+def picture_grid(doc, usable, ids, per_row=3, ratio=0.5625, frame=True):
+    ids = [i for i in ids if docimg_path(i)]
+    if not ids:
+        return
+    gap = 0.3
+    w = (usable - gap * (per_row - 1)) / per_row
+    for n in range(0, len(ids), per_row):
+        chunk = ids[n:n + per_row]
+        t = make_table(doc, 1, per_row, [w] * per_row)
+        for ci in range(per_row):
+            c = t.rows[0].cells[ci]
+            if ci < len(chunk):
+                fit_picture(c, docimg_path(chunk[ci]), w - 0.7, (w - 0.7) * ratio)
+                if frame:
+                    frame_cell(c)
+        no_split(t.rows[0])
+        spacer(doc, 6)
+
+
+PITCH_T = {
+    "concept": ("Concept", "Concept", "Conceito", "Concepto"), "vision": ("Director's vision", "Vision du réalisateur", "Visão do realizador", "Visión del director"),
+    "tone": ("Tone and references", "Ton et références", "Tom e referências", "Tono y referencias"), "look": ("Look", "Look", "Look", "Look"),
+    "board": ("Visual board", "Planche visuelle", "Painel visual", "Panel visual"), "cast": ("Characters and talent", "Personnages et talents", "Personagens e talento", "Personajes y talento"),
+    "places": ("Locations", "Lieux", "Locais", "Localizaciones"), "sound": ("Sound and music", "Son et musique", "Som e música", "Sonido y música"),
+    "structure": ("Structure by acts", "Structure par actes", "Estrutura por atos", "Estructura por actos"), "pacing": ("Pacing", "Rythme", "Ritmo", "Ritmo"),
+    "deliver": ("Deliverables", "Livrables", "Entregáveis", "Entregables"), "team": ("Team", "Équipe", "Equipa", "Equipo"),
+    "plan": ("Schedule", "Calendrier", "Calendário", "Calendario"), "budget": ("Budget note", "Note budgétaire", "Nota de orçamento", "Nota de presupuesto"),
+    "close": ("Closing", "Conclusion", "Fecho", "Cierre")}
+
+
+def build_pitch(doc, usable, d, s):
+    li = LI.get(LANG, 0)
+    para(doc, "DIRECTOR'S PITCH" if li == 0 else ("NOTE D'INTENTION" if li == 1 else ("NOTA DO REALIZADOR" if li == 2 else "NOTA DEL DIRECTOR")), SUB, 10, RED, bold=True, before=0, after=2)
+    para(doc, d.get("title", ""), TITLE, 30, INK, before=0, after=6)
+    if (d.get("logline") or "").strip():
+        para(doc, d["logline"].strip(), BODY, 13, INK, italic=True, after=8)
+    meta = "   |   ".join(x for x in (d.get("client", ""), ("Dir. " if li == 0 else "Réal. " if li == 1 else "Dir. ") + d["director"] if d.get("director") else "", fdate(d.get("date", ""), LANG) if d.get("date") else "") if x)
+    if meta:
+        para(doc, meta, BODY, 10, GLACIER, after=10)
+    if docimg_path((d.get("cover_img") or [None])[0]):
+        picture_grid(doc, usable, [d["cover_img"][0]], per_row=1, ratio=0.42)
+    n = 0
+    from docx.enum.text import WD_BREAK
+    for k, _t, _h, _r in __import__("docs_schema").PITCH_SECTIONS:
+        if d.get("inc_" + k) is False:
+            continue
+        text, imgs = (d.get("txt_" + k) or "").strip(), [i for i in (d.get("img_" + k) or []) if docimg_path(i)]
+        if not text and not imgs:
+            continue
+        n += 1
+        p = para(doc, "", before=14, after=4, keep=True)
+        rich(p, "%02d   " % n, SUB, 12, RED, True)
+        rich(p, PITCH_T[k][li].upper(), SUB, 12, INK, True)
+        if text:
+            sec_text(doc, text)
+        if imgs:
+            picture_grid(doc, usable, imgs, per_row=3 if k != "board" else 3, ratio=0.5625)
+
+
+def build_story(doc, usable, d, s):
+    li = LI.get(LANG, 0)
+    para(doc, "STORYBOARD", SUB, 10, RED, bold=True, before=0, after=2)
+    para(doc, d.get("title", ""), TITLE, 24, INK, before=0, after=4)
+    meta = "   |   ".join(x for x in (d.get("client", ""), d.get("director", ""), fdate(d.get("date", ""), LANG) if d.get("date") else "") if x)
+    if meta:
+        para(doc, meta, BODY, 10, GLACIER, after=8)
+    per = max(2, min(4, int(num(d.get("per_row") or 3))))
+    gap = 0.25
+    w = (usable - gap * (per - 1)) / per
+    act_w = {"en": "ACT", "fr": "ACTE", "pt": "ATO", "es": "ACTO"}.get(LANG, "ACT")
+    scn_w = {"en": "Scene", "fr": "Scène", "pt": "Cena", "es": "Escena"}.get(LANG, "Scene")
+    for ai, a in enumerate(d.get("acts") or [], start=1):
+        p = para(doc, "", before=12, after=4, keep=True)
+        rich(p, "%s %d   " % (act_w, ai), SUB, 13, RED, True)
+        rich(p, (a.get("title") or "").upper(), SUB, 13, INK, True)
+        for si, sc in enumerate(a.get("scenes") or [], start=1):
+            p = para(doc, "", before=6, after=4, keep=True)
+            rich(p, "%s %d.%d   " % (scn_w, ai, si), SUB, 10.5, INK, True)
+            rich(p, "  |  ".join(x for x in (sc.get("title", ""), sc.get("location", "")) if x), BODY, 10, GLACIER)
+            shots = sc.get("shots") or []
+            for n0 in range(0, len(shots), per):
+                chunk = shots[n0:n0 + per]
+                t = make_table(doc, 1, per, [w] * per)
+                for ci in range(per):
+                    c = t.rows[0].cells[ci]
+                    if ci >= len(chunk):
+                        continue
+                    sh = chunk[ci]
+                    frame_cell(c)
+                    img = docimg_path((sh.get("img") or [None])[0])
+                    if img:
+                        fit_picture(c, img, w - 0.7, (w - 0.7) * 0.5625)
+                    else:
+                        cell_para(c, " ", size=6, after=0)
+                        for _ in range(max(2, int((w - 0.4) * 0.5625 * 2))):
+                            cell_para(c, " ", first=False, size=6, after=0)
+                    meta_l = " · ".join(x for x in (sh.get("size") if sh.get("size") not in (None, "-", "") else "", sh.get("move") if sh.get("move") not in (None, "-", "") else "", sh.get("sound", "")) if x)
+                    cell_para(c, "**%d.%d.%d**" % (ai, si, n0 + ci + 1), first=False, size=9, bold=True, color=RED, before=3)
+                    if (sh.get("desc") or "").strip():
+                        cell_para(c, sh["desc"].strip(), first=False, size=9, color=INK)
+                    if meta_l:
+                        cell_para(c, meta_l, first=False, size=8, color=GLACIER, italic=True)
+                no_split(t.rows[0])
+                spacer(doc, 5)
+
+
 BUILDERS = {"PROP": build_prop, "CLSHT": build_clsht, "SHTLST": build_shtlst, "PRPT": build_prpt,
-            "RLS": build_rls, "LSA": build_lsa, "AUD": build_aud}
+            "RLS": build_rls, "LSA": build_lsa, "AUD": build_aud, "PITCH": build_pitch, "STORY": build_story}
 
 
 def build_doc(code, d, s, logo, out_path):
     global LANG
     LANG = d.get("lang") if d.get("lang") in LI else (s.get("ui_lang") if s.get("ui_lang") in LI else "en")
-    landscape = code == "SHTLST"
+    landscape = code in ("SHTLST", "PITCH", "STORY")
     global TITLE, SUB, BODY, RED, ACCENT, DARK, PRICE
     TITLE, SUB, BODY = s.get("font_title") or "Arial Black", s.get("font_sub") or "Trebuchet MS", s.get("font_body") or "Arial"
     ACCENT = RED = (s.get("color_accent") or "FF0000").lstrip("#")
     DARK, PRICE = (s.get("color_dark") or "111111").lstrip("#"), (s.get("color_price") or "2E9E5B").lstrip("#")
-    doc, usable = new_doc(s, d["number"], logo, landscape=landscape, top=3.2 if landscape else 3.4)
+    global INK
+    style = style_of(s, code, d)
+    INK = "F2F2F2" if style in DARK_BG else BLACK
+    doc, usable = new_doc(s, d["number"], logo, landscape=landscape, top=3.2 if landscape else 3.4, style=style)
     BUILDERS[code](doc, usable, d, s)
     doc.core_properties.title = d["number"]
     doc.core_properties.author = s.get("company_legal", "")

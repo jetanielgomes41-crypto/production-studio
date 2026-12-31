@@ -1,15 +1,15 @@
 """Form definitions. The browser draws every document form and the Settings tab from this.
 Default texts are neutral samples: edit them in the forms or replace them in this file."""
 
-CODES = ["PROP", "CLSHT", "SHTLST", "PRPT", "INV", "RLS", "LSA", "AUD"]
+CODES = ["PROP", "CLSHT", "SHTLST", "PRPT", "INV", "RLS", "LSA", "AUD", "PITCH", "STORY"]
 LABELS = {"PROP": "Proposal", "CLSHT": "Call sheet", "SHTLST": "Shotlist", "PRPT": "Report",
-          "INV": "Invoice", "RLS": "Release", "LSA": "Agreement", "AUD": "Audio"}
-PREFIX = {"PROP": "PROP", "CLSHT": "CS", "SHTLST": "SL", "PRPT": "RPT", "INV": "INV", "RLS": "REL", "LSA": "AGR", "AUD": "AUD"}
+          "INV": "Invoice", "RLS": "Release", "LSA": "Agreement", "AUD": "Audio", "PITCH": "Director's pitch", "STORY": "Storyboard"}
+PREFIX = {"PROP": "PROP", "CLSHT": "CS", "SHTLST": "SL", "PRPT": "RPT", "INV": "INV", "RLS": "REL", "LSA": "AGR", "AUD": "AUD", "PITCH": "PITCH", "STORY": "SB"}
 DEFAULT_NUMBERING = {c: {"pattern": "EV-" + c + "-{YYYY}-{NNNN}", "next": {"PROP": 52, "INV": 6}.get(c, 1)} for c in CODES}     # V3.11.0: the scheme decided for Eiger Visuals
 
 # What a document needs before a number is used: the fields and tables that make it something, not an empty form (the Agreement checks its own clauses)
 REQUIRED = {"PROP": ["client", "project_title", "pack"], "CLSHT": ["project_title", "days"], "SHTLST": ["production_title", "rows"],
-            "PRPT": ["title", "sections"], "RLS": ["client"], "AUD": ["title", "sequences"]}
+            "PRPT": ["title", "sections"], "RLS": ["client"], "AUD": ["title", "sequences"], "PITCH": ["title"], "STORY": ["title", "acts"]}
 
 
 def _empty(v):
@@ -313,7 +313,66 @@ AUD = [
             T("who", "Character"), T("text", "Text")])]),
 ]
 
-SCHEMAS = {"PROP": PROP, "CLSHT": CLSHT, "SHTLST": SHTLST, "PRPT": PRPT, "RLS": RLS, "LSA": LSA, "AUD": AUD}
+
+# V4.6.0: the Creative group. Pictures are uploaded once (field type "images") and the form keeps only their ids.
+PITCH_SECTIONS = [
+    ("concept", "Concept", "What the film is and why it exists. Three to six sentences.", 5),
+    ("vision", "Director's vision", "How you will tell it: the feeling you want people to leave with.", 5),
+    ("tone", "Tone and references", "Films, photographs or scenes that set the tone. Drop reference frames below.", 4),
+    ("look", "Look", "Light, colour, lenses, camera movement.", 4),
+    ("board", "Visual board", "Frames that show the look. Drop as many as you need.", 2),
+    ("cast", "Characters and talent", "Who is in front of the camera and what they carry.", 4),
+    ("places", "Locations", "Where it is shot and what each place gives the story.", 4),
+    ("sound", "Sound and music", "Sound design, music direction, voice.", 4),
+    ("structure", "Structure by acts", "How the film moves from start to end.", 5),
+    ("pacing", "Pacing", "Rhythm of the edit and where it speeds up or slows down.", 3),
+    ("deliver", "Deliverables", "Cuts, formats, lengths, versions.", 3),
+    ("team", "Team", "Who makes it.", 3),
+    ("plan", "Schedule", "Key dates from pre-production to delivery.", 3),
+    ("budget", "Budget note", "What the proposal covers and where the figures are.", 3),
+    ("close", "Closing", "One last paragraph.", 3),
+]
+
+
+def _pitch_fields():
+    out = [*PROJECT[:1], T("lang", "Language of this document", "select", opts=LANGS, val="en"),
+           T("title", "Film title"), T("logline", "Logline (one sentence)", "area", rows=2),
+           T("client", "Client"), T("director", "Director"), T("date", "Date", "date"),
+           T("cover_img", "Cover picture (optional)", "images", max=1)]
+    for k, title, hint, rows in PITCH_SECTIONS:
+        out += [HEAD("p_" + k, title, hint, toggle="inc_" + k),
+                T("txt_" + k, title, "area", rows=rows),
+                T("img_" + k, "Pictures for this section", "images")]
+    return out
+
+
+PITCH = _pitch_fields()
+
+STORY = [
+    *PROJECT[:1],
+    T("lang", "Language of this document", "select", opts=LANGS, val="en"),
+    T("title", "Film title"), T("client", "Client"), T("director", "Director"), T("date", "Date", "date"),
+    T("per_row", "Panels per row", "select", opts=["2", "3", "4"], val="3"),
+    T("acts", "Acts", "repeat", add="Add an act", numbered="Act", items_def=[{"title": ""}], fields=[
+        T("title", "Act title"),
+        T("scenes", "Scenes", "repeat", add="Add a scene", numbered="Scene", items_def=[{"title": ""}], fields=[
+            T("title", "Scene title"), T("location", "Location"),
+            T("shots", "Shots", "repeat", add="Add a shot", numbered="Shot", items_def=[{}], fields=[
+                T("img", "Frame (picture)", "images", max=1),
+                T("desc", "What happens", "area", rows=2),
+                T("size", "Shot size", "select", opts=["-", "Medium CloseUp", "CloseUp", "Medium", "Macro", "Long Shot", "Dutch", "Wide"], val="-"),
+                T("move", "Movement", "select", opts=["-", "Stationary", "Dolly", "Steadycam", "Handheld"], val="-"),
+                T("sound", "Sound or music", "text")])])]),
+]
+
+SCHEMAS = {"PROP": PROP, "CLSHT": CLSHT, "SHTLST": SHTLST, "PRPT": PRPT, "RLS": RLS, "LSA": LSA, "AUD": AUD, "PITCH": PITCH, "STORY": STORY}
+
+# V4.6.0: every document can choose its page style (the pictures behind the text); "Default" follows Settings, Page styles.
+PAGE_STYLES = ["Default", "Plain", "Mountain", "Ridge"]
+for _code, _sch in SCHEMAS.items():
+    _i = next((n for n, f in enumerate(_sch) if f.get("k") in ("date", "currency")), 1)
+    _opts = PAGE_STYLES + (["Slate", "Black"] if _code in ("PITCH", "STORY") else [])
+    _sch.insert(_i + 1, T("doc_style", "Page style (the picture behind the text, Default follows Settings)", "select", opts=_opts, val="Default"))
 
 SETTINGS_FORM = [
     HEAD("s_head", "Header and signature", "Printed on every document and invoice.", plain=True),
@@ -327,6 +386,18 @@ SETTINGS_FORM = [
     T("color_accent", "Accent colour (6 hex digits, no #)", val="FF0000"),
     T("color_dark", "Dark colour for table bars", val="111111"),
     T("color_price", "Price colour in proposals", val="2E9E5B"),
+    HEAD("s_style", "Page styles", "The picture behind the text of each document. Mountain is one large faint mountain, Ridge is the ridge pattern with a red line. The Brand kit supplies the images.", plain=True),
+    T("style_PROP", "Proposal", "select", opts=["Plain", "Mountain", "Ridge"], val="Ridge"),
+    T("style_PITCH", "Director's pitch", "select", opts=["Plain", "Mountain", "Ridge", "Slate", "Black"], val="Black"),
+    T("style_STORY", "Storyboard", "select", opts=["Plain", "Mountain", "Ridge", "Slate", "Black"], val="Slate"),
+    T("style_LSA", "Agreement", "select", opts=["Plain", "Mountain", "Ridge"], val="Mountain"),
+    T("style_RLS", "Release", "select", opts=["Plain", "Mountain", "Ridge"], val="Mountain"),
+    T("style_PRPT", "Report", "select", opts=["Plain", "Mountain", "Ridge"], val="Plain"),
+    T("style_CLSHT", "Call sheet", "select", opts=["Plain", "Mountain", "Ridge"], val="Plain"),
+    T("style_SHTLST", "Shotlist", "select", opts=["Plain", "Mountain", "Ridge"], val="Plain"),
+    T("style_AUD", "Audio notes", "select", opts=["Plain", "Mountain", "Ridge"], val="Plain"),
+    T("wm_opacity", "Strength of the picture behind the text (percent, 2 to 25)", "num", val=8),
+    T("wm_color", "Colour of the picture behind the text (6 hex digits, no #)", val="B8B8B8"),
     HEAD("s_inv", "Invoicing defaults", "Defaults for new invoices. Your company, tax number and bank accounts are in the Setup tab.", plain=True),
     T("default_currency", "Default currency for clients outside Switzerland", "currency", val="EUR"),
     T("ref_currency", "Currency of your original invoices (for the exchange rate)", "currency", val="EUR"),
@@ -335,7 +406,16 @@ SETTINGS_FORM = [
     T("payment_days", "Payment term in days", "num", val=30),
     T("default_tax_note", "Tax note printed under the total (optional)", "area", rows=2),
     T("payment_note", "Extra payment instructions (optional)", "area", rows=2),
+    T("epc_qr", "Put a SEPA QR code (EPC) on payment notices in EUR, so a banking app can fill in the transfer", "check", val=True),
+    T("pay_note_other", "Payment instructions for clients in other countries (printed on the notice, for example bank details or how to pay)", "area", rows=3),
+    T("pay_link", "Payment link, printed as a QR code on the notice (optional)"),
+    T("pay_link_label", "Text next to the link QR code (for example Pay by card)"),
     HEAD("s_num", "Numbering and file names", "One pattern per document type. {YYYY} year, {YY} short year, {MM} month, {NNNN} counter (more N means more digits). The counter only grows.", plain=True),
     T("numbering", "Document numbers", "table", cols=[T("doc", "Document", ro=True), T("pattern", "Number pattern"), T("next", "Next number")]),
     T("file_pattern", "File name pattern ({number} {client} {project} {date})", val="{number}_{client}"),
+    HEAD("s_scan", "Scans", "A small background task checks your scan folders about once a minute and tells you when a scan arrives, even if the program is closed. It uses no memory between checks.", plain=True),
+    T("scan_watch", "Tell me when new scans arrive", "check", val=False),
+    T("scan_folders", "Folders to watch (one per line). Empty means only the program's own inbox folder.", "area", rows=3),
+    HEAD("s_look", "Look of the program", "The brand picture behind the screens.", plain=True),
+    T("ui_pattern", "Show the ridge pattern faintly on empty screens and the Settings header", "check", val=True),
 ]

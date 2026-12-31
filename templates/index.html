@@ -166,6 +166,25 @@ header{gap:14px;padding:10px 28px}
 .sbar button:hover{color:#fff}.sbar button.on{color:#fff;border-bottom-color:var(--red)}
 .sbar .sp{flex:1}.sbar button.act{color:var(--red)}
 .bdg{color:var(--red);font-weight:700;margin-left:5px}
+
+.setbar{position:sticky;top:0;z-index:6;display:flex;gap:12px;align-items:center;margin-bottom:14px!important;padding:10px 16px!important}
+.setbar .sfind{margin-left:auto;max-width:260px;padding:8px 10px;font-size:13px}
+.udot{width:9px;height:9px;border-radius:50%;background:var(--red);display:none}.udot.on{display:inline-block}
+.setgrid{display:grid;grid-template-columns:210px minmax(0,1fr);gap:20px;align-items:start}
+#setnav{position:sticky;top:64px;display:flex;flex-direction:column;gap:2px}
+#setnav button{background:none;border:0;border-left:3px solid transparent;color:var(--glacier);text-align:left;padding:9px 12px;font:600 13px "Trebuchet MS",Arial,sans-serif;cursor:pointer}
+#setnav button:hover{color:#fff}#setnav button.on{color:#fff;border-left-color:var(--red);background:#0f0f0f}
+#setmain>.card,#s_form>.card{margin-bottom:14px}
+.kitgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;margin:12px 0}
+.kititem{border:1px solid var(--shadow);padding:10px;display:flex;flex-direction:column;gap:8px}
+.kititem .pv{height:90px;display:flex;align-items:center;justify-content:center;background:#e9e9e9}.kititem .pv.dk{background:#1a1a1a}
+.kititem .pv img{max-width:100%;max-height:84px}.kititem b{font-size:13px}.kititem .tag{font-size:11px;color:var(--glacier)}
+.kititem .actions{margin:0;gap:6px}.kititem .actions button,.kititem .actions label{padding:6px 9px;font-size:12px}
+@media(max-width:900px){.setgrid{grid-template-columns:1fr}#setnav{position:static;flex-direction:row;flex-wrap:wrap}}
+.imgs{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;margin:6px 0}
+.imgc{border:1px solid var(--shadow);background:#0b0b0b;display:flex;flex-direction:column}.imgc img{width:100%;height:80px;object-fit:cover}
+.imgb{display:flex;gap:2px;padding:3px}.imgb button{padding:2px 7px;font-size:11px}.fld.drop{outline:2px dashed var(--red)}
+body.pat::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:url("/brand/ridge.png?c=ffffff&o=0.035") center/cover no-repeat}
 .subnav{display:none!important}
 .kinds{display:flex;gap:6px;flex-wrap:wrap}.kinds button{background:#0d0d0d;border:1px solid #333;color:var(--glacier);padding:8px 12px;font-weight:700;font-size:13px;cursor:pointer}
 .kinds button.on{background:var(--red);border-color:var(--red);color:#fff}
@@ -323,6 +342,8 @@ header h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;
     <button data-tab="doc" data-type="RLS" data-t>Release</button>
     <button data-tab="doc" data-type="LSA" data-t>Agreement</button>
     <button data-tab="doc" data-type="AUD" data-t>Audio</button>
+    <button data-tab="doc" data-type="PITCH" data-t>Director's pitch</button>
+    <button data-tab="doc" data-type="STORY" data-t>Storyboard</button>
     <button data-tab="new" data-t>Billing</button>
     <button data-tab="inbox"><span data-t>Invoice Archive</span><b id="ib_badge" style="color:var(--red);margin-left:4px"></b></button>
     <button data-tab="taxes" data-t>Taxes</button>
@@ -759,6 +780,7 @@ header h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;
      <p class="hint2" data-t>A suggestion, not advice. You decide, and your accountant confirms.</p></div>
     <div class="row"><div><label data-t>Tax note (optional, for example an exemption mention)</label><textarea id="tax_note"></textarea></div></div>
     <div class="row"><div><label data-t>Payment reference (empty = invoice number)</label><input id="payment_ref" maxlength="140"></div></div>
+    <div class="row" id="epc_row"><div><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="epc_on" style="width:auto"><span data-t>Add the SEPA payment QR to the notice (euro only)</span></label></div></div>
    </div>
 
    <div class="card" id="orig_card"><h2><span data-t>Original invoice and exchange rate</span> <span id="orig_req" class="hint"></span></h2>
@@ -802,6 +824,7 @@ header h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;
     <div class="actions"><button class="btn" id="doc_gen" style="flex:1" data-t>Generate Word file</button></div>
     <div class="msg" id="doc_msg"></div>
     <div class="actions"><button class="ghost" id="doc_open" style="display:none;flex:1" data-t>Open in Word</button></div>
+    <div class="actions" id="doc_tolist" style="display:none"><button class="ghost" id="sb_to_sl" style="flex:1" data-t>Make shotlist from storyboard</button></div>
     <div class="actions" id="doc_phone" style="display:none"><button class="ghost" id="ph_send" style="flex:1" data-t>Send to phone</button><button class="ghost" id="ph_recv" style="flex:1" data-t>Receive from phone</button></div>
     <hr class="sep">
     <div class="actions"><button class="ghost" id="doc_undo" disabled data-t>Undo</button><button class="ghost" id="doc_redo" disabled data-t>Redo</button><button class="ghost" id="doc_reset" data-t>Reset all fields</button></div>
@@ -820,22 +843,37 @@ header h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;
 <section id="tab-settings" class="tab">
  <div class="subnav" style="display:flex;gap:8px;margin-bottom:16px"><button class="ghost on" id="st_b_main" data-t>General</button><button class="ghost" id="st_b_clients" data-t>Clients and suppliers</button><button class="ghost" id="st_b_price" data-t>Price list</button><button class="ghost" id="st_b_storage" data-t>Storage</button><button class="ghost" id="st_b_help" data-t>Help</button></div>
  <div id="st_main">
- <div class="cols">
-  <div class="card"><div class="actions"><button class="btn" id="s_save" data-t>Save settings</button><span class="msg" id="s_msg"></span><button class="ghost" id="tab_reset" style="display:none"></button></div></div>
+ <div class="card setbar"><button class="btn" id="s_save" data-t>Save settings</button><span class="udot" id="s_dot" title="Unsaved changes"></span><span class="msg" id="s_msg"></span><button class="ghost" id="tab_reset" style="display:none"></button><input id="s_find" class="sfind" placeholder="Search settings" autocomplete="off"></div>
+ <div class="setgrid">
+  <nav id="setnav"></nav>
+  <div id="setmain">
   <div id="setup_host"></div>
   <div id="s_form"></div>
-  <div class="card"><h2 data-t>Logo</h2>
+  <div class="card" id="card_logo"><h2 data-t>Logo</h2>
    <p class="hint" data-t>A PNG image. A transparent background works best. It prints in the header of every document and invoice.</p>
    <div class="actions"><img id="logo_img" src="/logo.png" alt="" style="height:44px;background:#fff;padding:4px" onerror="this.style.display='none'" onload="this.style.display=''"><input type="file" id="logo_file" accept="image/png" style="width:auto"><button class="ghost" id="logo_save" data-t>Use this logo</button><button class="ghost" id="logo_clear" data-t>Remove my logo</button><span class="msg" id="logo_msg"></span></div>
   </div>
-  <div class="card"><h2 data-t>Fonts</h2>
+  <div class="card" id="card_kit"><h2 data-t>Brand kit</h2>
+   <p class="hint" data-t>Colours and fonts are set in Brand above. These images are recoloured automatically from the brand colours, so one grey or black version of each is enough. Documents, notices and the program itself use them.</p>
+   <div id="kit_list" class="kitgrid"></div>
+   <div class="actions"><button class="ghost" id="kit_templ" data-t>Make the templates</button><button class="ghost" id="kit_tfolder" data-t>Show the Templates folder</button><button class="ghost" id="kit_bfolder" data-t>Show my brand images folder</button><span class="msg" id="kit_msg"></span></div>
+   <p class="hint" data-t>The templates are blank Word pages with your header, footer and page style. They are saved in the Templates folder so you can use them outside the program.</p>
+  </div>
+  <div class="card" id="card_fonts"><h2 data-t>Fonts</h2>
    <p class="hint" data-t>Drop your font files (.ttf or .otf) in the fonts folder, then press Refresh fonts. They appear in the Title, Subtitle and Body lists in Brand above. The invoice PDF embeds them. Word files only store the font name, so the font must be installed on the computer that opens the file.</p>
    <div class="actions"><button class="ghost" id="fonts_folder" data-t>Show fonts folder</button><button class="ghost" id="fonts_refresh" data-t>Refresh fonts</button></div>
    <div class="hint" id="fonts_list" style="margin-top:10px"></div>
   </div>
-  <div class="card"><h2 data-t>Language packs</h2>
+  <div class="card" id="card_scan"><h2 data-t>Scan folders</h2>
+   <p class="hint" data-t>Point your scanner at one of these folders (its own software has a Scan to folder setting). The program cannot change that setting for you. It can look for the folders where your computer already saves scans.</p>
+   <div class="actions"><button class="ghost" id="scan_find" data-t>Find scan folders</button><button class="ghost" id="scan_open" data-t>Show the inbox folder</button><span class="msg" id="scan_msg"></span></div>
+   <div id="scan_found" class="hint" style="margin-top:10px"></div>
+   <div class="hint" id="scan_state" style="margin-top:6px"></div>
+  </div>
+  <div class="card" id="card_lang"><h2 data-t>Language packs</h2>
    <p class="hint" data-t>A language pack is a small .json file. Copy the template, translate the right-hand side of each line, save it as fr2.json (any name), and put it in the languages folder. Restart the program and the language appears in the list above.</p>
    <div class="actions"><a class="ghost" style="text-decoration:none;padding:7px 12px" href="/api/language-template" download="language_template.json" data-t>Download the template</a><button class="ghost" id="lang_folder" data-t>Show languages folder</button></div>
+   </div>
   </div>
  </div>
  </div>
@@ -1155,7 +1193,7 @@ async function resetForm() {
   dirty = {}; $("client_id").value = ""; fillClient(null); $("n_country").value = "";
   $("number").value = await nextNumber(); $("date").value = today(); $("due").value = addDays(today(), settings.payment_days || 30);
   $("lang").value = settings.invoice_lang || "en"; $("currency").value = settings.default_currency || "EUR"; $("ref_currency").value = settings.ref_currency || "EUR";
-  $("rate_date").value = today(); $("orig_pdf").value = ""; $("doc_title").value = ""; $("total_label").value = "";
+  $("epc_on").checked = settings.epc_qr !== false; $("rate_date").value = today(); $("orig_pdf").value = ""; $("doc_title").value = ""; $("total_label").value = "";
   ["note", "payment_ref", "original_no", "rate", "eq", "extract_msg", "rate_msg", "gen_msg"].forEach(k => { $(k).value = ""; if ($(k).textContent) $(k).textContent = ""; });
   $("tax_note").value = settings.default_tax_note || ""; $("items").innerHTML = ""; $("taxes").innerHTML = ""; addLine(); recalc();
   await applyMode(true);
@@ -1171,13 +1209,15 @@ async function applyMode(force) {
   $("orig_req").textContent = MODE.original === "required" ? "(" + tr("required") + ")" : (MODE.original === "optional" ? "(" + tr("optional") + ")" : "");
   if (force || !dirty.currency) $("currency").value = MODE.currency;
   $("currency").readOnly = settings.issuer_region === "CH";
+  showEpc();
   const rates = MODE.vat_rates || [];
   $("vat_row").style.display = rates.length ? "" : "none";
   $("vat_rate").innerHTML = `<option value="">${esc(tr("No VAT"))}</option>` + rates.map(r => `<option value="${r}">${r}%</option>`).join("");
   recalc();
 }
 $("n_country").addEventListener("input", () => applyMode());
-$("currency").addEventListener("input", () => { dirty.currency = true; });
+$("currency").addEventListener("input", () => { dirty.currency = true; showEpc(); });
+function showEpc() { const on = !(MODE && MODE.qr) && $("currency").value.trim().toUpperCase() === "EUR" && settings.epc_qr !== false && !!settings.iban; $("epc_row").style.display = on ? "" : "none"; }
 $("vat_rate").addEventListener("change", () => recalc());
 function readB64(file) { return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1]); r.onerror = () => rej(new Error("Could not read the file")); r.readAsDataURL(file); }); }
 
@@ -1220,7 +1260,7 @@ $("generate").onclick = async () => {
   if (pf) { try { b64 = await readB64(pf); } catch (e) { $("gen_msg").className = "msg err"; $("gen_msg").textContent = e.message; return; } }
   const r = await J("/api/invoice", {recurring: window._rec || null, original_pdf: b64, client: readClient(), save_client: $("n_save").checked, lang: $("lang").value, number: $("number").value.trim(), date: $("date").value, due: $("due").value,
     currency: $("currency").value.trim().toUpperCase(), doc_title: $("doc_title").value.trim(), items, tax_lines, total_label: $("total_label").value.trim(), note: $("note").value.trim(), tax_note: $("tax_note").value.trim(),
-    payment_ref: $("payment_ref").value.trim(), vat_rate: $("vat_rate").value, original_no: $("original_no").value.trim(), ref_currency: $("ref_currency").value.trim().toUpperCase(), rate: String($("rate").value).replace(",", "."), rate_date: $("rate_date").value, project_id: $("inv_project").value});
+    payment_ref: $("payment_ref").value.trim(), vat_rate: $("vat_rate").value, original_no: $("original_no").value.trim(), ref_currency: $("ref_currency").value.trim().toUpperCase(), rate: String($("rate").value).replace(",", "."), rate_date: $("rate_date").value, project_id: $("inv_project").value, epc: $("epc_on").checked});
   if (r.error) { $("gen_msg").className = "msg err"; $("gen_msg").textContent = r.error; return; }
   clients = r.clients; renderClients(); $("client_id").value = r.client_id; updateSaveText(); window._rec = null;
   $("number").value = await nextNumber();
@@ -1530,12 +1570,72 @@ async function loadSettings() {
   const fill = {...settings}; delete fill.numbering; sform.set(fill); suFill();
   sform.map.numbering.set(settings.numbering);
   $("cur_list").innerHTML = DT.currencies.map(c => `<option value="${c}">`).join("");
+  layoutSettings(); drawKit(); document.body.classList.toggle("pat", settings.ui_pattern !== false);
 }
+
+/* ---- Settings layout: a menu on the left, one group of sections at a time, a search box, an unsaved dot ---- */
+const SETGROUPS = [
+  ["company", "Company"], ["header", "Header and signature"], ["brand", "Brand"], ["styles", "Page styles"], ["invoicing", "Invoicing and payment"],
+  ["numbering", "Numbering"], ["scans", "Scans"], ["look", "Look of the program"], ["language", "Language"]];
+const HEADGROUP = {s_head: "header", s_brand: "brand", s_style: "styles", s_inv: "invoicing", s_num: "numbering", s_scan: "scans", s_look: "look"};
+const CARDGROUP = {setup_host: "company", card_logo: "brand", card_kit: "brand", card_fonts: "brand", card_scan: "scans", card_lang: "language"};
+let setGroup = "company";
+function layoutSettings() {
+  let g = "company";
+  [...sform.el.children].forEach(ch => { if (ch.dataset.hk) g = HEADGROUP[ch.dataset.hk] || g; ch.dataset.g = g; });
+  Object.keys(CARDGROUP).forEach(id => { const e = $(id); if (e) e.dataset.g = CARDGROUP[id]; });
+  $("setnav").innerHTML = SETGROUPS.map(([k, l]) => `<button data-g="${k}">${esc(tr(l))}</button>`).join("");
+  $("setnav").querySelectorAll("button").forEach(b => b.onclick = () => { $("s_find").value = ""; setGroup = b.dataset.g; showSettings(); });
+  $("s_find").oninput = showSettings;
+  $("setmain").oninput = $("setmain").onchange = ev => { if (ev.target.id !== "s_find") $("s_dot").classList.add("on"); };
+  showSettings();
+}
+function showSettings() {
+  const q = $("s_find").value.trim().toLowerCase(), els = [...$("setmain").querySelectorAll("[data-g]")];
+  els.forEach(e => { const f = e.parentElement; e.style.display = (q ? e.textContent.toLowerCase().includes(q) || [...e.querySelectorAll("input,select,textarea")].some(i => (i.value || "").toLowerCase().includes(q)) : e.dataset.g === setGroup) ? "" : "none"; });
+  const sf = $("s_form").firstElementChild; if (sf) sf.style.display = [...sform.el.children].some(c => c.style.display !== "none") ? "" : "none";
+  $("setnav").querySelectorAll("button").forEach(b => b.classList.toggle("on", !q && b.dataset.g === setGroup));
+}
+
+/* ---- Brand kit card ---- */
+async function drawKit() {
+  const k = await J("/api/brandkit"), col = (settings.wm_color || "B8B8B8");
+  $("kit_list").innerHTML = k.items.map(it => `<div class="kititem"><b>${esc(tr(it.label))}</b><div class="pv${it.role === "logo_dark" ? " dk" : ""}"><img src="/brand/${it.role}.png?c=${it.role === "mark" || it.role === "ridge" || it.role === "dots" || it.role === "cross" ? "777777" : ""}&t=${Date.now()}" alt="" onerror="this.style.display='none'"></div><span class="tag">${it.custom ? esc(tr("Your image")) : (it.role === "logo" && !it.have_file ? esc(tr("No logo yet")) : esc(tr("Eiger Visuals default")))}</span><div class="actions"><label class="ghost" style="cursor:pointer">${esc(tr("Replace"))}<input type="file" accept="image/png,image/jpeg" data-role="${it.role}" style="display:none"></label>${it.custom ? `<button class="ghost" data-reset="${it.role}">${esc(tr("Use the default"))}</button>` : ""}</div></div>`).join("");
+  $("kit_list").querySelectorAll("input[type=file]").forEach(i => i.onchange = async () => {
+    const f = i.files[0]; if (!f) return; const role = i.dataset.role;
+    const r = role === "logo" ? await J("/api/logo", {data: await readB64(f)}) : await J("/api/brandkit/image", {role, data: await readB64(f)});
+    $("kit_msg").className = r.error ? "msg err" : "msg"; $("kit_msg").textContent = r.error || tr("Saved."); if (role === "logo") $("logo_img").src = "/logo.png?t=" + Date.now(); drawKit();
+  });
+  $("kit_list").querySelectorAll("button[data-reset]").forEach(b => b.onclick = async () => { if (b.dataset.reset === "logo") await J("/api/logo", null, "DELETE"); else await J("/api/brandkit/image/" + b.dataset.reset, null, "DELETE"); drawKit(); });
+}
+$("kit_templ").onclick = async () => { const r = await J("/api/brandkit/templates", {}); $("kit_msg").className = r.error ? "msg err" : "msg"; $("kit_msg").textContent = r.error || (tr("Saved in the Templates folder.") + " " + r.files.length); };
+$("kit_tfolder").onclick = async () => { await J("/api/brandkit/templates", {}); openFile(null, "templates"); };
+$("kit_bfolder").onclick = () => openFile(null, "brand");
+
+/* ---- new scans found while the program was closed ---- */
+async function scanPrompt() {
+  const r = await J("/api/scans"); if (!r || !r.waiting) return;
+  if (!confirm(r.waiting + " " + tr("new scans arrived. Add them to the inbox?"))) return;
+  const a = await J("/api/scans/import", {}); if (a && a.added && a.added.length) goTo({tab: "inbox", view: "inbox"});
+}
+
+/* ---- Scan folders card ---- */
+async function scanState() {
+  const r = await J("/api/scans"); if (r.error) return;
+  $("scan_state").textContent = (r.helper ? tr("Background check is on.") : tr("Background check is off.")) + (r.waiting ? "  " + r.waiting + " " + tr("scans are waiting.") : "");
+}
+$("scan_find").onclick = async () => {
+  const r = await J("/api/scans/detect"); const box = $("scan_found");
+  if (!r.folders.length) { box.textContent = tr("No scan folders with files were found. Point your scanner at the inbox folder instead."); return; }
+  box.innerHTML = r.folders.map(f => `<div style="margin:4px 0"><span class="mono">${esc(f.path)}</span> (${f.count} ${esc(tr("files"))}) <button class="ghost" data-add="${esc(f.path)}" style="padding:4px 9px;font-size:12px">${esc(tr("Watch this folder"))}</button></div>`).join("");
+  box.querySelectorAll("button[data-add]").forEach(b => b.onclick = () => { const a = sform.map.scan_folders; const cur = String(a.get() || "").split("\n").map(x => x.trim()).filter(Boolean); if (!cur.includes(b.dataset.add)) cur.push(b.dataset.add); a.set(cur.join("\n")); $("s_dot").classList.add("on"); b.disabled = true; });
+};
+$("scan_open").onclick = () => openFile(null, "inbox");
 $("s_save").onclick = async () => {
   const body = sform.get(); const r = await J("/api/settings", body);
   const old = settings.ui_lang; settings = r; dateRefresh();
   document.documentElement.style.setProperty("--red", "#" + String(settings.color_accent || "FF0000").replace("#", ""));
-  $("s_msg").className = "msg"; $("s_msg").textContent = tr("Saved.");
+  $("s_msg").className = "msg"; $("s_msg").textContent = tr("Saved."); $("s_dot").classList.remove("on"); scanState(); document.body.classList.toggle("pat", r.ui_pattern !== false);
   if (r.ui_lang !== old) await loadLang(r.ui_lang);
   sform.map.numbering.set(r.numbering); resetForm();
 };
@@ -1752,9 +1852,44 @@ function resetField(f, o) {
   if (f.t === "check") return o.set(f.val !== undefined ? f.val : false);
   if (f.t === "date") return o.set(iso(new Date()));
   if (f.t === "source" || f.t === "picker") return;
+  if (f.t === "images") return o.set([]);
   if (o.set) o.set(f.val !== undefined ? f.val : "");
 }
 
+/* ---- pictures inside documents: upload once, the form keeps the ids ---- */
+function renderImages(f) {
+  const wrap = el("div", "fld wide"), grid = el("div", "imgs"), bar = el("div", "actions"), msg = el("span", "msg"), fi = el("input"), add = el("button", "ghost", esc(tr(f.max === 1 ? "Choose a picture" : "Add pictures")));
+  let ids = [];
+  fi.type = "file"; fi.accept = "image/*"; fi.multiple = f.max !== 1; fi.style.display = "none";
+  const fire = () => { if (typeof docDirty !== "undefined") docDirty[f.k] = true; wrap.dispatchEvent(new Event("input", {bubbles: true})); };
+  const draw = () => {
+    grid.innerHTML = "";
+    ids.forEach((id, n) => {
+      const c = el("div", "imgc"), im = el("img"), x = el("button", "ghost", "×"), l = el("button", "ghost", "◀"), r = el("button", "ghost", "▶");
+      im.src = "/api/docimg/" + id; im.alt = "";
+      x.title = tr("Remove"); x.onclick = () => { ids.splice(n, 1); draw(); fire(); };
+      l.onclick = () => { if (n > 0) { [ids[n - 1], ids[n]] = [ids[n], ids[n - 1]]; draw(); fire(); } };
+      r.onclick = () => { if (n < ids.length - 1) { [ids[n + 1], ids[n]] = [ids[n], ids[n + 1]]; draw(); fire(); } };
+      const b = el("div", "imgb"); b.append(l, r, x); c.append(im, b); grid.appendChild(c);
+    });
+    add.style.display = f.max && ids.length >= f.max ? "none" : "";
+  };
+  const take = async files => {
+    msg.className = "msg"; msg.textContent = "";
+    for (const file of [...files]) {
+      if (f.max && ids.length >= f.max) { if (f.max === 1) ids = []; else break; }
+      try { const r = await J("/api/docimg", {data: await readB64(file)}); if (r.error) { msg.className = "msg err"; msg.textContent = tr(r.error); } else ids.push(r.id); }
+      catch (e) { msg.className = "msg err"; msg.textContent = tr("That picture could not be read. Use a JPG or PNG file."); }
+    }
+    draw(); fire();
+  };
+  add.onclick = () => fi.click(); fi.onchange = () => { take(fi.files); fi.value = ""; };
+  wrap.addEventListener("dragover", e => { if ([...(e.dataTransfer.types || [])].includes("Files")) { e.preventDefault(); e.stopPropagation(); wrap.classList.add("drop"); } });
+  wrap.addEventListener("dragleave", () => wrap.classList.remove("drop"));
+  wrap.addEventListener("drop", e => { if (e.dataTransfer.files.length) { e.preventDefault(); e.stopPropagation(); wrap.classList.remove("drop"); take(e.dataTransfer.files); } });
+  bar.append(add, fi, msg); wrap.append(el("label", "", esc(tr(f.label))), grid, bar); draw();
+  return {el: wrap, set: v => { ids = Array.isArray(v) ? v.slice() : []; draw(); }, get: () => ids.slice(), input: fi};
+}
 function renderForm(fields) {
   const root = el("div", "fgrid"), map = {};
   const refresh = () => {
@@ -1783,11 +1918,12 @@ function renderForm(fields) {
       right.appendChild(rs); top.append(badge, el("b", "", esc(tr(f.title))), right); e.appendChild(top);
       if (f.hint) e.appendChild(el("div", "hint2", esc(tr(f.hint))));
       e.oncontextmenu = ev => { ev.preventDefault(); psMenu(ev.clientX, ev.clientY, [["Reset section", () => rs.click()]]); };
-      e._head = {cb, badge, rs, plain: f.plain, labelOnly: f.label_only}; root.appendChild(e); return;
+      e.dataset.hk = f.k || ""; e._head = {cb, badge, rs, plain: f.plain, labelOnly: f.label_only}; root.appendChild(e); return;
     }
     if (f.t === "table") o = renderTable(f, map);
     else if (f.t === "repeat") o = renderRepeat(f, map);
     else if (f.t === "tree") o = renderTree(f);
+    else if (f.t === "images") o = renderImages(f);
     else if (f.t === "picker") o = renderPicker(f, map);
     else if (f.t === "source") {
       const wrap = el("div", "fld wide"), inp = el("input"), dl = el("datalist"); inp.autocomplete = "off"; inp.placeholder = tr("Leave empty for a brand new document, or type a project, client or number");
@@ -1941,8 +2077,18 @@ async function openDoc(type) {
   if (type === "SHTLST") { const l = DOCS.find(x => x.code === "SHTLST" && x.form && x.form.cam_fps); if (l) ["cam_fps", "cam_format", "cam_log"].forEach(k => form.map[k] && form.map[k].set(l.form[k])); }      // the camera of the last shoot
   lastState = JSON.stringify(form.get()); updUndo();
   $("doc_number").value = (await J("/api/next/" + type)).number;
-  $("doc_msg").textContent = ""; $("doc_open").style.display = "none"; $("doc_phone").style.display = type === "SHTLST" ? "" : "none";
+  $("doc_msg").textContent = ""; $("doc_open").style.display = "none"; $("doc_phone").style.display = type === "SHTLST" ? "" : "none"; $("doc_tolist").style.display = type === "STORY" ? "" : "none";
+  if (type === "SHTLST" && window.PENDING_SL) { const p = window.PENDING_SL; window.PENDING_SL = null; form.set(p); lastState = JSON.stringify(form.get()); $("doc_msg").className = "msg"; $("doc_msg").textContent = tr("Shotlist filled from the storyboard. Check it and generate."); }
 }
+$("sb_to_sl").onclick = () => {
+  const f = form.get(), rows = [];
+  (f.acts || []).forEach((a, ai) => (a.scenes || []).forEach((sc, si) => (sc.shots || []).forEach((sh, n) => rows.push({
+    scene: (ai + 1) + "." + (si + 1), shot: String(n + 1), take: "", stype: "-", size: sh.size && sh.size !== "-" ? sh.size : "Medium", move: sh.move && sh.move !== "-" ? sh.move : "Handheld",
+    location: sc.location || "", intext: "INT", notes: sh.desc || "", duration: "", sound: sh.sound ? "YES" : "NO", cam: "-", img: (sh.img || [])[0] || ""}))));
+  if (!rows.length) { $("doc_msg").className = "msg err"; $("doc_msg").textContent = tr("The storyboard has no shots yet."); return; }
+  window.PENDING_SL = {production_title: f.title || "", director: f.director || "", rows, blank_rows: 0, lang: f.lang || "en"};
+  goTo({tab: "doc", type: "SHTLST"});
+};
 
 /* ---------- the phone: shoots for the Eiger Monitor app ---------- */
 const PH = {t: 0, codes: [], i: 0, luts: [], lut: ""};
@@ -3463,7 +3609,7 @@ $("ar_date").value = iso(new Date());
 const GROUPS = [
   {id: "projects", label: "Projects", subs: [["Projects", {tab: "arc", view: "board"}], ["Leads", {tab: "arc", view: "leads"}], ["Money", {tab: "arc", view: "money"}], ["Reports", {tab: "arc", view: "profit"}]], go: {tab: "arc", view: "board"}},
   {id: "calendar", label: "Calendar", subs: [], go: {tab: "arc", view: "calendar"}},
-  {id: "docs", label: "Documents", subs: [["Proposal", {tab: "doc", type: "PROP"}], ["Call sheet", {tab: "doc", type: "CLSHT"}], ["Shotlist", {tab: "doc", type: "SHTLST"}], ["Report", {tab: "doc", type: "PRPT"}], ["Release", {tab: "doc", type: "RLS"}], ["Agreement", {tab: "doc", type: "LSA"}], ["Audio", {tab: "doc", type: "AUD"}], ["Billing", {tab: "new"}]]},
+  {id: "docs", label: "Documents", subs: [["Proposal", {tab: "doc", type: "PROP"}], ["Call sheet", {tab: "doc", type: "CLSHT"}], ["Shotlist", {tab: "doc", type: "SHTLST"}], ["Director'"+"s pitch", {tab: "doc", type: "PITCH"}], ["Storyboard", {tab: "doc", type: "STORY"}], ["Report", {tab: "doc", type: "PRPT"}], ["Release", {tab: "doc", type: "RLS"}], ["Agreement", {tab: "doc", type: "LSA"}], ["Audio", {tab: "doc", type: "AUD"}], ["Billing", {tab: "new"}]]},
   {id: "money", label: "Archive", badge: true, subs: [], go: {tab: "arc", view: "queue"}},
   {id: "media", label: "Media", subs: [["Library", {tab: "media", view: "drives"}], ["Project media", {tab: "media", view: "projects"}], ["Duplicates", {tab: "media", view: "dups"}], ["Single copy", {tab: "media", view: "single"}], ["Resolve", {tab: "media", view: "resolve"}]], go: {tab: "media", view: "drives"}},
   {id: "taxes", label: "Taxes", subs: [], go: {tab: "taxes"}},
@@ -3798,6 +3944,7 @@ window.addEventListener("drop", e => {
   // Settings > Clients keeps the client details that Billing and the documents fill in
   ["pa_rows", "rn_kind", "pi_card", "pa_edit"].forEach(id => { const c = $(id) && ($(id).classList.contains("card") ? $(id) : $(id).closest(".card")); if (c) c.style.display = "none"; });
   if (settings.setup_done) goTo({tab: "arc", view: "board"});           // V3.0.0: the program opens on Projects
+  if (settings.setup_done && settings.scan_watch) scanPrompt();
 })();
 
 // V3.0.3: folders left by earlier versions (the archive, Inbox and Exports before the move to Documents, and the old

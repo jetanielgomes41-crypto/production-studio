@@ -33,7 +33,7 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "4.5.1"
+VERSION = "4.6.0"
 try:
     from build_info import BUILD
 except ImportError:
@@ -78,6 +78,7 @@ import docs_build  # noqa: E402
 import pricelist  # noqa: E402
 import records  # noqa: E402
 from docs_build import build_doc  # noqa: E402
+docs_build.BRAND_DIRS[:] = [os.path.join(APP_DIR, "brand"), os.path.join(UPDATE_DIR, "static", "brand"), os.path.join(RES_DIR, "static", "brand")]
 
 
 def proposal_total(d):
@@ -298,7 +299,7 @@ def wait_for_previous():
     time.sleep(0.5)
 
 
-LIST_KEYS = ["header_lines", "header_red_lines", "sign_lines"]
+LIST_KEYS = ["header_lines", "header_red_lines", "sign_lines", "scan_folders"]
 DEFAULT_SETTINGS = {
     "company_legal": "", "legal_address": "", "tax_id": "",
     "header_lines": [], "header_red_lines": [], "sign_lines": [],
@@ -311,6 +312,10 @@ DEFAULT_SETTINGS = {
     "reg_country": "", "entity_type": "", "vat_period": "quarterly", "tax_track_saft": True, "tax_start": "", "tab_order": "",
     "swiss_iban": "", "swiss_holder": "", "creditor_street": "", "creditor_house_num": "", "creditor_pcode": "", "creditor_city": "", "creditor_country": "CH",
     "file_pattern": "{number}_{client}", "tier_1": "Low", "tier_2": "Standard", "tier_3": "High",
+    "style_PROP": "Ridge", "style_LSA": "Mountain", "style_RLS": "Mountain", "style_PRPT": "Plain", "style_CLSHT": "Plain", "style_SHTLST": "Plain", "style_AUD": "Plain", "style_PITCH": "Black", "style_STORY": "Slate",
+    "wm_opacity": 8, "wm_color": "B8B8B8", "ui_pattern": True, "ui_pattern_strength": 4,
+    "epc_qr": True, "pay_note_other": "", "pay_link": "", "pay_link_label": "",
+    "scan_watch": False, "scan_folders": [],
 }
 
 
@@ -493,6 +498,7 @@ def openurl_api():
 
 @app.route("/api/settings", methods=["GET", "POST"])
 def settings_api():
+    helper_msg = ""
     with lock:
         if request.method == "POST":
             body = jbody()
@@ -511,7 +517,7 @@ def settings_api():
                 elif k in DEFAULT_SETTINGS:
                     s[k] = v
             s["payment_days"] = int(float(s["payment_days"] or 30))
-            for k in ("setup_done", "other_invoicing", "bills_swiss", "vat_registered", "tax_track_saft"):
+            for k in ("setup_done", "other_invoicing", "bills_swiss", "vat_registered", "tax_track_saft", "epc_qr", "ui_pattern", "scan_watch"):
                 s[k] = bool(s[k])
             s["reg_country"] = str(s.get("reg_country", "") or "").strip().upper()
             if s["reg_country"]:        # the region follows the country
@@ -524,10 +530,19 @@ def settings_api():
                 err = setup_errors(s)
                 if err:
                     return jsonify(error=err), 400
+            was = bool(load("settings.json", {}).get("scan_watch")) and s.get("scan_folders") == load("settings.json", {}).get("scan_folders")
             save("settings.json", s)
             arc_sync(s)
+            helper_msg = ""
+            if s.get("scan_watch"):
+                if not was:
+                    scan_baseline(s)
+                helper_msg = scan_helper_install(s)
+            else:
+                scan_helper_remove()
         s = get_settings()
         out = dict(s)
+        out["helper_message"] = helper_msg
         for k in LIST_KEYS:
             out[k] = "\n".join(s[k])
         out["numbering"] = [{"code": c, "doc": LABELS[c], "pattern": s["numbering"][c]["pattern"], "next": s["numbering"][c]["next"],
@@ -561,6 +576,401 @@ def logo_delete():
 def logo_file():
     p = logo_path()
     return send_from_directory(os.path.dirname(p), os.path.basename(p))
+
+
+# ---------- pictures inside documents (V4.6.0) ----------
+DOCIMG = os.path.join(APP_DIR, "docimages")
+os.makedirs(DOCIMG, exist_ok=True)
+docs_build.DOCIMG_DIR[0] = DOCIMG
+
+
+@app.route("/api/docimg", methods=["POST"])
+def docimg_upload():
+    """One picture for a pitch, a storyboard or a shotlist: kept as a JPEG of at most 1800 px, named by an id the form stores."""
+    try:
+        from PIL import Image, ImageOps
+        raw = base64.b64decode(jbody()["data"])
+        im = ImageOps.exif_transpose(Image.open(io.BytesIO(raw)))
+        if im.mode in ("RGBA", "LA", "P"):
+            bg = Image.new("RGB", im.size, (255, 255, 255))
+            im = im.convert("RGBA")
+            bg.paste(im, mask=im.split()[3])
+            im = bg
+        im = im.convert("RGB")
+        im.thumbnail((1800, 1800))
+    except Exception:
+        return jsonify(error="That picture could not be read. Use a JPG or PNG file."), 400
+    i = uuid.uuid4().hex[:12]
+    im.save(os.path.join(DOCIMG, i + ".jpg"), "JPEG", quality=85)
+    return jsonify(ok=True, id=i)
+
+
+@app.route("/api/docimg/<i>")
+def docimg_get(i):
+    f = docs_build.docimg_path(i)
+    if not f:
+        return Response(status=404)
+    return send_file(f, mimetype="image/jpeg", max_age=3600)
+
+
+# ---------- scan notifications (V4.6.0) ----------
+# A scheduled task (Windows Task Scheduler, or launchd on a Mac) runs a tiny script about once a minute. The script lists the watched
+# folders, notifies once for each new file and exits, so nothing stays in memory. The program itself only lists and imports the files.
+HELPER = os.path.join(APP_DIR, "helper")
+TASK_NAME = "EigerProductionStudioScans"
+MAC_LABEL = "com.eigervisuals.productionstudio.scans"
+
+
+def scan_key(path_):
+    try:
+        return "%s|%d" % (os.path.abspath(path_), os.path.getsize(path_))
+    except OSError:
+        return ""
+
+
+def scan_watch_folders(s=None):
+    s = s or get_settings()
+    out = [f for f in s.get("scan_folders", []) if f and os.path.isdir(f)]
+    return out
+
+
+def scan_files(folder):
+    found = []
+    try:
+        for n in os.listdir(folder):
+            f = os.path.join(folder, n)
+            if os.path.isfile(f) and n.lower().endswith(INBOX_EXT) and not n.startswith("."):
+                found.append(f)
+    except OSError:
+        pass
+    return found
+
+
+def scan_candidates():
+    home = os.path.expanduser("~")
+    docs = documents_dir()
+    names = [os.path.join(home, "Pictures", "Scans"), os.path.join(home, "Pictures", "Scanned Documents"), os.path.join(docs, "Scanned Documents"),
+             os.path.join(docs, "Scans"), os.path.join(docs, "Scan"), os.path.join(docs, "HP Scans"), os.path.join(docs, "EPSON Scan"), os.path.join(docs, "Epson Scan"),
+             os.path.join(docs, "Brother"), os.path.join(docs, "Canon"), os.path.join(docs, "Scanned"), os.path.join(home, "Desktop", "Scans"), os.path.join(home, "Scans")]
+    seen, out = set(), []
+    for n in names:
+        if n.lower() in seen or not os.path.isdir(n):
+            continue
+        seen.add(n.lower())
+        out.append({"path": n, "count": len(scan_files(n))})
+    return out
+
+
+def scan_state_load():
+    return load("scans_state.json", {"imported": [], "baseline": []})
+
+
+def scan_waiting(s=None):
+    st = scan_state_load()
+    skip = set(st.get("imported", [])) | set(st.get("baseline", []))
+    waiting = []
+    for folder in scan_watch_folders(s):
+        for f in scan_files(folder):
+            k = scan_key(f)
+            if k and k not in skip:
+                waiting.append({"path": f, "name": os.path.basename(f), "key": k, "size": os.path.getsize(f)})
+    return waiting
+
+
+def scan_baseline(s=None):
+    """Files already in the folders when watching starts are not news: they are remembered and never announced."""
+    st = scan_state_load()
+    base = set(st.get("baseline", []))
+    for folder in scan_watch_folders(s):
+        for f in scan_files(folder):
+            k = scan_key(f)
+            if k:
+                base.add(k)
+    st["baseline"] = sorted(base)
+    save("scans_state.json", st)
+    os.makedirs(HELPER, exist_ok=True)
+    with open(os.path.join(HELPER, "notified.txt"), "w", encoding="utf-8") as fh:        # the helper's own memory starts from the same baseline
+        fh.write("\n".join(sorted(base | set(load("scans_state.json", {}).get("imported", [])))) + "\n")
+
+
+PS_SCRIPT = r"""$ErrorActionPreference = 'SilentlyContinue'
+$cfg = Get-Content -Raw -Encoding UTF8 '__CFG__' | ConvertFrom-Json
+$seenFile = '__SEEN__'
+$seen = @{}
+if (Test-Path $seenFile) { Get-Content -Encoding UTF8 $seenFile | ForEach-Object { if ($_) { $seen[$_] = 1 } } }
+$new = @()
+foreach ($d in $cfg.folders) {
+  if (-not (Test-Path $d)) { continue }
+  Get-ChildItem -LiteralPath $d -File | Where-Object { $cfg.ext -contains $_.Extension.ToLower() -and $_.LastWriteTime -lt (Get-Date).AddSeconds(-20) } | ForEach-Object {
+    $k = $_.FullName + '|' + $_.Length
+    if (-not $seen.ContainsKey($k)) { $new += $k; $seen[$k] = 1 }
+  }
+}
+if ($args -contains '-Test') { $new = @('test') }
+if ($new.Count -gt 0) {
+  if ($new[0] -ne 'test') { Add-Content -Encoding UTF8 -Path $seenFile -Value $new }
+  $n = $new.Count
+  $msg = if ($new[0] -eq 'test') { $cfg.testText } else { if ($n -eq 1) { $cfg.oneText } else { "$n " + $cfg.manyText } }
+  [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
+  [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null
+  $xml = New-Object Windows.Data.Xml.Dom.XmlDocument
+  $launch = if ($cfg.exe) { " activationType='protocol' launch='file:///" + ($cfg.exe -replace '\\', '/') + "'" } else { '' }
+  $esc = [System.Security.SecurityElement]::Escape($msg)
+  $xml.LoadXml("<toast$launch><visual><binding template='ToastGeneric'><text>Production Studio</text><text>$esc</text></binding></visual></toast>")
+  $toast = New-Object Windows.UI.Notifications.ToastNotification $xml
+  [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe').Show($toast)
+}
+"""
+
+SH_SCRIPT = """#!/bin/sh
+SEEN="__SEEN__"
+touch "$SEEN"
+now=$(date +%s)
+for d in __FOLDERS__; do
+  [ -d "$d" ] || continue
+  for f in "$d"/*; do
+    [ -f "$f" ] || continue
+    case "$f" in
+      *.[pP][dD][fF]|*.[jJ][pP][gG]|*.[jJ][pP][eE][gG]|*.[pP][nN][gG]|*.[tT][iI][fF]|*.[tT][iI][fF][fF]|*.[hH][eE][iI][cC]|*.[wW][eE][bB][pP]) ;;
+      *) continue ;;
+    esac
+    m=$(stat -f%m "$f" 2>/dev/null || stat -c%Y "$f")
+    [ $((now - m)) -ge 20 ] || continue
+    k="$f|$(stat -f%z "$f" 2>/dev/null || stat -c%s "$f")"
+    if ! grep -qxF "$k" "$SEEN"; then
+      echo "$k" >> "$SEEN"
+      osascript -e 'display notification "__TEXT__" with title "Production Studio"'
+    fi
+  done
+done
+"""
+
+
+def scan_helper_installed():
+    try:
+        if os.name == "nt":
+            return subprocess.run(["schtasks", "/Query", "/TN", TASK_NAME], capture_output=True, creationflags=0x08000000).returncode == 0
+        if sys.platform == "darwin":
+            return os.path.exists(os.path.expanduser("~/Library/LaunchAgents/%s.plist" % MAC_LABEL))
+    except Exception:
+        pass
+    return False
+
+
+def scan_texts(s):
+    lang = s.get("ui_lang") or "en"
+    return {"en": ("1 new scan. Open Production Studio to add it to the inbox.", "new scans. Open Production Studio to add them to the inbox.", "Test notification from Production Studio."),
+            "pt": ("1 nova digitalização. Abra o Production Studio para a juntar à caixa de entrada.", "novas digitalizações. Abra o Production Studio para as juntar à caixa de entrada.", "Notificação de teste do Production Studio."),
+            "fr": ("1 nouveau scan. Ouvrez Production Studio pour l'ajouter à la boîte de réception.", "nouveaux scans. Ouvrez Production Studio pour les ajouter à la boîte de réception.", "Notification de test de Production Studio."),
+            "es": ("1 escaneo nuevo. Abra Production Studio para añadirlo a la bandeja de entrada.", "escaneos nuevos. Abra Production Studio para añadirlos a la bandeja de entrada.", "Notificación de prueba de Production Studio.")}.get(lang, None) or \
+        ("1 new scan. Open Production Studio to add it to the inbox.", "new scans. Open Production Studio to add them to the inbox.", "Test notification from Production Studio.")
+
+
+def scan_helper_install(s=None):
+    """Writes the small script and registers it with the system's scheduler. Returns an error text or ''."""
+    s = s or get_settings()
+    os.makedirs(HELPER, exist_ok=True)
+    folders = scan_watch_folders(s)
+    exe = sys.executable if getattr(sys, "frozen", False) else ""
+    one, many, test = scan_texts(s)
+    cfg = {"folders": folders, "ext": list(INBOX_EXT), "exe": exe, "oneText": one, "manyText": many, "testText": test}
+    cfgp, seen = os.path.join(HELPER, "scan_watch.json"), os.path.join(HELPER, "notified.txt")
+    with open(cfgp, "w", encoding="utf-8") as f:
+        json.dump(cfg, f, ensure_ascii=False)
+    try:
+        if os.name == "nt":
+            ps = os.path.join(HELPER, "scancheck.ps1")
+            with open(ps, "w", encoding="utf-8-sig") as f:
+                f.write(PS_SCRIPT.replace("__CFG__", cfgp).replace("__SEEN__", seen))
+            vbs = os.path.join(HELPER, "scancheck.vbs")
+            with open(vbs, "w", encoding="utf-8") as f:       # runs the script with no window at all
+                f.write('CreateObject("WScript.Shell").Run "powershell.exe -NoProfile -ExecutionPolicy Bypass -File ""' + ps + '"" " & WScript.Arguments.Item(0), 0, False\r\n'
+                        .replace("WScript.Arguments.Item(0)", '""'))
+            r = subprocess.run(["schtasks", "/Create", "/F", "/SC", "MINUTE", "/MO", "1", "/TN", TASK_NAME, "/TR", 'wscript.exe //B //Nologo "%s"' % vbs],
+                               capture_output=True, text=True, creationflags=0x08000000)
+            return "" if r.returncode == 0 else ("The background check could not be set up: " + (r.stderr or r.stdout).strip()[:160])
+        if sys.platform == "darwin":
+            sh = os.path.join(HELPER, "scancheck.sh")
+            body = SH_SCRIPT.replace("__SEEN__", seen).replace("__TEXT__", one.replace('"', "'")).replace(
+                "__FOLDERS__", " ".join("'%s'" % f.replace("'", "'\\''") for f in folders) or "/dev/null")
+            with open(sh, "w", encoding="utf-8") as f:
+                f.write(body)
+            os.chmod(sh, 0o755)
+            pl = os.path.expanduser("~/Library/LaunchAgents/%s.plist" % MAC_LABEL)
+            os.makedirs(os.path.dirname(pl), exist_ok=True)
+            with open(pl, "w", encoding="utf-8") as f:
+                f.write('<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">'
+                        '<plist version="1.0"><dict><key>Label</key><string>%s</string><key>ProgramArguments</key><array><string>/bin/sh</string><string>%s</string></array>'
+                        '<key>StartInterval</key><integer>60</integer><key>RunAtLoad</key><true/></dict></plist>' % (MAC_LABEL, sh))
+            subprocess.run(["launchctl", "unload", pl], capture_output=True)
+            r = subprocess.run(["launchctl", "load", pl], capture_output=True, text=True)
+            return "" if r.returncode == 0 else ("The background check could not be set up: " + (r.stderr or "").strip()[:160])
+    except Exception as e:
+        return "The background check could not be set up: " + repr(e)[:140]
+    return "The background check works on Windows and on a Mac. While the program is open it still tells you about new scans."
+
+
+def scan_helper_remove():
+    try:
+        if os.name == "nt":
+            subprocess.run(["schtasks", "/Delete", "/F", "/TN", TASK_NAME], capture_output=True, creationflags=0x08000000)
+        elif sys.platform == "darwin":
+            pl = os.path.expanduser("~/Library/LaunchAgents/%s.plist" % MAC_LABEL)
+            if os.path.exists(pl):
+                subprocess.run(["launchctl", "unload", pl], capture_output=True)
+                os.remove(pl)
+    except Exception:
+        pass
+
+
+@app.route("/api/scans")
+def scans_api():
+    s = get_settings()
+    w = scan_waiting(s) if s.get("scan_watch") else []
+    return jsonify(helper=scan_helper_installed(), watching=bool(s.get("scan_watch")), waiting=len(w), files=[{k: x[k] for k in ("name", "size", "key")} for x in w][:50])
+
+
+@app.route("/api/scans/detect")
+def scans_detect():
+    return jsonify(folders=scan_candidates())
+
+
+@app.route("/api/scans/import", methods=["POST"])
+def scans_import():
+    """Copies the waiting scans into the program's inbox (the originals stay where the scanner put them)."""
+    with lock:
+        s = get_settings()
+        keys = set(jbody().get("keys") or [])
+        st = scan_state_load()
+        done = []
+        os.makedirs(INBOX, exist_ok=True)
+        for w in scan_waiting(s):
+            if keys and w["key"] not in keys:
+                continue
+            name, n = os.path.basename(w["path"]), 1
+            stem, ext = os.path.splitext(name)
+            while os.path.exists(os.path.join(INBOX, name)):
+                n += 1
+                name = "%s (%d)%s" % (stem, n, ext)
+            shutil.copy2(w["path"], os.path.join(INBOX, name))
+            st.setdefault("imported", []).append(w["key"])
+            done.append(name)
+        save("scans_state.json", st)
+        return jsonify(ok=True, added=done)
+
+
+@app.route("/api/scans/test", methods=["POST"])
+def scans_test():
+    """Shows a test notification now, to prove the background check can reach the screen."""
+    s = get_settings()
+    if os.name != "nt" or not os.path.exists(os.path.join(HELPER, "scancheck.ps1")):
+        return jsonify(ok=False, message="Turn on the background check and save first. The test works on Windows.")
+    subprocess.Popen(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", os.path.join(HELPER, "scancheck.ps1"), "-Test"], creationflags=0x08000000)
+    return jsonify(ok=True)
+
+
+# ---------- brand kit (V4.6.0) ----------
+os.makedirs(os.path.join(APP_DIR, "brand"), exist_ok=True)
+BRAND_USER = os.path.join(APP_DIR, "brand")
+TEMPLATES = os.path.join(APP_DIR, "Templates")
+KIT_ROLES = [("logo_dark", "Logo for dark pages", "logo"), ("mark", "Mountain mark (watermark)", "mask"), ("ridge", "Ridge pattern", "mask"),
+             ("dots", "Dot grid pattern", "mask"), ("cross", "Cross mark", "mask")]
+
+
+def kit_status():
+    out = []
+    for role, label, kind in KIT_ROLES:
+        out.append({"role": role, "label": label, "kind": kind, "custom": os.path.exists(os.path.join(BRAND_USER, role + ".png")),
+                    "have": bool(docs_build.brand_file(role + ".png"))})
+    out.insert(0, {"role": "logo", "label": "Logo for light pages", "kind": "logo", "custom": os.path.exists(os.path.join(APP_DIR, "logo.png")), "have": True})
+    return out
+
+
+@app.route("/api/brandkit")
+def brandkit_api():
+    s = get_settings()
+    return jsonify(items=kit_status(), colors={k: s.get(k) for k in ("color_accent", "color_dark", "color_price", "wm_color", "wm_opacity")},
+                   fonts={k: s.get(k) for k in ("font_title", "font_sub", "font_body")}, folder=BRAND_USER, templates=TEMPLATES)
+
+
+@app.route("/api/brandkit/image", methods=["POST"])
+def brandkit_upload():
+    d = jbody()
+    role = d.get("role")
+    kind = {r: k for r, _l, k in KIT_ROLES}.get(role)
+    if not kind:
+        return jsonify(error="Unknown image."), 400
+    try:
+        raw = base64.b64decode(d["data"])
+        os.makedirs(BRAND_USER, exist_ok=True)
+        if kind == "mask":
+            raw = docs_build.to_mask_png(raw)
+        elif not raw.startswith(b"\x89PNG"):
+            return jsonify(error="Use a PNG image (a transparent background works best)."), 400
+    except Exception:
+        return jsonify(error="The image could not be read."), 400
+    with open(os.path.join(BRAND_USER, role + ".png"), "wb") as f:
+        f.write(raw)
+    docs_build._mask.cache_clear()
+    return jsonify(ok=True)
+
+
+@app.route("/api/brandkit/image/<role>", methods=["DELETE"])
+def brandkit_reset(role):
+    if role in {r for r, _l, _k in KIT_ROLES}:
+        f = os.path.join(BRAND_USER, role + ".png")
+        if os.path.exists(f):
+            os.remove(f)
+        docs_build._mask.cache_clear()
+    return jsonify(ok=True)
+
+
+@app.route("/brand/<role>.png")
+def brandkit_image(role):
+    """A preview of one kit image: masks are shown in the colour given (default grey), logos as they are."""
+    from flask import make_response
+    if role == "logo":
+        p = logo_path()
+        return send_from_directory(os.path.dirname(p), os.path.basename(p))
+    if role == "logo_dark":
+        f = docs_build.brand_file("logo_dark.png")
+        return send_from_directory(os.path.dirname(f), os.path.basename(f)) if f else Response(status=404)
+    m = docs_build.brand_mask(role + ".png")
+    if m is None:
+        return Response(status=404)
+    col = (request.args.get("c") or "888888").lstrip("#")[:6]
+    try:
+        op = max(0.02, min(1.0, float(request.args.get("o") or 1.0)))
+    except ValueError:
+        op = 1.0
+    r = make_response(docs_build.tint_png(m, col, op, width=1400 if role == "ridge" and request.args.get("o") else 600))
+    r.headers["Content-Type"] = "image/png"
+    r.headers["Cache-Control"] = "no-store"
+    return r
+
+
+def write_stationery():
+    """Blank Word pages with the header, footer and page style, saved in the Templates folder for use outside the program."""
+    from docx import Document  # noqa: F401
+    s = get_settings()
+    os.makedirs(TEMPLATES, exist_ok=True)
+    made = []
+    logo = logo_path() if os.path.exists(logo_path()) else None
+    for style in ("Plain", "Mountain", "Ridge", "Slate", "Black"):
+        doc, _u = docs_build.new_doc(s, "", logo, style=style)
+        name = "Stationery - %s.docx" % style
+        doc.save(os.path.join(TEMPLATES, name))
+        made.append(name)
+    with open(os.path.join(TEMPLATES, "README.txt"), "w", encoding="utf-8") as f:
+        f.write("These are blank Word pages with your header, footer and page style.\nOpen one in Word and write on it, or copy it for another program.\n"
+                "Production Studio makes them again from Settings, Brand kit, Make the templates.\n")
+    return made
+
+
+@app.route("/api/brandkit/templates", methods=["POST"])
+def brandkit_templates():
+    with lock:
+        return jsonify(ok=True, files=write_stationery(), folder=TEMPLATES)
 
 
 # ---------- languages ----------
@@ -1273,7 +1683,7 @@ def doc_create(code):
 def open_api():
     body = jbody()
     name = body.get("file")
-    base = {"data": APP_DIR, "documents": DOCS, "pricelist": PRICE, "languages": USER_LANGS, "fonts": USER_FONTS, "archive": records._cfg["archive"], "exports": EXPORTS, "inbox": INBOX}.get(body.get("dir"), OUT)
+    base = {"data": APP_DIR, "documents": DOCS, "pricelist": PRICE, "languages": USER_LANGS, "fonts": USER_FONTS, "archive": records._cfg["archive"], "exports": EXPORTS, "inbox": INBOX, "brand": BRAND_USER, "templates": TEMPLATES}.get(body.get("dir"), OUT)
     target = os.path.join(base, os.path.basename(name)) if name else base
     if not os.path.exists(target):
         return jsonify(error="File not found."), 404
@@ -7523,6 +7933,16 @@ def serve(port):
         print("archive engine did not start:", repr(e), flush=True)
         traceback.print_exc()
     threading.Thread(target=backup_loop, daemon=True).start()
+    try:                                # V4.6.0: the blank stationery is made once per version, in the Templates folder
+        stamp = os.path.join(TEMPLATES, ".version")
+        if get_settings().get("setup_done") and (not os.path.exists(stamp) or open(stamp).read().strip() != VERSION):
+            write_stationery()
+            with open(stamp, "w") as f:
+                f.write(VERSION)
+        if get_settings().get("scan_watch"):         # the small script is rewritten after an update, so it always matches the program
+            scan_helper_install()
+    except Exception as e:
+        print("stationery not written:", repr(e), flush=True)
     app.run(host="127.0.0.1", port=port, debug=False, use_reloader=False, threaded=True)
 
 
