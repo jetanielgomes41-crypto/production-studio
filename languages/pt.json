@@ -1691,6 +1691,11 @@
   "Shots pulled from": "Planos trazidos de",
   "Check them and generate.": "Verifique e gere.",
   "Nothing found": "Nada encontrado",
-  "Type to search": "Escrever para procurar"
+  "Type to search": "Escrever para procurar",
+  "Check for updates": "Procurar atualizações",
+  "The program could not look for updates.": "O programa não conseguiu procurar atualizações.",
+  "No newer update zip was found. This is version {v}. Looked in:": "Não foi encontrado nenhum zip de atualização mais recente. Esta é a versão {v}. Pastas verificadas:",
+  "Update {v} is ready: {n}": "A atualização {v} está pronta: {n}",
+  "Install now": "Instalar agora"
  }
 }

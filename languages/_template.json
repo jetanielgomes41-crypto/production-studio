@@ -1138,6 +1138,11 @@
   "Shots pulled from": "",
   "Check them and generate.": "",
   "Nothing found": "",
-  "Type to search": ""
+  "Type to search": "",
+  "Check for updates": "",
+  "The program could not look for updates.": "",
+  "No newer update zip was found. This is version {v}. Looked in:": "",
+  "Update {v} is ready: {n}": "",
+  "Install now": ""
  }
 }

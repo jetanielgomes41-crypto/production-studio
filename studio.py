@@ -33,7 +33,7 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "4.7.4"
+VERSION = "4.7.5"
 try:
     from build_info import BUILD
 except ImportError:
@@ -7900,18 +7900,48 @@ def _ver_tuple(v):
     return tuple(int(x) for x in m.groups()) if m else (0, 0, 0)
 
 
-def update_candidates():
-    """UPDATE zips of a newer version in Downloads, Desktop and Documents."""
+def _update_dirs():
+    """Folders where a downloaded UPDATE zip may be: the usual three, the same folders inside OneDrive or iCloud
+    (Windows and Mac often move Desktop, Documents and Downloads there) and the folders Windows says are the user's own."""
     home = os.path.expanduser("~")
+    names = ("Downloads", "Desktop", "Documents")
+    out = [os.path.join(home, n) for n in names]
+    try:
+        for e in os.listdir(home):
+            if e.lower().startswith("onedrive"):
+                out += [os.path.join(home, e, n) for n in names]
+        out += [os.path.join(home, "Library", "Mobile Documents", "com~apple~CloudDocs", n) for n in names]
+    except OSError:
+        pass
+    if os.name == "nt":
+        try:
+            import winreg
+            k = winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders")
+            for v in ("{374DE290-123F-4565-9164-39C4925E467B}", "Desktop", "Personal"):
+                try:
+                    out.append(os.path.expandvars(winreg.QueryValueEx(k, v)[0]))
+                except OSError:
+                    pass
+        except Exception:
+            pass
+    seen, res = set(), []
+    for d in out:
+        key = os.path.normcase(os.path.abspath(d))
+        if key not in seen and os.path.isdir(d):
+            seen.add(key); res.append(d)
+    return res
+
+
+def update_candidates():
+    """UPDATE zips of a newer version in Downloads, Desktop and Documents (also inside OneDrive and iCloud)."""
     out = []
-    for d in ("Downloads", "Desktop", "Documents"):
-        base = os.path.join(home, d)
+    for base in _update_dirs():
         try:
             names = os.listdir(base)
         except OSError:
             continue
         for n in names:
-            m = re.fullmatch(r"ProductionStudio-V(\d+\.\d+\.\d+)-UPDATE(?: \(\d+\))?\.zip", n)
+            m = re.fullmatch(r"Production[ _-]?Studio[ _-]*V?(\d+\.\d+\.\d+)[ _-]*UPDATE(?:[ _-]*\(\d+\)|[ _-]+\d+|[ _-]*copy)?(?:\.zip)+", n, re.I)
             if m and _ver_tuple(m.group(1)) > _ver_tuple(VERSION):
                 out.append({"name": n, "version": m.group(1), "path": os.path.join(base, n)})
     out.sort(key=lambda x: _ver_tuple(x["version"]), reverse=True)
@@ -7920,7 +7950,7 @@ def update_candidates():
 
 @app.route("/api/update/found")
 def update_found():
-    return jsonify(found=update_candidates(), version=VERSION)
+    return jsonify(found=update_candidates(), version=VERSION, looked=_update_dirs())
 
 
 @app.route("/api/update/file")

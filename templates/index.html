@@ -1054,7 +1054,7 @@ header h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;
   <p class="hint" id="data_line"></p>
   <h3 data-t>Program updates</h3>
   <p class="hint" data-t>Drop an UPDATE zip on this window, or pick it here. It replaces the program files without downloading the whole program again.</p>
-  <div class="actions"><button class="ghost" id="upd_btn" data-t>Install an update</button><button class="ghost" id="ib_diag" data-t>Check reading</button><span class="msg" id="upd_msg"></span></div>
+  <div class="actions"><button class="ghost" id="upd_btn" data-t>Install an update</button><button class="ghost" id="upd_check" data-t>Check for updates</button><button class="ghost" id="ib_diag" data-t>Check reading</button><span class="msg" id="upd_msg"></span></div>
   <input type="file" id="upd_pick" accept=".zip,application/zip,application/x-zip-compressed" style="display:none">
   <p class="hint" data-t>Text codes that work in text boxes: a line starting with a dash and a space is a bullet, **text** is bold, Enter starts a new paragraph.</p>
  </div>
@@ -4247,6 +4247,15 @@ async function installUpdate(file) {
     }}] : []).concat([{cls: "ghost", label: "Later", fn: updHide}]));
 }
 $("upd_btn").onclick = () => $("upd_pick").click();
+// V4.7.4: an update zip waiting in Downloads, Desktop or Documents is offered when the program opens, and can be looked for by hand
+async function updFound(manual) {
+  let r; try { r = await J("/api/update/found"); } catch (e) { if (manual) updShow(tr("The program could not look for updates."), [{cls: "ghost", label: "Close", fn: updHide}]); return; }
+  const u = (r.found || [])[0];
+  if (!u) { if (manual) updShow(tr("No newer update zip was found. This is version {v}. Looked in:").replace("{v}", r.version) + " " + (r.looked || []).join("  |  "), [{cls: "ghost", label: "Close", fn: updHide}]); return; }
+  updShow(tr("Update {v} is ready: {n}").replace("{v}", u.version).replace("{n}", u.name), [{cls: "btn", label: "Install now", fn: async () => { const b = await (await fetch("/api/update/file?name=" + encodeURIComponent(u.name))).blob(); installUpdate(new File([b], u.name)); }}, {cls: "ghost", label: "Later", fn: updHide}]);
+}
+$("upd_check").onclick = () => updFound(true);
+setTimeout(() => updFound(false), 3500);
 $("upd_pick").onchange = e => { if (e.target.files[0]) installUpdate(e.target.files[0]); e.target.value = ""; };
 const dragZip = e => e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files");
 window.addEventListener("dragover", e => { if (dragZip(e)) e.preventDefault(); });

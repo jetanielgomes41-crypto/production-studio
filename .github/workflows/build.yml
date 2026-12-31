@@ -74,6 +74,7 @@ jobs:
           python tools/creative_test.py
           python tools/deck_test.py
           python tools/ss_test.py
+          python tools/upd_test.py
       - name: Self-test of the program from source
         run: python studio.py --selftest
       - name: "Layout measurements (warnings only, pixel sizes differ a little between computers)"
