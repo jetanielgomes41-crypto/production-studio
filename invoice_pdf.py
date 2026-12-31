@@ -145,11 +145,11 @@ def build_invoice(data, s, out_path):
         from reportlab.lib.utils import ImageReader
         m = db.brand_mask("dots.png")
         if m is not None and s.get("ui_pattern", True) is not False:
-            w = 300.0; hh = w * m.size[1] / m.size[0]
-            c.drawImage(ImageReader(io.BytesIO(db.tint_png(m, "4D4D4D", 0.6, width=900))), W - w + 20, H - hh * 0.66, width=w, height=hh, mask="auto")
+            w = 190.0; hh = min(w * m.size[1] / m.size[0], 70.0)
+            c.drawImage(ImageReader(io.BytesIO(db.tint_png(m, "4D4D4D", 0.6, width=900, crop_aspect=w / hh))), W - 44 - w, H - 28 - hh, width=w, height=hh, mask="auto")
         c.setFillColorRGB(*ACC)
-        low = PAYMENT_TOP if data.get("qr") else 0
-        c.rect(W - 27, low, 2.4, H - low, stroke=0, fill=1)
+        low = PAYMENT_TOP + 8 if data.get("qr") else 40
+        c.rect(W - 38, low, 4.5, H - 28 - low, stroke=0, fill=1)
     except Exception:
         pass
 

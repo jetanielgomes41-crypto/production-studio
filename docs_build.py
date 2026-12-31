@@ -388,13 +388,14 @@ def page_art(style, s, pw, ph, accent=None):
             w = pw * 0.80
             h = w * m.height / m.width
             art.append({"png": tint_png(m, grey, op, width=1200), "x": (pw - w) / 2, "y": ph * 0.56 - h / 2, "w": w, "h": h})
-    elif style == "Brand":                    # V4.7.9: as in the brand picture: dot grid top right, one thin red line down the right side
+    elif style == "Brand":                    # V4.7.9: as in the brand picture: dot grid top right, one red line down the right side, both inside the margins
+        top_y, bot_y = 0.9, ph - 2.0
         dots = brand_mask("dots.png")
         if dots is not None:
-            w = pw * 0.40
-            h = w * dots.height / dots.width
-            art.append({"png": tint_png(dots, "4D4D4D", 0.6, width=900), "x": pw - w + 0.7, "y": -h * 0.30, "w": w, "h": h})
-        art.append({"png": flat_png(accent), "x": pw - 0.95, "y": 0, "w": 0.085, "h": ph})
+            w = pw * 0.30
+            h = 2.4
+            art.append({"png": tint_png(dots, "4D4D4D", 0.6, width=900, crop_aspect=w / h), "x": pw - 1.55 - w, "y": top_y, "w": w, "h": h})
+        art.append({"png": flat_png(accent), "x": pw - 1.3, "y": top_y, "w": 0.2, "h": bot_y - top_y})
     elif style == "Ridge":
         m = brand_mask("ridge.png")
         if m is not None:

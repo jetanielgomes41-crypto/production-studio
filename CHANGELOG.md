@@ -2,6 +2,10 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V4.7.11
+
+Main: On the Brand page and on the payment notice and invoice, the red side line is thicker (about 5 pt) and runs only between the logo line at the top and the bottom margin. The dot grid is a block at the top right, inside the margins, level with the logo.
+
 ## V4.7.10
 
 Main: Every document tab has a Preview button. It shows the page as a PDF before you generate: no number is used and nothing is filed, even with an empty form. It needs LibreOffice (free) or Microsoft Word on the computer.
