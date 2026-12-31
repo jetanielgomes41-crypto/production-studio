@@ -48,7 +48,7 @@ def main():
         r = json.loads(urllib.request.urlopen(base + "/api/update/found").read())
         check("the newest zip is found, older and other files are not", [x["version"] for x in r["found"]] == ["9.9.9", "9.9.8"], r)
         check("the folders looked in are listed", any(d.endswith("Downloads") for d in r["looked"]), r)
-        req = urllib.request.Request(base + "/api/settings", json.dumps({"setup_done": True, "reg_country": "PT", "company_legal": "Eiger Visuals", "default_currency": "EUR", "issuer_region": "EU", "iban": "PT50000201231234567890154", "tax_id": "509999999"}).encode(), {"Content-Type": "application/json"}); urllib.request.urlopen(req)
+        req = urllib.request.Request(base + "/api/settings", json.dumps({"setup_done": True, "other_invoicing": True, "ref_currency": "EUR", "reg_country": "PT", "company_legal": "Eiger Visuals", "default_currency": "EUR", "issuer_region": "EU", "iban": "PT50000201231234567890154", "tax_id": "509999999"}).encode(), {"Content-Type": "application/json"}); urllib.request.urlopen(req)
         asyncio.run(ui(base))
     finally:
         srv.terminate()
@@ -73,6 +73,12 @@ async def ui(base):
         check("the Check for updates button exists", bx[2] > 20, bx)
         await pg.mouse.click(bx[0], bx[1]); await pg.wait_for_timeout(600)
         check("the button offers the update again", await pg.evaluate("getComputedStyle(document.getElementById('upd_modal')).display") != "none" and "9.9.9" in await pg.inner_text("#upd_text"))
+        # a program that only makes payment notices shows notice words and no tax lines
+        await pg.evaluate("document.querySelector('#legacy_nav button[data-tab=\"new\"]').click()"); await pg.wait_for_timeout(1500)
+        v = await pg.evaluate("(()=>{const vis=id=>{const e=document.getElementById(id);return !!e&&e.getBoundingClientRect().width>0};return {h:document.getElementById('inv_h').textContent,l:document.getElementById('lines_h').textContent,g:document.getElementById('generate').textContent,tax:vis('tax_block'),more:vis('addline'),items:document.getElementById('items').children.length,rate:vis('rate_row')}})()")
+        check("notice program: headings say payment notice", "notice" in v["h"].lower() and "amount" in v["l"].lower() and "notice" in v["g"].lower(), v)
+        check("notice program: no tax lines and one amount line", not v["tax"] and not v["more"] and v["items"] == 1, v)
+        check("notice program: no exchange rate fields while the notice is in euro", not v["rate"], v)
         check("no page errors", not errs, errs)
         await br.close()
 

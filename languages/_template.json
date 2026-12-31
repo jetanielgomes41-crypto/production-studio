@@ -1143,6 +1143,15 @@
   "The program could not look for updates.": "",
   "No newer update zip was found. This is version {v}. Looked in:": "",
   "Update {v} is ready: {n}": "",
-  "Install now": ""
+  "Install now": "",
+  "Add the SEPA payment QR for the euro amount of the original": "",
+  "Language of the notice": "",
+  "Payment notice number": "",
+  "Document title (empty = Payment notice)": "",
+  "Currency of this notice": "",
+  "Amount to pay": "",
+  "Generate payment notice": "",
+  "Payment notices issued": "",
+  "Payment notice": ""
  }
 }

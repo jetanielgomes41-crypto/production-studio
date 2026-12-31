@@ -237,8 +237,8 @@ def build_invoice(data, s, out_path):
             c.drawString(ML + 6, top(y + 6 + 10 + i * 12) if h > 24 else top(y + h / 2 + 3.5), ln)
         c.drawRightString(MR - 6, top(y + h / 2 + 3.5), ("– " if amt < 0 else "") + fm(amt, lang))
         y += h
-        c.setStrokeColorRGB(*GREY)
-        c.setLineWidth(0.5)
+        c.setStrokeColorRGB(0.55, 0.55, 0.55)
+        c.setLineWidth(1.0)
         c.line(ML, top(y), MR, top(y))
 
     for desc, amt in items:
@@ -248,7 +248,7 @@ def build_invoice(data, s, out_path):
         for label, amt in taxes:
             row(label, amt)
     c.setStrokeColorRGB(0, 0, 0)
-    c.setLineWidth(0.8)
+    c.setLineWidth(1.6)
     c.line(ML, top(y + 2), MR, top(y + 2))
     c.setFont("BodyB", 12)
     c.drawString(ML + 6, top(y + 22), (data.get("total_label") or L["total"]))
@@ -286,9 +286,9 @@ def build_invoice(data, s, out_path):
             c.drawString(ML, top(y), label)
             c.setFont("Body", 10)
             c.drawString(256, top(y), value)
-            c.setStrokeColorRGB(0, 0, 0)
-            c.setLineWidth(0.5)
-            c.line(254, top(y + 5), MR, top(y + 5))
+            c.setStrokeColorRGB(0.55, 0.55, 0.55)
+            c.setLineWidth(1.0)
+            c.line(ML, top(y + 5), MR, top(y + 5))
             y += 20
         if eq:
             c.setFont("BodyI", 8)
@@ -328,6 +328,9 @@ def build_invoice(data, s, out_path):
         qrs = []
         if cur == "EUR" and s.get("iban") and s.get("epc_qr", True) and data.get("epc", True) is not False:
             qrs.append((L["epc"], epc_payload(s.get("account_holder") or s.get("company_legal", ""), s.get("iban"), s.get("bic"), total, data.get("payment_ref") or data["number"])))
+        elif cur != "EUR" and ref_cur == "EUR" and eq and s.get("iban") and s.get("epc_qr", True) and data.get("epc", True) is not False:
+            # V4.7.6: the invoice is in another currency, the original is in euro: the SEPA QR carries the euro amount of the original
+            qrs.append(("EUR " + fm(eq, lang) + ". " + L["epc"], epc_payload(s.get("account_holder") or s.get("company_legal", ""), s.get("iban"), s.get("bic"), eq, data.get("payment_ref") or data["number"])))
         if str(s.get("pay_link", "")).strip():
             qrs.append(((s.get("pay_link_label") or L["link"]), str(s["pay_link"]).strip()))
         other = [ln for ln in str(s.get("pay_note_other", "")).splitlines() if ln.strip()] if not s.get("iban") or cur != "EUR" else []

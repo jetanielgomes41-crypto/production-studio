@@ -105,7 +105,14 @@ def main():
             for f in files:
                 if f == h[0]["file"]:
                     out4 = os.path.join(root, f)
-        check("CHF notice has no SEPA QR", c == 200 and out4 and "SEPA" not in pdf_text(out4), r)
+        t4 = pdf_text(out4)
+        check("CHF notice with a euro original carries the SEPA QR for the euro amount", c == 200 and out4 and "SEPA" in t4 and ("1.284,00" in t4 or "1 284,00" in t4 or "1\u202f284,00" in t4 or "1\xa0284,00" in t4), t4[:700])
+        c, r = rq("/api/invoice", notice("EV-INV-2026-0010", cur="CHF", epc=False) | {"rate": "1.07", "rate_date": "2026-12-31"}); c, h = rq("/api/invoices"); out5 = None
+        for root, _d, files in os.walk(app):
+            for f in files:
+                if f == h[0]["file"]:
+                    out5 = os.path.join(root, f)
+        check("the CHF notice has no SEPA QR when switched off for it", c == 200 and out5 and "SEPA" not in pdf_text(out5), r)
         # filed as income
         dbs = []
         for root, _d, files in os.walk(app):

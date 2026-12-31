@@ -2,6 +2,12 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V4.7.6
+
+Main: A notice in your client's currency (CHF, USD) for a euro original now carries the SEPA QR for the euro amount of the original, so a client without a CHF route can pay the exact euros by scanning. The exchange rate fields disappear when the notice is in the same currency as the original (for example a Portuguese or EU client in EUR).
+When your setup says the invoices come from the Portuguese program, the billing screen speaks of payment notices (heading, number, button, list), has no tax lines and no extra lines, only the amount to pay.
+Switch per notice stays: the SEPA checkbox reads "for the euro amount of the original" in that case.
+
 ## V4.7.5
 
 Main: The program now tells you when an update zip is waiting. When it opens, a window says "Update V... is ready" with Install now and Later. Help has a new button, Check for updates, that shows which folders were searched when nothing is found.

@@ -748,7 +748,7 @@ header h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;
     <input type="hidden" id="client_id">
     <div class="row c21">
       <div><label data-t>Company name (search your saved clients, the details fill in)</label><input id="n_name" autocomplete="off"></div>
-      <div><label data-t>Invoice language</label><select id="lang"><option value="en">English</option><option value="fr">Français</option><option value="pt">Português</option><option value="es">Español</option></select></div>
+      <div><label id="lang_l" data-t>Invoice language</label><select id="lang"><option value="en">English</option><option value="fr">Français</option><option value="pt">Português</option><option value="es">Español</option></select></div>
     </div>
     <div class="row c3">
       <div><label data-t>Registration number</label><input id="n_uid"></div>
@@ -767,30 +767,30 @@ header h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;
     <label style="display:flex;gap:8px;align-items:center;color:var(--white);margin:0"><input type="checkbox" id="n_save" checked style="width:auto"><span id="n_save_txt"></span></label>
    </div>
 
-   <div class="card"><h2 data-t>Invoice</h2>
+   <div class="card"><h2 id="inv_h" data-t>Invoice</h2>
     <div class="row c21"><div><label data-t>Project (optional)</label><select id="inv_project"></select></div><div></div></div>
     <div class="row c3">
-      <div><label data-t>Invoice number</label><input id="number"></div>
+      <div><label id="num_l" data-t>Invoice number</label><input id="number"></div>
       <div><label data-t>Date</label><input id="date" type="date"></div>
       <div><label data-t>Due date</label><input id="due" type="date"></div>
     </div>
     <div class="row c21">
-      <div><label data-t>Document title (empty = Invoice)</label><input id="doc_title"></div>
-      <div><label data-t>Currency of this invoice</label><input id="currency" list="cur_list" maxlength="3" style="text-transform:uppercase"></div>
+      <div><label id="dtl_l" data-t>Document title (empty = Invoice)</label><input id="doc_title"></div>
+      <div><label id="cur_l" data-t>Currency of this invoice</label><input id="currency" list="cur_list" maxlength="3" style="text-transform:uppercase"></div>
     </div>
    </div>
 
-   <div class="card"><h2 data-t>Lines</h2>
+   <div class="card"><h2 id="lines_h" data-t>Lines</h2>
     <div class="items" id="items"></div>
-    <button class="ghost" id="addline" data-t>Add line</button>
-    <span class="hint" data-t>A deduction (advance already paid) is a negative amount, for example -500</span>
-    <h2 style="margin-top:18px" data-t>Tax lines (optional)</h2>
+    <div id="line_more"><button class="ghost" id="addline" data-t>Add line</button>
+    <span class="hint" data-t>A deduction (advance already paid) is a negative amount, for example -500</span></div>
+    <div id="tax_block"><h2 style="margin-top:18px" data-t>Tax lines (optional)</h2>
     <div class="items" id="taxes"></div>
     <button class="ghost" id="addtax" data-t>Add tax line</button>
-    <span class="hint" data-t>For example VAT 20% and its amount. Added to the total.</span>
+    <span class="hint" data-t>For example VAT 20% and its amount. Added to the total.</span></div>
     <div class="row" id="vat_row" style="display:none;margin-top:14px"><div><label data-t>VAT rate on the lines (added to the total)</label><select id="vat_rate"></select></div></div>
     <div class="row c21" style="margin-top:14px">
-      <div><label data-t>Total line label (empty = default)</label><input id="total_label"></div>
+      <div id="tl_box"><label data-t>Total line label (empty = default)</label><input id="total_label"></div>
       <div class="total" style="border:0;margin:0;padding:18px 0 0;justify-content:flex-end;gap:12px"><span id="total_txt"></span></div>
     </div>
     <div class="row"><div><label data-t>Note under the total (optional)</label><input id="note"></div></div>
@@ -799,7 +799,7 @@ header h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;
      <p class="hint2" data-t>A suggestion, not advice. You decide, and your accountant confirms.</p></div>
     <div class="row"><div><label data-t>Tax note (optional, for example an exemption mention)</label><textarea id="tax_note"></textarea></div></div>
     <div class="row"><div><label data-t>Payment reference (empty = invoice number)</label><input id="payment_ref" maxlength="140"></div></div>
-    <div class="row" id="epc_row"><div><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="epc_on" style="width:auto"><span data-t>Add the SEPA payment QR to the notice (euro only)</span></label></div></div>
+    <div class="row" id="epc_row"><div><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="epc_on" style="width:auto"><span id="epc_txt" data-t>Add the SEPA payment QR to the notice (euro only)</span></label></div></div>
    </div>
 
    <div class="card" id="orig_card"><h2><span data-t>Original invoice and exchange rate</span> <span id="orig_req" class="hint"></span></h2>
@@ -808,12 +808,12 @@ header h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;
       <div><label data-t>Original invoice PDF (added after the first page)</label><input id="orig_pdf" type="file" accept="application/pdf"></div>
     </div>
     <div class="actions" style="margin-bottom:12px"><button class="ghost" id="extract" data-t>Read values from the PDF</button><span class="msg" id="extract_msg"></span></div>
-    <div class="row c3">
+    <div class="row c3" id="rate_row">
       <div><label data-t>Currency of the original</label><input id="ref_currency" list="cur_list" maxlength="3" style="text-transform:uppercase"></div>
       <div><label data-t>Rate date</label><input id="rate_date" type="date"></div>
       <div><label data-t>Rate: 1 invoice currency =</label><div class="unit"><input id="rate" inputmode="decimal"><span id="rate_cur"></span></div></div>
     </div>
-    <div class="row c2">
+    <div class="row c2" id="eq_row">
       <div><label data-t>Total in the original currency</label><div class="unit"><input id="eq" readonly></div></div>
       <div><label>&nbsp;</label><div class="actions"><button class="ghost" id="getrate" data-t>Get ECB rate</button><button class="ghost" id="fromorig" data-t>Use the original total as the line</button></div></div>
     </div>
@@ -828,7 +828,7 @@ header h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;
   </div>
  </div>
 
- <div class="card"><h2 data-t>Issued invoices</h2>
+ <div class="card"><h2 id="hist_h" data-t>Issued invoices</h2>
   <table><thead><tr><th data-t>Number</th><th data-t>Date</th><th data-t>Client</th><th class="r" data-t>Total</th><th data-t>Original</th><th></th></tr></thead><tbody id="h_list"></tbody></table>
  </div>
 </section>
@@ -1176,7 +1176,7 @@ function recalc() {
   $("total_txt").textContent = cur + " " + fmt(t); $("rate_cur").textContent = rc;
   $("eq").value = (r > 0 && t > 0) ? rc + " " + fmt(Math.round(t * r * 100) / 100) : "";
 }
-["currency", "ref_currency", "rate"].forEach(k => $(k).addEventListener("input", recalc));
+["currency", "ref_currency", "rate"].forEach(k => $(k).addEventListener("input", () => { recalc(); showEpc(); }));
 
 function renderClients() {
   $("c_list").innerHTML = clients.map(c => `<tr><td class="cl_n" title="${esc(c.name)}">${esc(c.name)}</td><td>${esc(c.uid)}</td><td>${esc(c.city)}</td><td class="r cl_act"><button class="ghost" onclick="editClient('${c.id}')">${esc(tr("Edit"))}</button><button class="ghost" onclick="delClient('${c.id}')">${esc(tr("Delete"))}</button></td></tr>`).join("") || `<tr><td colspan="4" class="hint">${esc(tr("No clients yet."))}</td></tr>`;
@@ -1233,11 +1233,26 @@ async function applyMode(force) {
   const rates = MODE.vat_rates || [];
   $("vat_row").style.display = rates.length ? "" : "none";
   $("vat_rate").innerHTML = `<option value="">${esc(tr("No VAT"))}</option>` + rates.map(r => `<option value="${r}">${r}%</option>`).join("");
-  recalc();
+  recalc(); noticeView();
+}
+// V4.7.6: a program that only makes payment notices (the invoices come from the Portuguese program) shows notice words and no tax lines
+function noticeView() {
+  const n = !!(MODE && MODE.kind === "notice");
+  [["lang_l", "Invoice language", "Language of the notice"], ["inv_h", "Invoice", "Payment notice"], ["num_l", "Invoice number", "Payment notice number"], ["dtl_l", "Document title (empty = Invoice)", "Document title (empty = Payment notice)"],
+   ["cur_l", "Currency of this invoice", "Currency of this notice"], ["lines_h", "Lines", "Amount to pay"], ["generate", "Generate PDF", "Generate payment notice"], ["hist_h", "Issued invoices", "Payment notices issued"]].forEach(([id, a, b]) => { const e = $(id); if (e) { e._k = n ? b : a; e.textContent = tr(e._k); } });
+  ["tax_block", "line_more", "tl_box"].forEach(k => { $(k).style.display = n ? "none" : ""; });
+  if (n) { $("taxes").innerHTML = ""; while ($("items").children.length > 1) $("items").lastChild.remove(); $("total_label").value = ""; recalc(); }
 }
 $("n_country").addEventListener("input", () => applyMode());
 $("currency").addEventListener("input", () => { dirty.currency = true; showEpc(); });
-function showEpc() { const on = !(MODE && MODE.qr) && $("currency").value.trim().toUpperCase() === "EUR" && settings.epc_qr !== false && !!settings.iban; $("epc_row").style.display = on ? "" : "none"; }
+function showEpc() {
+  const cur = $("currency").value.trim().toUpperCase(), rc = $("ref_currency").value.trim().toUpperCase(), eur = cur === "EUR", viaOrig = !eur && rc === "EUR" && num($("rate").value) > 0;
+  const on = !(MODE && MODE.qr) && (eur || viaOrig) && settings.epc_qr !== false && !!settings.iban;
+  $("epc_row").style.display = on ? "" : "none";
+  $("epc_txt").textContent = tr(viaOrig ? "Add the SEPA payment QR for the euro amount of the original" : "Add the SEPA payment QR to the notice (euro only)");
+  // the exchange rate only matters when the invoice is not in the currency of the original
+  const same = !!cur && !!rc && cur === rc; ["rate_row", "eq_row", "rate_msg"].forEach(k => { $(k).style.display = same ? "none" : ""; });
+}
 $("vat_rate").addEventListener("change", () => recalc());
 function readB64(file) { return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1]); r.onerror = () => rej(new Error("Could not read the file")); r.readAsDataURL(file); }); }
 

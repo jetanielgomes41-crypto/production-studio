@@ -1696,6 +1696,15 @@
   "The program could not look for updates.": "O programa não conseguiu procurar atualizações.",
   "No newer update zip was found. This is version {v}. Looked in:": "Não foi encontrado nenhum zip de atualização mais recente. Esta é a versão {v}. Pastas verificadas:",
   "Update {v} is ready: {n}": "A atualização {v} está pronta: {n}",
-  "Install now": "Instalar agora"
+  "Install now": "Instalar agora",
+  "Add the SEPA payment QR for the euro amount of the original": "Adicionar o QR de pagamento SEPA para o valor em euros do original",
+  "Language of the notice": "Idioma do aviso",
+  "Payment notice number": "Número do aviso de pagamento",
+  "Document title (empty = Payment notice)": "Título do documento (vazio = Aviso de pagamento)",
+  "Currency of this notice": "Moeda deste aviso",
+  "Amount to pay": "Valor a pagar",
+  "Generate payment notice": "Gerar aviso de pagamento",
+  "Payment notices issued": "Avisos de pagamento emitidos",
+  "Payment notice": "Aviso de pagamento"
  }
 }
