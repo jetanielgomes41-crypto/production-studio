@@ -2,6 +2,13 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V4.7.10
+
+Main: Every document tab has a Preview button. It shows the page as a PDF before you generate: no number is used and nothing is filed, even with an empty form. It needs LibreOffice (free) or Microsoft Word on the computer.
+All white Word documents (proposal, production report, call sheet, shotlist, release, agreement, audio notes) now use a new page style, Brand, as in the brand picture: dot grid top right, one thin red line down the right side, no red rule under the header. The Pitch and Storyboard keep their dark pages. Settings and each document can still choose Plain, Mountain or Ridge.
+The blank Word stationery in the Templates folder includes the Brand page.
+On the Brand page the header holds only the logo and the dot grid is clear: the address lines move to the foot of the page. The payment notice and the invoice no longer print the address block at the top, it is already in the From block.
+
 ## V4.7.9
 
 Main: The payment notice and the invoice follow the brand picture. One thin red line runs down the right side, the dot grid sits top right, the title is large, the table has thin rules instead of a black band, the thick red line under the header is gone, and the website is printed bottom left.

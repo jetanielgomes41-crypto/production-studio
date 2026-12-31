@@ -96,6 +96,13 @@ async def ui(base, pid):
         check("the number is not used by a preview", m[2] == n0, (n0, m[2]))
         hist = json.loads(urllib.request.urlopen(base + "/api/invoices").read())
         check("nothing is filed by a preview", len(hist) == 0, len(hist))
+        # V4.7.9: Preview on a document tab (real click), the page opens in a window
+        await pg.evaluate("goTo({tab: 'doc', type: 'RLS'})"); await pg.wait_for_timeout(1500)
+        bx = await pg.evaluate("(()=>{const e=document.getElementById('doc_prev');e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2,r.width]})()")
+        check("a document tab has a Preview button", bx[2] > 30, bx)
+        await pg.mouse.click(bx[0], bx[1]); await pg.wait_for_timeout(9000)
+        m = await pg.evaluate("[document.getElementById('doc_msg').textContent, (document.getElementById('dp_modal')||{style:{}}).style.display, (document.getElementById('dp_if')||{}).src||'']")
+        check("the document preview window opens", ("Preview only" in m[0] and m[1] == "flex" and "/preview/doc" in m[2]) or "LibreOffice" in m[0], m)
         check("no page errors", not errs, errs)
         await br.close()
 

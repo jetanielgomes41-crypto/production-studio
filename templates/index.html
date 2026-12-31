@@ -841,7 +841,7 @@ header h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;
    <div class="card"><h2 id="doc_title_h">Document</h2>
     <div class="row"><div><label data-t>Project (a proposal creates one if you leave this empty)</label><select id="doc_project"></select></div></div>
     <div class="row"><div><label data-t>Reference number (used only when the document is generated)</label><input id="doc_number"></div></div>
-    <div class="actions"><button class="btn" id="doc_gen" style="flex:1" data-t>Generate Word file</button></div>
+    <div class="actions"><button class="btn" id="doc_gen" style="flex:1" data-t>Generate Word file</button><button class="ghost" id="doc_prev" data-t>Preview</button></div>
     <div class="msg" id="doc_msg"></div>
     <div class="actions"><button class="ghost" id="doc_open" style="display:none;flex:1" data-t>Open in Word</button></div>
     <div class="actions" id="doc_tolist" style="display:none"><button class="ghost" id="sb_to_sl" style="flex:1" data-t>Make shotlist from storyboard</button></div>
@@ -2424,6 +2424,20 @@ $("doc_project").onchange = () => {
   form.refresh();
 };
 $("doc_gen").onclick = genDoc;
+// V4.7.9: preview of the page before it is generated: no number used, nothing filed
+async function prevDoc() {
+  const data = form.get(); data.number = $("doc_number").value.trim(); data.project_id = $("doc_project").value;
+  $("doc_msg").className = "msg"; $("doc_msg").textContent = tr("Making the preview...");
+  const r = await J("/api/docpreview/" + curType, data);
+  if (r.error) { $("doc_msg").className = "msg err"; $("doc_msg").textContent = tr(r.error); return; }
+  $("doc_msg").textContent = tr("Preview only. Nothing was saved and the number was not used.");
+  let m = $("dp_modal");
+  if (!m) { m = document.createElement("div"); m.id = "dp_modal"; m.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:98;display:flex;flex-direction:column;padding:14px";
+    m.innerHTML = '<div class="actions" style="margin:0 0 8px"><button class="ghost" id="dp_x"></button></div><iframe id="dp_if" title="Preview" style="flex:1;height:auto"></iframe>'; document.body.appendChild(m); }
+  $("dp_x").textContent = tr("Close"); $("dp_x").onclick = () => { m.style.display = "none"; $("dp_if").src = "about:blank"; };
+  m.style.display = "flex"; $("dp_if").src = "/preview/doc?t=" + Date.now();
+}
+$("doc_prev").onclick = prevDoc;
 $("doc_folder").onclick = () => openFile(null, "documents");
 $("doc_price").onclick = () => openSettingsView("price");
 

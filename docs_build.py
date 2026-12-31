@@ -276,9 +276,9 @@ from functools import lru_cache as _lru
 
 BRAND_DIRS = []
 INK = "000000"                       # text colour on the page: light on the dark styles
-STYLES_LIGHT = ["Default", "Plain", "Mountain", "Ridge"]
+STYLES_LIGHT = ["Default", "Plain", "Brand", "Mountain", "Ridge"]
 STYLES_ALL = STYLES_LIGHT + ["Slate", "Black"]
-STYLE_DEFAULTS = {"PROP": "Ridge", "LSA": "Mountain", "RLS": "Mountain", "PRPT": "Plain", "CLSHT": "Plain", "SHTLST": "Plain", "AUD": "Plain",
+STYLE_DEFAULTS = {"PROP": "Brand", "LSA": "Brand", "RLS": "Brand", "PRPT": "Brand", "CLSHT": "Brand", "SHTLST": "Brand", "AUD": "Brand",
                   "PITCH": "Black", "STORY": "Slate"}
 DARK_BG = {"Slate": "3A3A3A", "Black": "0B0B0B"}
 DARK_OK = ("PITCH", "STORY")          # the documents built to be read on a dark page
@@ -388,6 +388,13 @@ def page_art(style, s, pw, ph, accent=None):
             w = pw * 0.80
             h = w * m.height / m.width
             art.append({"png": tint_png(m, grey, op, width=1200), "x": (pw - w) / 2, "y": ph * 0.56 - h / 2, "w": w, "h": h})
+    elif style == "Brand":                    # V4.7.9: as in the brand picture: dot grid top right, one thin red line down the right side
+        dots = brand_mask("dots.png")
+        if dots is not None:
+            w = pw * 0.40
+            h = w * dots.height / dots.width
+            art.append({"png": tint_png(dots, "4D4D4D", 0.6, width=900), "x": pw - w + 0.7, "y": -h * 0.30, "w": w, "h": h})
+        art.append({"png": flat_png(accent), "x": pw - 0.95, "y": 0, "w": 0.085, "h": ph})
     elif style == "Ridge":
         m = brand_mask("ridge.png")
         if m is not None:
@@ -480,19 +487,21 @@ def new_doc(s, ref, logo, landscape=False, top=3.4, style="Plain"):
         c0.paragraphs[0].add_run().add_picture(logo, width=Cm(5.0))
     fmt(c0.paragraphs[0], after=0)
     first = True
-    for line in s.get("header_lines", []):
-        cell_para(c1, line, first=first, size=8.5, align="r", color=(GLACIER if dark else BLACK))
-        first = False
-    for line in s.get("header_red_lines", []):
-        cell_para(c1, line, first=first, size=8.5, bold=True, color=RED, align="r")
-        first = False
+    if style != "Brand":                             # Brand: nothing next to the logo, the address goes to the foot of the page
+        for line in s.get("header_lines", []):
+            cell_para(c1, line, first=first, size=8.5, align="r", color=(GLACIER if dark else BLACK))
+            first = False
+        for line in s.get("header_red_lines", []):
+            cell_para(c1, line, first=first, size=8.5, bold=True, color=RED, align="r")
+            first = False
     pPr = hp._p.get_or_add_pPr()
     bd = OxmlElement("w:pBdr")
     bt = OxmlElement("w:bottom")
     for k, v in (("val", "single"), ("sz", "12"), ("space", "1"), ("color", RED)):
         bt.set(qn(f"w:{k}"), v)
     bd.append(bt)
-    pPr.append(bd)
+    if style != "Brand":
+        pPr.append(bd)
     setfont(hp.add_run(""), BODY, 2)
     fmt(hp, after=0)
     for a in art:                                    # page style: pictures behind the text, on every page
@@ -506,6 +515,10 @@ def new_doc(s, ref, logo, landscape=False, top=3.4, style="Plain"):
     rich(fp, "  |  " + "  |  ".join(x for x in (phone if phone != web else "", web, ref) if x) + "  |  ", size=8, color=(GLACIER if dark else SHADOW))
     add_field(fp, "PAGE", color=(GLACIER if dark else SHADOW))
     fmt(fp, align="c", after=0)
+    if style == "Brand" and [x for x in s.get("header_lines", []) if x.strip()]:
+        ap = sec.footer.add_paragraph()
+        rich(ap, "  |  ".join(x.strip() for x in s["header_lines"] if x.strip()), size=7.5, color=SHADOW)
+        fmt(ap, align="c", after=0)
     return doc, usable
 
 

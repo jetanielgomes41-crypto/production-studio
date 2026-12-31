@@ -153,28 +153,9 @@ def build_invoice(data, s, out_path):
     except Exception:
         pass
 
-    # header: a white pad behind the address block keeps the dot grid off the text (V4.7.9)
-    hl = [x for x in s.get("header_lines", []) if x.strip()]
-    hr = [x for x in s.get("header_red_lines", []) if x.strip()]
-    if hl or hr:
-        from reportlab.pdfbase.pdfmetrics import stringWidth
-        wmax = max([stringWidth(x, "Body", 9.0) for x in hl] + [stringWidth(x, "BodyB", 9.0) for x in hr])
-        n = len(hl) + len(hr)
-        c.setFillColorRGB(1, 1, 1)
-        c.rect(MR - wmax - 16, top(33 + 11 * (n - 1) + 12), wmax + 30, 11 * n + 18, stroke=0, fill=1)
+    # header: the logo only. The address is already in the From and Bill to blocks (V4.7.9)
     if os.path.exists(LOGO):
         c.drawImage(LOGO, ML, top(28 + 36), width=170, height=36, mask="auto", preserveAspectRatio=True, anchor="sw")
-    c.setFillColorRGB(0, 0, 0)
-    c.setFont("Body", 9.0)
-    y = 33
-    for line in [x for x in s.get("header_lines", []) if x.strip()]:
-        c.drawRightString(MR, top(y), line)
-        y += 11
-    c.setFillColorRGB(*ACC)
-    c.setFont("BodyB", 9.0)
-    for line in [x for x in s.get("header_red_lines", []) if x.strip()]:
-        c.drawRightString(MR, top(y), line)
-        y += 11
 
     # title and reference line
     c.setFillColorRGB(0, 0, 0)

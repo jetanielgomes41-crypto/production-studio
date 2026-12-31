@@ -34,7 +34,7 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "4.7.9"
+VERSION = "4.7.10"
 try:
     from build_info import BUILD
 except ImportError:
@@ -313,7 +313,7 @@ DEFAULT_SETTINGS = {
     "reg_country": "", "entity_type": "", "vat_period": "quarterly", "tax_track_saft": True, "tax_start": "", "tab_order": "",
     "swiss_iban": "", "swiss_holder": "", "creditor_street": "", "creditor_house_num": "", "creditor_pcode": "", "creditor_city": "", "creditor_country": "CH",
     "file_pattern": "{number}_{client}", "tier_1": "Low", "tier_2": "Standard", "tier_3": "High",
-    "style_PROP": "Ridge", "style_LSA": "Mountain", "style_RLS": "Mountain", "style_PRPT": "Plain", "style_CLSHT": "Plain", "style_SHTLST": "Plain", "style_AUD": "Plain", "style_STORY": "Slate",
+    "style_PROP": "Brand", "style_LSA": "Brand", "style_RLS": "Brand", "style_PRPT": "Brand", "style_CLSHT": "Brand", "style_SHTLST": "Brand", "style_AUD": "Brand", "brand_style_v479": True, "style_STORY": "Slate",
     "wm_opacity": 8, "wm_color": "B8B8B8", "ui_pattern": True, "ui_pattern_strength": 4,
     "epc_qr": True, "pay_note_other": "", "pay_link": "", "pay_link_label": "",
     "scan_watch": False, "scan_folders": [],
@@ -381,6 +381,9 @@ def get_settings():
     s.update(saved)
     if str(s.get("color_accent", "")).lstrip("#").upper() in ("C8102E", "DC0000"):    # the old crimson default looked pink; the brand red is Alpine Red
         s["color_accent"] = "FF0000"
+    if not saved.get("brand_style_v479"):                # V4.7.9: the white documents take the brand look once; the dark ones stay
+        for k in ("style_PROP", "style_LSA", "style_RLS", "style_PRPT", "style_CLSHT", "style_SHTLST", "style_AUD"):
+            s[k] = "Brand"
     records.DATE_FMT = s.get("date_format") or "DD/MM/YYYY"
     records.COMPANY = s.get("company_legal", "")
     num = json.loads(json.dumps(DEFAULT_NUMBERING))
@@ -1075,7 +1078,7 @@ def write_stationery():
     os.makedirs(TEMPLATES, exist_ok=True)
     made = []
     logo = logo_path() if os.path.exists(logo_path()) else None
-    for style in ("Plain", "Mountain", "Ridge", "Slate", "Black"):
+    for style in ("Plain", "Brand", "Mountain", "Ridge", "Slate", "Black"):
         doc, _u = docs_build.new_doc(s, "", logo, style=style)
         name = "Stationery - %s.docx" % style
         doc.save(os.path.join(TEMPLATES, name))
@@ -1720,6 +1723,80 @@ def pricelist_import():
 @app.route("/api/docs")
 def docs_history_api():
     return jsonify(load("docs.json", []))
+
+
+# ---------- V4.7.9: preview of any document before it is generated (no number used, nothing filed) ----------
+DOC_PREVIEW_DIR = os.path.join(tempfile.gettempdir(), "ps_doc_preview_%d" % os.getpid())
+DOC_PREVIEW_PDF = os.path.join(DOC_PREVIEW_DIR, "preview.pdf")
+
+
+def office_binary():
+    """LibreOffice, or None."""
+    found = shutil.which("soffice") or shutil.which("libreoffice")
+    if found:
+        return found
+    for pth in (r"C:\Program Files\LibreOffice\program\soffice.exe", r"C:\Program Files (x86)\LibreOffice\program\soffice.exe",
+                "/Applications/LibreOffice.app/Contents/MacOS/soffice"):
+        if os.path.exists(pth):
+            return pth
+    return None
+
+
+def office_to_pdf(src, out_pdf):
+    """Word file to PDF: LibreOffice if installed, else Word itself on Windows."""
+    outdir = os.path.dirname(out_pdf)
+    lo = office_binary()
+    if lo:
+        prof = os.path.join(outdir, "lo_profile")
+        subprocess.run([lo, "-env:UserInstallation=" + (("file:///" + prof.replace("\\", "/").lstrip("/")) if os.name == "nt" else "file://" + prof), "--headless",
+                        "--convert-to", "pdf", "--outdir", outdir, src], capture_output=True, timeout=110)
+        made = os.path.join(outdir, os.path.splitext(os.path.basename(src))[0] + ".pdf")
+        if os.path.exists(made):
+            os.replace(made, out_pdf)
+            return
+    elif os.name == "nt":
+        ps = ("$w=New-Object -ComObject Word.Application;$w.Visible=$false;try{$d=$w.Documents.Open('%s');$d.SaveAs([ref]'%s',[ref]17);$d.Close($false)}finally{$w.Quit()}"
+              % (src.replace("'", "''"), out_pdf.replace("'", "''")))
+        subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, timeout=110, creationflags=0x08000000)
+        if os.path.exists(out_pdf):
+            return
+    raise ValueError("The preview needs LibreOffice (free) or Microsoft Word on this computer. Install LibreOffice from libreoffice.org, then try again.")
+
+
+@app.route("/api/docpreview/<code>", methods=["POST"])
+def doc_preview(code):
+    if code not in SCHEMAS:
+        return jsonify(error="Unknown document type."), 404
+    d = jbody()
+    d["number"] = (d.get("number") or "").strip() or "PREVIEW"
+    with lock:
+        s = get_settings()
+        shutil.rmtree(DOC_PREVIEW_DIR, ignore_errors=True)
+        os.makedirs(DOC_PREVIEW_DIR, exist_ok=True)
+        try:
+            logo = logo_path() if os.path.exists(logo_path()) else None
+            if code == "PITCH":
+                docs_build.build_deck(d, s, os.path.join(DOC_PREVIEW_DIR, "deck.pptx"), DOC_PREVIEW_PDF)
+            else:
+                if code == "CLSHT" and d.get("variant") == "Both files":
+                    d = dict(d, variant="Without the media backup page")
+                src = os.path.join(DOC_PREVIEW_DIR, "preview.docx")
+                build_doc(code, d, s, logo, src)
+                office_to_pdf(src, DOC_PREVIEW_PDF)
+        except ValueError as e:
+            return jsonify(error=str(e)), 400
+        except subprocess.TimeoutExpired:
+            return jsonify(error="The preview took too long. Try again."), 400
+        except Exception as e:
+            return jsonify(error="The preview could not be made: %s" % e), 400
+    return jsonify(ok=True)
+
+
+@app.route("/preview/doc")
+def preview_doc():
+    if not os.path.exists(DOC_PREVIEW_PDF):
+        return jsonify(error="No preview yet."), 404
+    return send_file(DOC_PREVIEW_PDF, mimetype="application/pdf", max_age=0)
 
 
 @app.route("/api/doc/<code>", methods=["POST"])

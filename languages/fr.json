@@ -1710,6 +1710,9 @@
   "amount": "montant",
   "currency": "devise",
   "rate": "taux",
-  "Preview only. Nothing was saved and the number was not used.": "Aperçu seulement. Rien n'a été enregistré et le numéro n'a pas été utilisé."
+  "Preview only. Nothing was saved and the number was not used.": "Aperçu seulement. Rien n'a été enregistré et le numéro n'a pas été utilisé.",
+  "Making the preview...": "Création de l'aperçu...",
+  "The preview needs LibreOffice (free) or Microsoft Word on this computer. Install LibreOffice from libreoffice.org, then try again.": "L'aperçu nécessite LibreOffice (gratuit) ou Microsoft Word sur cet ordinateur. Installez LibreOffice depuis libreoffice.org, puis réessayez.",
+  "The preview took too long. Try again.": "L'aperçu a pris trop de temps. Réessayez."
  }
 }

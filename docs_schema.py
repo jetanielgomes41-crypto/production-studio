@@ -349,7 +349,7 @@ STORY = [
 SCHEMAS = {"PROP": PROP, "CLSHT": CLSHT, "SHTLST": SHTLST, "PRPT": PRPT, "RLS": RLS, "LSA": LSA, "AUD": AUD, "PITCH": PITCH, "STORY": STORY}
 
 # V4.6.0: every document can choose its page style (the pictures behind the text); "Default" follows Settings, Page styles.
-PAGE_STYLES = ["Default", "Plain", "Mountain", "Ridge"]
+PAGE_STYLES = ["Default", "Plain", "Brand", "Mountain", "Ridge"]
 for _code, _sch in SCHEMAS.items():
     _i = next((n for n, f in enumerate(_sch) if f.get("k") in ("date", "currency")), 1)
     if _code == "PITCH":

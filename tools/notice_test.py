@@ -124,6 +124,17 @@ def main():
         bare = notice("EV-INV-2026-0098", cur="CHF") | {"preview": True, "original_pdf": "", "original_no": "", "rate": "", "rate_date": ""}
         c, r = rq("/api/invoice", bare); check("a preview needs no original, no original number, no rate", c == 200 and r.get("preview") is True, r)
         c, r = rq("/api/invoice", bare | {"preview": False}); check("the real notice still needs the original", c != 200, r)
+        # V4.7.9: preview of Word documents: even an empty form, nothing filed, no number used
+        c, docs0 = rq("/api/docs"); c, st2 = rq("/api/settings")
+        for code in ("PROP", "RLS", "CLSHT", "PRPT"):
+            c, r = rq("/api/docpreview/" + code, {"lang": "en"})
+            if c != 200 and "LibreOffice" in str(r):
+                check("document preview needs LibreOffice here (skipped)", True); break
+            pdfb = urllib.request.urlopen(base + "/preview/doc").read() if c == 200 else b""
+            check("preview of " + code + " is a PDF from an empty form", c == 200 and pdfb.startswith(b"%PDF"), r)
+        c, docs1 = rq("/api/docs"); c, st3 = rq("/api/settings")
+        check("document previews file nothing and keep the counters", len(docs0) == len(docs1) and json.dumps(st2.get("numbering")) == json.dumps(st3.get("numbering")))
+        check("the white documents default to the Brand style", st3.get("style_PROP") == "Brand" and st3.get("style_PRPT") == "Brand", st3.get("style_PROP"))
         # filed as income
         dbs = []
         for root, _d, files in os.walk(app):

@@ -1158,6 +1158,9 @@
   "currency": "",
   "rate": "",
   "Preview": "",
-  "Preview only. Nothing was saved and the number was not used.": ""
+  "Preview only. Nothing was saved and the number was not used.": "",
+  "Making the preview...": "",
+  "The preview needs LibreOffice (free) or Microsoft Word on this computer. Install LibreOffice from libreoffice.org, then try again.": "",
+  "The preview took too long. Try again.": ""
  }
 }

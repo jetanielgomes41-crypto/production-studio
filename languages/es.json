@@ -1686,6 +1686,9 @@
   "amount": "importe",
   "currency": "moneda",
   "rate": "tipo",
-  "Preview only. Nothing was saved and the number was not used.": "Solo vista previa. No se guardó nada y no se usó el número."
+  "Preview only. Nothing was saved and the number was not used.": "Solo vista previa. No se guardó nada y no se usó el número.",
+  "Making the preview...": "Creando la vista previa...",
+  "The preview needs LibreOffice (free) or Microsoft Word on this computer. Install LibreOffice from libreoffice.org, then try again.": "La vista previa necesita LibreOffice (gratis) o Microsoft Word en este equipo. Instale LibreOffice desde libreoffice.org y vuelva a intentarlo.",
+  "The preview took too long. Try again.": "La vista previa tardó demasiado. Inténtelo de nuevo."
  }
 }
