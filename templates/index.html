@@ -1941,8 +1941,9 @@ function fontPicker(inp, extra, onPick) {
     pop.style.top = (up ? Math.max(8, r.top - Math.min(h, pop.scrollHeight) - 4) : r.bottom + 4) / k + "px";
   };
   const mark = () => { [...pop.children].forEach((c, i) => c.classList.toggle("hot", i === hot)); if (pop.children[hot]) pop.children[hot].scrollIntoView({block: "nearest"}); };
-  inp.addEventListener("focus", () => { typed = false; open(); });
-  inp.addEventListener("click", () => { if (!pop) { typed = false; open(); } });
+  let focusAt = 0;
+  inp.addEventListener("focus", () => { focusAt = Date.now(); typed = false; open(); });
+  inp.addEventListener("click", () => { if (Date.now() - focusAt < 350) return; if (pop) close(); else { typed = false; open(); } });
   inp.addEventListener("input", () => { typed = true; open(); });
   inp.addEventListener("blur", () => setTimeout(close, 120));
   inp.addEventListener("keydown", ev => {
@@ -2007,7 +2008,7 @@ function renderDeck(f, map) {
       b.onblur = () => { editing = false; b.contentEditable = "false"; e.txt = b.innerText.replace(/\n$/, ""); fire(); props(); }; } };
   const draw = () => {
     tabs.innerHTML = "";
-    slides.forEach((sl, i) => { const b = el("button", "ghost" + (i === cur ? " on" : ""), String(i + 1)); b.onclick = () => { cur = i; sel = -1; draw(); };
+    slides.forEach((sl, i) => { const b = el("button", "ghost" + (i === cur ? " on" : ""), String(i + 1)); b.onclick = () => { cur = i; sel = -1; draw(); if (tabs.children[i]) tabs.children[i].focus(); };
       b.oncontextmenu = ev => { ev.preventDefault(); ev.stopPropagation(); cur = i; sel = -1; draw(); psMenu(ev.clientX, ev.clientY, slideItems()); }; tabs.appendChild(b); });
     stage.innerHTML = ""; const k = scale(), S = slides[cur]; if (!S) return;
     S.els.forEach(e => { if (e.t === "text") { const fm = fam(e); ensureFont(fm, () => draw()); } });
@@ -2068,7 +2069,9 @@ function renderDeck(f, map) {
   document.addEventListener("deckfont", () => { if (wrap.isConnected) draw(); });
   document.addEventListener("fontsready", () => { if (wrap.isConnected && slides.length) draw(); });
   wrap.tabIndex = 0;
-  wrap.addEventListener("keydown", ev => { if (editing || ["INPUT", "TEXTAREA", "SELECT"].includes(ev.target.tagName)) return;
+  const keys = ev => { if (!wrap.isConnected) { document.removeEventListener("keydown", keys); return; } if (!wrap.offsetParent) return;
+    if (ev.target !== document.body && !wrap.contains(ev.target)) return;
+    if (editing || ["INPUT", "TEXTAREA", "SELECT"].includes(ev.target.tagName) || document.getElementById("mm_ctx").style.display === "block") return;
     const mod = ev.ctrlKey || ev.metaKey, onTab = !!ev.target.closest(".tabs");
     if ((onTab || sel < 0) && !mod && ["ArrowLeft", "ArrowRight", "PageUp", "PageDown", "Home", "End"].includes(ev.key)) { ev.preventDefault();
       if (ev.key === "Home") go(-slides.length); else if (ev.key === "End") go(slides.length); else go(ev.key === "ArrowLeft" || ev.key === "PageUp" ? -1 : 1); return; }
@@ -2077,7 +2080,8 @@ function renderDeck(f, map) {
     const e = L()[sel]; if (!e) return;
     if (mod && ev.key.toLowerCase() === "d") { ev.preventDefault(); L().push(Object.assign({}, e, {x: e.x + 30, y: e.y + 30})); sel = L().length - 1; fire(); draw(); return; }
     const st = ev.shiftKey ? 20 : 4, m = {ArrowLeft: ["x", -st], ArrowRight: ["x", st], ArrowUp: ["y", -st], ArrowDown: ["y", st]}[ev.key];
-    if (m) { ev.preventDefault(); e[m[0]] += m[1]; fire(); draw(); } else if (ev.key === "Delete" || ev.key === "Backspace") { ev.preventDefault(); L().splice(sel, 1); sel = -1; fire(); draw(); } else if (ev.key === "Enter") { ev.preventDefault(); activate(sel); } });
+    if (m) { ev.preventDefault(); e[m[0]] += m[1]; fire(); draw(); } else if (ev.key === "Delete" || ev.key === "Backspace") { ev.preventDefault(); L().splice(sel, 1); sel = -1; fire(); draw(); } else if (ev.key === "Enter") { ev.preventDefault(); activate(sel); } };
+  document.addEventListener("keydown", keys);
   new ResizeObserver(() => { if (slides.length) draw(); }).observe(stage);
   const start = async () => { slides = (await J("/api/deck/layout", Object.assign(ctx(), {defaults: true}))).slides; cur = 0; sel = -1; hist = []; hi = -1; snap(); draw(); };
   setTimeout(() => { if (!slides.length) start(); }, 60);
@@ -2975,7 +2979,7 @@ async function mmSearch() { const q = $("mm_q").value.trim(); const r = await J(
 // context menu
 /* One menu for the whole shell: right-click, press and hold on a touch screen, or the "..." button. items: [label, fn, enabled?] or "-" */
 function psMenu(x, y, items) {
-  const c = $("mm_ctx"), z = parseFloat(getComputedStyle(document.body).zoom) || 1; c.innerHTML = "";
+  const c = $("mm_ctx"), z = parseFloat(getComputedStyle(document.body).zoom) || 1; c.innerHTML = ""; c._owner = null;
   const fill = (host, list) => list.forEach(it => {
     if (it === "-") { host.appendChild(document.createElement("hr")); return; }
     const d = document.createElement("div");
@@ -2990,8 +2994,8 @@ function psMenu(x, y, items) {
     c.style.left = Math.max(8, Math.min(x, innerWidth - w - 8)) / z + "px"; c.style.top = Math.max(8, Math.min(y, innerHeight - h - 8)) / z + "px"; };
   fill(c, items); c.style.display = "block"; place();
 }
-function psMenuAt(btn, items) { const r = btn.getBoundingClientRect(); psMenu(r.left, r.bottom + 4, items); }
-function mmCtxClose() { const c = $("mm_ctx"); if (c) c.style.display = "none"; }
+function psMenuAt(btn, items) { const c = $("mm_ctx"); if (c.style.display === "block" && c._owner === btn) { mmCtxClose(); return; } const r = btn.getBoundingClientRect(); psMenu(r.left, r.bottom + 4, items); c._owner = btn; }
+function mmCtxClose() { const c = $("mm_ctx"); if (c) { c.style.display = "none"; c._owner = null; } }
 function mmCtx(x, y, blank) {
   const n = MED.sel.size, one = n === 1, items = [];
   if (blank) items.push(["New folder", mmNew, !MED.search && MED.info && MED.info.online], ["Refresh folder", mmRefresh, MED.info && MED.info.online && !MED.search], ["Select all", () => { $("mm_all").checked = true; $("mm_all").onchange(); }, true]);
@@ -3874,7 +3878,8 @@ $("ar_date").value = iso(new Date());
 const GROUPS = [
   {id: "projects", label: "Projects", subs: [["Projects", {tab: "arc", view: "board"}], ["Leads", {tab: "arc", view: "leads"}], ["Money", {tab: "arc", view: "money"}], ["Reports", {tab: "arc", view: "profit"}]], go: {tab: "arc", view: "board"}},
   {id: "calendar", label: "Calendar", subs: [], go: {tab: "arc", view: "calendar"}},
-  {id: "docs", label: "Documents", subs: [["Proposal", {tab: "doc", type: "PROP"}], ["Call sheet", {tab: "doc", type: "CLSHT"}], ["Shotlist", {tab: "doc", type: "SHTLST"}], ["Director'"+"s pitch", {tab: "doc", type: "PITCH"}], ["Storyboard", {tab: "doc", type: "STORY"}], ["Report", {tab: "doc", type: "PRPT"}], ["Release", {tab: "doc", type: "RLS"}], ["Agreement", {tab: "doc", type: "LSA"}], ["Audio", {tab: "doc", type: "AUD"}], ["Billing", {tab: "new"}]]},
+  {id: "docs", label: "Documents", subs: [["Proposal", {tab: "doc", type: "PROP"}], ["Call sheet", {tab: "doc", type: "CLSHT"}], ["Shotlist", {tab: "doc", type: "SHTLST"}], ["Director'"+"s pitch", {tab: "doc", type: "PITCH"}], ["Storyboard", {tab: "doc", type: "STORY"}], ["Report", {tab: "doc", type: "PRPT"}], ["Release", {tab: "doc", type: "RLS"}], ["Agreement", {tab: "doc", type: "LSA"}], ["Audio", {tab: "doc", type: "AUD"}]]},
+  {id: "billing", label: "Billing", subs: [], go: {tab: "new"}},
   {id: "money", label: "Archive", badge: true, subs: [], go: {tab: "arc", view: "queue"}},
   {id: "media", label: "Media", subs: [["Library", {tab: "media", view: "drives"}], ["Project media", {tab: "media", view: "projects"}], ["Duplicates", {tab: "media", view: "dups"}], ["Single copy", {tab: "media", view: "single"}], ["Resolve", {tab: "media", view: "resolve"}]], go: {tab: "media", view: "drives"}},
   {id: "taxes", label: "Taxes", subs: [], go: {tab: "taxes"}},

@@ -2,6 +2,14 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V4.7.3
+
+Main: Menus close when you click their button again, Left and Right keep working after you click a slide button, and Billing is its own top tab.
+
+- Slide, Insert and the "..." buttons: a second click closes the menu. The font field: a second click hides the list.
+- Slide buttons keep the keyboard focus after a click, so the arrow keys move between slides straight away. The keys now work anywhere on the page while a pitch is open and no text field has the focus.
+- Billing moved out of Documents into its own top tab next to Documents.
+
 ## V4.7.2
 
 Main: Menus open everywhere, the font list floats over the page with real previews and every installed font, slide arrow keys work, backgrounds can be changed, and the storyboard and shotlist pull from each other.
