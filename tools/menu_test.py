@@ -140,6 +140,21 @@ async def ui(base):
         await click("#generate"); await pg.wait_for_timeout(800)
         gm = await pg.evaluate("[document.getElementById('gen_msg').className, document.getElementById('gen_msg').textContent]")
         check("Generate with an empty form shows a clear error", "err" in gm[0] and len(gm[1]) > 5, gm)
+        # Archive, Documents: the document types are a left menu; Inbox has no double Refresh
+        await pg.evaluate("goTo({tab:'arc',view:'archive'})"); await pg.wait_for_timeout(3500)
+        fr = next((f for f in pg.frames if "embed=1" in f.url), None)
+        check("the Archive app is open", fr is not None)
+        if fr:
+            n = await fr.evaluate("document.querySelectorAll('#fChips button').length")
+            check("the document types are listed in the left menu", n >= 8 and await fr.evaluate("getComputedStyle(document.querySelector('#fChips')).flexDirection") == "column", n)
+            check("the type menu sits on the left of the list", await fr.evaluate("document.querySelector('#fChips').getBoundingClientRect().right <= document.querySelector('#docTblWrap').getBoundingClientRect().left + 2"))
+            await fr.evaluate("document.querySelectorAll('#fChips button')[1].click()"); await pg.wait_for_timeout(700)
+            kind = await fr.evaluate("document.getElementById('fKind').value"); on = await fr.evaluate("[...document.querySelectorAll('#fChips button.on')].map(b=>b.dataset.k)")
+            check("a click on a type filters the list", kind != "" and on == [kind], (kind, on))
+            await fr.evaluate("document.querySelectorAll('#fChips button')[0].click()"); await pg.wait_for_timeout(700)
+            check("the first entry shows all types again", await fr.evaluate("document.getElementById('fKind').value") == "")
+            await pg.evaluate("goTo({tab:'arc',view:'queue'})"); await pg.wait_for_timeout(1500)
+            check("the Inbox has only the Refresh of the top bar", not await fr.evaluate("(()=>{const e=document.getElementById('refreshBtn');return !!e&&e.getBoundingClientRect().width>0})()") and await fr.evaluate("(()=>{const e=document.getElementById('subRefresh');return !!e&&e.getBoundingClientRect().width>0})()"))
         check("no page errors", not errs, errs)
         await br.close()
 

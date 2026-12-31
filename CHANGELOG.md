@@ -2,6 +2,10 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V4.7.13
+
+Main: Archive, Documents: the document types (All, Proposal, Contract, Release, Call sheet and the others) are a menu on the left, as in the other pages, instead of a row of pills under the filters. The type list above is gone (the menu does its job). The Inbox no longer has its own Refresh next to the top bar's Refresh.
+
 ## V4.7.12
 
 Main: The sub tabs of Documents, Media and Settings are now a menu on the left (as the Settings sections already were), and long pages show one section at a time. Fewer buttons on the surface, nothing removed.
