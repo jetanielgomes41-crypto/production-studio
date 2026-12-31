@@ -1709,6 +1709,7 @@
   "Taken from the proposal of the project:": "Retirado da proposta do projeto:",
   "amount": "valor",
   "currency": "moeda",
-  "rate": "taxa"
+  "rate": "taxa",
+  "Preview only. Nothing was saved and the number was not used.": "Só pré-visualização. Nada foi guardado e o número não foi usado."
  }
 }

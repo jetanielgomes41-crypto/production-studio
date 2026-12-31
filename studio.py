@@ -6,6 +6,7 @@ import csv
 import io
 import json
 import os
+import tempfile
 import re
 import shutil
 import socket
@@ -33,7 +34,7 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "4.7.7"
+VERSION = "4.7.8"
 try:
     from build_info import BUILD
 except ImportError:
@@ -1316,6 +1317,16 @@ def invoices_api():
     return jsonify(load("invoices.json", []))
 
 
+PREVIEW_PDF = os.path.join(tempfile.gettempdir(), "ps_notice_preview_%d.pdf" % os.getpid())
+
+
+@app.route("/preview/notice")
+def preview_notice():
+    if not os.path.exists(PREVIEW_PDF):
+        return jsonify(error="No preview yet."), 404
+    return send_file(PREVIEW_PDF, mimetype="application/pdf", max_age=0)
+
+
 @app.route("/api/invoice", methods=["POST"])
 def invoice_create():
     d = jbody()
@@ -1381,7 +1392,7 @@ def invoice_create():
             for i in data["items"]:
                 i["amount"] = str(i["amount"]).replace(",", ".")
             fname = file_name(s, d["number"], {"client": client["name"], "date": d.get("date", "")}, ".pdf")
-            out_path = os.path.join(OUT, fname)
+            out_path = PREVIEW_PDF if d.get("preview") else os.path.join(OUT, fname)       # V4.7.8: a preview is a temporary file: no number used, nothing filed
             if orig_bytes:
                 tmp = out_path + ".notice.tmp"
                 try:
@@ -1396,6 +1407,8 @@ def invoice_create():
             return jsonify(error="That PDF is open in another program. Close it and generate again."), 400
         except ValueError as e:
             return jsonify(error=str(e)), 400
+        if d.get("preview"):
+            return jsonify(preview=True, **res)
         bump(s, "INV", d["number"])
         history = [h for h in load("invoices.json", []) if h["number"] != d["number"]]
         history.insert(0, {"number": d["number"], "date": d["date"], "client": client["name"], "currency": d.get("currency", ""),

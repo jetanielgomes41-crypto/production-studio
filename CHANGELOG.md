@@ -2,6 +2,11 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V4.7.8
+
+Main: Preview the payment notice before you generate it. The new Preview button on the billing screen shows the real PDF (with the original attached) in the preview pane. Nothing is saved, the number is not used and nothing is filed.
+The SEPA QR stays optional for every euro notice (Portugal, France, Spain, Germany and the rest), switchable on each notice.
+
 ## V4.7.7
 
 Main: Billing now takes the quote from the project. Pick the project on a payment notice and it fills the amount, the currency and the exchange rate the proposal was quoted with, so the euro figure on the notice is the one you gave the client. The price stays fixed in the quoted currency (CHF, USD).

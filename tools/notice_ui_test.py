@@ -70,6 +70,10 @@ async def ui(base, notice):
         check(tag + "list title", (await txt("hist_h")) == ("Payment notices issued" if notice else "Issued invoices"), await txt("hist_h"))
         if notice:
             check("EUR notice for a EUR original hides the exchange rate", not await vis("rate_row") and not await vis("eq_row"))
+            await pg.fill("#n_country", "DE"); await pg.dispatch_event("#n_country", "input"); await pg.wait_for_timeout(700)
+            check("a German client in EUR is offered the SEPA QR too, optional", await vis("epc_row") and await pg.evaluate("document.getElementById('epc_on').type") == "checkbox")
+            await pg.fill("#n_country", "FR"); await pg.dispatch_event("#n_country", "input"); await pg.wait_for_timeout(700)
+            check("a French client in EUR is offered the SEPA QR too", await vis("epc_row"))
             await pg.fill("#currency", "CHF"); await pg.dispatch_event("#currency", "input"); await pg.wait_for_timeout(300)
             check("a CHF notice shows the exchange rate rows", await vis("rate_row") and await vis("eq_row"))
             await pg.fill("#rate", "1.07"); await pg.dispatch_event("#rate", "input"); await pg.wait_for_timeout(300)

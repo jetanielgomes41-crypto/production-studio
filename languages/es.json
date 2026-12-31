@@ -1685,6 +1685,7 @@
   "Taken from the proposal of the project:": "Tomado de la propuesta del proyecto:",
   "amount": "importe",
   "currency": "moneda",
-  "rate": "tipo"
+  "rate": "tipo",
+  "Preview only. Nothing was saved and the number was not used.": "Solo vista previa. No se guardó nada y no se usó el número."
  }
 }

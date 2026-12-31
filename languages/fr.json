@@ -1709,6 +1709,7 @@
   "Taken from the proposal of the project:": "Repris de la proposition du projet :",
   "amount": "montant",
   "currency": "devise",
-  "rate": "taux"
+  "rate": "taux",
+  "Preview only. Nothing was saved and the number was not used.": "Aperçu seulement. Rien n'a été enregistré et le numéro n'a pas été utilisé."
  }
 }

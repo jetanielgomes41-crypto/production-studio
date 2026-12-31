@@ -820,7 +820,7 @@ header h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;
     <div class="msg" id="rate_msg"></div>
    </div>
 
-   <div class="actions"><button class="btn" id="generate" data-t>Generate PDF</button><button class="ghost" id="newinv" data-t>Reset all fields</button><span class="msg" id="gen_msg"></span></div>
+   <div class="actions"><button class="btn" id="generate" data-t>Generate PDF</button><button class="ghost" id="prev_btn" data-t>Preview</button><button class="ghost" id="newinv" data-t>Reset all fields</button><span class="msg" id="gen_msg"></span></div>
   </div>
   <div>
    <div class="actions" style="margin-bottom:10px"><span class="hint" id="pdf_name" data-t>The PDF appears here after you generate it.</span><button class="ghost" id="pdf_open" style="display:none" data-t>Open in PDF reader</button><button class="ghost" id="pdf_folder" data-t>Show PDF folder</button></div>
@@ -1287,22 +1287,24 @@ async function getRate() {
 }
 $("getrate").onclick = getRate;
 $("newinv").onclick = () => { window._rec = null; resetForm(); };
-$("generate").onclick = async () => {
+async function genInvoice(preview) {
   const items = [...document.querySelectorAll("#items .it")].map(r => ({desc: r.querySelector(".desc").value.trim(), amount: num(r.querySelector(".amt").value)}));
   const tax_lines = [...document.querySelectorAll("#taxes .it")].map(r => ({label: r.querySelector(".desc").value.trim(), amount: num(r.querySelector(".amt").value)}));
   $("gen_msg").className = "msg"; $("gen_msg").textContent = tr("Generating...");
   let b64 = ""; const pf = $("orig_pdf").files[0];
   if (pf) { try { b64 = await readB64(pf); } catch (e) { $("gen_msg").className = "msg err"; $("gen_msg").textContent = e.message; return; } }
-  const r = await J("/api/invoice", {recurring: window._rec || null, original_pdf: b64, client: readClient(), save_client: $("n_save").checked, lang: $("lang").value, number: $("number").value.trim(), date: $("date").value, due: $("due").value,
+  const r = await J("/api/invoice", {preview: !!preview, recurring: window._rec || null, original_pdf: b64, client: readClient(), save_client: $("n_save").checked, lang: $("lang").value, number: $("number").value.trim(), date: $("date").value, due: $("due").value,
     currency: $("currency").value.trim().toUpperCase(), doc_title: $("doc_title").value.trim(), items, tax_lines, total_label: $("total_label").value.trim(), note: $("note").value.trim(), tax_note: $("tax_note").value.trim(),
     payment_ref: $("payment_ref").value.trim(), vat_rate: $("vat_rate").value, original_no: $("original_no").value.trim(), ref_currency: $("ref_currency").value.trim().toUpperCase(), rate: String($("rate").value).replace(",", "."), rate_date: $("rate_date").value, project_id: $("inv_project").value, epc: $("epc_on").checked});
   if (r.error) { $("gen_msg").className = "msg err"; $("gen_msg").textContent = r.error; return; }
+  if (preview) { $("gen_msg").className = "msg"; $("gen_msg").textContent = tr("Preview only. Nothing was saved and the number was not used."); $("preview").src = "/preview/notice?t=" + Date.now(); $("pdf_name").textContent = tr("Preview"); $("pdf_open").style.display = "none"; return; }
   clients = r.clients; renderClients(); $("client_id").value = r.client_id; updateSaveText(); window._rec = null;
   $("number").value = await nextNumber();
   $("gen_msg").textContent = tr("Saved in the invoices_pdf folder.");
   $("preview").src = "/pdf/" + encodeURIComponent(r.file) + "?t=" + Date.now();
   $("pdf_name").textContent = r.file; $("pdf_open").style.display = "inline-block"; $("pdf_open").onclick = () => openFile(r.file, "invoices");
-};
+}
+$("generate").onclick = () => genInvoice(false); $("prev_btn").onclick = () => genInvoice(true);
 $("pdf_folder").onclick = () => openFile(null, "invoices");
 
 // ---------- history, price list, settings ----------

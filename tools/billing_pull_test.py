@@ -66,6 +66,8 @@ def main():
 
 
 async def ui(base, pid):
+    global _b
+    _b = base
     from playwright.async_api import async_playwright
     async with async_playwright() as p:
         br = await p.chromium.launch()
@@ -80,6 +82,20 @@ async def ui(base, pid):
         check("billing takes the rate the proposal was quoted with", v["rate"] == "1.075269" and v["date"] == "2026-12-31", v)
         check("the euro amount of the original is worked out", "913.98" in v["eq"], v)
         check("the SEPA QR option is offered for the euro amount", v["epc"] != "none", v)
+        # preview with a real click: nothing is filed, the number stays
+        from reportlab.pdfgen import canvas
+        op = os.path.join(tempfile.mkdtemp(), "orig.pdf"); cv = canvas.Canvas(op); cv.drawString(72, 700, "FT 2026/12 original"); cv.save()
+        await pg.fill("#n_name", "Chez Rosa Sarl"); await pg.fill("#n_city", "Geneve"); await pg.fill("#n_country", "CH"); await pg.fill("#n_pcode", "1200")
+        await pg.fill("#original_no", "FT 2026/12"); await pg.set_input_files("#orig_pdf", op); await pg.wait_for_timeout(600)
+        n0 = await pg.evaluate("document.getElementById('number').value")
+        bx = await pg.evaluate("(()=>{const e=document.getElementById('prev_btn');e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2,r.width]})()")
+        check("the Preview button is there", bx[2] > 30, bx)
+        await pg.mouse.click(bx[0], bx[1]); await pg.wait_for_timeout(2500)
+        m = await pg.evaluate("[document.getElementById('gen_msg').textContent, document.getElementById('preview').getAttribute('src'), document.getElementById('number').value]")
+        check("a click on Preview shows the notice in the preview pane", "/preview/notice" in (m[1] or "") and "Preview only" in m[0], m)
+        check("the number is not used by a preview", m[2] == n0, (n0, m[2]))
+        hist = json.loads(urllib.request.urlopen(base + "/api/invoices").read())
+        check("nothing is filed by a preview", len(hist) == 0, len(hist))
         check("no page errors", not errs, errs)
         await br.close()
 

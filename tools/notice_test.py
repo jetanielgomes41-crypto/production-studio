@@ -113,6 +113,13 @@ def main():
                 if f == h[0]["file"]:
                     out5 = os.path.join(root, f)
         check("the CHF notice has no SEPA QR when switched off for it", c == 200 and out5 and "SEPA" not in pdf_text(out5), r)
+        # V4.7.8: a preview shows the notice without using the number or filing it
+        c, before = rq("/api/invoices"); c, st0 = rq("/api/settings")
+        c, r = rq("/api/invoice", notice("EV-INV-2026-0099", cur="CHF") | {"rate": "1.07", "rate_date": "2026-12-31", "preview": True}); check("a preview is made", c == 200 and r.get("preview") is True, r)
+        c, after = rq("/api/invoices"); c, st1 = rq("/api/settings")
+        check("a preview files nothing and keeps the counter", len(before) == len(after) and json.dumps(st0.get("numbering")) == json.dumps(st1.get("numbering")), (len(before), len(after)))
+        req = urllib.request.Request(base + "/preview/notice"); pdfb = urllib.request.urlopen(req).read()
+        check("the preview is a PDF with the notice and the original attached", pdfb.startswith(b"%PDF") and len(pdfb) > 3000, len(pdfb))
         # filed as income
         dbs = []
         for root, _d, files in os.walk(app):
