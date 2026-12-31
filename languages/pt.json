@@ -1713,6 +1713,11 @@
   "Preview only. Nothing was saved and the number was not used.": "Só pré-visualização. Nada foi guardado e o número não foi usado.",
   "Making the preview...": "A criar a pré-visualização...",
   "The preview needs LibreOffice (free) or Microsoft Word on this computer. Install LibreOffice from libreoffice.org, then try again.": "A pré-visualização precisa do LibreOffice (grátis) ou do Microsoft Word neste computador. Instale o LibreOffice em libreoffice.org e tente de novo.",
-  "The preview took too long. Try again.": "A pré-visualização demorou demasiado. Tente de novo."
+  "The preview took too long. Try again.": "A pré-visualização demorou demasiado. Tente de novo.",
+  "Deadlines": "Prazos",
+  "Reports and exports": "Relatórios e exportações",
+  "Check a VAT number": "Verificar um número de IVA",
+  "Document and lines": "Documento e linhas",
+  "Original invoice and rate": "Fatura original e taxa"
  }
 }

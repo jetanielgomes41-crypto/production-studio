@@ -2,6 +2,15 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V4.7.12
+
+Main: The sub tabs of Documents, Media and Settings are now a menu on the left (as the Settings sections already were), and long pages show one section at a time. Fewer buttons on the surface, nothing removed.
+Documents: the nine types are in the left menu. Generate and Preview stay on the card, Undo and Redo too. Reset all fields, Show documents folder and Edit the price list are under More.
+Media: the library toolbar keeps Up, New folder, Rename and Delete. Move to, Copy to, Send to project, Show in file manager and Refresh folder are under More.
+Settings: its eight views are the left menu. The section list inside Settings stays.
+Taxes: a section menu: Deadlines (with your own obligations), Reports and exports (VAT worksheet, accountant bundle), Mileage log, Check a VAT number.
+Billing: a section menu: Client, Document and lines, Original invoice and rate, Issued invoices. Generate, Preview and Reset stay visible in the first three.
+
 ## V4.7.11
 
 Main: On the Brand page and on the payment notice and invoice, the red side line is thicker (about 5 pt) and runs only between the logo line at the top and the bottom margin. The dot grid is a block at the top right, inside the margins, level with the logo.

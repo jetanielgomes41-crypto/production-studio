@@ -75,6 +75,7 @@ async def ui(base, pid):
         errs = []; pg.on("pageerror", lambda e: errs.append(str(e)))
         await pg.goto(base + "/"); await pg.wait_for_timeout(2500)
         await pg.evaluate("document.querySelector('#legacy_nav button[data-tab=\"new\"]').click()"); await pg.wait_for_timeout(1500)
+        await pg.evaluate("billSection(1)")
         c = await pg.evaluate("(()=>{const e=document.getElementById('inv_project_ss');e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()")
         await pg.mouse.click(c[0], c[1]); await pg.wait_for_timeout(250); await pg.keyboard.type("menu"); await pg.keyboard.press("Enter"); await pg.wait_for_timeout(900)
         v = await pg.evaluate("({cur: currency.value, rate: rate.value, date: rate_date.value, amt: document.querySelector('#items .amt').value, desc: document.querySelector('#items .desc').value, eq: eq.value, epc: getComputedStyle(epc_row).display})")
@@ -85,8 +86,11 @@ async def ui(base, pid):
         # preview with a real click: nothing is filed, the number stays
         from reportlab.pdfgen import canvas
         op = os.path.join(tempfile.mkdtemp(), "orig.pdf"); cv = canvas.Canvas(op); cv.drawString(72, 700, "FT 2026/12 original"); cv.save()
+        await pg.evaluate("billSection(0)")
         await pg.fill("#n_name", "Chez Rosa Sarl"); await pg.fill("#n_city", "Geneve"); await pg.fill("#n_country", "CH"); await pg.fill("#n_pcode", "1200")
+        await pg.evaluate("billSection(2)")
         await pg.fill("#original_no", "FT 2026/12"); await pg.set_input_files("#orig_pdf", op); await pg.wait_for_timeout(600)
+        await pg.evaluate("billSection(0)")
         n0 = await pg.evaluate("document.getElementById('number').value")
         bx = await pg.evaluate("(()=>{const e=document.getElementById('prev_btn');e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2,r.width]})()")
         check("the Preview button is there", bx[2] > 30, bx)

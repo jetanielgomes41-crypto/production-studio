@@ -234,6 +234,20 @@ h1{font:400 21px var(--title);letter-spacing:.5px;text-transform:uppercase}
 .sbar button.lnk:hover{color:#fff}
 .bdg{background:var(--red);color:#fff;border-radius:10px;padding:1px 7px;font-size:12px;margin-left:6px;font-family:var(--body)}
 main{padding:16px 20px 30px}
+.mmmore{position:relative;display:inline-block}.mmpop{position:absolute;top:100%;left:0;margin-top:4px;z-index:30;background:#0d0d0d;border:1px solid var(--shadow);padding:6px;min-width:210px;flex-direction:column;gap:4px}.mmpop button{display:block;width:100%;text-align:left}
+.smhide{display:none!important}
+.sidenav{position:sticky;top:64px;display:flex;flex-direction:column;gap:2px}
+.sidenav button{background:none;border:0;border-left:3px solid transparent;color:var(--glacier);text-align:left;padding:9px 12px;font:600 13px "Trebuchet MS",Arial,sans-serif;cursor:pointer}
+.sidenav button:hover{color:#fff}.sidenav button.on{color:#fff;border-left-color:var(--red);background:#0f0f0f}
+.sidegrid{grid-template-columns:190px minmax(0,1fr)}.sidegrid>.cols,.sidegrid>div{min-width:0}
+@media(max-width:900px){.sidenav{position:static;flex-direction:row;flex-wrap:wrap}}
+/* V4.7.12: groups with many sub tabs show them as a left rail, as the Settings sections do */
+body.sidemode #sbar{position:fixed;left:0;top:var(--rail-top,58px);bottom:0;width:186px;flex-direction:column;align-items:stretch;flex-wrap:nowrap;gap:2px;padding:14px 0;overflow-y:auto;border-right:1px solid var(--line,#1d1d1d);border-bottom:0;z-index:5;background:#0a0a0a}
+body.sidemode #sbar button{text-align:left;border-bottom:0;border-left:3px solid transparent;padding:10px 16px;text-transform:none;letter-spacing:0;font:600 13px var(--sub,"Trebuchet MS",Arial,sans-serif);margin:0}
+body.sidemode #sbar button.on{border-left-color:var(--red);background:#111;color:#fff}
+body.sidemode main{margin-left:186px}
+@media(max-width:900px){body.sidemode #sbar{position:static;width:auto;flex-direction:row;flex-wrap:wrap;padding:0 22px}body.sidemode main{margin-left:0}}
+
 .card{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:18px 20px;margin-bottom:16px}
 h2{font:400 19px var(--title);margin:0 0 14px;text-transform:uppercase;letter-spacing:.4px}
 h2:before{display:none}
@@ -570,12 +584,15 @@ header h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;
      <button class="ghost" id="mm_up" data-t>Up</button><span class="sep"></span>
      <button class="ghost" id="mm_new" data-t>New folder</button>
      <button class="ghost" id="mm_ren" data-t>Rename</button>
-     <button class="ghost" id="mm_mv" data-t>Move to...</button>
-     <button class="ghost" id="mm_cp" data-t>Copy to...</button>
      <button class="ghost" id="mm_del" data-t>Delete</button>
-     <button class="ghost" id="mm_pj" data-t>Send to project...</button><span class="sep"></span>
-     <button class="ghost" id="mm_open" data-t>Show in file manager</button>
-     <button class="ghost" id="mm_ref" data-t>Refresh folder</button>
+     <span class="mmmore"><button class="ghost" id="mm_more_b" aria-expanded="false" data-t>More</button>
+      <span class="mmpop" id="mm_pop" style="display:none">
+       <button class="ghost" id="mm_mv" data-t>Move to...</button>
+       <button class="ghost" id="mm_cp" data-t>Copy to...</button>
+       <button class="ghost" id="mm_pj" data-t>Send to project...</button>
+       <button class="ghost" id="mm_open" data-t>Show in file manager</button>
+       <button class="ghost" id="mm_ref" data-t>Refresh folder</button>
+      </span></span>
      <span class="grow"></span>
      <span id="mm_kinds"></span>
     </div>
@@ -821,6 +838,9 @@ header h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;
    </div>
 
    <div class="actions"><button class="btn" id="generate" data-t>Generate PDF</button><button class="ghost" id="prev_btn" data-t>Preview</button><button class="ghost" id="newinv" data-t>Reset all fields</button><span class="msg" id="gen_msg"></span></div>
+   <div class="card" id="hist_card"><h2 id="hist_h" data-t>Issued invoices</h2>
+  <table><thead><tr><th data-t>Number</th><th data-t>Date</th><th data-t>Client</th><th class="r" data-t>Total</th><th data-t>Original</th><th></th></tr></thead><tbody id="h_list"></tbody></table>
+ </div>
   </div>
   <div>
    <div class="actions" style="margin-bottom:10px"><span class="hint" id="pdf_name" data-t>The PDF appears here after you generate it.</span><button class="ghost" id="pdf_open" style="display:none" data-t>Open in PDF reader</button><button class="ghost" id="pdf_folder" data-t>Show PDF folder</button></div>
@@ -828,9 +848,6 @@ header h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;
   </div>
  </div>
 
- <div class="card"><h2 id="hist_h" data-t>Issued invoices</h2>
-  <table><thead><tr><th data-t>Number</th><th data-t>Date</th><th data-t>Client</th><th class="r" data-t>Total</th><th data-t>Original</th><th></th></tr></thead><tbody id="h_list"></tbody></table>
- </div>
 </section>
 
 <section id="tab-doc" class="tab">
@@ -847,8 +864,8 @@ header h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;
     <div class="actions" id="doc_tolist" style="display:none"><button class="ghost" id="sb_to_sl" style="flex:1" data-t>Make shotlist from storyboard</button></div>
     <div class="actions" id="doc_phone" style="display:none"><button class="ghost" id="ph_send" style="flex:1" data-t>Send to phone</button><button class="ghost" id="ph_recv" style="flex:1" data-t>Receive from phone</button></div>
     <hr class="sep">
-    <div class="actions"><button class="ghost" id="doc_undo" disabled data-t>Undo</button><button class="ghost" id="doc_redo" disabled data-t>Redo</button><button class="ghost" id="doc_reset" data-t>Reset all fields</button></div>
-    <div class="actions"><button class="ghost" id="doc_folder" data-t>Show documents folder</button><button class="ghost" id="doc_price" data-t>Edit the price list</button></div>
+    <div class="actions"><button class="ghost" id="doc_undo" disabled data-t>Undo</button><button class="ghost" id="doc_redo" disabled data-t>Redo</button><button class="ghost" id="doc_more_b" style="margin-left:auto" aria-expanded="false" data-t>More</button></div>
+    <div id="doc_more" style="display:none"><div class="actions"><button class="ghost" id="doc_reset" data-t>Reset all fields</button><button class="ghost" id="doc_folder" data-t>Show documents folder</button><button class="ghost" id="doc_price" data-t>Edit the price list</button></div></div>
    </div>
   </div>
  </div>
@@ -1318,7 +1335,7 @@ async function reuse(n) {
   const fc = f.client; $("client_id").value = (fc && fc.id && clients.some(x => x.id === fc.id)) ? fc.id : ""; fillClient(fc);
   $("lang").value = f.lang; $("currency").value = f.currency || $("currency").value; $("note").value = f.note || ""; $("tax_note").value = f.tax_note || ""; $("total_label").value = f.total_label || "";
   $("items").innerHTML = ""; (f.items || []).forEach(i => addLine(i.desc, i.amount)); $("taxes").innerHTML = ""; (f.tax_lines || []).forEach(t => addTax(t.label, t.amount)); recalc();
-  document.querySelector('nav button[data-tab="new"]').click();
+  document.querySelector('nav button[data-tab="new"]').click(); billSection(0);
 }
 async function openFile(file, dir) { const r = await J("/api/open", file ? {file, dir} : {dir}); if (r.error) alert(r.error); }
 
@@ -2438,6 +2455,10 @@ async function prevDoc() {
   m.style.display = "flex"; $("dp_if").src = "/preview/doc?t=" + Date.now();
 }
 $("doc_prev").onclick = prevDoc;
+(() => { const bt = $("mm_more_b"), pop = $("mm_pop"), shut = () => { pop.style.display = "none"; bt.setAttribute("aria-expanded", "false"); };
+  bt.onclick = e => { e.stopPropagation(); const o = pop.style.display === "none"; pop.style.display = o ? "flex" : "none"; bt.setAttribute("aria-expanded", o ? "true" : "false"); };
+  pop.addEventListener("click", () => setTimeout(shut, 0)); document.addEventListener("click", e => { if (!e.target.closest(".mmmore")) shut(); }); })();
+$("doc_more_b").onclick = () => { const o = $("doc_more").style.display === "none"; $("doc_more").style.display = o ? "" : "none"; $("doc_more_b").setAttribute("aria-expanded", o ? "true" : "false"); };
 $("doc_folder").onclick = () => openFile(null, "documents");
 $("doc_price").onclick = () => openSettingsView("price");
 
@@ -3978,12 +3999,12 @@ $("ar_date").value = iso(new Date());
 const GROUPS = [
   {id: "projects", label: "Projects", subs: [["Projects", {tab: "arc", view: "board"}], ["Leads", {tab: "arc", view: "leads"}], ["Money", {tab: "arc", view: "money"}], ["Reports", {tab: "arc", view: "profit"}]], go: {tab: "arc", view: "board"}},
   {id: "calendar", label: "Calendar", subs: [], go: {tab: "arc", view: "calendar"}},
-  {id: "docs", label: "Documents", subs: [["Proposal", {tab: "doc", type: "PROP"}], ["Call sheet", {tab: "doc", type: "CLSHT"}], ["Shotlist", {tab: "doc", type: "SHTLST"}], ["Director'"+"s pitch", {tab: "doc", type: "PITCH"}], ["Storyboard", {tab: "doc", type: "STORY"}], ["Report", {tab: "doc", type: "PRPT"}], ["Release", {tab: "doc", type: "RLS"}], ["Agreement", {tab: "doc", type: "LSA"}], ["Audio", {tab: "doc", type: "AUD"}]]},
+  {id: "docs", label: "Documents", side: true, subs: [["Proposal", {tab: "doc", type: "PROP"}], ["Call sheet", {tab: "doc", type: "CLSHT"}], ["Shotlist", {tab: "doc", type: "SHTLST"}], ["Director'"+"s pitch", {tab: "doc", type: "PITCH"}], ["Storyboard", {tab: "doc", type: "STORY"}], ["Report", {tab: "doc", type: "PRPT"}], ["Release", {tab: "doc", type: "RLS"}], ["Agreement", {tab: "doc", type: "LSA"}], ["Audio", {tab: "doc", type: "AUD"}]]},
   {id: "billing", label: "Billing", subs: [], go: {tab: "new"}},
   {id: "money", label: "Archive", badge: true, subs: [], go: {tab: "arc", view: "queue"}},
-  {id: "media", label: "Media", subs: [["Library", {tab: "media", view: "drives"}], ["Project media", {tab: "media", view: "projects"}], ["Duplicates", {tab: "media", view: "dups"}], ["Single copy", {tab: "media", view: "single"}], ["Resolve", {tab: "media", view: "resolve"}]], go: {tab: "media", view: "drives"}},
+  {id: "media", label: "Media", side: true, subs: [["Library", {tab: "media", view: "drives"}], ["Project media", {tab: "media", view: "projects"}], ["Duplicates", {tab: "media", view: "dups"}], ["Single copy", {tab: "media", view: "single"}], ["Resolve", {tab: "media", view: "resolve"}]], go: {tab: "media", view: "drives"}},
   {id: "taxes", label: "Taxes", subs: [], go: {tab: "taxes"}},
-  {id: "settings", label: "Settings", subs: [["Settings", {tab: "settings", view: "main"}], ["Entities", {tab: "arc", view: "entities"}], ["Archive", {tab: "arc", view: "settings"}], ["Crew and gear", {tab: "arc", view: "studio"}], ["Clients", {tab: "settings", view: "clients"}], ["Price list", {tab: "settings", view: "price"}], ["Storage", {tab: "settings", view: "storage"}], ["Help", {tab: "settings", view: "help"}]]}
+  {id: "settings", label: "Settings", side: true, subs: [["Settings", {tab: "settings", view: "main"}], ["Entities", {tab: "arc", view: "entities"}], ["Archive", {tab: "arc", view: "settings"}], ["Crew and gear", {tab: "arc", view: "studio"}], ["Clients", {tab: "settings", view: "clients"}], ["Price list", {tab: "settings", view: "price"}], ["Storage", {tab: "settings", view: "storage"}], ["Help", {tab: "settings", view: "help"}]]}
 ];
 function legacyFor(g) { return document.querySelector('#legacy_nav button[data-tab="' + g.tab + '"]' + (g.type ? '[data-type="' + g.type + '"]' : '')); }
 function goTo(g) { const b = legacyFor(g); if (!b) return; if (g.view) b.dataset.view = g.view; else delete b.dataset.view; b.click();
@@ -4101,10 +4122,27 @@ function curState() {
 function inGroup(g, st) { return g.subs.length ? g.subs.some(x => subOn(x, st)) : g.go.tab === st.tab && (st.tab !== "arc" || arcFamily(g.go.view) === st.view); }
 const presetOf = v => v === "LSA" ? "contracts" : (v === "documents" || v === "files" || (v && !["income", "expense", "invoices"].includes(v))) ? "documents" : "invoices";
 function subOn(x, st) { if (x[1].tab === "arc") return st.tab === "arc" && arcFamily(x[1].view) === st.view; if (x[1].preset) return st.tab === "inbox" && st.view === "arch" && presetOf($("sr_type").value) === x[1].preset; return x[1].tab === st.tab && (!x[1].type || x[1].type === st.type) && (!x[1].view || x[1].view === st.view); }
+// V4.7.12: a section menu on the left of a long page: one block at a time, every id and handler kept (the blocks are only shown or hidden)
+function sideMenu(host, items, id) {
+  if (!host || host._sm) return; host._sm = true;
+  const kids = [...host.children], wrap = el("div", "setgrid sidegrid"), nav = el("nav", "sidenav"); nav.id = id;
+  host.parentNode.insertBefore(wrap, host); wrap.append(nav, host);
+  const btns = items.map((it, n) => { const b = el("button"); b.textContent = tr(it[0]); b.dataset.t = it[0]; b.onclick = () => show(n); nav.appendChild(b); return b; });
+  const nodeOf = j => typeof j === "number" ? kids[j] : $(j), all = new Set(); items.forEach(it => it[1].forEach(j => { const e = nodeOf(j); if (e) all.add(e); }));
+  function show(n) { host._smOn = n; const vis = new Set(items[n][1].map(nodeOf)); all.forEach(e => e.classList.toggle("smhide", !vis.has(e))); btns.forEach((b, i) => b.classList.toggle("on", i === n)); }
+  host._smShow = show; (window.SMS = window.SMS || []).push({host, items, nodeOf, show}); show(0);
+}
+// show the section that holds an element (used when something must be filled in or pointed at)
+function smReveal(x) { const e = typeof x === "string" ? $(x) : x; if (!e) return; (window.SMS || []).forEach(m => { const kid = [...m.host.children].find(k => k === e || k.contains(e)); if (!kid) return;
+  const n = m.items.findIndex(it => it[1].some(j => m.nodeOf(j) === kid)); if (n >= 0 && m.host._smOn !== n && kid.classList.contains("smhide")) m.show(n); }); }
+document.addEventListener("focusin", e => smReveal(e.target));
+function smRetr(id) { const n = $(id); if (n) [...n.children].forEach(b => { if (b.dataset.t) b.textContent = tr(b.dataset.t); }); }
+function railTop() { const h = document.querySelector("header"); if (!h) return; const r = Math.max(0, Math.round(h.getBoundingClientRect().bottom)); document.documentElement.style.setProperty("--rail-top", r + "px"); }
+window.addEventListener("scroll", railTop, {passive: true}); window.addEventListener("resize", railTop);
 function syncNav() {
   const st = curState(), setup = getComputedStyle(document.querySelector('#legacy_nav button[data-tab="setup"]')).display !== "none", badge = $("ib_badge").textContent;
   const gn = $("gnav"); gn.innerHTML = "";
-  if (setup) { const b = el("button", "on"); b.textContent = tr("Setup"); b.onclick = () => goTo({tab: "setup"}); gn.appendChild(b); $("sbar").innerHTML = ""; return; }
+  if (setup) { const b = el("button", "on"); b.textContent = tr("Setup"); b.onclick = () => goTo({tab: "setup"}); gn.appendChild(b); $("sbar").innerHTML = ""; document.body.classList.remove("sidemode"); return; }
   let active = null;
   GROUPS.forEach(g => {
     const b = el("button", inGroup(g, st) ? "on" : ""); b.innerHTML = esc(tr(g.label)) + (g.badge && badge ? '<span class="bdg">' + esc(badge) + '</span>' : "");
@@ -4112,6 +4150,7 @@ function syncNav() {
     b.onclick = () => goTo(g.go || g.subs[0][1]); gn.appendChild(b);
   });
   const bar = $("sbar"); bar.innerHTML = "";
+  document.body.classList.toggle("sidemode", !!(active && active.side && active.subs.length > 2)); railTop();
   if (!active || !active.subs.length) return;
   active.subs.forEach(x => { const b = el("button", subOn(x, st) ? "on" : ""); b.innerHTML = esc(tr(x[0])) + (x[2] && badge ? '<span class="bdg">' + esc(badge) + '</span>' : ""); b.onclick = () => goTo(x[1]); bar.appendChild(b); });
   if (active.id === "money") {
@@ -4123,6 +4162,10 @@ function syncNav() {
 document.querySelectorAll("#legacy_nav button").forEach(b => b.addEventListener("click", () => setTimeout(syncNav, 0)));
 (function () { const a = iaView, b = stView, c = ibBadge; iaView = function (v) { a(v); syncNav(); }; stView = function (v) { b(v); syncNav(); }; ibBadge = function () { c(); syncNav(); }; })();
 $("gsearch").onkeydown = async e => { if (e.key !== "Enter") return; const q = $("gsearch").value.trim(); goTo({tab: "arc", view: "archive"}); await new Promise(r => setTimeout(r, 600)); if ($("arc_frame").contentWindow) $("arc_frame").contentWindow.postMessage({arc: "search", q}, "*"); };
+sideMenu($("tx_main"), [["Deadlines", [0, 1]], ["Reports and exports", [2, 3]], ["Mileage log", [4]], ["Check a VAT number", [5]]], "tx_nav");
+const BILLH = document.querySelector("#tab-new .grid > div");
+sideMenu(BILLH, [["Client", [0, 1, 5]], ["Document and lines", [0, 2, 3, 5]], ["Original invoice and rate", [0, 4, 5]], ["Issued invoices", [6]]], "bl_nav");
+function billSection(n) { if (BILLH && BILLH._smShow) BILLH._smShow(n); }
 syncNav(); $("sr_type").addEventListener("change", syncNav);
 
 // --- V2.8.0: Excel, accountant zip and list, everything of one client or supplier
@@ -4197,7 +4240,7 @@ let TXY = new Date().getFullYear(), VSUG = null;
 const TAX_NAMES = {"IVA periodic return (Portal das Finanças)": "IVA periodic return (Portal das Finanças)"};
 async function loadTaxes() {
   const d = await J("/api/taxes?year=" + TXY);
-  $("tx_setup").style.display = d.configured ? "none" : ""; $("tx_main").style.display = d.configured ? "" : "none";
+  $("tx_setup").style.display = d.configured ? "none" : ""; $("tx_main").style.display = d.configured ? "" : "none"; $("tx_nav").style.display = d.configured ? "" : "none";
   if (!d.configured) return;
   const y = new Date().getFullYear();
   $("tx_year").innerHTML = [y - 1, y, y + 1].map(v => '<option value="' + v + '">' + v + '</option>').join(""); $("tx_year").value = TXY;
