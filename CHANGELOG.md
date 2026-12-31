@@ -2,6 +2,16 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V4.7.0
+
+Main: The Director's pitch is now a slide deck you build on a canvas, saved as an editable PowerPoint file and a PDF.
+
+- Canvas editor: move and resize every picture, text box, rectangle and circle by dragging. Double click a text to type, a picture box to add a picture, drop a file on it. Arrow keys nudge, Delete removes.
+- Layouts from the Enoport style: Cover, Text, Act, Visual reference, Interviews, Contact, Thank you, Blank. A new pitch starts with ten slides in that order.
+- Fonts: any font installed on this computer, chosen per deck (title and body) or per text box. The PowerPoint file names the font; the PDF embeds it when it is a TrueType file, otherwise it falls back to Carlito and the app says which font was missing.
+- The PowerPoint file is written without extra libraries, so it opens in PowerPoint, Keynote and Google Slides with all objects editable.
+- Removed: the Word version of the pitch.
+
 ## V4.6.0
 Main: the brand in the documents and in the program, a Settings page with a menu and search, a SEPA QR on payment notices, Director's pitch and Storyboard, and a scan notification.
 - Page styles for every document: Plain, Mountain (one large faint mountain behind the text), Ridge (the ridge pattern and a red line). Chosen per document, with a default per document type in Settings, Page styles. The picture is a real Word floating picture repeated on every page, so Word users can restyle it. The proposal PDF uses the same style.

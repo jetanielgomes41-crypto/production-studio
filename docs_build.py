@@ -1503,46 +1503,6 @@ def picture_grid(doc, usable, ids, per_row=3, ratio=0.5625, frame=True):
         spacer(doc, 6)
 
 
-PITCH_T = {
-    "concept": ("Concept", "Concept", "Conceito", "Concepto"), "vision": ("Director's vision", "Vision du réalisateur", "Visão do realizador", "Visión del director"),
-    "tone": ("Tone and references", "Ton et références", "Tom e referências", "Tono y referencias"), "look": ("Look", "Look", "Look", "Look"),
-    "board": ("Visual board", "Planche visuelle", "Painel visual", "Panel visual"), "cast": ("Characters and talent", "Personnages et talents", "Personagens e talento", "Personajes y talento"),
-    "places": ("Locations", "Lieux", "Locais", "Localizaciones"), "sound": ("Sound and music", "Son et musique", "Som e música", "Sonido y música"),
-    "structure": ("Structure by acts", "Structure par actes", "Estrutura por atos", "Estructura por actos"), "pacing": ("Pacing", "Rythme", "Ritmo", "Ritmo"),
-    "deliver": ("Deliverables", "Livrables", "Entregáveis", "Entregables"), "team": ("Team", "Équipe", "Equipa", "Equipo"),
-    "plan": ("Schedule", "Calendrier", "Calendário", "Calendario"), "budget": ("Budget note", "Note budgétaire", "Nota de orçamento", "Nota de presupuesto"),
-    "close": ("Closing", "Conclusion", "Fecho", "Cierre")}
-
-
-def build_pitch(doc, usable, d, s):
-    li = LI.get(LANG, 0)
-    para(doc, "DIRECTOR'S PITCH" if li == 0 else ("NOTE D'INTENTION" if li == 1 else ("NOTA DO REALIZADOR" if li == 2 else "NOTA DEL DIRECTOR")), SUB, 10, RED, bold=True, before=0, after=2)
-    para(doc, d.get("title", ""), TITLE, 30, INK, before=0, after=6)
-    if (d.get("logline") or "").strip():
-        para(doc, d["logline"].strip(), BODY, 13, INK, italic=True, after=8)
-    meta = "   |   ".join(x for x in (d.get("client", ""), ("Dir. " if li == 0 else "Réal. " if li == 1 else "Dir. ") + d["director"] if d.get("director") else "", fdate(d.get("date", ""), LANG) if d.get("date") else "") if x)
-    if meta:
-        para(doc, meta, BODY, 10, GLACIER, after=10)
-    if docimg_path((d.get("cover_img") or [None])[0]):
-        picture_grid(doc, usable, [d["cover_img"][0]], per_row=1, ratio=0.42)
-    n = 0
-    from docx.enum.text import WD_BREAK
-    for k, _t, _h, _r in __import__("docs_schema").PITCH_SECTIONS:
-        if d.get("inc_" + k) is False:
-            continue
-        text, imgs = (d.get("txt_" + k) or "").strip(), [i for i in (d.get("img_" + k) or []) if docimg_path(i)]
-        if not text and not imgs:
-            continue
-        n += 1
-        p = para(doc, "", before=14, after=4, keep=True)
-        rich(p, "%02d   " % n, SUB, 12, RED, True)
-        rich(p, PITCH_T[k][li].upper(), SUB, 12, INK, True)
-        if text:
-            sec_text(doc, text)
-        if imgs:
-            picture_grid(doc, usable, imgs, per_row=3 if k != "board" else 3, ratio=0.5625)
-
-
 def build_story(doc, usable, d, s):
     li = LI.get(LANG, 0)
     para(doc, "STORYBOARD", SUB, 10, RED, bold=True, before=0, after=2)
@@ -1590,14 +1550,359 @@ def build_story(doc, usable, d, s):
                 spacer(doc, 5)
 
 
+# ---------- V4.6.1: the director's pitch is a slide deck (PowerPoint file and PDF) ----------
+SW, SH = 1920, 1080                       # the slide is drawn in these units; 1 unit = 0.5 pt, 6350 EMU
+FONT_FINDER = [None]                      # studio.py sets: (family, bold) -> path of a TrueType file or None
+DECK_KINDS = ["Cover", "Text", "Act", "Visual reference", "Interviews", "Contact", "Thank you"]
+DECK_T = {
+    "by": ("DIRECTOR'S TREATMENT BY", "NOTE D'INTENTION DE", "DIRECTOR'S TREATMENT BY", "NOTA DEL DIRECTOR DE"),
+    "touch": ("LET'S GET IN TOUCH", "PRENONS CONTACT", "FALEMOS", "HABLEMOS"),
+    "addr": ("Our Address :", "Notre adresse :", "Morada :", "Dirección :"), "phone": ("Our Phone :", "Notre téléphone :", "Telefone :", "Teléfono :"),
+    "soc": ("Our Socials :", "Nos réseaux :", "Redes :", "Redes :"), "rights": ("All Rights Reserved©", "Tous droits réservés©", "Todos os direitos reservados©", "Todos los derechos reservados©"),
+    "thanks": ("THANK YOU!", "MERCI !", "OBRIGADO!", "¡GRACIAS!")}
+
+
+def deck_fonts(d, s):
+    return ((d.get("deck_title_font") or s.get("font_title") or "Arial Black").strip(), (d.get("deck_body_font") or s.get("font_body") or "Arial").strip())
+
+
+def deck_credit(d, s):
+    li = LI.get(LANG, 0)
+    return (d.get("credit") or "").strip() or " ".join(x for x in ((s.get("company_legal") or "") + (" / " + d["director"] if d.get("director") else ""), fdate(d.get("date", ""), LANG) if d.get("date") else "", DECK_T["rights"][li]) if x)
+
+
+def deck_layout(kind, sp, d, s):
+    """One slide of a given kind as free elements in a 1920 x 1080 space: pictures (id empty = an empty slot), shapes, text boxes. The editor then moves them freely."""
+    li = LI.get(LANG, 0)
+    acc = (s.get("color_accent") or "FF0000").lstrip("#")
+    title, sub, text = (sp.get("title") or "").strip(), (sp.get("sub") or "").strip(), (sp.get("text") or "").strip()
+    n = int(sp.get("n") or 0)
+    E = []
+    IMG = lambda x, y, w, h, i="", fit=False: E.append({"t": "img", "id": i, "x": x, "y": y, "w": w, "h": h, "fit": fit})
+    RECT = lambda x, y, w, h, c="000000", a=1.0: E.append({"t": "rect", "x": x, "y": y, "w": w, "h": h, "c": c, "a": a})
+    T = lambda x, y, w, h, txt, size, c="FFFFFF", font="@body", b=False, al="l", ls=1.18, a=1.0: E.append({"t": "text", "x": x, "y": y, "w": w, "h": h, "txt": txt, "size": size, "c": c, "font": font, "b": b, "al": al, "ls": ls, "a": a})
+    TT = lambda x, y, w, h, txt, size, al="l", c=None: T(x, y, w, h, txt, size, c or acc, "@title", False, al, 0.95)
+    if kind == "Cover":
+        IMG(0, 0, SW, SH); RECT(0, 0, SW, SH, "000000", 0.38)
+        T(130, 430, 500, 40, DECK_T["by"][li], 26, "FFFFFF", "@body", False, "c")
+        E.append({"t": "brand", "role": "logo_dark", "x": 215, "y": 490, "w": 330, "h": 120, "c": ""})
+        tl = (d.get("title") or title).upper()
+        TT(700, 250, 1100, 560, tl, 190 if len(tl) <= 12 else 150 if len(tl) <= 26 else 118)
+        T(700, 800, 1100, 60, (d.get("tagline") or sub).upper(), 28)
+    elif kind == "Act":
+        IMG(0, 0, SW, SH); RECT(0, 0, SW, SH, "000000", 0.72)
+        TT(90, 70, 640, 220, title.upper(), 130)
+        lines = sub.split("\n")
+        T(760, 100, 1060, 60, lines[0], 40, "FFFFFF", "@body", True)
+        T(760, 165, 1060, 160, "\n".join(lines[1:]), 28)
+        T(90, 380, 1740, 560, text, 30, ls=1.3)
+    elif kind == "Visual reference":
+        n = n or 4
+        TT(70, 18, 1700, 140, title.upper(), 112)
+        cols = 1 if n == 1 else 2 if n <= 4 else 3
+        rows = (n + cols - 1) // cols
+        cw, ch = SW / cols, (SH - 150) / rows
+        for i in range(n):
+            r, c_ = divmod(i, cols)
+            IMG(round(c_ * cw), round(150 + r * ch), round(cw - 4), round(ch - 4))
+    elif kind == "Interviews":
+        n = n or 4
+        TT(70, 60, 700, 200, title.upper(), 96)
+        T(70, 300, 670, 640, text, 28, ls=1.3)
+        cols = 2 if n > 1 else 1
+        rows = (n + cols - 1) // cols
+        cw, ch = (SW - 780) / cols, SH / rows
+        for i in range(n):
+            r, c_ = divmod(i, cols)
+            IMG(round(780 + c_ * cw), round(r * ch), round(cw - 4), round(ch - 4))
+    elif kind == "Contact":
+        E.append({"t": "ell", "x": 810, "y": 330, "w": 300, "h": 300, "c": acc, "a": 1.0})
+        E.append({"t": "brand", "role": "mark", "x": 680, "y": 360, "w": 560, "h": 390, "c": "FFFFFF"})
+        TT(360, 120, 1200, 200, (title or DECK_T["touch"][li]).upper(), 110, "c", "FFFFFF")
+        addr = "\n".join(x for x in s.get("header_lines", []) if x.strip())
+        red = [x for x in s.get("header_red_lines", []) if x.strip()]
+        web = "\n".join(x for x in red if "www" in x or "http" in x or x.startswith("@"))
+        ph = "\n".join(x for x in red if x not in web.split("\n"))
+        for i, (h, body) in enumerate([(DECK_T["addr"][li], sub or addr), (DECK_T["phone"][li], ph), (DECK_T["soc"][li], text or web)]):
+            T(390 + i * 420, 800, 400, 40, h, 24, "FFFFFF", "@body", True)
+            T(390 + i * 420, 845, 400, 180, body, 22)
+    elif kind == "Thank you":
+        TT(0, 380, SW, 320, (title or DECK_T["thanks"][li]).upper(), 260, "c")
+    elif kind == "Blank":
+        pass
+    else:                                               # Text
+        IMG(0, 0, SW, 560)
+        TT(70, 470, 1780, 190, title.upper(), 130)
+        T(70, 700, 1780, 60, sub, 34, "FFFFFF", "@body", True)
+        T(70, 770, 1700, 220, text, 30, ls=1.3)
+    if kind not in ("Thank you", "Blank"):
+        T(1000, 1030, 880, 30, deck_credit(d, s), 15, "FFFFFF", "@body", False, "r", 1.0, 0.8)
+    return {"bg": "000000", "els": E}
+
+
+def deck_defaults(d, s):
+    """The slides a new treatment starts with: the order of the Enoport deck."""
+    li = LI.get(LANG, 0)
+    P = {  # title / sub, per language
+        "sum": ("FILM SUMMARY", "RÉSUMÉ DU FILM", "RESUMO DO FILME", "RESUMEN DE LA PELÍCULA"), "tone": ("FILM TONE", "TON DU FILM", "TOM DE FILME", "TONO DE LA PELÍCULA"),
+        "act": ("ACT", "ACTE", "ACTO", "ACTO"), "vis": ("VISUAL REFERENCE", "RÉFÉRENCE VISUELLE", "REFERÊNCIA VISUAL", "REFERENCIA VISUAL"),
+        "int": ("INTERVIEWS", "ENTRETIENS", "ENTREVISTAS", "ENTREVISTAS"),
+        "a1": ("Setup & Desire:", "Situation & désir :", "Situação & Desejo:", "Situación y deseo:"), "a2": ("Conflict:", "Conflit :", "Conflito:", "Conflicto:"), "a3": ("Resolution:", "Résolution :", "Resolução:", "Resolución:")}
+    specs = [("Cover", {}), ("Text", {"title": P["sum"][li]}), ("Text", {"title": P["tone"][li]}),
+             ("Act", {"title": "%s 1" % P["act"][li], "sub": P["a1"][li]}), ("Act", {"title": "%s 2" % P["act"][li], "sub": P["a2"][li]}), ("Act", {"title": "%s 3" % P["act"][li], "sub": P["a3"][li]}),
+             ("Visual reference", {"title": P["vis"][li], "n": 4}), ("Interviews", {"title": P["int"][li], "n": 4}), ("Contact", {}), ("Thank you", {})]
+    return [deck_layout(k, sp, d, s) for k, sp in specs]
+
+
+def deck_resolve(slides, d, s):
+    """Turns the saved elements into drawing instructions: picture ids become files, @title and @body become the chosen fonts, brand images are tinted."""
+    tf, bf = deck_fonts(d, s)
+    out = []
+    for sl in slides or []:
+        E = []
+        for e in sl.get("els") or []:
+            e = dict(e); t = e.get("t")
+            if t == "img":
+                pth = docimg_path(e.get("id"))
+                if not pth:
+                    continue                       # an empty slot prints nothing
+                e["p"] = pth
+            elif t == "brand":
+                role = e.get("role")
+                if role == "logo_dark":
+                    pth = brand_file("logo_dark.png")
+                    if not pth:
+                        continue
+                    e.update(t="img", p=pth, fit=True)
+                else:
+                    m = brand_mask({"mark": "mark.png", "ridge": "ridge.png", "dots": "dots.png", "cross": "cross.png"}.get(role, "mark.png"))
+                    if m is None:
+                        continue
+                    e.update(t="png", data=tint_png(m, (e.get("c") or "FFFFFF").lstrip("#"), float(e.get("a", 1.0)), width=1200))
+            elif t == "text":
+                f = e.get("font") or "@body"
+                e["font"] = tf if f == "@title" else bf if f == "@body" else f
+                e.setdefault("ls", 1.18); e.setdefault("al", "l"); e.setdefault("b", False)
+            E.append(e)
+        out.append({"bg": (sl.get("bg") or "000000").lstrip("#"), "els": E})
+    return out
+
+
+def _x(t):
+    return str(t).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
+
+
+def _crop(path, w, h):
+    from PIL import Image as _I
+    with _I.open(path) as im:
+        iw, ih = im.size
+    ar, tr = iw / ih, w / h
+    if ar > tr:
+        k = (1 - tr / ar) / 2
+        return int(k * 100000), 0, int(k * 100000), 0
+    k = (1 - ar / tr) / 2
+    return 0, int(k * 100000), 0, int(k * 100000)
+
+
+THEME_XML = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="Eiger">'
+             '<a:themeElements><a:clrScheme name="Eiger"><a:dk1><a:srgbClr val="000000"/></a:dk1><a:lt1><a:srgbClr val="FFFFFF"/></a:lt1><a:dk2><a:srgbClr val="4D4D4D"/></a:dk2><a:lt2><a:srgbClr val="B8B8B8"/></a:lt2>'
+             '<a:accent1><a:srgbClr val="FF0000"/></a:accent1><a:accent2><a:srgbClr val="B8B8B8"/></a:accent2><a:accent3><a:srgbClr val="4D4D4D"/></a:accent3><a:accent4><a:srgbClr val="FF0000"/></a:accent4><a:accent5><a:srgbClr val="B8B8B8"/></a:accent5><a:accent6><a:srgbClr val="4D4D4D"/></a:accent6>'
+             '<a:hlink><a:srgbClr val="FF0000"/></a:hlink><a:folHlink><a:srgbClr val="B8B8B8"/></a:folHlink></a:clrScheme>'
+             '<a:fontScheme name="Eiger"><a:majorFont><a:latin typeface="Arial"/><a:ea typeface=""/><a:cs typeface=""/></a:majorFont><a:minorFont><a:latin typeface="Arial"/><a:ea typeface=""/><a:cs typeface=""/></a:minorFont></a:fontScheme>'
+             '<a:fmtScheme name="Eiger"><a:fillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:fillStyleLst>'
+             '<a:lnStyleLst><a:ln w="6350"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln><a:ln w="12700"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln><a:ln w="19050"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln></a:lnStyleLst>'
+             '<a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst>'
+             '<a:bgFillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:bgFillStyleLst></a:fmtScheme></a:themeElements></a:theme>')
+NS = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"'
+
+
+def build_deck_pptx(slides, out_path, title=""):
+    """A real PowerPoint file written directly (no extra library): every picture, shape and text box is editable in PowerPoint, Keynote or Google Slides."""
+    import zipfile
+    E6 = 6350
+    z = zipfile.ZipFile(out_path, "w", zipfile.ZIP_DEFLATED)
+    ct = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">',
+          '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>',
+          '<Default Extension="jpg" ContentType="image/jpeg"/><Default Extension="png" ContentType="image/png"/>',
+          '<Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/>',
+          '<Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/>',
+          '<Override PartName="/ppt/slideLayouts/slideLayout1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml"/>',
+          '<Override PartName="/ppt/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/>']
+    for i in range(len(slides)):
+        ct.append('<Override PartName="/ppt/slides/slide%d.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>' % (i + 1))
+    ct.append("</Types>")
+    z.writestr("[Content_Types].xml", "".join(ct))
+    z.writestr("_rels/.rels", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="ppt/presentation.xml"/></Relationships>')
+    ids = "".join('<p:sldId id="%d" r:id="rId%d"/>' % (256 + i, 10 + i) for i in range(len(slides)))
+    z.writestr("ppt/presentation.xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:presentation %s><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst><p:sldIdLst>%s</p:sldIdLst><p:sldSz cx="12192000" cy="6858000"/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>' % (NS, ids))
+    rel = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">',
+           '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster" Target="slideMasters/slideMaster1.xml"/>',
+           '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="theme/theme1.xml"/>']
+    for i in range(len(slides)):
+        rel.append('<Relationship Id="rId%d" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide%d.xml"/>' % (10 + i, i + 1))
+    rel.append("</Relationships>")
+    z.writestr("ppt/_rels/presentation.xml.rels", "".join(rel))
+    z.writestr("ppt/theme/theme1.xml", THEME_XML)
+    z.writestr("ppt/slideMasters/slideMaster1.xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sldMaster %s><p:cSld><p:bg><p:bgPr><a:solidFill><a:srgbClr val="000000"/></a:solidFill><a:effectLst/></p:bgPr></p:bg><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/></p:spTree></p:cSld><p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/><p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rId1"/></p:sldLayoutIdLst></p:sldMaster>' % NS)
+    z.writestr("ppt/slideMasters/_rels/slideMaster1.xml.rels", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="../theme/theme1.xml"/></Relationships>')
+    z.writestr("ppt/slideLayouts/slideLayout1.xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sldLayout %s type="blank" preserve="1"><p:cSld name="Blank"><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sldLayout>' % NS)
+    z.writestr("ppt/slideLayouts/_rels/slideLayout1.xml.rels", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster" Target="../slideMasters/slideMaster1.xml"/></Relationships>')
+    media = {}
+
+    def add_media(key, data, ext):
+        if key not in media:
+            media[key] = "image%d.%s" % (len(media) + 1, ext)
+            z.writestr("ppt/media/" + media[key], data)
+        return media[key]
+    for si, sl in enumerate(slides, start=1):
+        rels, shapes, nid = [], [], [1]
+
+        def nxt():
+            nid[0] += 1
+            return nid[0]
+
+        def xfrm(e):
+            return '<a:xfrm><a:off x="%d" y="%d"/><a:ext cx="%d" cy="%d"/></a:xfrm>' % (int(e["x"] * E6), int(e["y"] * E6), int(e["w"] * E6), int(e["h"] * E6))
+        for e in sl["els"]:
+            t = e["t"]
+            if t in ("img", "png"):
+                if t == "img":
+                    p = e["p"]
+                    ext = "png" if p.lower().endswith(".png") else "jpg"
+                    name = add_media(p, open(p, "rb").read(), ext)
+                    if e.get("fit"):
+                        l_, t_, r_, b_ = 0, 0, 0, 0
+                    else:
+                        l_, t_, r_, b_ = _crop(p, e["w"], e["h"])
+                else:
+                    name = add_media(id(e["data"]), e["data"], "png"); l_ = t_ = r_ = b_ = 0
+                rid = "rId%d" % (len(rels) + 2)
+                rels.append((rid, name))
+                shapes.append('<p:pic><p:nvPicPr><p:cNvPr id="%d" name="Picture %d"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="%s"/><a:srcRect l="%d" t="%d" r="%d" b="%d"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>%s<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>' % (nxt(), nid[0], rid, l_, t_, r_, b_, xfrm(e)))
+            elif t in ("rect", "ell"):
+                al = '<a:alpha val="%d"/>' % int(e.get("a", 1.0) * 100000) if e.get("a", 1.0) < 1 else ""
+                shapes.append('<p:sp><p:nvSpPr><p:cNvPr id="%d" name="Shape %d"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>%s<a:prstGeom prst="%s"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="%s">%s</a:srgbClr></a:solidFill><a:ln><a:noFill/></a:ln></p:spPr></p:sp>' % (nxt(), nid[0], xfrm(e), "rect" if t == "rect" else "ellipse", e["c"], al))
+            elif t == "text":
+                paras = []
+                for ln in str(e["txt"]).split("\n"):
+                    rpr = 'lang="en-US" sz="%d" b="%d" dirty="0"' % (int(e["size"] * 50), 1 if e["b"] else 0)
+                    fill = '<a:solidFill><a:srgbClr val="%s">%s</a:srgbClr></a:solidFill><a:latin typeface="%s"/><a:cs typeface="%s"/>' % (e["c"], '<a:alpha val="%d"/>' % int(e.get("a", 1) * 100000) if e.get("a", 1) < 1 else "", _x(e["font"]), _x(e["font"]))
+                    run = '<a:r><a:rPr %s>%s</a:rPr><a:t>%s</a:t></a:r>' % (rpr, fill, _x(ln)) if ln else '<a:endParaRPr %s>%s</a:endParaRPr>' % (rpr, fill)
+                    paras.append('<a:p><a:pPr algn="%s"><a:lnSpc><a:spcPct val="%d"/></a:lnSpc></a:pPr>%s</a:p>' % ({"l": "l", "c": "ctr", "r": "r"}[e["al"]], int(e["ls"] * 100000), run))
+                shapes.append('<p:sp><p:nvSpPr><p:cNvPr id="%d" name="Text %d"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr>%s<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></p:spPr><p:txBody><a:bodyPr wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" anchor="t"><a:noAutofit/></a:bodyPr><a:lstStyle/>%s</p:txBody></p:sp>' % (nxt(), nid[0], xfrm(e), "".join(paras)))
+        z.writestr("ppt/slides/slide%d.xml" % si, '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sld %s><p:cSld><p:bg><p:bgPr><a:solidFill><a:srgbClr val="%s"/></a:solidFill><a:effectLst/></p:bgPr></p:bg><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>%s</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>' % (NS, sl["bg"], "".join(shapes)))
+        r = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/>']
+        for rid, name in rels:
+            r.append('<Relationship Id="%s" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/%s"/>' % (rid, name))
+        r.append("</Relationships>")
+        z.writestr("ppt/slides/_rels/slide%d.xml.rels" % si, "".join(r))
+    z.close()
+
+
+_PDF_FONTS = {}
+
+
+def _pdf_font(family, bold, fallback):
+    """Registers the TrueType file of a font family found on the computer for the PDF; the bundled Carlito is the fallback."""
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+    key = (family, bool(bold))
+    if key in _PDF_FONTS:
+        return _PDF_FONTS[key]
+    name = fallback
+    path = FONT_FINDER[0](family, bold) if FONT_FINDER[0] else None
+    if path:
+        try:
+            name = "DK_%d" % len(_PDF_FONTS)
+            pdfmetrics.registerFont(TTFont(name, path))
+        except Exception:
+            name = fallback
+    _PDF_FONTS[key] = name
+    return name
+
+
+def build_deck_pdf(slides, out_path):
+    from reportlab.pdfgen import canvas
+    from reportlab.lib.utils import ImageReader, simpleSplit
+    from reportlab.pdfbase import pdfmetrics
+    import invoice_pdf as ip
+    K = 0.5
+    c = canvas.Canvas(out_path, pagesize=(SW * K, SH * K))
+    missing = set()
+    for sl in slides:
+        c.setFillColorRGB(0, 0, 0); c.rect(0, 0, SW * K, SH * K, stroke=0, fill=1)
+        for e in sl["els"]:
+            t = e["t"]
+            y_ = lambda y, h: (SH - y - h) * K
+            if t in ("img", "png"):
+                src = ImageReader(e["p"] if t == "img" else __import__("io").BytesIO(e["data"]))
+                iw, ih = src.getSize()
+                if t == "img" and not e.get("fit"):
+                    k = max(e["w"] / iw, e["h"] / ih)
+                else:
+                    k = min(e["w"] / iw, e["h"] / ih)
+                dw, dh = iw * k, ih * k
+                dx, dy = e["x"] + (e["w"] - dw) / 2, e["y"] + (e["h"] - dh) / 2
+                c.saveState()
+                pth = c.beginPath(); pth.rect(e["x"] * K, y_(e["y"], e["h"]), e["w"] * K, e["h"] * K); c.clipPath(pth, stroke=0, fill=0)
+                c.drawImage(src, dx * K, (SH - dy - dh) * K, dw * K, dh * K, mask="auto")
+                c.restoreState()
+            elif t in ("rect", "ell"):
+                c.saveState(); c.setFillColor(ip.hexrgb(e["c"], "000000") if False else __import__("reportlab.lib.colors", fromlist=["HexColor"]).HexColor("#" + e["c"]))
+                c.setFillAlpha(e.get("a", 1.0))
+                if t == "rect":
+                    c.rect(e["x"] * K, y_(e["y"], e["h"]), e["w"] * K, e["h"] * K, stroke=0, fill=1)
+                else:
+                    c.ellipse(e["x"] * K, y_(e["y"], e["h"]), (e["x"] + e["w"]) * K, (e["y"] + e["h"]) * K, stroke=0, fill=1)
+                c.restoreState()
+            elif t == "text":
+                fb = "BodyB" if e["b"] else "Body"
+                fam = e["font"]
+                fn = _pdf_font(fam, e["b"], fb)
+                if fn == fb and FONT_FINDER[0]:
+                    missing.add(fam)
+                size = e["size"] * K
+                lead = size * e["ls"] * 1.0
+                lines = []
+                for para_ in str(e["txt"]).split("\n"):
+                    lines += simpleSplit(para_, fn, size, e["w"] * K) or [""]
+                c.saveState()
+                from reportlab.lib.colors import HexColor
+                c.setFillColor(HexColor("#" + e["c"])); c.setFillAlpha(e.get("a", 1.0)); c.setFont(fn, size)
+                y = (SH - e["y"]) * K - size * 0.92
+                for ln in lines:
+                    if e["al"] == "c":
+                        c.drawCentredString((e["x"] + e["w"] / 2) * K, y, ln)
+                    elif e["al"] == "r":
+                        c.drawRightString((e["x"] + e["w"]) * K, y, ln)
+                    else:
+                        c.drawString(e["x"] * K, y, ln)
+                    y -= lead
+                c.restoreState()
+        c.showPage()
+    c.save()
+    return sorted(missing)
+
+
+def build_deck(d, s, pptx_path, pdf_path):
+    """Both files from the saved slides. Returns the font families the PDF could not find on this computer."""
+    global LANG
+    LANG = d.get("lang") if d.get("lang") in LI else (s.get("ui_lang") if s.get("ui_lang") in LI else "en")
+    slides = deck_resolve(d.get("slides") or [], d, s)
+    if not slides:
+        raise ValueError("Add at least one slide.")
+    build_deck_pptx(slides, pptx_path, d.get("title", ""))
+    return build_deck_pdf(slides, pdf_path)
+
+
 BUILDERS = {"PROP": build_prop, "CLSHT": build_clsht, "SHTLST": build_shtlst, "PRPT": build_prpt,
-            "RLS": build_rls, "LSA": build_lsa, "AUD": build_aud, "PITCH": build_pitch, "STORY": build_story}
+            "RLS": build_rls, "LSA": build_lsa, "AUD": build_aud, "STORY": build_story}
 
 
 def build_doc(code, d, s, logo, out_path):
     global LANG
     LANG = d.get("lang") if d.get("lang") in LI else (s.get("ui_lang") if s.get("ui_lang") in LI else "en")
-    landscape = code in ("SHTLST", "PITCH", "STORY")
+    landscape = code in ("SHTLST", "STORY")
     global TITLE, SUB, BODY, RED, ACCENT, DARK, PRICE
     TITLE, SUB, BODY = s.get("font_title") or "Arial Black", s.get("font_sub") or "Trebuchet MS", s.get("font_body") or "Arial"
     ACCENT = RED = (s.get("color_accent") or "FF0000").lstrip("#")

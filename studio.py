@@ -33,7 +33,7 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "4.6.0"
+VERSION = "4.7.0"
 try:
     from build_info import BUILD
 except ImportError:
@@ -312,7 +312,7 @@ DEFAULT_SETTINGS = {
     "reg_country": "", "entity_type": "", "vat_period": "quarterly", "tax_track_saft": True, "tax_start": "", "tab_order": "",
     "swiss_iban": "", "swiss_holder": "", "creditor_street": "", "creditor_house_num": "", "creditor_pcode": "", "creditor_city": "", "creditor_country": "CH",
     "file_pattern": "{number}_{client}", "tier_1": "Low", "tier_2": "Standard", "tier_3": "High",
-    "style_PROP": "Ridge", "style_LSA": "Mountain", "style_RLS": "Mountain", "style_PRPT": "Plain", "style_CLSHT": "Plain", "style_SHTLST": "Plain", "style_AUD": "Plain", "style_PITCH": "Black", "style_STORY": "Slate",
+    "style_PROP": "Ridge", "style_LSA": "Mountain", "style_RLS": "Mountain", "style_PRPT": "Plain", "style_CLSHT": "Plain", "style_SHTLST": "Plain", "style_AUD": "Plain", "style_STORY": "Slate",
     "wm_opacity": 8, "wm_color": "B8B8B8", "ui_pattern": True, "ui_pattern_strength": 4,
     "epc_qr": True, "pay_note_other": "", "pay_link": "", "pay_link_label": "",
     "scan_watch": False, "scan_folders": [],
@@ -576,6 +576,66 @@ def logo_delete():
 def logo_file():
     p = logo_path()
     return send_from_directory(os.path.dirname(p), os.path.basename(p))
+
+
+# ---------- fonts installed on this computer, for the slide decks (V4.6.1) ----------
+_SYSFONTS = {}
+
+
+def system_font_dirs():
+    home = os.path.expanduser("~")
+    if os.name == "nt":
+        return [os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts"), os.path.join(os.environ.get("LOCALAPPDATA", ""), "Microsoft", "Windows", "Fonts"), USER_FONTS]
+    if sys.platform == "darwin":
+        return ["/System/Library/Fonts", "/System/Library/Fonts/Supplemental", "/Library/Fonts", os.path.join(home, "Library", "Fonts"), USER_FONTS]
+    return ["/usr/share/fonts", "/usr/local/share/fonts", os.path.join(home, ".fonts"), os.path.join(home, ".local", "share", "fonts"), USER_FONTS]
+
+
+def scan_system_fonts(force=False):
+    if _SYSFONTS and not force:
+        return _SYSFONTS
+    _SYSFONTS.clear()
+    for base in system_font_dirs():
+        for root, _d, files in os.walk(base):
+            for fn in files:
+                if fn.lower().endswith((".ttf", ".otf")):
+                    f = os.path.join(root, fn)
+                    info = _font_names(f)
+                    if info and info["family"]:
+                        _SYSFONTS.setdefault(info["family"], []).append({"file": f, "style": (info["style"] or "Regular").lower(), "ttf": info["ttf"]})
+    return _SYSFONTS
+
+
+def find_font_file(family, bold=False):
+    """The TrueType file of a family installed on this computer (a PDF needs the file; PowerPoint only needs the name)."""
+    fam = scan_system_fonts().get(family) or next((v for k, v in scan_system_fonts().items() if k.lower() == str(family).lower()), None)
+    if not fam:
+        return None
+    pref = ("bold", "regular", "book", "roman", "normal") if bold else ("regular", "book", "roman", "normal", "medium")
+    for st in pref:
+        for x in fam:
+            if x["ttf"] and x["style"] == st:
+                return x["file"]
+    return next((x["file"] for x in fam if x["ttf"]), None)
+
+
+docs_build.FONT_FINDER[0] = find_font_file
+
+
+@app.route("/api/fonts/system")
+def fonts_system_api():
+    return jsonify(families=sorted(scan_system_fonts().keys(), key=str.lower))
+
+
+@app.route("/api/deck/layout", methods=["POST"])
+def deck_layout_api():
+    d = jbody()
+    s = get_settings()
+    docs_build.LANG = d.get("lang") if d.get("lang") in docs_build.LI else (s.get("ui_lang") if s.get("ui_lang") in docs_build.LI else "en")
+    kind = d.get("kind") or "Text"
+    if d.get("defaults"):
+        return jsonify(slides=docs_build.deck_defaults(d, s))
+    return jsonify(slide=docs_build.deck_layout(kind, d.get("spec") or {}, d, s))
 
 
 # ---------- pictures inside documents (V4.6.0) ----------
@@ -1608,9 +1668,15 @@ def doc_create(code):
             b0, e0 = os.path.splitext(fname)
             fname = "%s_R%d%s" % (b0, rev_n, e0)
         extra_files = []
+        font_note = []
         try:
             logo = logo_path() if os.path.exists(logo_path()) else None
-            if code == "CLSHT" and d.get("variant") == "Both files":
+            if code == "PITCH":                       # V4.6.1: a PowerPoint file and a PDF, both from the slides on the canvas
+                fname = os.path.splitext(fname)[0] + ".pptx"
+                pdfn = os.path.splitext(fname)[0] + ".pdf"
+                font_note = docs_build.build_deck(d, s, os.path.join(DOCS, fname), os.path.join(DOCS, pdfn))
+                extra_files = [pdfn]
+            elif code == "CLSHT" and d.get("variant") == "Both files":
                 base_name, ext = os.path.splitext(fname)
                 fname = base_name + "_crew" + ext
                 media = base_name + "_media" + ext
@@ -1676,7 +1742,7 @@ def doc_create(code):
             except Exception as e:
                 print("proposal link:", repr(e), flush=True)
         return jsonify(file=fname, files=[fname] + extra_files, number=number, project_id=project_id,
-                       counters=get_settings()["numbering"])
+                       counters=get_settings()["numbering"], fonts_missing=font_note)
 
 
 @app.route("/api/open", methods=["POST"])

@@ -181,6 +181,18 @@ header{gap:14px;padding:10px 28px}
 .kititem .pv img{max-width:100%;max-height:84px}.kititem b{font-size:13px}.kititem .tag{font-size:11px;color:var(--glacier)}
 .kititem .actions{margin:0;gap:6px}.kititem .actions button,.kititem .actions label{padding:6px 9px;font-size:12px}
 @media(max-width:900px){.setgrid{grid-template-columns:1fr}#setnav{position:static;flex-direction:row;flex-wrap:wrap}}
+
+.dk{border:1px solid var(--shadow);background:#0b0b0b;padding:8px;margin:6px 0}
+.dk .bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0}
+.dk .bar select,.dk .bar input[type=number],.dk .bar input[type=text]{width:auto;max-width:150px}
+.dk .tabs{display:flex;flex-wrap:wrap;gap:4px}.dk .tabs button{min-width:34px}.dk .tabs button.on{background:var(--red);color:#fff;border-color:var(--red)}
+.dk .stage{position:relative;width:100%;aspect-ratio:16/9;background:#000;overflow:hidden;user-select:none;touch-action:none;outline:1px solid var(--shadow)}
+.dk .it{position:absolute;box-sizing:border-box;cursor:move;overflow:hidden}
+.dk .it.sel{outline:2px solid #fff;outline-offset:-2px;overflow:visible}
+.dk .it.slot{border:2px dashed #666;display:flex;align-items:center;justify-content:center;color:#888;font-size:13px;text-align:center}
+.dk .it.txt{white-space:pre-wrap;word-break:break-word;overflow:hidden}.dk .it.txt[contenteditable=true]{cursor:text;outline:2px solid var(--red)}
+.dk .hd{position:absolute;right:-7px;bottom:-7px;width:14px;height:14px;background:var(--red);border:1px solid #fff;cursor:nwse-resize;display:none}.dk .it.sel .hd{display:block}
+.dk .hint3{color:var(--glacier);font-size:12px;margin:4px 0}
 .imgs{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;margin:6px 0}
 .imgc{border:1px solid var(--shadow);background:#0b0b0b;display:flex;flex-direction:column}.imgc img{width:100%;height:80px;object-fit:cover}
 .imgb{display:flex;gap:2px;padding:3px}.imgb button{padding:2px 7px;font-size:11px}.fld.drop{outline:2px dashed var(--red)}
@@ -1853,6 +1865,7 @@ function resetField(f, o) {
   if (f.t === "date") return o.set(iso(new Date()));
   if (f.t === "source" || f.t === "picker") return;
   if (f.t === "images") return o.set([]);
+  if (f.t === "deck") return o.restart();
   if (o.set) o.set(f.val !== undefined ? f.val : "");
 }
 
@@ -1890,6 +1903,119 @@ function renderImages(f) {
   bar.append(add, fi, msg); wrap.append(el("label", "", esc(tr(f.label))), grid, bar); draw();
   return {el: wrap, set: v => { ids = Array.isArray(v) ? v.slice() : []; draw(); }, get: () => ids.slice(), input: fi};
 }
+
+/* ---- the pitch deck canvas: every picture, shape and text box is an object you move, resize and edit ---- */
+let SYSFONTS = null;
+function fontList() { if (!SYSFONTS) { SYSFONTS = []; fetch("/api/fonts/system").then(r => r.json()).then(r => { SYSFONTS = r.families || []; document.querySelectorAll("datalist.fontdl").forEach(d => d.innerHTML = SYSFONTS.map(x => '<option value="' + esc(x) + '">').join("")); }); } return SYSFONTS; }
+function renderDeck(f, map) {
+  const W = 1920, H = 1080, KINDS = ["Cover", "Text", "Act", "Visual reference", "Interviews", "Contact", "Thank you", "Blank"];
+  const wrap = el("div", "fld wide dk"), tabs = el("div", "tabs"), stage = el("div", "stage"), tool = el("div", "bar"), prop = el("div", "bar"), msg = el("span", "msg");
+  let slides = [], cur = 0, sel = -1, editing = false;
+  const fire = () => { if (typeof docDirty !== "undefined") docDirty[f.k] = true; wrap.dispatchEvent(new Event("input", {bubbles: true})); };
+  const val = k => (map[k] && map[k].get) ? map[k].get() : "";
+  const ctx = () => ({lang: val("lang"), title: val("title"), tagline: val("tagline"), director: val("director"), date: val("date"), credit: val("credit")});
+  const fam = e => { const x = e.font || "@body"; return x === "@title" ? (val("deck_title_font") || settings.font_title || "Arial Black") : x === "@body" ? (val("deck_body_font") || settings.font_body || "Arial") : x; };
+  const scale = () => stage.clientWidth / W;
+  const fillBox = (box, id, e) => { box.style.background = id ? "center/cover no-repeat url(/api/docimg/" + id + ")" : ""; box.classList.toggle("slot", !id); box.textContent = id ? "" : tr("Double click to add a picture"); };
+  const rgb = h => "#" + String(h || "FFFFFF").replace("#", "");
+  const draw = () => {
+    fontList();
+    tabs.innerHTML = "";
+    slides.forEach((sl, i) => { const b = el("button", "ghost" + (i === cur ? " on" : ""), String(i + 1)); b.onclick = () => { cur = i; sel = -1; draw(); }; tabs.appendChild(b); });
+    stage.innerHTML = ""; const k = scale(), S = slides[cur]; if (!S) return;
+    stage.style.background = rgb(S.bg);
+    S.els.forEach((e, i) => {
+      const b = el("div", "it"); b.style.left = e.x * k + "px"; b.style.top = e.y * k + "px"; b.style.width = e.w * k + "px"; b.style.height = e.h * k + "px";
+      if (e.t === "img") fillBox(b, e.id, e);
+      else if (e.t === "rect" || e.t === "ell") { b.style.background = rgb(e.c); b.style.opacity = e.a == null ? 1 : e.a; if (e.t === "ell") b.style.borderRadius = "50%"; }
+      else if (e.t === "brand") { const im = el("img"); im.src = e.role === "logo_dark" ? "/brand/logo_dark.png" : "/brand/" + e.role + ".png?c=" + String(e.c || "FFFFFF").replace("#", ""); im.style.cssText = "width:100%;height:100%;object-fit:contain;pointer-events:none"; b.appendChild(im); }
+      else if (e.t === "text") { b.classList.add("txt"); b.textContent = e.txt; b.style.fontFamily = '"' + fam(e) + '", sans-serif'; b.style.fontSize = e.size * k + "px"; b.style.color = rgb(e.c); b.style.fontWeight = e.b ? "700" : "400"; b.style.textAlign = {l: "left", c: "center", r: "right"}[e.al || "l"]; b.style.lineHeight = e.ls || 1.18; b.style.opacity = e.a == null ? 1 : e.a; }
+      if (i === sel) b.classList.add("sel");
+      const hd = el("div", "hd"); b.appendChild(hd);
+      b.onpointerdown = ev => {
+        if (editing && ev.target === b) return;
+        ev.preventDefault(); sel = i; stage.querySelectorAll(".it").forEach((x, n) => x.classList.toggle("sel", n === i)); props();
+        const sx = ev.clientX, sy = ev.clientY, ox = e.x, oy = e.y, ow = e.w, oh = e.h, resize = ev.target === hd; let moved = false;
+        const mv = m => { moved = true; const dx = (m.clientX - sx) / k, dy = (m.clientY - sy) / k;
+          if (resize) { e.w = Math.max(40, Math.round(ow + dx)); e.h = Math.max(30, Math.round(oh + dy)); } else { e.x = Math.round(ox + dx); e.y = Math.round(oy + dy); }
+          b.style.left = e.x * k + "px"; b.style.top = e.y * k + "px"; b.style.width = e.w * k + "px"; b.style.height = e.h * k + "px"; };
+        const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); if (moved) fire(); };
+        window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up);
+      };
+      b.ondblclick = () => {
+        if (e.t === "img") pick(e); else if (e.t === "text") { editing = true; b.contentEditable = "true"; b.focus();
+          b.onblur = () => { editing = false; b.contentEditable = "false"; e.txt = b.innerText.replace(/\n$/, ""); fire(); props(); }; }
+      };
+      if (e.t === "img") { b.ondragover = ev => { if ([...(ev.dataTransfer.types || [])].includes("Files")) { ev.preventDefault(); ev.stopPropagation(); } };
+        b.ondrop = ev => { if (ev.dataTransfer.files.length) { ev.preventDefault(); ev.stopPropagation(); up1(ev.dataTransfer.files[0], e); } }; }
+      stage.appendChild(b);
+    });
+    props();
+  };
+  const up1 = async (file, e) => { msg.className = "msg"; msg.textContent = "";
+    try { const r = await J("/api/docimg", {data: await readB64(file)}); if (r.error) { msg.className = "msg err"; msg.textContent = tr(r.error); } else { e.id = r.id; fire(); draw(); } }
+    catch (x) { msg.className = "msg err"; msg.textContent = tr("That picture could not be read. Use a JPG or PNG file."); } };
+  const pick = e => { const fi = el("input"); fi.type = "file"; fi.accept = "image/*"; fi.onchange = () => fi.files[0] && up1(fi.files[0], e); fi.click(); };
+  const props = () => {
+    prop.innerHTML = ""; const e = slides[cur] && slides[cur].els[sel]; if (!e) { prop.appendChild(el("span", "hint3", tr("Click an object to edit it. Double click a text to type, a picture slot to add a picture."))); return; }
+    const num = (lab, key, mn, mx, st) => { const i = el("input"); i.type = "number"; i.min = mn; i.max = mx; i.step = st || 1; i.value = e[key]; i.style.width = "76px"; i.title = tr(lab); i.oninput = () => { e[key] = parseFloat(i.value) || 0; fire(); draw(); }; prop.append(el("span", "hint3", tr(lab)), i); };
+    const col = (key) => { const i = el("input"); i.type = "color"; i.value = rgb(e[key] || "FFFFFF"); i.oninput = () => { e[key] = i.value.slice(1).toUpperCase(); fire(); draw(); }; prop.appendChild(i); };
+    if (e.t === "text") {
+      num("Size", "size", 8, 400); col("c");
+      const bb = el("button", "ghost", "B"); bb.onclick = () => { e.b = !e.b; fire(); draw(); }; prop.appendChild(bb);
+      ["l", "c", "r"].forEach(a => { const ab = el("button", "ghost", {l: "◧", c: "▥", r: "◨"}[a]); ab.onclick = () => { e.al = a; fire(); draw(); }; prop.appendChild(ab); });
+      const ft = el("input"); ft.type = "text"; ft.setAttribute("list", "deck_fonts"); ft.placeholder = tr("Font"); ft.value = e.font === "@title" ? tr("Title font") : e.font === "@body" || !e.font ? tr("Body font") : e.font; ft.style.width = "150px";
+      ft.onchange = () => { const v = ft.value.trim(); e.font = v === tr("Title font") ? "@title" : v === tr("Body font") || !v ? "@body" : v; fire(); draw(); }; prop.appendChild(ft);
+      const tt = el("button", "ghost", tr("Title font")); tt.onclick = () => { e.font = "@title"; fire(); draw(); }; prop.appendChild(tt);
+      const bf = el("button", "ghost", tr("Body font")); bf.onclick = () => { e.font = "@body"; fire(); draw(); }; prop.appendChild(bf);
+    } else if (e.t === "rect" || e.t === "ell") { col("c"); num("Opacity", "a", 0, 1, 0.05); }
+    else if (e.t === "img") { const c = el("button", "ghost", tr(e.id ? "Change picture" : "Choose a picture")); c.onclick = () => pick(e); prop.appendChild(c); if (e.id) { const r = el("button", "ghost", tr("Remove picture")); r.onclick = () => { e.id = ""; fire(); draw(); }; prop.appendChild(r); } }
+    else if (e.t === "brand") col("c");
+    const z = (lab, fn) => { const x = el("button", "ghost", tr(lab)); x.onclick = () => { fn(); fire(); draw(); }; prop.appendChild(x); };
+    const L = slides[cur].els;
+    z("Forward", () => { if (sel < L.length - 1) { [L[sel], L[sel + 1]] = [L[sel + 1], L[sel]]; sel++; } });
+    z("Backward", () => { if (sel > 0) { [L[sel], L[sel - 1]] = [L[sel - 1], L[sel]]; sel--; } });
+    z("Duplicate", () => { L.push(Object.assign({}, e, {x: e.x + 30, y: e.y + 30})); sel = L.length - 1; });
+    z("Delete", () => { L.splice(sel, 1); sel = -1; });
+  };
+  const layout = async (kind, n) => (await J("/api/deck/layout", Object.assign(ctx(), {kind, spec: {n: n || 0}}))).slide;
+  const ks = el("select", "", KINDS.map(x => `<option value="${x}">${esc(tr(x))}</option>`).join(""));
+  const mk = (lab, fn) => { const b = el("button", "ghost", tr(lab)); b.onclick = fn; tool.appendChild(b); return b; };
+  tool.append(ks);
+  mk("Add slide", async () => { slides.splice(cur + 1, 0, await layout(ks.value)); cur++; sel = -1; fire(); draw(); });
+  mk("Change layout", async () => { if (!slides[cur]) return; if (confirm(tr("Replace this slide with the standard layout of the chosen type?"))) { slides[cur] = await layout(ks.value); sel = -1; fire(); draw(); } });
+  mk("Duplicate slide", () => { slides.splice(cur + 1, 0, JSON.parse(JSON.stringify(slides[cur]))); cur++; fire(); draw(); });
+  mk("Move left", () => { if (cur > 0) { [slides[cur - 1], slides[cur]] = [slides[cur], slides[cur - 1]]; cur--; fire(); draw(); } });
+  mk("Move right", () => { if (cur < slides.length - 1) { [slides[cur + 1], slides[cur]] = [slides[cur], slides[cur + 1]]; cur++; fire(); draw(); } });
+  mk("Delete slide", () => { if (slides.length > 1) { slides.splice(cur, 1); cur = Math.max(0, cur - 1); sel = -1; fire(); draw(); } });
+  const tool2 = el("div", "bar");
+  const add2 = (lab, obj) => { const b = el("button", "ghost", tr(lab)); b.onclick = () => { if (!slides[cur]) return; slides[cur].els.push(JSON.parse(JSON.stringify(obj))); sel = slides[cur].els.length - 1; fire(); draw(); }; tool2.appendChild(b); };
+  add2("Add text", {t: "text", x: 200, y: 200, w: 800, h: 160, txt: "Text", size: 48, c: "FFFFFF", font: "@body", b: false, al: "l", ls: 1.18, a: 1});
+  add2("Add title text", {t: "text", x: 200, y: 200, w: 1000, h: 240, txt: "TITLE", size: 120, c: "FF0000", font: "@title", b: false, al: "l", ls: 0.95, a: 1});
+  add2("Add picture", {t: "img", id: "", x: 300, y: 200, w: 640, h: 360});
+  add2("Add rectangle", {t: "rect", x: 300, y: 300, w: 600, h: 300, c: "000000", a: 0.6});
+  add2("Add circle", {t: "ell", x: 700, y: 300, w: 400, h: 400, c: "FF0000", a: 1});
+  const bgc = el("input"); bgc.type = "color"; bgc.title = tr("Slide background"); bgc.oninput = () => { if (slides[cur]) { slides[cur].bg = bgc.value.slice(1).toUpperCase(); fire(); draw(); } }; tool2.append(el("span", "hint3", tr("Slide background")), bgc);
+  const dl = el("datalist"); dl.id = "deck_fonts"; dl.className = "fontdl"; dl.innerHTML = fontList().map(x => '<option value="' + esc(x) + '">').join("");
+  wrap.append(el("label", "", esc(tr(f.label))), tabs, tool, tool2, stage, prop, msg, dl);
+  wrap.tabIndex = 0;
+  wrap.addEventListener("keydown", ev => { const e = slides[cur] && slides[cur].els[sel]; if (!e || editing || ["INPUT", "TEXTAREA", "SELECT"].includes(ev.target.tagName)) return;
+    const st = ev.shiftKey ? 20 : 4, m = {ArrowLeft: ["x", -st], ArrowRight: ["x", st], ArrowUp: ["y", -st], ArrowDown: ["y", st]}[ev.key];
+    if (m) { ev.preventDefault(); e[m[0]] += m[1]; fire(); draw(); } else if (ev.key === "Delete" || ev.key === "Backspace") { ev.preventDefault(); slides[cur].els.splice(sel, 1); sel = -1; fire(); draw(); } });
+  new ResizeObserver(() => { if (slides.length) draw(); }).observe(stage);
+  const start = async () => { slides = (await J("/api/deck/layout", Object.assign(ctx(), {defaults: true}))).slides; cur = 0; sel = -1; draw(); };
+  // the first time the form opens with nothing in it, the standard deck is laid out
+  setTimeout(() => { if (!slides.length) start(); }, 60);
+  return {el: wrap, get: () => JSON.parse(JSON.stringify(slides)), set: v => { slides = Array.isArray(v) ? JSON.parse(JSON.stringify(v)) : []; cur = 0; sel = -1; if (slides.length) draw(); else start(); }, input: wrap, redraw: draw, restart: start};
+}
+function renderFont(f) {
+  const wrap = el("div", "fld wide"), inp = el("input"), dl = el("datalist"); const id = "fdl_" + Math.random().toString(36).slice(2, 8);
+  dl.id = id; dl.className = "fontdl"; dl.innerHTML = fontList().map(x => '<option value="' + esc(x) + '">').join(""); inp.setAttribute("list", id); inp.autocomplete = "off";
+  inp.placeholder = tr("Type or pick a font installed on this computer");
+  inp.addEventListener("input", () => { if (typeof docDirty !== "undefined") docDirty[f.k] = true; });
+  wrap.append(el("label", "", esc(tr(f.label))), inp, dl);
+  return {el: wrap, get: () => inp.value.trim(), set: v => inp.value = v || "", input: inp};
+}
 function renderForm(fields) {
   const root = el("div", "fgrid"), map = {};
   const refresh = () => {
@@ -1924,6 +2050,8 @@ function renderForm(fields) {
     else if (f.t === "repeat") o = renderRepeat(f, map);
     else if (f.t === "tree") o = renderTree(f);
     else if (f.t === "images") o = renderImages(f);
+    else if (f.t === "deck") o = renderDeck(f, map);
+    else if (f.t === "font") o = renderFont(f);
     else if (f.t === "picker") o = renderPicker(f, map);
     else if (f.t === "source") {
       const wrap = el("div", "fld wide"), inp = el("input"), dl = el("datalist"); inp.autocomplete = "off"; inp.placeholder = tr("Leave empty for a brand new document, or type a project, client or number");
@@ -1978,7 +2106,7 @@ function renderForm(fields) {
       }
     }
     if (f.t !== "picker") { o.reset = () => resetField(f, o); }
-    if (f.t === "table" || f.t === "repeat" || f.t === "tree" || f.t === "picker" || f.t === "source") o.el.classList.add("wide");
+    if (f.t === "table" || f.t === "repeat" || f.t === "tree" || f.t === "picker" || f.t === "source" || f.t === "deck") o.el.classList.add("wide");
     o.el._o = o; map[f.k] = o; root.appendChild(o.el);
   });
   refresh();

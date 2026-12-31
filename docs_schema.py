@@ -9,7 +9,7 @@ DEFAULT_NUMBERING = {c: {"pattern": "EV-" + c + "-{YYYY}-{NNNN}", "next": {"PROP
 
 # What a document needs before a number is used: the fields and tables that make it something, not an empty form (the Agreement checks its own clauses)
 REQUIRED = {"PROP": ["client", "project_title", "pack"], "CLSHT": ["project_title", "days"], "SHTLST": ["production_title", "rows"],
-            "PRPT": ["title", "sections"], "RLS": ["client"], "AUD": ["title", "sequences"], "PITCH": ["title"], "STORY": ["title", "acts"]}
+            "PRPT": ["title", "sections"], "RLS": ["client"], "AUD": ["title", "sequences"], "PITCH": ["title", "slides"], "STORY": ["title", "acts"]}
 
 
 def _empty(v):
@@ -315,38 +315,17 @@ AUD = [
 
 
 # V4.6.0: the Creative group. Pictures are uploaded once (field type "images") and the form keeps only their ids.
-PITCH_SECTIONS = [
-    ("concept", "Concept", "What the film is and why it exists. Three to six sentences.", 5),
-    ("vision", "Director's vision", "How you will tell it: the feeling you want people to leave with.", 5),
-    ("tone", "Tone and references", "Films, photographs or scenes that set the tone. Drop reference frames below.", 4),
-    ("look", "Look", "Light, colour, lenses, camera movement.", 4),
-    ("board", "Visual board", "Frames that show the look. Drop as many as you need.", 2),
-    ("cast", "Characters and talent", "Who is in front of the camera and what they carry.", 4),
-    ("places", "Locations", "Where it is shot and what each place gives the story.", 4),
-    ("sound", "Sound and music", "Sound design, music direction, voice.", 4),
-    ("structure", "Structure by acts", "How the film moves from start to end.", 5),
-    ("pacing", "Pacing", "Rhythm of the edit and where it speeds up or slows down.", 3),
-    ("deliver", "Deliverables", "Cuts, formats, lengths, versions.", 3),
-    ("team", "Team", "Who makes it.", 3),
-    ("plan", "Schedule", "Key dates from pre-production to delivery.", 3),
-    ("budget", "Budget note", "What the proposal covers and where the figures are.", 3),
-    ("close", "Closing", "One last paragraph.", 3),
+# V4.6.1: the Director's pitch is a slide deck built on a canvas (field type "deck"), saved as PowerPoint and PDF.
+PITCH = [
+    *PROJECT[:1],
+    T("lang", "Language of this document", "select", opts=LANGS, val="en"),
+    T("title", "Film title"), T("tagline", "Tagline (under the title on the cover)"),
+    T("client", "Client"), T("director", "Director"), T("date", "Date", "date"),
+    T("deck_title_font", "Title font of this deck (any font installed on this computer; empty = the title font of Settings)", "font"),
+    T("deck_body_font", "Body font of this deck (empty = the body font of Settings)", "font"),
+    T("credit", "Line at the bottom of each slide (empty = company, director, date, rights)"),
+    T("slides", "Slides", "deck"),
 ]
-
-
-def _pitch_fields():
-    out = [*PROJECT[:1], T("lang", "Language of this document", "select", opts=LANGS, val="en"),
-           T("title", "Film title"), T("logline", "Logline (one sentence)", "area", rows=2),
-           T("client", "Client"), T("director", "Director"), T("date", "Date", "date"),
-           T("cover_img", "Cover picture (optional)", "images", max=1)]
-    for k, title, hint, rows in PITCH_SECTIONS:
-        out += [HEAD("p_" + k, title, hint, toggle="inc_" + k),
-                T("txt_" + k, title, "area", rows=rows),
-                T("img_" + k, "Pictures for this section", "images")]
-    return out
-
-
-PITCH = _pitch_fields()
 
 STORY = [
     *PROJECT[:1],
@@ -371,7 +350,9 @@ SCHEMAS = {"PROP": PROP, "CLSHT": CLSHT, "SHTLST": SHTLST, "PRPT": PRPT, "RLS": 
 PAGE_STYLES = ["Default", "Plain", "Mountain", "Ridge"]
 for _code, _sch in SCHEMAS.items():
     _i = next((n for n, f in enumerate(_sch) if f.get("k") in ("date", "currency")), 1)
-    _opts = PAGE_STYLES + (["Slate", "Black"] if _code in ("PITCH", "STORY") else [])
+    if _code == "PITCH":
+        continue
+    _opts = PAGE_STYLES + (["Slate", "Black"] if _code == "STORY" else [])
     _sch.insert(_i + 1, T("doc_style", "Page style (the picture behind the text, Default follows Settings)", "select", opts=_opts, val="Default"))
 
 SETTINGS_FORM = [
@@ -388,7 +369,6 @@ SETTINGS_FORM = [
     T("color_price", "Price colour in proposals", val="2E9E5B"),
     HEAD("s_style", "Page styles", "The picture behind the text of each document. Mountain is one large faint mountain, Ridge is the ridge pattern with a red line. The Brand kit supplies the images.", plain=True),
     T("style_PROP", "Proposal", "select", opts=["Plain", "Mountain", "Ridge"], val="Ridge"),
-    T("style_PITCH", "Director's pitch", "select", opts=["Plain", "Mountain", "Ridge", "Slate", "Black"], val="Black"),
     T("style_STORY", "Storyboard", "select", opts=["Plain", "Mountain", "Ridge", "Slate", "Black"], val="Slate"),
     T("style_LSA", "Agreement", "select", opts=["Plain", "Mountain", "Ridge"], val="Mountain"),
     T("style_RLS", "Release", "select", opts=["Plain", "Mountain", "Ridge"], val="Mountain"),
