@@ -355,9 +355,81 @@ header h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;
 .mm-ctx .subbox{padding-left:12px;border-left:2px solid var(--red);margin-left:8px}.mm-ctx .sub{font-weight:bold}
 .dk .it{touch-action:none}
 @media (pointer:coarse){.dk .hd{width:30px;height:30px;right:-15px;bottom:-15px}.dk .bar button,.dk .tabs button{min-height:42px}}
+/* V4.7.14 maker's mark and motion */
+@keyframes mfade{from{opacity:0;transform:translateX(8px)}to{opacity:1;transform:none}}
+@keyframes mfade2{from{opacity:0}to{opacity:1}}
+@keyframes mpop{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}
+@keyframes mshake{20%{transform:translateX(-5px)}40%{transform:translateX(5px)}60%{transform:translateX(-3px)}80%{transform:translateX(3px)}}
+@keyframes mblink{50%{opacity:.2}}
+@keyframes mdraw{to{stroke-dashoffset:0}}
+@keyframes mtop{0%{transform:translateX(-100%)}100%{transform:translateX(100%)}}
+@keyframes mclimb{0%{width:0}100%{width:100%}}
+@keyframes miris{from{clip-path:circle(0% at 50% 50%)}to{clip-path:circle(75% at 50% 50%)}}
+@keyframes mclap{from{transform:rotate(-30deg)}to{transform:rotate(0)}}
+html[data-motion="Off"] *,html[data-motion="Off"] *:before,html[data-motion="Off"] *:after{animation:none!important;transition:none!important}
+html:not([data-motion="Off"]) .tab.on{animation:mfade .16s ease-out}
+html:not([data-motion="Off"]) #tab-arc.on{animation:mfade2 .2s ease-out}
+html:not([data-motion="Off"]) .smin{animation:mfade .18s ease-out}
+html:not([data-motion="Off"]) #doc_more,html:not([data-motion="Off"]) #mm_pop,html:not([data-motion="Off"]) .mm-ctx,html:not([data-motion="Off"]) .sspop,html:not([data-motion="Off"]) #dp_modal{animation:mpop .16s ease-out}
+html:not([data-motion="Off"]) button{transition:background .12s,border-color .12s,color .12s,transform .08s}
+html:not([data-motion="Off"]) button:active{transform:scale(.98)}
+html:not([data-motion="Off"]) .card{transition:border-color .15s}
+html:not([data-motion="Off"]) .card:hover{border-color:#6a6a6a}
+.mshow{animation:mfade2 .25s ease-out}
+.mshk{animation:mshake .4s ease-out}
+#rail_mk{position:absolute;left:0;width:3px;background:var(--red);transition:top .2s ease-out,height .2s ease-out;pointer-events:none}
+html[data-motion="Off"] #rail_mk{display:none}
+html:not([data-motion="Off"]) body.sidemode #sbar button.on{border-left-color:transparent}
+body.sidemode #sbar{padding-bottom:64px}
+#rail_mark{position:fixed;left:0;bottom:0;width:186px;z-index:30;background:#080808;border-top:1px solid #1d1d1d;border-right:1px solid #1d1d1d;padding:10px 16px 11px;cursor:pointer;text-align:left}
+body:not(.sidemode) #rail_mark{display:none}
+#rail_mark b{display:block;font:700 12px var(--title,Arial);color:#fff;letter-spacing:.3px}
+#rail_mark span{display:block;font:11px var(--body,Arial);color:var(--glacier);margin-top:1px}
+#rail_mark:hover b{color:var(--red)}
+@media(max-width:900px){ #rail_mark{display:none}}
+#topline{position:fixed;top:0;left:0;right:0;height:2px;z-index:999;overflow:hidden;pointer-events:none;display:none}
+#topline i{position:absolute;inset:0;background:var(--red);animation:mtop 1s ease-in-out infinite}
+#splash{position:fixed;inset:0;z-index:1000;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;transition:opacity .35s ease-out}
+#splash.out{opacity:0;pointer-events:none}
+#splash svg{margin-bottom:8px}
+#splash .rg{fill:none;stroke:var(--red);stroke-width:2}
+html[data-motion="Full"] #splash .rg{stroke-dasharray:420;stroke-dashoffset:420;animation:mdraw 1.1s ease-out forwards}
+#splash .s1{font:400 22px var(--title,Arial);color:#fff;letter-spacing:.6px;text-transform:uppercase}
+#splash .s2{font:13px var(--body,Arial);color:var(--glacier);letter-spacing:.4px}
+html[data-motion="Off"] #splash{display:none}
+button.working{pointer-events:none;opacity:.75}
+button.working:before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#fff;margin-right:8px;animation:mblink .9s steps(1) infinite}
+html[data-motion="Full"] .msg.err:before{content:"";display:inline-block;width:18px;height:16px;margin-right:6px;vertical-align:-3px;background:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='18' height='16' viewBox='0 0 22 20'><path d='M11 2 L20 18 L2 18 Z' fill='none' stroke='%23FF0000' stroke-width='1.8' stroke-linejoin='round'/><path d='M11 8 V13 M11 15 V15.5' stroke='%23FF0000' stroke-width='1.8'/></svg>") no-repeat}
+.climb{display:none}
+html[data-motion="Full"] .climb{display:inline-block;position:relative;width:70px;height:22px;vertical-align:-6px;margin-right:8px}
+.climb svg{position:absolute;left:0;top:0}
+.climb .cf{position:absolute;left:0;top:0;height:100%;width:0;overflow:hidden;animation:mclimb 1.8s linear infinite}
+.clap{display:none}
+html[data-motion="Full"] .clap{display:inline-block;vertical-align:-6px;margin-right:8px}
+.clap .arm{transform-origin:6px 17px;animation:mclap .3s ease-in .1s both}
+html[data-motion="Full"] #dp_if.iris{animation:miris .9s ease-out}
+.emptyart{display:block;margin:10px auto 6px}
+html[data-motion="Full"] .emptyart{animation:mfade2 .8s ease-out}
+.abt p{margin:0 0 4px}.abt .hint{margin:0 0 4px}
+#lic_txt{display:none;white-space:pre-wrap;font:12px/1.5 Consolas,monospace;color:var(--glacier);border:1px solid var(--shadow);padding:10px;max-height:280px;overflow:auto;margin-top:8px}
 </style>
 </head>
 <body>
+<script>
+(function(){var m="Subtle",q;try{m=localStorage.getItem("ps_motion")||"Subtle"}catch(e){}
+if(navigator.webdriver)m="Off";q=location.search.match(/[?&]motion=(Off|Subtle|Full)/);if(q)m=q[1];
+var os=false;try{os=matchMedia("(prefers-reduced-motion: reduce)").matches}catch(e){}
+window.__osReduce=os;if(os&&!q)m="Off";window.__motion=m;document.documentElement.setAttribute("data-motion",m);
+var of=window.fetch,pend=0,showT=0,capT=0,idleT=0,t0=Date.now(),gone=false;
+function line(on){var t=document.getElementById("topline");if(!t){t=document.createElement("div");t.id="topline";t.innerHTML="<i></i>";document.body.appendChild(t)}t.style.display=on?"block":"none"}
+function hideSplash(){if(gone)return;gone=true;var s=document.getElementById("splash");if(!s)return;var w=Math.max(0,450-(Date.now()-t0));setTimeout(function(){s.classList.add("out");setTimeout(function(){s.style.display="none"},400)},w)}
+window.__hideSplash=hideSplash;setTimeout(hideSplash,6000);
+window.fetch=function(){pend++;clearTimeout(idleT);if(pend===1){showT=setTimeout(function(){line(true)},250);capT=setTimeout(function(){line(false)},20000)}
+var fin=function(){pend=Math.max(0,pend-1);if(!pend){clearTimeout(showT);clearTimeout(capT);line(false);idleT=setTimeout(function(){if(!pend&&document.readyState==="complete")hideSplash()},350)}};
+var p;try{p=of.apply(this,arguments)}catch(e){fin();throw e}p.then(fin,fin);return p};
+})();
+</script>
+<div id="splash" aria-hidden="true"><svg viewBox="0 0 220 64" width="220" height="64"><path class="rg" d="M4 58 L38 28 L52 40 L84 6 L110 38 L124 26 L150 52 L176 32 L216 58"/></svg><div class="s1">Production Studio</div><div class="s2">by EIGER VISUALS</div></div>
 <button id="xclose" title="Close" aria-label="Close">&times;</button>
 <div class="mm-ctx" id="mm_ctx" style="display:none"></div>
 <header>
@@ -387,6 +459,7 @@ header h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;
   </nav>
 </header>
 <div class="sbar" id="sbar"></div>
+<div id="rail_mark" role="button" tabindex="0" title="About"><b>Production Studio</b><span>by EIGER VISUALS</span><span id="rail_ver"></span></div>
 <div id="drop_ov" style="display:none;position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.82);border:4px dashed var(--red);align-items:center;justify-content:center;font-size:26px;color:#fff;pointer-events:none"><span data-t>Drop the files to add them to the Inbox</span></div>
 <main>
 <datalist id="cur_list"></datalist><datalist id="client_names"></datalist>
@@ -685,7 +758,7 @@ header h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;
    <div class="card span"><h2 data-t>Tax deadlines</h2>
     <p class="hint" data-t>This list is a reminder and a record. The returns are filed on the government websites with your own login, this program cannot file them. Dates marked with a star are standard dates: check them in the calendar of the tax authority.</p>
     <div class="row c3"><div><label data-t>Year</label><select id="tx_year"></select></div><div><label data-t>Show deadlines from</label><input type="date" id="tx_start"></div><div></div></div>
-    <div style="overflow-x:auto"><table><thead><tr><th data-t>Due</th><th data-t>Obligation</th><th data-t>Period</th><th data-t>Status</th><th class="r" data-t>Amount</th><th data-t>Proof of filing</th></tr></thead><tbody id="tx_rows"></tbody></table></div>
+    <div style="overflow-x:auto"><table><thead><tr><th data-t>Due</th><th data-t>Obligation</th><th data-t>Period</th><th data-t>Status</th><th class="r" data-t>Amount</th><th data-t style="white-space:nowrap">Proof of filing</th></tr></thead><tbody id="tx_rows"></tbody></table></div>
     <div class="msg" id="tx_msg"></div>
    </div>
    <div class="card"><h2 data-t>Your own obligations</h2>
@@ -723,6 +796,7 @@ header h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;
   <div class="card"><h2 data-t>Setup</h2>
    <p class="hint" data-t>Answer these questions first. They decide how invoicing works. You can change them later in this tab.</p>
    <div class="row c21"><div><label data-t>Program language</label><select id="su_ui_lang"></select></div><div></div></div>
+   <div class="row c21"><div><label data-t>Motion</label><select id="su_motion"></select><p class="hint" id="su_motion_h" style="margin:4px 0 0"></p></div><div></div></div>
    <div class="row c21"><div><label data-t>Country where you are registered</label><select id="su_reg_country"></select></div><div><label data-t>Region</label><input id="su_region_txt" readonly></div></div>
    <div class="row c2"><div><label data-t>You are registered as</label><select id="su_entity_type"><option value="" data-t>Choose...</option><option value="independent" data-t>Independent (sole trader, freelancer)</option><option value="company" data-t>Company</option></select></div><div></div></div>
    <input type="hidden" id="su_issuer_region">
@@ -1062,6 +1136,15 @@ header h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;
  </div>
  </div>
  <div id="st_help" style="display:none">
+ <div class="card abt"><h2 data-t>About</h2>
+  <p id="ab_name" style="font:700 16px var(--title,Arial);margin:0 0 2px"></p>
+  <p class="hint" id="ab_by"></p>
+  <p class="hint" id="ab_legal"></p>
+  <p class="hint" id="ab_lines"></p>
+  <p class="hint" id="ab_copy"></p>
+  <div class="actions"><button class="ghost" id="ab_lic" data-t>Licences</button></div>
+  <pre id="lic_txt"></pre>
+ </div>
  <div class="card"><h2 data-t>Help</h2>
   <h3 data-t>User manual</h3>
   <p class="hint" data-t>The manual is stored inside the program and works without internet. Open it in your language, or download another one.</p>
@@ -1520,7 +1603,7 @@ async function showFonts() {
 }
 $("fonts_refresh").onclick = async () => { DT = await J("/api/doctypes"); await loadSettings(); await showFonts(); };
 
-const SU = ["ui_lang", "issuer_region", "reg_country", "entity_type", "vat_period", "tax_track_saft", "company_legal", "tax_id", "legal_address", "vat_registered", "vat_rates", "other_invoicing", "bills_swiss", "swiss_holder", "swiss_iban", "creditor_street", "creditor_house_num", "creditor_pcode", "creditor_city", "account_holder", "bank_name", "iban", "bic"];
+const SU = ["ui_lang", "motion", "issuer_region", "reg_country", "entity_type", "vat_period", "tax_track_saft", "company_legal", "tax_id", "legal_address", "vat_registered", "vat_rates", "other_invoicing", "bills_swiss", "swiss_holder", "swiss_iban", "creditor_street", "creditor_house_num", "creditor_pcode", "creditor_city", "account_holder", "bank_name", "iban", "bic"];
 const REGION_TXT = {EU: "European Union member", EEA: "European Economic Area (not EU)", CH: "Switzerland", INTL: "International (outside the EU and EEA)"};
 let REGIONS = {countries: [], table_date: "", fetched: ""};
 function suCountry() { return REGIONS.countries.find(c => c.code === $("su_reg_country").value); }
@@ -1542,6 +1625,7 @@ function suShow() {
   $("su_rate_refresh").style.display = (c && (c.region === "EU")) ? "" : "none";
 }
 async function suFill() {
+  $("su_motion").innerHTML = ["Off", "Subtle", "Full"].map(v => `<option value="${v}">${esc(tr(v))}</option>`).join(""); $("su_motion_h").textContent = tr(window.__osReduce ? "Windows or the system reports that animations are off, so the program shows no motion until you switch them on." : "Off: no motion. Subtle: quiet transitions. Full: adds the film and mountain moments.");
   $("su_ui_lang").innerHTML = (window.LANGLIST || []).map(l => `<option value="${l.code}">${esc(l.name)}</option>`).join("");
   REGIONS = await J("/api/regions");
   $("su_reg_country").innerHTML = '<option value="">' + esc(tr("Choose...")) + '</option>' + REGIONS.countries.map(c => `<option value="${c.code}">${esc(tr(c.name))}</option>`).join("");
@@ -1607,7 +1691,7 @@ $("su_save").onclick = async () => {
   if (body.issuer_region === "CH") { body.other_invoicing = false; body.bills_swiss = true; body.creditor_country = "CH"; }
   const r = await J("/api/settings", body);
   if (r.error) { $("su_msg").className = "msg err"; $("su_msg").textContent = r.error; return; }
-  const old = settings.ui_lang; settings = r; dateRefresh();
+  const old = settings.ui_lang; settings = r; dateRefresh(); applyMotion();
   if (r.ui_lang !== old) await loadLang(r.ui_lang);
   $("su_msg").className = "msg"; $("su_msg").textContent = tr("Saved.");
   await loadSettings(); gate(); await resetForm();
@@ -1687,7 +1771,7 @@ $("scan_find").onclick = async () => {
 $("scan_open").onclick = () => openFile(null, "inbox");
 $("s_save").onclick = async () => {
   const body = sform.get(); const r = await J("/api/settings", body);
-  const old = settings.ui_lang; settings = r; dateRefresh();
+  const old = settings.ui_lang; settings = r; dateRefresh(); applyMotion();
   document.documentElement.style.setProperty("--red", "#" + String(settings.color_accent || "FF0000").replace("#", ""));
   $("s_msg").className = "msg"; $("s_msg").textContent = tr("Saved."); $("s_dot").classList.remove("on"); scanState(); document.body.classList.toggle("pat", r.ui_pattern !== false);
   if (r.ui_lang !== old) await loadLang(r.ui_lang);
@@ -2424,12 +2508,12 @@ $("ph_send").onclick = phoneSend; $("ph_recv").onclick = () => phoneReceive($("d
 
 async function genDoc() {
   const data = form.get(); data.number = $("doc_number").value.trim(); data.project_id = $("doc_project").value;
-  $("doc_msg").className = "msg"; $("doc_msg").textContent = tr("Generating...");
+  $("doc_msg").className = "msg"; $("doc_msg").textContent = tr("Generating..."); climbIn($("doc_msg"));
   const r = await J("/api/doc/" + curType, data);
   if (r.error) { $("doc_msg").className = "msg err"; $("doc_msg").textContent = r.error; alert(r.error); return; }
   settings.counters = r.counters; DOCS = await J("/api/docs"); await loadProjects(); $("doc_project").value = r.project_id || "";
   $("doc_number").value = (await J("/api/next/" + curType)).number;
-  $("doc_msg").textContent = tr("Saved in the documents folder: ") + (r.files || [r.file]).join("  |  ");
+  $("doc_msg").textContent = tr("Saved in the documents folder: ") + (r.files || [r.file]).join("  |  "); clapIn($("doc_msg"));
   $("doc_open").style.display = "inline-block"; $("doc_open").onclick = () => openFile(r.file, "documents");
 }
 // Choosing a project fills the client (and the project title when empty) from the saved client.
@@ -2440,11 +2524,11 @@ $("doc_project").onchange = () => {
   ["project_title", "production_title"].forEach(k => { if (m[k] && m[k].set && !m[k].get()) m[k].set(p.title); });
   form.refresh();
 };
-$("doc_gen").onclick = genDoc;
+$("doc_gen").onclick = () => busyRun($("doc_gen"), genDoc);
 // V4.7.9: preview of the page before it is generated: no number used, nothing filed
 async function prevDoc() {
   const data = form.get(); data.number = $("doc_number").value.trim(); data.project_id = $("doc_project").value;
-  $("doc_msg").className = "msg"; $("doc_msg").textContent = tr("Making the preview...");
+  $("doc_msg").className = "msg"; $("doc_msg").textContent = tr("Making the preview..."); climbIn($("doc_msg"));
   const r = await J("/api/docpreview/" + curType, data);
   if (r.error) { $("doc_msg").className = "msg err"; $("doc_msg").textContent = tr(r.error); return; }
   $("doc_msg").textContent = tr("Preview only. Nothing was saved and the number was not used.");
@@ -2452,9 +2536,9 @@ async function prevDoc() {
   if (!m) { m = document.createElement("div"); m.id = "dp_modal"; m.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:98;display:flex;flex-direction:column;padding:14px";
     m.innerHTML = '<div class="actions" style="margin:0 0 8px"><button class="ghost" id="dp_x"></button></div><iframe id="dp_if" title="Preview" style="flex:1;height:auto"></iframe>'; document.body.appendChild(m); }
   $("dp_x").textContent = tr("Close"); $("dp_x").onclick = () => { m.style.display = "none"; $("dp_if").src = "about:blank"; };
-  m.style.display = "flex"; $("dp_if").src = "/preview/doc?t=" + Date.now();
+  m.style.display = "flex"; irisIn($("dp_if")); $("dp_if").src = "/preview/doc?t=" + Date.now();
 }
-$("doc_prev").onclick = prevDoc;
+$("doc_prev").onclick = () => busyRun($("doc_prev"), prevDoc);
 (() => { const bt = $("mm_more_b"), pop = $("mm_pop"), shut = () => { pop.style.display = "none"; bt.setAttribute("aria-expanded", "false"); };
   bt.onclick = e => { e.stopPropagation(); const o = pop.style.display === "none"; pop.style.display = o ? "flex" : "none"; bt.setAttribute("aria-expanded", o ? "true" : "false"); };
   pop.addEventListener("click", () => setTimeout(shut, 0)); document.addEventListener("click", e => { if (!e.target.closest(".mmmore")) shut(); }); })();
@@ -2550,7 +2634,7 @@ $("rn_kind").onchange = fillRenameList;
 function drawProjects() {
   const f = $("pj_filter").value, q = $("pj_q").value.trim().toLowerCase();
   const rows = PROJECTS.filter(p => (!f || p.status === f) && (!q || (p.title + " " + p.client).toLowerCase().includes(q)));
-  $("pj_rows").innerHTML = rows.length ? "" : '<tr><td colspan="8" class="hint">' + esc(tr("No projects yet. Create one, generate a proposal, or import your old projects.")) + '</td></tr>';
+  $("pj_rows").innerHTML = rows.length ? "" : '<tr><td colspan="8" class="hint">' + emptyArt() + esc(tr("No projects yet. Create one, generate a proposal, or import your old projects.")) + '</td></tr>';
   rows.forEach(p => {
     const tr_ = el("tr"); tr_.style.cursor = "pointer";
     tr_.innerHTML = '<td><b>' + esc(p.title) + '</b>' + (p.missing_receipts ? ' <span class="badge off">' + p.missing_receipts + ' ' + esc(tr("no receipt")) + '</span>' : "") + '</td><td>' + esc(p.client) + '</td><td>' + esc(tr(p.status === "Open" ? "Ongoing" : p.status === "Declined" ? "Proposal not accepted" : p.status)) + '</td><td class="r">' + (p.budget ? esc(amt(p.budget, p.currency)) : "–") + '</td><td class="r">' + money(p.income) + '</td><td class="r">' + money(p.expenses) + '</td><td class="r">' + money(p.margin) + '</td><td></td>';
@@ -4129,7 +4213,7 @@ function sideMenu(host, items, id) {
   host.parentNode.insertBefore(wrap, host); wrap.append(nav, host);
   const btns = items.map((it, n) => { const b = el("button"); b.textContent = tr(it[0]); b.dataset.t = it[0]; b.onclick = () => show(n); nav.appendChild(b); return b; });
   const nodeOf = j => typeof j === "number" ? kids[j] : $(j), all = new Set(); items.forEach(it => it[1].forEach(j => { const e = nodeOf(j); if (e) all.add(e); }));
-  function show(n) { host._smOn = n; const vis = new Set(items[n][1].map(nodeOf)); all.forEach(e => e.classList.toggle("smhide", !vis.has(e))); btns.forEach((b, i) => b.classList.toggle("on", i === n)); }
+  function show(n) { host._smOn = n; const vis = new Set(items[n][1].map(nodeOf)); all.forEach(e => { const was = e.classList.contains("smhide"); e.classList.toggle("smhide", !vis.has(e)); if (was && vis.has(e)) { e.classList.remove("smin"); void e.offsetWidth; e.classList.add("smin"); } }); btns.forEach((b, i) => b.classList.toggle("on", i === n)); }
   host._smShow = show; (window.SMS = window.SMS || []).push({host, items, nodeOf, show}); show(0);
 }
 // show the section that holds an element (used when something must be filled in or pointed at)
@@ -4153,6 +4237,7 @@ function syncNav() {
   document.body.classList.toggle("sidemode", !!(active && active.side && active.subs.length > 2)); railTop();
   if (!active || !active.subs.length) return;
   active.subs.forEach(x => { const b = el("button", subOn(x, st) ? "on" : ""); b.innerHTML = esc(tr(x[0])) + (x[2] && badge ? '<span class="bdg">' + esc(badge) + '</span>' : ""); b.onclick = () => goTo(x[1]); bar.appendChild(b); });
+  railMark();
   if (active.id === "money") {
     bar.appendChild(el("span", "sp"));
     const r = el("button", "lnk"); r.textContent = tr("Refresh"); r.onclick = () => { st.view === "arch" ? runSearch() : loadInbox(false, true); }; bar.appendChild(r);
@@ -4354,7 +4439,7 @@ window.addEventListener("drop", e => {
 });
 
 (async () => {
-  DT = await J("/api/doctypes"); settings = await J("/api/settings"); dateRefresh();
+  DT = await J("/api/doctypes"); settings = await J("/api/settings"); dateRefresh(); applyMotion();
   window.LANGLIST = await J("/api/languages");
   clients = await J("/api/clients"); renderClients();
   $("cur_list").innerHTML = DT.currencies.map(c => `<option value="${c}">`).join("");
@@ -4481,6 +4566,35 @@ setTimeout(pollNotify, 4000); setInterval(pollNotify, 300000);
   document.addEventListener("touchend", e => { clear(); if (fired) { fired = false; if (e.cancelable) e.preventDefault(); } }, {passive: false});
   document.addEventListener("touchcancel", clear, {passive: true});
 })();
+</script>
+<script>
+// V4.7.14: motion, maker's mark, About
+const RIDGE = "M4 58 L38 28 L52 40 L84 6 L110 38 L124 26 L150 52 L176 32 L216 58";
+function applyMotion() { if (!(settings && settings.motion)) return; const m = settings.motion; try { localStorage.setItem("ps_motion", m); } catch (e) {} if (!/[?&]motion=/.test(location.search) && !navigator.webdriver) { const eff = window.__osReduce ? "Off" : m; window.__motion = eff; document.documentElement.setAttribute("data-motion", eff); } }
+function busyRun(btn, fn) { if (btn.classList.contains("working")) return; btn.classList.add("working"); btn.setAttribute("aria-busy", "true"); return Promise.resolve().then(fn).finally(() => { btn.classList.remove("working"); btn.removeAttribute("aria-busy"); }); }
+function railMark() {
+  const bar = $("sbar"); if (!document.body.classList.contains("sidemode")) return;
+  const on = bar.querySelector("button.on"); if (!on) return; const m = document.createElement("i"); m.id = "rail_mk"; bar.appendChild(m);
+  const top = on.offsetTop, h = on.offsetHeight, prev = window.__mkTop;
+  m.style.top = (prev == null ? top : prev) + "px"; m.style.height = h + "px";
+  if (prev != null && prev !== top) requestAnimationFrame(() => requestAnimationFrame(() => { m.style.top = top + "px"; }));
+  window.__mkTop = top;
+}
+function emptyArt() { return '<svg class="emptyart" width="150" height="42" viewBox="0 0 150 42" aria-hidden="true"><path d="M2 40 L30 16 L42 26 L70 4 L92 26 L104 18 L124 34 L148 40" fill="none" stroke="#4D4D4D" stroke-width="1.5"/></svg>'; }
+function climbIn(e) { if (!e) return; e.insertAdjacentHTML("afterbegin", '<span class="climb"><svg width="70" height="22" viewBox="0 0 220 64" aria-hidden="true"><path d="' + RIDGE + '" fill="none" stroke="#4D4D4D" stroke-width="5"/></svg><span class="cf"><svg width="70" height="22" viewBox="0 0 220 64" aria-hidden="true"><path d="' + RIDGE + '" fill="none" stroke="#FF0000" stroke-width="5"/></svg></span></span>'); }
+function clapIn(e) { if (!e) return; e.insertAdjacentHTML("afterbegin", '<span class="clap" aria-hidden="true"><svg width="26" height="22" viewBox="0 0 26 22"><rect x="2" y="9" width="22" height="11" rx="1.5" fill="#111" stroke="#fff" stroke-width="1.3"/><g class="arm"><rect x="2" y="5" width="22" height="4" rx="1" fill="#fff"/></g><rect x="2" y="9" width="22" height="1.5" fill="#FF0000"/></svg></span>'); }
+function irisIn(f) { if (!f) return; f.classList.remove("iris"); void f.offsetWidth; f.classList.add("iris"); }
+new MutationObserver(ms => { const seen = new Set(); ms.forEach(m => { const t = m.target.nodeType === 3 ? m.target.parentElement : m.target; const e = t && t.closest ? t.closest(".msg") : null; if (e && !seen.has(e) && e.textContent.trim()) { seen.add(e); e.classList.remove("mshow", "mshk"); void e.offsetWidth; e.classList.add(e.classList.contains("err") ? "mshk" : "mshow"); } }); })
+  .observe(document.body, {childList: true, characterData: true, subtree: true});
+async function aboutFill() {
+  const a = await J("/api/about"); $("ab_name").textContent = a.product; $("ab_by").textContent = tr("by") + " " + a.maker + "  |  " + tr("Version") + " " + a.version;
+  $("ab_legal").textContent = a.legal + (a.address ? ", " + a.address : ""); $("ab_lines").innerHTML = (a.lines || []).map(esc).join("<br>");
+  $("ab_copy").textContent = "\u00A9 " + a.year + " " + a.legal + ". " + tr("All rights reserved."); $("rail_ver").textContent = "V" + a.version;
+}
+$("ab_lic").onclick = async () => { const p = $("lic_txt"); if (p.style.display === "block") { p.style.display = "none"; return; } const r = await J("/api/licences"); p.textContent = r.text || ""; p.style.display = "block"; };
+$("rail_mark").onclick = () => openSettingsView("help");
+$("rail_mark").onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openSettingsView("help"); } };
+(async () => { try { await aboutFill(); } catch (e) {} applyMotion(); })();
 </script>
 </body>
 </html>

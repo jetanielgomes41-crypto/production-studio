@@ -2,6 +2,15 @@
 
 Install: V2.0.0 needs the full download, because the update installer built into V1.6.0 does not know the new records.py file. From V2.0.0 on, new versions can be installed with the UPDATE zip: Help > Install an update (or drop the zip on the window), then Restart now.
 
+## V4.7.14
+
+Main: The program now carries its maker's mark and has motion. Settings > Motion has three levels: Off, Subtle (default) and Full. The program follows the system: if Windows or the Mac reports that animations are off, nothing moves, whatever is chosen here.
+Mark: a start screen with the program name and "by EIGER VISUALS". It stays only until the program has loaded, and at least half a second so it can be read. The left rail shows "Production Studio, by EIGER VISUALS" and the version at the bottom. Click it to open About. Settings > Help > About shows the name, version, legal name and address from Settings, a copyright line, and a Licences list with the third-party notices. No source code or repository link. The exe properties now name EIGER VISUALS as the company and carry a copyright line.
+Subtle: the page fades in when you change tab or section, the red marker on the rail slides to the chosen item, menus and pop-ups open softly, buttons react on hover and press, messages fade in, a thin red line runs across the top while something takes more than a quarter of a second to load, and Generate and Preview show a working dot and ignore a second click until they finish.
+Full adds the themed moments: the ridge line draws itself on the start screen, a ridge climbs in the message line while a document or preview is built, a clapperboard closes when a document is generated, the preview opens like an iris, errors shake once and carry a peak-shaped warning icon. The empty project list shows a mountain line.
+Tests run with motion off. New tools/motion_test.py.
+Not in this version: the filed stamp, the update flag, the Archive app screens (they keep their own look), the quick-jump box and the unsaved dot.
+
 ## V4.7.13
 
 Main: Archive, Documents: the document types (All, Proposal, Contract, Release, Call sheet and the others) are a menu on the left, as in the other pages, instead of a row of pills under the filters. The type list above is gone (the menu does its job). The Inbox no longer has its own Refresh next to the top bar's Refresh.

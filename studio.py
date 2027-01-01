@@ -34,7 +34,7 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = RES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "4.7.13"
+VERSION = "4.7.14"
 try:
     from build_info import BUILD
 except ImportError:
@@ -143,6 +143,28 @@ def read_update_build():
             return f.read().strip()
     except OSError:
         return ""
+
+
+PRODUCT = "Production Studio"       # one place for the program name
+MAKER = "EIGER VISUALS"
+
+
+@app.route("/api/about")
+def about_api():
+    s = get_settings()
+    legal = (s.get("company_legal") or "").strip()
+    return jsonify(product=PRODUCT, maker=MAKER, version=VERSION, build=BUILD, legal=legal or MAKER,
+                   address=s.get("legal_address", ""), lines=(s.get("header_lines") or []) + (s.get("header_red_lines") or []),
+                   year=time.strftime("%Y"))
+
+
+@app.route("/api/licences")
+def licences_api():
+    try:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "licences.txt"), encoding="utf-8") as f:
+            return jsonify(text=f.read())
+    except OSError:
+        return jsonify(text="")
 
 
 @app.route("/api/version")
@@ -317,6 +339,7 @@ DEFAULT_SETTINGS = {
     "wm_opacity": 8, "wm_color": "B8B8B8", "ui_pattern": True, "ui_pattern_strength": 4,
     "epc_qr": True, "pay_note_other": "", "pay_link": "", "pay_link_label": "",
     "scan_watch": False, "scan_folders": [],
+    "motion": "Subtle",
 }
 
 
@@ -530,6 +553,8 @@ def settings_api():
                 s["entity_type"] = ""
             if s.get("vat_period") not in ("monthly", "quarterly"):
                 s["vat_period"] = "quarterly"
+            if s.get("motion") not in ("Off", "Subtle", "Full"):
+                s["motion"] = "Subtle"
             if body.get("setup_done"):
                 err = setup_errors(s)
                 if err:

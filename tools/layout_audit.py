@@ -64,7 +64,7 @@ for (const p of parents) { const kids = [...p.children].filter(e => e.matches(se
 for (const el of all("#gnav, #sbar, .ibtop, .ibfile .actions, .frow")) { if (el.scrollWidth > el.clientWidth + 2 && getComputedStyle(el).flexWrap !== "wrap") out.push("row does not fit: " + name(el) + " " + el.scrollWidth + " > " + el.clientWidth); }
 const cards = all(".card").filter(c => !c.closest("#pa_mdl"));
 const main = document.querySelector("main"); const mainR = main ? R(main) : null;
-if (cards.length && mainR && !document.body.classList.contains("ibfull")) { const right = Math.max(...cards.map(c => R(c).right)); const empty = mainR.right - right;
+if (cards.length && mainR && !document.body.classList.contains("ibfull") && !document.querySelector("#tab-new.on")) { const right = Math.max(...cards.map(c => R(c).right)); const empty = mainR.right - right;
   if (empty > Math.max(220, mainR.width * 0.22)) out.push("unused width: " + Math.round(empty) + "px empty on the right of the page"); }
 { // same field shown twice on one screen
   const seen = {};
@@ -206,7 +206,7 @@ def main():
                 got = pg.evaluate("([f,t])=>{const o=settings.date_format;settings.date_format=f;const r=parseD(t);settings.date_format=o;return r}", [fmt, typed])
                 if got != want: bad += 1; print("date parse %s %s -> %s (wanted %s)" % (fmt, typed, got, want))
             # typing digits only must build the date by itself, in every format (as in Property Investor)
-            pg.evaluate("goTo({tab: 'new'})"); pg.wait_for_timeout(600)       # Billing: its date box
+            pg.evaluate("goTo({tab: 'new'})"); pg.wait_for_timeout(600); pg.evaluate("billSection(1)"); pg.wait_for_timeout(300)       # Billing: its date box (in the Document and lines section)
             for fmt, keys, want_txt, want_iso in (("DD/MM/YYYY", "05032026", "05/03/2026", "2026-03-05"), ("DD/MM/YYYY", "4122026", "04/12/2026", "2026-12-04"), ("MM/DD/YYYY", "12252026", "12/25/2026", "2026-12-25"),
                                                   ("DD.MM.YYYY", "18122026", "18.12.2026", "2026-12-18"), ("YYYY-MM-DD", "20261218", "2026-12-18", "2026-12-18")):
                 pg.evaluate("f=>{settings.date_format=f;dateRefresh()}", fmt); pg.evaluate("document.querySelector('#date').value = ''"); pg.click("#date"); pg.keyboard.type(keys, delay=15)

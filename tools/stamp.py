@@ -20,15 +20,16 @@ with open(os.path.join(here, "version_info.txt"), "w", encoding="utf-8") as f:
   ffi=FixedFileInfo(filevers=%s, prodvers=%s, mask=0x3f, flags=0x0, OS=0x40004, fileType=0x1, subtype=0x0, date=(0, 0)),
   kids=[
     StringFileInfo([StringTable('040904B0', [
-      StringStruct('CompanyName', 'Eiger Visuals'),
-      StringStruct('FileDescription', 'Production Studio V%s'),
+      StringStruct('CompanyName', 'EIGER VISUALS'),
+      StringStruct('FileDescription', 'Production Studio by EIGER VISUALS V%s'),
       StringStruct('FileVersion', '%s'),
       StringStruct('InternalName', 'ProductionStudio'),
       StringStruct('OriginalFilename', 'ProductionStudio.exe'),
+      StringStruct('LegalCopyright', 'Copyright %s EIGER VISUALS. All rights reserved.'),
       StringStruct('ProductName', 'Production Studio V%s'),
       StringStruct('ProductVersion', '%s')])]),
     VarFileInfo([VarStruct('Translation', [1033, 1200])])
   ]
 )
-""" % (nums, nums, ver, ver, ver, ver))
+""" % (nums, nums, ver, ver, __import__("time").strftime("%Y"), ver, ver))
 print("version", ver)

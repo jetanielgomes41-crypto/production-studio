@@ -78,6 +78,7 @@ jobs:
           python tools/notice_ui_test.py
           python tools/billing_pull_test.py
           python tools/menu_test.py
+          python tools/motion_test.py
       - name: Self-test of the program from source
         run: python studio.py --selftest
       - name: "Layout measurements (warnings only, pixel sizes differ a little between computers)"

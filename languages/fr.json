@@ -1718,6 +1718,15 @@
   "Reports and exports": "Rapports et exports",
   "Check a VAT number": "Vérifier un numéro de TVA",
   "Document and lines": "Document et lignes",
-  "Original invoice and rate": "Facture d'origine et taux"
+  "Original invoice and rate": "Facture d'origine et taux",
+  "Motion": "Animations",
+  "Subtle": "Discret",
+  "Full": "Complet",
+  "About": "À propos",
+  "Licences": "Licences",
+  "by": "par",
+  "All rights reserved.": "Tous droits réservés.",
+  "Windows or the system reports that animations are off, so the program shows no motion until you switch them on.": "Windows ou le système indique que les animations sont désactivées, donc le programme n'affiche aucun mouvement tant que vous ne les réactivez pas.",
+  "Off: no motion. Subtle: quiet transitions. Full: adds the film and mountain moments.": "Off : aucun mouvement. Discret : transitions légères. Complet : ajoute les moments cinéma et montagne."
  }
 }

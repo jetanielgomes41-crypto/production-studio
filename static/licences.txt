@@ -1,0 +1,25 @@
+Third-party software in Production Studio
+
+Production Studio by EIGER VISUALS uses the open-source components below. Each keeps its own licence and copyright. The licence texts are available from each project.
+
+Flask (BSD-3-Clause), Pallets
+qrbill (MIT), Claude Paroz
+ReportLab (BSD), ReportLab Inc.
+svglib (LGPL-3.0-or-later), Dinu Gherman and contributors
+pypdf (BSD-3-Clause), Mathieu Fenniak and contributors
+certifi (MPL-2.0), Kenneth Reitz and contributors
+python-docx (MIT), Steve Canny
+openpyxl (MIT), Eric Gazoni and Charlie Clark
+truststore (MIT), Seth Michael Larson
+Segno (BSD), Lars Heuer
+pypdfium2 (BSD-3-Clause and Apache-2.0), with PDFium (Apache-2.0 and BSD-style), Google and contributors
+zxing-cpp (Apache-2.0), Axel Waggershauser and contributors
+Pillow (MIT-CMU), Jeffrey A. Clark and contributors
+xlrd (BSD), Chris Withers and contributors
+PyAV (BSD-3-Clause), with FFmpeg libraries under their own licences
+pywebview (BSD-3-Clause), Roman Sirokov and contributors
+PyInstaller (GPL-2.0 with an exception that allows bundling any program), PyInstaller Development Team
+Carlito font (SIL Open Font Licence 1.1), Lukasz Dziedzic
+Prosto One and Catamaran fonts (SIL Open Font Licence 1.1)
+
+Tools and libraries for the Windows and Mac builds may add further notices.

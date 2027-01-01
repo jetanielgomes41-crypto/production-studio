@@ -199,8 +199,13 @@ def main():
         check("the cash view has 6 months, with planned money in the right month", len(cv["months"]) == 6 and cv["total_in"] > 0 and any(m["in"] > 0 for m in cv["months"]), cv["months"])
         # ---- profit report
         pr = A("/api/profit?year=%d" % today.year)[1]
-        bc = {x["name"]: x for x in pr["by_client"]}
-        check("the profit report groups income and costs by client", "Hotel Bellevue SA" in bc and bc["Hotel Bellevue SA"]["income"] == 1230 and bc["Hotel Bellevue SA"]["costs"] >= 200, pr["by_client"])
+        bc = {}                       # the test data is dated around today, so around New Year it falls in two years: add them up
+        for y in {today.year, (today - timedelta(days=70)).year}:
+            for x in A("/api/profit?year=%d" % y)[1]["by_client"]:
+                o = bc.setdefault(x["name"], {"income": 0, "costs": 0, "hours": 0, "margin": 0, "margin_net": 0})
+                for k in o:
+                    o[k] += x[k]
+        check("the profit report groups income and costs by client", "Hotel Bellevue SA" in bc and bc["Hotel Bellevue SA"]["income"] == 1230 and bc["Hotel Bellevue SA"]["costs"] >= 200, bc)
         check("the report has the hours of the year and the margin after time", bc["Hotel Bellevue SA"]["hours"] == 7.5 and bc["Hotel Bellevue SA"]["margin_net"] < bc["Hotel Bellevue SA"]["margin"], bc)
         check("the totals add up", abs(pr["totals"]["income"] - sum(x["income"] for x in pr["by_client"])) < 0.01 and pr["projects"])
         check("another year is empty", A("/api/profit?year=1999")[1]["totals"]["income"] == 0)
